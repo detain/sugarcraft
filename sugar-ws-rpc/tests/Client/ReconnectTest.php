@@ -175,7 +175,7 @@ final class ReconnectTest extends TestCase
     private function clientWithQueue(array $queue, FakeEventLoop $loop, array &$log, int $attempts): RpcClient
     {
         $options = ClientOptions::new()
-            ->withBackoff(Backoff::new(100)->withAttempts($attempts))
+            ->withBackoff(Backoff::new(0.1)->withAttempts($attempts))
             ->withLogger($this->sink($log));
 
         $client = RpcClient::reconnecting(WsUrl::parse('ws://127.0.0.1:9/rpc'), TransportConfig::new(), $options, $loop);
@@ -198,7 +198,7 @@ final class ReconnectTest extends TestCase
     private function clientWithAlwaysFailing(FakeEventLoop $loop, array &$log, int $attempts): RpcClient
     {
         $options = ClientOptions::new()
-            ->withBackoff(Backoff::new(100)->withAttempts($attempts))
+            ->withBackoff(Backoff::new(0.1)->withAttempts($attempts))
             ->withLogger($this->sink($log));
 
         $client = RpcClient::reconnecting(WsUrl::parse('ws://127.0.0.1:9/rpc'), TransportConfig::new(), $options, $loop);

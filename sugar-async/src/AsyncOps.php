@@ -626,30 +626,33 @@ final class AsyncOps
      * @template T
      * @param callable(): T $operation
      * @param callable(T): bool $shouldRetry
+     * @param float $budgetSeconds  Wall-clock budget in seconds, measured from the first call
      * @return T
      */
     public static function retryBounded(
         callable $operation,
         callable $shouldRetry,
-        int $budgetMs,
+        float $budgetSeconds,
         Backoff $backoff,
         ?callable $now = null,
         ?callable $sleep = null,
     ): mixed {
-        return Retry::bounded($operation, $shouldRetry, $budgetMs, $backoff, $now, $sleep);
+        return Retry::bounded($operation, $shouldRetry, $budgetSeconds, $backoff, $now, $sleep);
     }
 
     /**
      * Pay a sleep debt that survives signal interruption. Forwards to
      * {@see Retry::nap()}.
+     *
+     * @param float $owedSeconds  Debt in seconds; <= 0 returns at once
      */
     public static function nap(
-        int $owedMicros,
+        float $owedSeconds,
         ?callable $sleeper = null,
         ?callable $now = null,
         ?callable $onBeat = null,
     ): void {
-        Retry::nap($owedMicros, $sleeper, $now, $onBeat);
+        Retry::nap($owedSeconds, $sleeper, $now, $onBeat);
     }
 
     /**
@@ -657,7 +660,7 @@ final class AsyncOps
      * {@see Retry::reconnect()}.
      *
      * @param callable(): PromiseInterface $dial
-     * @param null|callable(int, int, \Throwable): void $onRetry
+     * @param null|callable(int, float, \Throwable): void $onRetry
      */
     public static function reconnect(
         callable $dial,

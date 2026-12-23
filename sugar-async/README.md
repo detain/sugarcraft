@@ -537,18 +537,27 @@ echo $r->succeeded() ? "ok\n" : "failed\n";
 
 ### Backoff, bounded retry, reconnect and pipe draining
 
-`Backoff::new($baseMs, $factor, $capMs)` is an immutable wait schedule (ceiling,
+**Unit map: the whole Retry/Backoff family speaks ONE public unit — seconds, as
+a float.** `Backoff::new($baseSeconds, $factor, $capSeconds)`, `ceiling($n)`,
+`forAttempt($n)`, `serverHint($seconds)`, `Retry::bounded()`'s budget,
+`Retry::nap()`'s debt, and the delay every `onRetry` hook delivers are all
+seconds. Milliseconds and microseconds live only in private internals (the
+`usleep()` slice arithmetic); a caller that reads its own settings in ms
+converts at its own edge. `Backoff::new(2.0)` waits two seconds — there is no
+ms/µs-shaped public knob left to misread.
+
+`Backoff::new()` is an immutable wait schedule (ceiling,
 optional full jitter via `withJitter()`, `serverHint()`, `withAttempts()`).
-The per-attempt readout is `ceiling($n)` — the deterministic ceiling in ms
-after the n-th failure, 0 for n < 1 — and `forAttempt($n)`, the wait actually
-owed: the server hint when one is set, else the ceiling, drawn down by full
-jitter when enabled. `secondsForAttempt($n)` is the same answer in seconds —
-the unit the `Poll` and `PollingWatcher` ladders consume. `AsyncOps` forwards
+The per-attempt readout is `ceiling($n)` — the deterministic ceiling in
+seconds after the n-th failure, 0.0 for n < 1 — and `forAttempt($n)`, the wait
+actually owed, also seconds: the server hint when one is set, else the
+ceiling, drawn down by full jitter when enabled. That is the unit the `Poll`
+and `PollingWatcher` ladders consume. `AsyncOps` forwards
 to the engines behind it:
 
-- `retryBounded(operation, shouldRetry, budgetMs, backoff)` → `Retry::bounded()`;
+- `retryBounded(operation, shouldRetry, budgetSeconds, backoff)` → `Retry::bounded()`;
   blocking, result-driven, every wait clamped to the remaining budget.
-- `nap(owedMicros)` → `Retry::nap()`; a sleep that is re-armed after EINTR.
+- `nap(owedSeconds)` → `Retry::nap()`; a sleep that is re-armed after EINTR.
 - `reconnect(dial, backoff, token:, loop:, onRetry:)` → `Retry::reconnect()`;
   redials until success or cancellation; success ends the cycle.
 - `drain(pipes, deadline, maxBytes, clock:, stopAtCap:, discard:, running:)` → `ChildPump::drain()`;
@@ -567,8 +576,8 @@ $tries = 0;
 $result = AsyncOps::retryBounded(
     static function () use (&$tries): int { return ++$tries; },
     static fn (int $n): bool => $n < 3,
-    budgetMs: 1000,
-    backoff: Backoff::new(1.0, 1.0)->withoutJitter(),
+    budgetSeconds: 1.0,
+    backoff: Backoff::new(0.001, 1.0)->withoutJitter(),
 );
 echo $result, "\n";
 ```

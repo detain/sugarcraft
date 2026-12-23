@@ -18,7 +18,7 @@ final class PollTest extends TestCase
 {
     private function fastBackoff(?int $attempts = null): Backoff
     {
-        return Backoff::new(1.0)->withoutJitter()->withAttempts($attempts);
+        return Backoff::new(0.001)->withoutJitter()->withAttempts($attempts);
     }
 
     public function testPollClampsItsBackoffDelayToTheLadderPlateau(): void
@@ -97,7 +97,7 @@ final class PollTest extends TestCase
             }
         };
         $source = CancellationSource::new();
-        $promise = Poll::until(static fn (): ?int => null, Backoff::new(7_200_000.0)->withoutJitter(), $source->token(), $loop);
+        $promise = Poll::until(static fn (): ?int => null, Backoff::new(7200.0)->withoutJitter(), $source->token(), $loop);
         $promise->then(null, static function (): void {
         });
         $source->cancel();
@@ -188,7 +188,7 @@ final class PollTest extends TestCase
             $calls++;
 
             return null;
-        }, Backoff::new(200.0)->withoutJitter(), $source->token(), $loop);
+        }, Backoff::new(0.2)->withoutJitter(), $source->token(), $loop);
         $loop->addTimer(0.02, static fn () => $source->cancel());
 
         try {
@@ -208,7 +208,7 @@ final class PollTest extends TestCase
             $calls++;
 
             return null;
-        }, Backoff::new(200.0)->withoutJitter(), null, $loop);
+        }, Backoff::new(0.2)->withoutJitter(), null, $loop);
         $loop->addTimer(0.02, static fn () => $promise->cancel());
 
         $this->expectException(OperationCancelledException::class);
@@ -234,7 +234,7 @@ final class PollTest extends TestCase
             $source->cancel();
 
             return null;
-        }, Backoff::new(500.0)->withoutJitter(), $source->token(), $loop);
+        }, Backoff::new(0.5)->withoutJitter(), $source->token(), $loop);
 
         try {
             Await::until($promise, 2.0, $loop);

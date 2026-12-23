@@ -26,7 +26,12 @@ final class RetryTest extends TestCase
         parent::tearDown();
     }
 
-    /** @return array{0: callable(): float, 1: callable(int): void, 2: \ArrayObject<int,int>} */
+    /**
+     * @return array{0: callable(): float, 1: callable(float): void, 2: \ArrayObject<int,int>}
+     *         The seam speaks the family's unit (seconds, float); the ledger
+     *         records whole microseconds so the scheduled waits read exactly,
+     *         as they did when the seam itself was an int of µs.
+     */
     private function fakeTime(): array
     {
         $t = 100.0;
@@ -34,7 +39,8 @@ final class RetryTest extends TestCase
         $now = function () use (&$t): float {
             return $t;
         };
-        $sleep = function (int $us) use (&$t, $slept): void {
+        $sleep = function (float $s) use (&$t, $slept): void {
+            $us = (int) round($s * 1_000_000);
             $slept[] = $us;
             $t += $us / 1_000_000;
         };
@@ -75,7 +81,7 @@ final class RetryTest extends TestCase
     public function testBoundedReturnsFirstFinalResultWithoutSleeping(): void
     {
         [$now, $sleep, $slept] = $this->fakeTime();
-        $r = Retry::bounded(fn () => 'ok', fn ($x) => $x !== 'ok', 1000, Backoff::new(50, 1.0), $now, $sleep);
+        $r = Retry::bounded(fn () => 'ok', fn ($x) => $x !== 'ok', 1.0, Backoff::new(0.05, 1.0), $now, $sleep);
         $this->assertSame('ok', $r);
         $this->assertSame([], $slept->getArrayCopy());
     }
@@ -86,7 +92,7 @@ final class RetryTest extends TestCase
         $calls = 0;
         $r = Retry::bounded(function () use (&$calls) {
             return ++$calls < 3 ? 'wait' : 'done';
-        }, fn ($x) => $x === 'wait', 1000, Backoff::new(10, 2.0), $now, $sleep);
+        }, fn ($x) => $x === 'wait', 1.0, Backoff::new(0.01, 2.0), $now, $sleep);
         $this->assertSame('done', $r);
         $this->assertSame([10_000, 20_000], $slept->getArrayCopy());
     }
@@ -97,7 +103,7 @@ final class RetryTest extends TestCase
         $calls = 0;
         $r = Retry::bounded(function () use (&$calls) {
             return ++$calls;
-        }, fn () => true, 100, Backoff::new(60, 1.0), $now, $sleep);
+        }, fn () => true, 0.1, Backoff::new(0.06, 1.0), $now, $sleep);
         // 60ms then the remaining 40ms (not another 60), then the budget is gone.
         $this->assertSame([60_000, 40_000], $slept->getArrayCopy());
         $this->assertSame(3, $r);
@@ -109,7 +115,7 @@ final class RetryTest extends TestCase
         $calls = 0;
         Retry::bounded(function () use (&$calls) {
             return ++$calls;
-        }, fn () => true, 10_000, Backoff::new(1, 1.0)->withAttempts(3), $now, $sleep);
+        }, fn () => true, 10.0, Backoff::new(0.001, 1.0)->withAttempts(3), $now, $sleep);
         $this->assertSame(3, $calls);
     }
 
@@ -119,7 +125,7 @@ final class RetryTest extends TestCase
         $calls = 0;
         Retry::bounded(function () use (&$calls) {
             return ++$calls;
-        }, fn () => true, 0, Backoff::new(5), $now, $sleep);
+        }, fn () => true, 0.0, Backoff::new(0.005), $now, $sleep);
         $this->assertSame(1, $calls);
         $this->assertSame([], $slept->getArrayCopy());
     }
@@ -127,16 +133,16 @@ final class RetryTest extends TestCase
     public function testBoundedRejectsNegativeBudget(): void
     {
         $this->expectException(\InvalidArgumentException::class);
-        Retry::bounded(fn () => 1, fn () => false, -1, Backoff::new(5));
+        Retry::bounded(fn () => 1, fn () => false, -1.0, Backoff::new(0.005));
     }
 
     public function testNapNoDebtNeverSleeps(): void
     {
         $slept = 0;
-        Retry::nap(0, function () use (&$slept): void {
+        Retry::nap(0.0, function () use (&$slept): void {
             $slept++;
         });
-        Retry::nap(-5, function () use (&$slept): void {
+        Retry::nap(-5.0, function () use (&$slept): void {
             $slept++;
         });
         $this->assertSame(0, $slept);
@@ -150,11 +156,12 @@ final class RetryTest extends TestCase
             return $t;
         };
         // EINTR-shaped: the first nap returns after only 100ms of a 300ms debt.
-        $sleeper = function (int $us) use (&$t, &$calls): void {
+        $sleeper = function (float $s) use (&$t, &$calls): void {
+            $us = (int) round($s * 1_000_000);
             $calls[] = $us;
             $t += count($calls) === 1 ? 0.1 : $us / 1_000_000;
         };
-        Retry::nap(300_000, $sleeper, $now);
+        Retry::nap(0.3, $sleeper, $now);
         $this->assertSame([300_000, 200_000], $calls);
     }
 
@@ -166,11 +173,12 @@ final class RetryTest extends TestCase
         $now = function () use (&$t): float {
             return $t;
         };
-        $sleeper = function (int $us) use (&$t, &$calls): void {
+        $sleeper = function (float $s) use (&$t, &$calls): void {
+            $us = (int) round($s * 1_000_000);
             $calls[] = $us;
             $t += $us / 1_000_000;
         };
-        Retry::nap(2_500_000, $sleeper, $now, function () use (&$beats): void {
+        Retry::nap(2.5, $sleeper, $now, function () use (&$beats): void {
             $beats++;
             throw new \RuntimeException('beat');
         });
@@ -187,11 +195,11 @@ final class RetryTest extends TestCase
             function () use (&$fails) {
                 return ++$fails <= 4 ? reject(new \RuntimeException("down $fails")) : resolve('up');
             },
-            Backoff::new(1, 2.0, 4),
+            Backoff::new(0.001, 2.0, 0.004),
             null,
             $loop,
-            function (int $n, int $ms, \Throwable $e) use (&$delays): void {
-                $delays[] = [$n, $ms, $e->getMessage()];
+            function (int $n, float $s, \Throwable $e) use (&$delays): void {
+                $delays[] = [$n, $s, $e->getMessage()];
             },
         );
         $out = null;
@@ -202,7 +210,7 @@ final class RetryTest extends TestCase
             return $out !== null;
         });
         $this->assertSame('up', $out);
-        $this->assertSame([[1, 1, 'down 1'], [2, 2, 'down 2'], [3, 4, 'down 3'], [4, 4, 'down 4']], $delays);
+        $this->assertSame([[1, 0.001, 'down 1'], [2, 0.002, 'down 2'], [3, 0.004, 'down 3'], [4, 0.004, 'down 4']], $delays);
     }
 
     public function testReconnectClampsItsRedialDelayToTheLadderPlateau(): void
@@ -215,11 +223,11 @@ final class RetryTest extends TestCase
         $reported = null;
         $p = Retry::reconnect(
             static fn () => reject(new \RuntimeException('down')),
-            Backoff::new(7_200_000.0)->withoutJitter(),
+            Backoff::new(7200.0)->withoutJitter(),
             $source->token(),
             $loop,
-            function (int $n, int $ms) use (&$reported): void {
-                $reported ??= $ms;
+            function (int $n, float $s) use (&$reported): void {
+                $reported ??= $s;
             },
         );
         $p->then(null, static function (): void {
@@ -227,7 +235,7 @@ final class RetryTest extends TestCase
         $this->runUntil($loop, static fn (): bool => $reported !== null);
         $source->cancel();
 
-        self::assertSame((int) (Retry::MAX_BACKOFF_SECONDS * 1000), $reported);
+        self::assertSame(Retry::MAX_BACKOFF_SECONDS, $reported, 'the plateau is reported in the family unit');
     }
 
     public function testReconnectRefusesANonPromiseDialByNameWithoutThrowing(): void
@@ -243,7 +251,7 @@ final class RetryTest extends TestCase
 
                 return null;
             },
-            Backoff::new(10.0)->withoutJitter(),
+            Backoff::new(0.01)->withoutJitter(),
             null,
             $loop,
         );
@@ -268,7 +276,7 @@ final class RetryTest extends TestCase
             function () use (&$n) {
                 return reject(new \RuntimeException('fail ' . ++$n));
             },
-            Backoff::new(1)->withAttempts(3),
+            Backoff::new(0.001)->withAttempts(3),
             null,
             $loop,
         );
@@ -292,7 +300,7 @@ final class RetryTest extends TestCase
                 throw new \RuntimeException('sync');
             }
             return resolve(1);
-        }, Backoff::new(1), null, $loop);
+        }, Backoff::new(0.001), null, $loop);
         $out = null;
         $p->then(function ($v) use (&$out): void {
             $out = $v;
@@ -311,7 +319,7 @@ final class RetryTest extends TestCase
         $p = Retry::reconnect(function () use (&$n) {
             $n++;
             return reject(new \RuntimeException('x'));
-        }, Backoff::new(60_000), $source->token(), $loop);
+        }, Backoff::new(60.0), $source->token(), $loop);
         $err = null;
         $p->then(null, function (\Throwable $e) use (&$err): void {
             $err = $e;
@@ -335,7 +343,7 @@ final class RetryTest extends TestCase
         $p = Retry::reconnect(function () use (&$n) {
             $n++;
             return reject(new \RuntimeException('x'));
-        }, Backoff::new(2000.0)->withoutJitter()->withAttempts(5), $source->token(), $loop,
+        }, Backoff::new(2.0)->withoutJitter()->withAttempts(5), $source->token(), $loop,
             static function () use ($source): void {
                 $source->cancel();
             });
@@ -391,7 +399,7 @@ final class RetryTest extends TestCase
         $p = Retry::reconnect(function () use (&$n) {
             $n++;
             return resolve(1);
-        }, Backoff::new(1), $source->token(), Loop::get());
+        }, Backoff::new(0.001), $source->token(), Loop::get());
         $err = null;
         $p->then(null, function (\Throwable $e) use (&$err): void {
             $err = $e;
@@ -406,7 +414,7 @@ final class RetryTest extends TestCase
             $cancelled = true;
         });
         $cancelled = false;
-        $p = Retry::reconnect(fn () => $d->promise(), Backoff::new(1), null, Loop::get());
+        $p = Retry::reconnect(fn () => $d->promise(), Backoff::new(0.001), null, Loop::get());
         $p->cancel();
         $this->assertTrue($cancelled);
     }
@@ -423,7 +431,7 @@ final class RetryTest extends TestCase
         $registrations = new \ReflectionProperty(CancellationToken::class, 'callbacks');
 
         $d = new Deferred();
-        $p = Retry::reconnect(fn () => $d->promise(), Backoff::new(1), $token, Loop::get());
+        $p = Retry::reconnect(fn () => $d->promise(), Backoff::new(0.001), $token, Loop::get());
         $p->then(null, static function (): void {
         });
         $this->assertCount(1, $registrations->getValue($token), 'the reconnect holds one registration while it runs');

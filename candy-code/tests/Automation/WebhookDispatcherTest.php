@@ -23,7 +23,7 @@ use SugarCraft\Code\Diagnostics\RuntimeNoticeSink;
  * - dispatch returns before the loop has run (the never-blocks contract);
  * - the exact signed header pair rides the exact event JSON;
  * - 5xx and transport rejections climb the backoff ladder (pinned against
- *   the suite's StreamSelectLoop clock, armed at millisecond scale by the
+ *   the suite's StreamSelectLoop clock, armed at sub-second scale by the
  *   injectable ladder), while 4xx and refused-redirect 3xx answers are NOT
  *   retried — the ladder exists for servers that may recover, not for
  *   answers that already arrived;
@@ -121,15 +121,15 @@ final class WebhookDispatcherTest extends TestCase
 
     /**
      * The ladder, not just its length: three 5xx answers become four attempts
-     * separated by the armed waits (millisecond rescaling of 2/8/30 — the
+     * separated by the armed waits (sub-second rescaling of 2/8/30 — the
      * default ladder itself is pinned by constant beside the fake's
      * transforms). A timer fired EARLY would land arrivals inside the lower
      * bounds; no timer at all would collapse all four into the same tick.
      */
     public function testFiveXxClimbsTheBackoffLadderThenGivesUp(): void
     {
-        // Geometric stand-in for the 50/80/110 ms rungs the array used to spell out.
-        $ladder = Backoff::new(50.0, 1.6)->withAttempts(4);
+        // Geometric stand-in for the 50/80/128 ms rungs the array used to spell out.
+        $ladder = Backoff::new(0.05, 1.6)->withAttempts(4);
         $dispatcher = $this->dispatcher(
             [['status' => 500], ['status' => 502], ['status' => 503], ['status' => 500]],
             $ladder,
@@ -163,9 +163,9 @@ final class WebhookDispatcherTest extends TestCase
     public function testTheDefaultLadderIsTwoEightThirtyAndTheCapsArePinned(): void
     {
         $policy = WebhookDispatcher::retryPolicy();
-        self::assertSame(2.0, $policy->secondsForAttempt(1));
-        self::assertSame(8.0, $policy->secondsForAttempt(2));
-        self::assertSame(30.0, $policy->secondsForAttempt(3));
+        self::assertSame(2.0, $policy->forAttempt(1));
+        self::assertSame(8.0, $policy->forAttempt(2));
+        self::assertSame(30.0, $policy->forAttempt(3));
         self::assertSame(4, $policy->attempts, 'four total attempts: the first send plus three retries');
         self::assertTrue($policy->allows(3), 'the third failure still earns a retry');
         self::assertFalse($policy->allows(4), 'the fourth failure gives the delivery up');
@@ -185,7 +185,7 @@ final class WebhookDispatcherTest extends TestCase
         RuntimeNoticeSink::reset();
         RuntimeNoticeSink::arm(crossFork: false);
 
-        $dispatcher = $this->dispatcher([['status' => 500], ['status' => 500], ['status' => 200]], Backoff::new(10.0)->withAttempts(2));
+        $dispatcher = $this->dispatcher([['status' => 500], ['status' => 500], ['status' => 200]], Backoff::new(0.01)->withAttempts(2));
 
         $dispatcher->dispatch($this->event());
         self::pumpLoopUntil(static fn (): bool => $dispatcher->settled() === 1, 5.0);
@@ -206,12 +206,12 @@ final class WebhookDispatcherTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage('finite retry budget');
 
-        $this->dispatcher([], Backoff::new(10.0));
+        $this->dispatcher([], Backoff::new(0.01));
     }
 
     public function testFourXxIsFinalTheFirstTime(): void
     {
-        $dispatcher = $this->dispatcher([['status' => 404]], Backoff::new(10.0)->withAttempts(1));
+        $dispatcher = $this->dispatcher([['status' => 404]], Backoff::new(0.01)->withAttempts(1));
 
         $dispatcher->dispatch($this->event());
         self::pumpLoopUntil(static fn (): bool => $dispatcher->settled() === 1);
@@ -221,7 +221,7 @@ final class WebhookDispatcherTest extends TestCase
 
     public function testRefusedRedirectIsNeitherFollowedNorRetried(): void
     {
-        $dispatcher = $this->dispatcher([['status' => 302]], Backoff::new(10.0)->withAttempts(1));
+        $dispatcher = $this->dispatcher([['status' => 302]], Backoff::new(0.01)->withAttempts(1));
 
         $dispatcher->dispatch($this->event());
         self::pumpLoopUntil(static fn (): bool => $dispatcher->settled() === 1);
@@ -234,7 +234,7 @@ final class WebhookDispatcherTest extends TestCase
 
     public function testTransportRejectionRidesTheLadderAndSucceedsQuietly(): void
     {
-        $dispatcher = $this->dispatcher([['reject' => 'connection refused'], ['status' => 200]], Backoff::new(10.0)->withAttempts(2));
+        $dispatcher = $this->dispatcher([['reject' => 'connection refused'], ['status' => 200]], Backoff::new(0.01)->withAttempts(2));
         RuntimeNoticeSink::reset();
         RuntimeNoticeSink::arm(crossFork: false);
 
@@ -261,7 +261,7 @@ final class WebhookDispatcherTest extends TestCase
             ['status' => 200],
             ['status' => 503], ['status' => 503], ['status' => 503], ['status' => 503],
         ];
-        $dispatcher = $this->dispatcher($outcomes, Backoff::new(2.0, 1.0)->withAttempts(4));
+        $dispatcher = $this->dispatcher($outcomes, Backoff::new(0.002, 1.0)->withAttempts(4));
 
         $dispatcher->dispatch($this->event());
         self::pumpLoopUntil(static fn (): bool => $dispatcher->settled() === 1);
@@ -313,7 +313,7 @@ final class WebhookDispatcherTest extends TestCase
         RuntimeNoticeSink::reset();
         RuntimeNoticeSink::arm(crossFork: false);
 
-        $dispatcher = $this->dispatcher([['throw' => true], ['throw' => true], ['throw' => true], ['throw' => true]], Backoff::new(2.0, 1.0)->withAttempts(4));
+        $dispatcher = $this->dispatcher([['throw' => true], ['throw' => true], ['throw' => true], ['throw' => true]], Backoff::new(0.002, 1.0)->withAttempts(4));
 
         self::assertTrue($dispatcher->dispatch($this->event()), 'admitted — its failure is a settled delivery, not an exception');
         self::pumpLoopUntil(static fn (): bool => $dispatcher->settled() === 1, 5.0);

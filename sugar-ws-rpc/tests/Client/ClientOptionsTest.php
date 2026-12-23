@@ -63,7 +63,7 @@ final class ClientOptionsTest extends TestCase
 
     public function testBackoffRoundTripsThroughTheSentinelFreePath(): void
     {
-        $backoff = Backoff::new(50);
+        $backoff = Backoff::new(0.05);
         $options = ClientOptions::new()->withBackoff($backoff);
 
         self::assertSame($backoff, $options->backoff());

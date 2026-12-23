@@ -14,7 +14,7 @@ use React\Promise\PromiseInterface;
  * backoff schedule and call it again.
  *
  * The first attempt runs immediately. After attempt $n answers null, the next
- * attempt waits {@see Backoff::secondsForAttempt()} for $n, so the attempt cap
+ * attempt waits {@see Backoff::forAttempt()} for $n, so the attempt cap
  * and the delay ladder are the same {@see Backoff} the retry and reconnect
  * paths use. The promise resolves with the first non-null answer; it rejects
  * with a TimeoutException once the backoff allows no further attempt, with the
@@ -27,7 +27,7 @@ final class Poll
     /**
      * @template T
      * @param callable(): ?T $fn  One attempt; null means "not yet, poll again"
-     * @param Backoff $backoff  Delay ladder and attempt cap (no cap when unset)
+     * @param Backoff $backoff  Delay ladder (seconds) and attempt cap (no cap when unset)
      * @param CancellationToken|null $token  Ends the poll when it fires
      * @param LoopInterface|null $loop  Loop to schedule on; null uses the shared Loop::get()
      * @return PromiseInterface<T>
@@ -88,8 +88,8 @@ final class Poll
             }
             // The ladder plateau retry() applies (Retry::MAX_BACKOFF_SECONDS): an uncapped
             // Backoff must not arm a poll timer days out.
-            $delayMs = min($backoff->forAttempt($n), (int) (Retry::MAX_BACKOFF_SECONDS * 1000));
-            $timer = $loop->addTimer($delayMs / 1000, static function () use (&$attempt, $n): void {
+            $delaySeconds = min($backoff->forAttempt($n), Retry::MAX_BACKOFF_SECONDS);
+            $timer = $loop->addTimer($delaySeconds, static function () use (&$attempt, $n): void {
                 $attempt($n + 1);
             });
         };

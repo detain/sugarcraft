@@ -248,7 +248,7 @@ final class TransientFailure
      * granularity of the transport's own progress wrapper. Public because
      * that granularity is what the slicing test measures against.
      */
-    public const BEAT_SLICE_MICROSECONDS = Retry::BEAT_SLICE_MICROSECONDS;
+    public const BEAT_SLICE_MICROSECONDS = Retry::BEAT_SLICE_SECONDS * 1_000_000;
 
     /**
      * Whether this thrown failure is worth another attempt.
@@ -468,8 +468,18 @@ final class TransientFailure
 
         // S-P06: the deadline-resume nap is sugar-async's Retry::nap —
         // the same loop this class hand-rolled (EINTR-surviving, beat-sliced,
-        // fail-soft beat); $sleeper stays the test seam for the microseconds owed.
-        Retry::nap($owed, $sleeper, null, $onBeat);
+        // fail-soft beat); $sleeper stays the test seam for the microseconds
+        // owed. The nap speaks the family's unit (seconds, float), so the debt
+        // converts at this edge and the µs seam is wrapped to keep its
+        // contract — the rounding is lossless: nap hands back whole-µs slices.
+        Retry::nap(
+            $owed / 1_000_000.0,
+            $sleeper === null ? null : static function (float $sliceSeconds) use ($sleeper): void {
+                $sleeper((int) round($sliceSeconds * 1_000_000));
+            },
+            null,
+            $onBeat,
+        );
     }
 
     /**
@@ -489,14 +499,15 @@ final class TransientFailure
         }
 
         // S-P06: one jitter law, Backoff's full jitter over [0, ceiling].
-        // Backoff speaks whole milliseconds, so the draw is millisecond-granular
-        // (a sub-millisecond debt rounds to its nearest ms); the $rng seam keeps
-        // its microsecond contract and is clamped to [0, ceiling] by the lib.
-        $ms = Backoff::new($owed / 1000.0, 1.0)
-            ->withJitter($rng === null ? null : static fn(int $ceilingMs): int => intdiv($rng($ceilingMs * 1000), 1000))
+        // Backoff speaks seconds-float, so the draw keeps the debt's full
+        // microsecond granularity (the round-trip through the family unit is
+        // lossless at these magnitudes); the $rng seam keeps its microsecond
+        // contract and is clamped to [0, ceiling] by the lib.
+        $seconds = Backoff::new($owed / 1_000_000.0, 1.0)
+            ->withJitter($rng === null ? null : static fn (float $ceilingSeconds): float => $rng((int) round($ceilingSeconds * 1_000_000)) / 1_000_000.0)
             ->forAttempt(1);
 
-        return $ms * 1000;
+        return (int) round($seconds * 1_000_000);
     }
 
     /**
@@ -613,8 +624,10 @@ final class TransientFailure
             return 0;
         }
 
-        // S-P06: the doubling ladder is Backoff's ceiling schedule.
-        return Backoff::new($baseMicroseconds / 1000.0, 2.0)->ceiling($attempt) * 1000;
+        // S-P06: the doubling ladder is Backoff's ceiling schedule — seconds
+        // in, seconds out; the debt this class hands its callers is µs, so the
+        // base converts down at this edge and the ceiling converts back up.
+        return (int) round(Backoff::new($baseMicroseconds / 1_000_000.0, 2.0)->ceiling($attempt) * 1_000_000);
     }
 
     /**

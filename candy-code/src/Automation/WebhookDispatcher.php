@@ -99,7 +99,7 @@ final class WebhookDispatcher
 
     /**
      * @param array<string,array{url:string,secret:string,events:list<string>}> $endpoints parsed output of {@see OutboundWebhookConfig::parse()}
-     * @param null|Backoff $backoff injectable policy; {@see retryPolicy()} by default (tests dial milliseconds)
+     * @param null|Backoff $backoff injectable policy; {@see retryPolicy()} by default (tests dial seconds)
      */
     public function __construct(
         Browser $browser,
@@ -137,7 +137,7 @@ final class WebhookDispatcher
      */
     public static function retryPolicy(): Backoff
     {
-        return Backoff::new(2000.0, 4.0, 30_000)->withAttempts(4);
+        return Backoff::new(2.0, 4.0, 30.0)->withAttempts(4);
     }
 
     /**
@@ -234,7 +234,7 @@ final class WebhookDispatcher
         // Backoff counts failures, 1-based: the first failed send is failure 1.
         $failures = $retriesSpent + 1;
         if ($retryable && $this->backoff->allows($failures)) {
-            $delay = $this->backoff->secondsForAttempt($failures);
+            $delay = $this->backoff->forAttempt($failures);
             // The slot stays occupied across the wait: a delivery retrying
             // is the same delivery, and queue bounds count deliveries.
             $this->loop->addTimer($delay, function () use ($name, $endpoint, $event, $retriesSpent): void {

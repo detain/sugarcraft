@@ -100,7 +100,7 @@ final class RemoteSessionHostResumeCloseTest extends TestCase
             after: static function (float $seconds, \Closure $run): void {
                 Loop::futureTick($run);
             },
-            redialBackoff: Backoff::new(1.0, 2.0, 2)->withAttempts(RemoteSessionHost::RECONNECT_MAX_ATTEMPTS),
+            redialBackoff: Backoff::new(0.001, 2.0, 0.002)->withAttempts(RemoteSessionHost::RECONNECT_MAX_ATTEMPTS),
         );
         foreach (['sessionId' => 'session-1', 'hello' => ['protocol' => 1]] as $property => $value) {
             (new \ReflectionProperty($host, $property))->setValue($host, $value);
@@ -234,7 +234,7 @@ final class RemoteSessionHostResumeCloseTest extends TestCase
             after: static function (float $seconds, \Closure $run): void {
                 Loop::futureTick($run);
             },
-            redialBackoff: Backoff::new(1.0, 2.0, 2)->withAttempts(RemoteSessionHost::RECONNECT_MAX_ATTEMPTS),
+            redialBackoff: Backoff::new(0.001, 2.0, 0.002)->withAttempts(RemoteSessionHost::RECONNECT_MAX_ATTEMPTS),
         );
         foreach (['sessionId' => 'session-1', 'hello' => ['protocol' => 1]] as $property => $value) {
             (new \ReflectionProperty($host, $property))->setValue($host, $value);
@@ -297,7 +297,7 @@ final class RemoteSessionHostResumeCloseTest extends TestCase
             after: static function (float $seconds, \Closure $run): void {
                 Loop::futureTick($run);
             },
-            redialBackoff: Backoff::new(1.0, 2.0, 2)->withAttempts(RemoteSessionHost::RECONNECT_MAX_ATTEMPTS),
+            redialBackoff: Backoff::new(0.001, 2.0, 0.002)->withAttempts(RemoteSessionHost::RECONNECT_MAX_ATTEMPTS),
             resumeHelloSeconds: 0.05,
         );
         foreach (['sessionId' => 'session-1', 'hello' => ['protocol' => 1]] as $property => $value) {
@@ -358,7 +358,7 @@ final class RemoteSessionHostResumeCloseTest extends TestCase
             after: static function (float $seconds, \Closure $run): void {
                 Loop::futureTick($run);
             },
-            redialBackoff: Backoff::new(1.0, 2.0, 2)->withAttempts(RemoteSessionHost::RECONNECT_MAX_ATTEMPTS),
+            redialBackoff: Backoff::new(0.001, 2.0, 0.002)->withAttempts(RemoteSessionHost::RECONNECT_MAX_ATTEMPTS),
             resumeHelloSeconds: 0.05,
         );
         foreach (['sessionId' => 'session-1', 'hello' => ['protocol' => 1]] as $property => $value) {

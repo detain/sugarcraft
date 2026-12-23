@@ -107,7 +107,7 @@ final class PollingWatcher implements Watcher
         }
 
         $watcher = new self(
-            Backoff::new($minSeconds * 1000.0, $factor, (int) round($maxSeconds * 1000)),
+            Backoff::new($minSeconds, $factor, $maxSeconds),
             $loop ?? Loop::get(),
             $source,
         );
@@ -207,7 +207,7 @@ final class PollingWatcher implements Watcher
     /** The delay the next generation will wait: bounded by [min, max]. */
     public function currentDelaySeconds(): float
     {
-        return $this->schedule->secondsForAttempt($this->quietTicks + 1);
+        return $this->schedule->forAttempt($this->quietTicks + 1);
     }
 
     /**

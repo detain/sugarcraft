@@ -30,53 +30,53 @@ final class Retry
      */
     public const MAX_BACKOFF_SECONDS = 3600.0;
 
-    /** Longest single sleep slice {@see nap()} takes when a beat is wired, microseconds. */
-    public const BEAT_SLICE_MICROSECONDS = 1_000_000;
+    /** Longest single sleep slice {@see nap()} takes when a beat is wired, seconds. */
+    public const BEAT_SLICE_SECONDS = 1.0;
 
     /**
      * Run $operation once, then again after each wait while $shouldRetry says
      * its result is not final and the budget has not passed.
      *
      * Every wait is clamped to what remains of the budget, so the call never
-     * overshoots $budgetMs by a tick (an unclamped poll sleeps its full tick
+     * overshoots $budgetSeconds by a tick (an unclamped poll sleeps its full tick
      * past the deadline). The last result is returned whether or not it is
      * final — the caller decides what an exhausted budget means.
      *
      * @template T
      * @param callable(): T $operation
      * @param callable(T): bool $shouldRetry  True when the result wants another try
-     * @param int $budgetMs  Wall-clock budget measured from the first call
+     * @param float $budgetSeconds  Wall-clock budget measured from the first call
      * @param Backoff $backoff  Wait schedule; attempt n is the n-th wait
      * @param null|callable(): float $now  Monotonic seconds (test seam)
-     * @param null|callable(int): void $sleep  Given microseconds (test seam)
+     * @param null|callable(float): void $sleep  Given seconds (test seam)
      * @return T
      */
     public static function bounded(
         callable $operation,
         callable $shouldRetry,
-        int $budgetMs,
+        float $budgetSeconds,
         Backoff $backoff,
         ?callable $now = null,
         ?callable $sleep = null,
     ): mixed {
-        if ($budgetMs < 0) {
-            throw new \InvalidArgumentException('Budget must be >= 0 ms');
+        if ($budgetSeconds < 0) {
+            throw new \InvalidArgumentException('Budget must be >= 0 seconds');
         }
         $now ??= Clock::monotonicSeconds(...);
-        $sleep ??= static function (int $micros): void {
-            usleep($micros);
+        $sleep ??= static function (float $sliceSeconds): void {
+            usleep((int) ceil($sliceSeconds * 1_000_000));
         };
 
-        $deadline = $now() + $budgetMs / 1000;
+        $deadline = $now() + $budgetSeconds;
         $result = $operation();
         for ($n = 1; $shouldRetry($result) && $backoff->allows($n); $n++) {
             $remaining = $deadline - $now();
             if ($remaining <= 0.0) {
                 break;
             }
-            $micros = min($backoff->forAttempt($n) * 1000, (int) ceil($remaining * 1_000_000));
-            if ($micros > 0) {
-                $sleep($micros);
+            $seconds = min($backoff->forAttempt($n), $remaining);
+            if ($seconds > 0.0) {
+                $sleep($seconds);
             }
             $result = $operation();
         }
@@ -85,35 +85,41 @@ final class Retry
     }
 
     /**
-     * Sleep $owedMicros against a DEADLINE, not one usleep(): a usleep() is a
+     * Sleep $owedSeconds against a DEADLINE, not one usleep(): a usleep() is a
      * wait until the next signal (EINTR), so it is re-armed from the clock
      * until the debt is paid. A handler that takes time is paid out of the
      * wait instead of added to it.
      *
-     * @param int $owedMicros  Debt, microseconds; <= 0 returns at once
-     * @param null|callable(int): void $sleeper  Given microseconds owed this slice
+     * The debt is a sleep length, not a schedule knob, and it crosses this
+     * boundary in the family's one public unit — seconds, float. The slice
+     * arithmetic below quantises to whole microseconds PRIVATELY because that
+     * is the granularity usleep() answers to; a caller that thinks in
+     * microseconds (candy-code's provider ladder) converts at its own edge.
+     *
+     * @param float $owedSeconds  Debt, seconds; <= 0 returns at once
+     * @param null|callable(float): void $sleeper  Given seconds owed this slice
      * @param null|callable(): float $now  Seconds (wall or monotonic — only
      *        differences are read); defaults to the monotonic clock
      * @param null|callable(): void $onBeat  Called between slices of at most
-     *        {@see BEAT_SLICE_MICROSECONDS} so a waiter can heartbeat during a
+     *        {@see BEAT_SLICE_SECONDS} so a waiter can heartbeat during a
      *        long silence. Fail-soft: a throw never costs the wait its sleep.
      *        Without one the first slice is the whole remaining debt.
      */
     public static function nap(
-        int $owedMicros,
+        float $owedSeconds,
         ?callable $sleeper = null,
         ?callable $now = null,
         ?callable $onBeat = null,
     ): void {
-        if ($owedMicros <= 0) {
+        if ($owedSeconds <= 0.0) {
             return;
         }
         $now ??= Clock::monotonicSeconds(...);
-        $sleeper ??= static function (int $micros): void {
-            usleep($micros);
+        $sleeper ??= static function (float $sliceSeconds): void {
+            usleep((int) ceil($sliceSeconds * 1_000_000));
         };
 
-        $deadline = $now() + $owedMicros / 1_000_000;
+        $deadline = $now() + $owedSeconds;
         while (true) {
             $remaining = $deadline - $now();
             if ($remaining <= 0.0) {
@@ -122,10 +128,11 @@ final class Retry
             // ceil so a sub-microsecond remainder still asks for one and the
             // loop cannot spin on a value that rounds to zero.
             $micros = (int) ceil($remaining * 1_000_000);
-            if ($onBeat !== null && $micros > self::BEAT_SLICE_MICROSECONDS) {
-                $micros = self::BEAT_SLICE_MICROSECONDS;
+            $beatSliceMicros = (int) round(self::BEAT_SLICE_SECONDS * 1_000_000);
+            if ($onBeat !== null && $micros > $beatSliceMicros) {
+                $micros = $beatSliceMicros;
             }
-            $sleeper($micros);
+            $sleeper($micros / 1_000_000);
             if ($onBeat === null) {
                 continue;
             }
@@ -152,8 +159,9 @@ final class Retry
      * {@see OperationCancelledException}.
      *
      * @param callable(): PromiseInterface $dial  One attempt; a throw counts as a failure
-     * @param null|callable(int, int, \Throwable): void $onRetry  (failedAttempt,
-     *        plannedDelayMs, failure) at scheduling time. Advisory: throws are swallowed.
+     * @param null|callable(int, float, \Throwable): void $onRetry  (failedAttempt,
+     *        plannedDelaySeconds, failure) at scheduling time. Advisory: throws
+     *        are swallowed.
      */
     public static function reconnect(
         callable $dial,
@@ -232,10 +240,10 @@ final class Retry
                     }
                     // The ladder plateau retry() applies: an uncapped Backoff would
                     // otherwise arm a redial timer days out. Reported clamped too.
-                    $delayMs = min($backoff->forAttempt($n), (int) (self::MAX_BACKOFF_SECONDS * 1000));
+                    $delaySeconds = min($backoff->forAttempt($n), self::MAX_BACKOFF_SECONDS);
                     if ($onRetry !== null) {
                         try {
-                            $onRetry($n, $delayMs, $failure);
+                            $onRetry($n, $delaySeconds, $failure);
                         } catch (\Throwable) {
                             // Advisory hook.
                         }
@@ -247,7 +255,7 @@ final class Retry
                     if ($done) {
                         return;
                     }
-                    $timer = $loop->addTimer($delayMs / 1000, static function () use (&$attempt, $n): void {
+                    $timer = $loop->addTimer($delaySeconds, static function () use (&$attempt, $n): void {
                         $attempt($n + 1);
                     });
                 },

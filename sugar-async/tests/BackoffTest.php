@@ -12,73 +12,74 @@ final class BackoffTest extends TestCase
 {
     public function testCeilingDoublesFromBaseAndCaps(): void
     {
-        $b = Backoff::new(500, 2.0, 4000);
+        $b = Backoff::new(0.5, 2.0, 4.0);
         $seq = array_map($b->forAttempt(...), [1, 2, 3, 4, 5, 6]);
         // Byte-compatible with TransientFailure: 0.5s * 2^(n-1), capped.
-        $this->assertSame([500, 1000, 2000, 4000, 4000, 4000], $seq);
-        $this->assertSame(0, $b->forAttempt(0));
+        $this->assertSame([0.5, 1.0, 2.0, 4.0, 4.0, 4.0], $seq);
+        $this->assertSame(0.0, $b->forAttempt(0));
     }
 
     public function testRemoteSessionHostScheduleIs1BasedShift(): void
     {
-        $b = Backoff::new(250, 2.0, 4000);
-        $this->assertSame([250, 500, 1000, 2000, 4000, 4000], array_map(fn (int $a) => $b->forAttempt($a + 1), [0, 1, 2, 3, 4, 5]));
+        $b = Backoff::new(0.25, 2.0, 4.0);
+        $this->assertSame([0.25, 0.5, 1.0, 2.0, 4.0, 4.0], array_map(fn (int $a) => $b->forAttempt($a + 1), [0, 1, 2, 3, 4, 5]));
     }
 
     public function testFixedTickFactorOne(): void
     {
-        $b = Backoff::new(50, 1.0);
-        $this->assertSame([50, 50, 50], [$b->forAttempt(1), $b->forAttempt(2), $b->forAttempt(3)]);
+        $b = Backoff::new(0.05, 1.0);
+        $this->assertSame([0.05, 0.05, 0.05], [$b->forAttempt(1), $b->forAttempt(2), $b->forAttempt(3)]);
     }
 
     public function testUncappedHugeAttemptSaturates(): void
     {
-        $this->assertSame(PHP_INT_MAX, Backoff::new(500)->forAttempt(2000));
+        // Past float range the doubling ladder overflows to INF — the honest
+        // "never" every consumer clamps away (plateau, budget, deadline).
+        $this->assertSame(INF, Backoff::new(0.5)->forAttempt(2000));
     }
 
     public function testFullJitterDrawsOverZeroToCeilingAndClamps(): void
     {
         $seen = [];
-        $b = Backoff::new(500, 2.0, 4000)->withJitter(function (int $max) use (&$seen): int {
+        $b = Backoff::new(0.5, 2.0, 4.0)->withJitter(function (float $max) use (&$seen): float {
             $seen[] = $max;
-            return $max + 999;
+            return $max + 0.999;
         });
-        $this->assertSame(1000, $b->forAttempt(2), 'rng over the ceiling is clamped');
-        $this->assertSame([1000], $seen);
-        $this->assertSame(0, $b->withJitter(static fn (int $m): int => -5)->forAttempt(2));
-        $this->assertSame(0, $b->withJitter(static fn (int $m): int => 0)->forAttempt(3));
-        $this->assertSame(1000, $b->ceiling(2), 'ceiling stays deterministic');
+        $this->assertSame(1.0, $b->forAttempt(2), 'rng over the ceiling is clamped');
+        $this->assertSame([1.0], $seen);
+        $this->assertSame(0.0, $b->withJitter(static fn (float $m): float => -5.0)->forAttempt(2));
+        $this->assertSame(0.0, $b->withJitter(static fn (float $m): float => 0.0)->forAttempt(3));
+        $this->assertSame(1.0, $b->ceiling(2), 'ceiling stays deterministic');
     }
 
     public function testDefaultJitterStaysInRange(): void
     {
-        $b = Backoff::new(100, 2.0, 800)->withJitter();
+        $b = Backoff::new(0.1, 2.0, 0.8)->withJitter();
         for ($i = 0; $i < 200; $i++) {
             $d = $b->forAttempt(3);
-            $this->assertGreaterThanOrEqual(0, $d);
-            $this->assertLessThanOrEqual(400, $d);
+            $this->assertGreaterThanOrEqual(0.0, $d);
+            $this->assertLessThanOrEqual(0.4, $d);
         }
     }
 
     public function testWithoutJitterRestoresCeiling(): void
     {
-        $b = Backoff::new(100)->withJitter(static fn (int $m): int => 1)->withoutJitter();
-        $this->assertSame(200, $b->forAttempt(2));
+        $b = Backoff::new(0.1)->withJitter(static fn (float $m): float => 0.001)->withoutJitter();
+        $this->assertSame(0.2, $b->forAttempt(2));
     }
 
     public function testServerHintWinsUnjitteredAndUncapped(): void
     {
-        $b = Backoff::new(500, 2.0, 1000)->withJitter(static fn (int $m): int => 0)->serverHint(7.25);
-        $this->assertSame(7250, $b->forAttempt(1));
-        $this->assertSame(7250, $b->forAttempt(9));
-        $this->assertSame(7.25, $b->secondsForAttempt(1));
-        $this->assertSame(0, $b->serverHint(0.0)->forAttempt(1), 'hint of 0 means retry now');
-        $this->assertSame(0, $b->serverHint(null)->forAttempt(1), 'cleared hint falls back to the jitter draw');
+        $b = Backoff::new(0.5, 2.0, 1.0)->withJitter(static fn (float $m): float => 0.0)->serverHint(7.25);
+        $this->assertSame(7.25, $b->forAttempt(1), 'the hint is already the family unit: seconds');
+        $this->assertSame(7.25, $b->forAttempt(9));
+        $this->assertSame(0.0, $b->serverHint(0.0)->forAttempt(1), 'hint of 0 means retry now');
+        $this->assertSame(0.0, $b->serverHint(null)->forAttempt(1), 'cleared hint falls back to the jitter draw');
     }
 
     public function testAttemptsNullRetriesForever(): void
     {
-        $b = Backoff::new(10);
+        $b = Backoff::new(0.01);
         $this->assertTrue($b->allows(1_000_000));
         $three = $b->withAttempts(3);
         $this->assertSame([true, true, false], [$three->allows(1), $three->allows(2), $three->allows(3)]);
@@ -87,9 +88,9 @@ final class BackoffTest extends TestCase
 
     public function testImmutable(): void
     {
-        $a = Backoff::new(10);
+        $a = Backoff::new(0.01);
         $a->withJitter()->serverHint(1.0)->withAttempts(2);
-        $this->assertSame(20, $a->forAttempt(2));
+        $this->assertSame(0.02, $a->forAttempt(2));
         $this->assertTrue($a->allows(5));
     }
 
@@ -105,10 +106,10 @@ final class BackoffTest extends TestCase
         return [
             'zero base' => [static fn () => Backoff::new(0)],
             'nan base' => [static fn () => Backoff::new(NAN)],
-            'shrinking factor' => [static fn () => Backoff::new(1, 0.5)],
-            'negative cap' => [static fn () => Backoff::new(1, 2.0, -1)],
-            'negative hint' => [static fn () => Backoff::new(1)->serverHint(-1.0)],
-            'zero attempts' => [static fn () => Backoff::new(1)->withAttempts(0)],
+            'shrinking factor' => [static fn () => Backoff::new(0.001, 0.5)],
+            'negative cap' => [static fn () => Backoff::new(0.001, 2.0, -0.001)],
+            'negative hint' => [static fn () => Backoff::new(0.001)->serverHint(-1.0)],
+            'zero attempts' => [static fn () => Backoff::new(0.001)->withAttempts(0)],
         ];
     }
 
@@ -170,11 +171,11 @@ final class BackoffTest extends TestCase
 
     public function testEveryWitherCarriesEveryFieldItDoesNotName(): void
     {
-        $gen = static fn (int $m): int => 1;
-        $other = static fn (int $m): int => 2;
+        $gen = static fn (float $m): float => 1.0;
+        $other = static fn (float $m): float => 2.0;
         // Every slot distinct, including the same-typed adjacent pair, so a swap
         // shows up as a changed value rather than as a passing equality.
-        $seed = Backoff::new(125.5, 3.0, 9000)->withJitter($gen)->serverHint(4.5)->withAttempts(7);
+        $seed = Backoff::new(0.1255, 3.0, 9.0)->withJitter($gen)->serverHint(4.5)->withAttempts(7);
         $before = self::fields($seed);
 
         $cases = [
@@ -212,17 +213,34 @@ final class BackoffTest extends TestCase
         $this->assertTrue($type->allowsNull());
     }
 
+    public function testUnitLawIsSecondsFloat(): void
+    {
+        // sa-S10 (sugar-async-014): the footgun this step removes — `new
+        // Backoff(2.0)` read as "2 ms" and stalled a caller 2000× its
+        // intent. The public knobs are seconds now, so the same literal
+        // waits two seconds, and the accessors say so in their names.
+        $b = Backoff::new(2.0);
+        $this->assertSame(2.0, $b->baseSeconds);
+        $this->assertSame(2.0, $b->ceiling(1));
+        $this->assertSame(2.0, $b->forAttempt(1));
+        $this->assertSame(4.0, $b->forAttempt(2));
+        $this->assertFalse(
+            method_exists(Backoff::class, 'secondsForAttempt'),
+            'a seconds twin of a seconds method is the split unit wearing two names',
+        );
+    }
+
     public function testWithoutJitterPreservesTheCallerSeededGenerator(): void
     {
         $draws = [];
-        $gen = static function (int $m) use (&$draws): int {
+        $gen = static function (float $m) use (&$draws): float {
             $draws[] = $m;
-            return 3;
+            return 0.003;
         };
-        $b = Backoff::new(100, 2.0, 4000)->withJitter($gen)->withoutJitter();
+        $b = Backoff::new(0.1, 2.0, 4.0)->withJitter($gen)->withoutJitter();
 
         $this->assertFalse($b->jitter);
-        $this->assertSame(200, $b->forAttempt(2), 'jitter off waits the ceiling');
+        $this->assertSame(0.2, $b->forAttempt(2), 'jitter off waits the ceiling');
         $this->assertSame([], $draws, 'a disabled schedule must not consult the generator');
         $this->assertSame(
             $gen,
@@ -231,7 +249,7 @@ final class BackoffTest extends TestCase
         );
 
         // Preserved means usable: the same handle re-armed draws the same way.
-        $this->assertSame(3, $b->withJitter($gen)->forAttempt(2));
+        $this->assertSame(0.003, $b->withJitter($gen)->forAttempt(2));
         // And the CSPRNG reset is an explicit call-site act, not a side effect.
         $this->assertNull(self::rng($b->withJitter()));
     }
@@ -239,28 +257,28 @@ final class BackoffTest extends TestCase
     public function testAnyCallableIsNormalisedIntoTheTypedSlot(): void
     {
         $host = new class () {
-            public function draw(int $max): int
+            public function draw(float $max): float
             {
-                return (int) floor($max / 4);
+                return $max / 4;
             }
         };
-        $b = Backoff::new(100)->withJitter([$host, 'draw']);
+        $b = Backoff::new(0.1)->withJitter([$host, 'draw']);
 
         $this->assertInstanceOf(
             \Closure::class,
             self::rng($b),
             'the public knob stays ?callable; the typed slot holds a Closure',
         );
-        $this->assertSame(50, $b->forAttempt(2), 'a quarter of the 200 ms ceiling');
+        $this->assertSame(0.05, $b->forAttempt(2), 'a quarter of the 0.2 s ceiling');
     }
 
     /** @return array<string, mixed> every carrier slot, the private one included */
     private static function fields(Backoff $b): array
     {
         return [
-            'baseMs' => $b->baseMs,
+            'baseSeconds' => $b->baseSeconds,
             'factor' => $b->factor,
-            'capMs' => $b->capMs,
+            'capSeconds' => $b->capSeconds,
             'jitter' => $b->jitter,
             'hintSeconds' => $b->hintSeconds,
             'attempts' => $b->attempts,

@@ -136,7 +136,7 @@ final class SynchronousLoopTest extends TestCase
 
                 return $attempts < 3 ? null : 'done';
             },
-            Backoff::new(250.0, 1.0),
+            Backoff::new(0.25, 1.0),
             null,
             $loop,
         )->then(
@@ -173,7 +173,7 @@ final class SynchronousLoopTest extends TestCase
 
                 return null;
             },
-            Backoff::new(1000.0, 1.0),
+            Backoff::new(1.0, 1.0),
             null,
             $loop,
         )->then(null, static function (\Throwable $e) use (&$error): void {

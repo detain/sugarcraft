@@ -1105,9 +1105,9 @@ final class RemoteSessionHost
     private static function redialLadder(): Backoff
     {
         return Backoff::new(
-            self::RECONNECT_BASE_DELAY_SECONDS * 2000.0,
+            self::RECONNECT_BASE_DELAY_SECONDS * 2.0,
             2.0,
-            (int) (self::RECONNECT_MAX_DELAY_SECONDS * 1000),
+            self::RECONNECT_MAX_DELAY_SECONDS,
         )->withAttempts(self::RECONNECT_MAX_ATTEMPTS);
     }
 

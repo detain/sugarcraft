@@ -362,7 +362,7 @@ final class ProgressLoopTest extends TestCase
         self::assertSame(2, $beats, 'the watchdog is fed on both tolerated failures and not on the throw');
     }
 
-    public function testASubMillisecondCadenceFloorsAtOneMillisecondPerPause(): void
+    public function testASubMillisecondCadenceIsPacedAtItsExactInterval(): void
     {
         $beats = 0;
         $done = 0;
@@ -382,7 +382,7 @@ final class ProgressLoopTest extends TestCase
             },
         );
 
-        self::assertSame([0.001], $sleeps, 'the millisecond backoff base floors at 1 ms, so the pause never rounds to zero');
+        self::assertSame([0.0004], $sleeps, 'Backoff holds seconds as floats: the sub-millisecond interval reaches the sleeper exact, with no ms floor to round it up');
     }
 
     public function testCancelDuringAFlappingReadoutReturnsTheDoneSummaryWithoutAPause(): void
@@ -403,11 +403,11 @@ final class ProgressLoopTest extends TestCase
         self::assertSame(1, $beats, 'the watchdog is fed on the tolerated failure before the cancel is honored');
     }
 
-    public function testANonMillisecondIntervalIsPacedAtItsRoundedWholeMillisecond(): void
+    public function testANonMillisecondIntervalIsPacedAtItsExactFloat(): void
     {
-        // Backoff holds whole milliseconds: 0.2505 s rounds to 251 ms, so the
-        // sleeper receives 0.251 and not the exact float. Pinned so the
-        // quantization stays a documented behavior rather than a drift.
+        // Backoff holds seconds as floats (sa-S10): 0.2505 s reaches the
+        // sleeper as 0.2505, not a millisecond-rounded stand-in. Pinned so
+        // the exactness stays a documented behavior rather than a drift.
         $done = 0;
         $sleeps = [];
         ProgressLoop::run(
@@ -424,7 +424,7 @@ final class ProgressLoopTest extends TestCase
             },
         );
 
-        self::assertSame([0.251], $sleeps);
+        self::assertSame([0.2505], $sleeps);
     }
 
     public function testAnIntervalAboveThePollCeilingIsRefusedUpFront(): void

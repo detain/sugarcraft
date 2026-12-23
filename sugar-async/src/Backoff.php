@@ -10,9 +10,11 @@ use SugarCraft\Core\Concerns\Mutable;
  * One pure backoff law: exponential ceiling, optional full jitter, and a
  * server-supplied hint that outranks both.
  *
- * The schedule is a CEILING — `min(capMs, baseMs * factor^(n-1))` — and
- * {@see withJitter()} turns what a caller actually waits into a uniform draw
- * over `[0, ceiling]` ("full jitter": the draw, not a +/- band, is what
+ * The whole Retry/Backoff family speaks one public unit — SECONDS, as a
+ * float — and this class is its schedule. The law is a CEILING —
+ * `min(capSeconds, baseSeconds * factor^(n-1))` — and {@see withJitter()}
+ * turns what a caller actually waits into a uniform draw over
+ * `[0, ceiling]` ("full jitter": the draw, not a +/- band, is what
  * decorrelates a fleet retrying in lockstep). A {@see serverHint()} (a
  * `Retry-After`) wins outright and is NEVER jittered: the server named the
  * instant it wants us back, and jittering below it would be a rude retry while
@@ -22,10 +24,10 @@ use SugarCraft\Core\Concerns\Mutable;
  * Callers that count from zero pass `$n + 1`.
  *
  * Pure means no clock, no sleep, no loop: the draw source is an injectable
- * `callable(int $max): int`, so a test pins the edges without touching a seed.
- * {@see AsyncOps::retry()} keeps its own seconds/fraction jitter for
- * compatibility; this is the law new seats (provider retry, redial, budget
- * polls) share.
+ * `callable(float $ceilingSeconds): float`, so a test pins the edges without
+ * touching a seed. {@see AsyncOps::retry()} keeps its own seconds/fraction
+ * jitter for compatibility; this is the law new seats (provider retry, redial,
+ * budget polls) share.
  *
  * Seven positional inputs, and two of them are adjacent same-typed nullables
  * (`?float $hintSeconds`, `?int $attempts`): past that arity a hand-replicated
@@ -49,12 +51,12 @@ final class Backoff
     private readonly ?\Closure $rng;
 
     /**
-     * @param (callable(int): int)|null $rng
+     * @param (callable(float): float)|null $rng
      */
     private function __construct(
-        public readonly float $baseMs,
+        public readonly float $baseSeconds,
         public readonly float $factor,
-        public readonly ?int $capMs,
+        public readonly ?float $capSeconds,
         public readonly bool $jitter,
         public readonly ?float $hintSeconds,
         public readonly ?int $attempts,
@@ -64,32 +66,32 @@ final class Backoff
     }
 
     /**
-     * @param float $baseMs  Ceiling of the wait after the first failure (ms, > 0)
+     * @param float $baseSeconds  Ceiling of the wait after the first failure (seconds, > 0)
      * @param float $factor  Growth per further failure (>= 1; 1.0 is a fixed tick)
-     * @param int|null $capMs  Ceiling of the ceiling; null is uncapped
+     * @param float|null $capSeconds  Ceiling of the ceiling; null is uncapped
      */
-    public static function new(float $baseMs, float $factor = 2.0, ?int $capMs = null): self
+    public static function new(float $baseSeconds, float $factor = 2.0, ?float $capSeconds = null): self
     {
-        if ($baseMs <= 0 || !is_finite($baseMs)) {
-            throw new \InvalidArgumentException('Base must be a positive finite number of milliseconds');
+        if ($baseSeconds <= 0 || !is_finite($baseSeconds)) {
+            throw new \InvalidArgumentException('Base must be a positive finite number of seconds');
         }
         if ($factor < 1.0 || !is_finite($factor)) {
             throw new \InvalidArgumentException('Factor must be a finite number >= 1');
         }
-        if ($capMs !== null && $capMs < 0) {
+        if ($capSeconds !== null && $capSeconds < 0) {
             throw new \InvalidArgumentException('Cap must be >= 0 when set');
         }
 
-        return new self($baseMs, $factor, $capMs, false, null, null, null);
+        return new self($baseSeconds, $factor, $capSeconds, false, null, null, null);
     }
 
     /**
      * Wait a uniform draw over `[0, ceiling]` instead of the ceiling itself.
      *
-     * @param (callable(int): int)|null $rng  Draw source: given the ceiling in
-     *        ms, returns an int. Clamped into `[0, ceiling]` whatever it
-     *        returns. Null draws via random_int() (CSPRNG — does not touch
-     *        mt_srand() state).
+     * @param (callable(float): float)|null $rng  Draw source: given the ceiling
+     *        in seconds, returns a float. Clamped into `[0, ceiling]` whatever
+     *        it returns. Null draws uniformly over the ceiling from random_int()
+     *        (CSPRNG — does not touch mt_srand() state).
      */
     public function withJitter(?callable $rng = null): self
     {
@@ -114,8 +116,8 @@ final class Backoff
     /**
      * The server's own instruction (seconds, e.g. a parsed Retry-After). While
      * set, {@see forAttempt()} returns it un-jittered and un-capped by
-     * $capMs — clamping a server's instruction is the caller's policy, applied
-     * before it gets here. Null clears it.
+     * $capSeconds — clamping a server's instruction is the caller's policy,
+     * applied before it gets here. Null clears it.
      */
     public function serverHint(?float $seconds): self
     {
@@ -148,47 +150,43 @@ final class Backoff
         return $this->attempts === null || $n < $this->attempts;
     }
 
-    /** The deterministic ceiling after the $n-th failure, ms. 0 for $n < 1. */
-    public function ceiling(int $n): int
+    /** The deterministic ceiling after the $n-th failure, seconds. 0.0 for $n < 1. */
+    public function ceiling(int $n): float
     {
         if ($n < 1) {
-            return 0;
+            return 0.0;
         }
-        $raw = $this->baseMs * ($this->factor ** ($n - 1));
-        if ($this->capMs !== null) {
-            $raw = min($raw, (float) $this->capMs);
+        $raw = $this->baseSeconds * ($this->factor ** ($n - 1));
+        if ($this->capSeconds !== null) {
+            $raw = min($raw, $this->capSeconds);
         }
 
-        // Past PHP_INT_MAX the float cast is undefined; an uncapped schedule
-        // that large is already "never".
-        return $raw >= PHP_INT_MAX ? PHP_INT_MAX : (int) round($raw);
+        // Past float range the ladder has overflowed to INF; an uncapped
+        // schedule that large is already "never", and INF says so to every
+        // consumer (a loop timer or a budget clamp) without a magic int.
+        return $raw;
     }
 
     /**
-     * How long to wait after the $n-th failure, in whole milliseconds: the
-     * server hint if one is set, else the ceiling — drawn down by full jitter
-     * when enabled.
+     * How long to wait after the $n-th failure, in seconds: the server hint if
+     * one is set, else the ceiling — drawn down by full jitter when enabled.
      */
-    public function forAttempt(int $n): int
+    public function forAttempt(int $n): float
     {
         if ($this->hintSeconds !== null) {
-            return (int) round($this->hintSeconds * 1000);
+            return $this->hintSeconds;
         }
 
         $ceiling = $this->ceiling($n);
-        if (!$this->jitter || $ceiling <= 0) {
+        if (!$this->jitter || $ceiling <= 0.0) {
             return $ceiling;
         }
         if ($this->rng !== null) {
-            return max(0, min($ceiling, (int) ($this->rng)($ceiling)));
+            return max(0.0, min($ceiling, (float) ($this->rng)($ceiling)));
         }
 
-        return random_int(0, $ceiling);
-    }
-
-    /** {@see forAttempt()} in seconds. */
-    public function secondsForAttempt(int $n): float
-    {
-        return $this->forAttempt($n) / 1000;
+        // Uniform float draw over [0, ceiling] from the CSPRNG int source,
+        // the same idiom Retry::jitteredBackoff() uses for its band jitter.
+        return $ceiling * (random_int(0, PHP_INT_MAX) / PHP_INT_MAX);
     }
 }

@@ -440,10 +440,10 @@ final class AttachResumeTest extends TestCase
         return $server;
     }
 
-    /** The production ladder's shape with millisecond rungs, so a budget spends in milliseconds. */
+    /** The production ladder's shape with sub-second rungs, so a budget spends fast. */
     private static function fastLadder(): Backoff
     {
-        return Backoff::new(5.0, 1.0)->withAttempts(RemoteSessionHost::RECONNECT_MAX_ATTEMPTS);
+        return Backoff::new(0.005, 1.0)->withAttempts(RemoteSessionHost::RECONNECT_MAX_ATTEMPTS);
     }
 
     /**

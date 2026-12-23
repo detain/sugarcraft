@@ -24,11 +24,11 @@ final class BackoffUnificationTest extends TestCase
     public function testProviderLadderIsTheBackoffCeilingScheduleInMicroseconds(): void
     {
         $config = ['providerRetryAttempts' => 5, 'providerRetryBaseBackoffMs' => 500];
-        $ladder = Backoff::new(500.0, 2.0);
+        $ladder = Backoff::new(0.5, 2.0);
         $seen = [];
         for ($n = 1; $n <= 4; $n++) {
             $seen[] = TransientFailure::backoffMicroseconds($n, $config);
-            self::assertSame($ladder->ceiling($n) * 1000, $seen[$n - 1]);
+            self::assertSame((int) round($ladder->ceiling($n) * 1_000_000), $seen[$n - 1]);
         }
         self::assertSame([500_000, 1_000_000, 2_000_000, 4_000_000], $seen);
         self::assertSame(0, TransientFailure::backoffMicroseconds(5, $config), 'the last attempt owes nothing');

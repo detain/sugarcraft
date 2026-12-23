@@ -710,7 +710,7 @@ final class RpcClient
         }
 
         $this->retryCount++;
-        $seconds = $backoff->secondsForAttempt($this->retryCount);
+        $seconds = $backoff->forAttempt($this->retryCount);
         $this->log('info', 'Reconnect attempt ' . $this->retryCount . ' in ' . $seconds . 's');
 
         $this->reconnectTimer = $this->loop->addTimer($seconds, function (): void {

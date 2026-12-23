@@ -301,11 +301,13 @@ final readonly class ShellSend implements Tool, AcceptsShellOwner, BuildsFromCat
         }
         // S-P06 (R9): the fixed-tick bounded wait is sugar-async's Retry::bounded
         // over a factor-1.0 Backoff (a constant tick, no growth, no jitter).
+        // The tool's budget and tick are ms-shaped by its own schema; the
+        // family speaks seconds-float, so they convert at this edge.
         return (bool) Retry::bounded(
             static fn(): bool => self::pidRecorded($pidPath),
             static fn(mixed $ready): bool => $ready === false,
-            self::RELAY_ATTACH_BUDGET_MS,
-            Backoff::new((float) self::RELAY_ATTACH_TICK_MS, 1.0),
+            self::RELAY_ATTACH_BUDGET_MS / 1000.0,
+            Backoff::new(self::RELAY_ATTACH_TICK_MS / 1000.0, 1.0),
         );
     }
 
@@ -350,7 +352,7 @@ final readonly class ShellSend implements Tool, AcceptsShellOwner, BuildsFromCat
 
         return Poll::until(
             static fn (): ?bool => self::relayAttached($row) ? true : null,
-            Backoff::new((float) self::RELAY_ATTACH_TICK_MS, 1.0)->withAttempts($attempts),
+            Backoff::new(self::RELAY_ATTACH_TICK_MS / 1000.0, 1.0)->withAttempts($attempts),
             null,
             $loop,
         )->then(
@@ -395,8 +397,8 @@ final readonly class ShellSend implements Tool, AcceptsShellOwner, BuildsFromCat
             fn(): array => $this->typedSend($id, $decoded),
             fn(mixed $answer): bool => $answer['ok'] !== true
                 && $this->isRelayAttachWindow((string) ($answer['error'] ?? '')),
-            self::RELAY_ATTACH_BUDGET_MS,
-            Backoff::new((float) self::RELAY_ATTACH_TICK_MS, 1.0),
+            self::RELAY_ATTACH_BUDGET_MS / 1000.0,
+            Backoff::new(self::RELAY_ATTACH_TICK_MS / 1000.0, 1.0),
         );
     }
 

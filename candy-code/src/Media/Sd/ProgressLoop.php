@@ -86,9 +86,9 @@ final class ProgressLoop
         $wantsPreview = $onPreviewFrame !== null;
 
         // One poll per attempt; Poll::until paces the attempts on the
-        // synchronous loop. Backoff holds whole milliseconds, so each pause is
-        // the interval rounded to the nearest ms (floored at 1 ms): a 0.2505 s
-        // interval reaches the sleeper as 0.251 s, not the exact float.
+        // synchronous loop. Backoff holds seconds as floats, so each pause is
+        // the interval exactly: a 0.2505 s interval reaches the sleeper as
+        // 0.2505 s, not a millisecond-rounded stand-in.
         $attempt = static function () use (
             $c,
             $heartbeat,
@@ -154,7 +154,7 @@ final class ProgressLoop
         $error = null;
         Poll::until(
             $attempt,
-            Backoff::new((float) max(1, (int) round($intervalSeconds * 1000)), 1.0),
+            Backoff::new($intervalSeconds, 1.0),
             null,
             $loop,
         )->then(

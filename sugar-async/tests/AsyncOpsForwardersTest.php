@@ -19,10 +19,10 @@ final class AsyncOpsForwardersTest extends TestCase
         $out = AsyncOps::retryBounded(
             static function () use (&$n): int { return ++$n; },
             static fn (int $v): bool => $v < 3,
-            1000,
-            Backoff::new(1.0, 1.0)->withoutJitter(),
+            1.0,
+            Backoff::new(0.001, 1.0)->withoutJitter(),
             null,
-            static function (int $micros): void {},
+            static function (float $seconds): void {},
         );
         self::assertSame(3, $out);
     }
@@ -32,8 +32,8 @@ final class AsyncOpsForwardersTest extends TestCase
         $slept = 0;
         $t = 0.0;
         AsyncOps::nap(
-            500,
-            static function (int $m) use (&$slept, &$t): void { $slept += $m; $t += $m / 1e6; },
+            0.0005,
+            static function (float $s) use (&$slept, &$t): void { $us = (int) round($s * 1e6); $slept += $us; $t += $us / 1e6; },
             static function () use (&$t): float { return $t; },
         );
         self::assertSame(500, $slept);
@@ -44,7 +44,7 @@ final class AsyncOpsForwardersTest extends TestCase
         $result = null;
         AsyncOps::reconnect(
             static fn () => resolve('up'),
-            Backoff::new(1.0)->withoutJitter(),
+            Backoff::new(0.001)->withoutJitter(),
             null,
             Loop::get(),
         )->then(static function (mixed $v) use (&$result): void { $result = $v; });
