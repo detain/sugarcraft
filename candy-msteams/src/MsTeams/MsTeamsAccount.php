@@ -455,7 +455,7 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
         $actor = ['userId' => $authorId, 'name' => (string) ($from['name'] ?? $authorId)];
         if ($this->door === null) {
             $this->takeMessage($activity, $isMention, $actor);
-        } elseif (Commands::parseText($content) !== null || $this->withoutMentions($content) !== '' || self::attachmentsOf($activity) !== []) {
+        } elseif (Commands::parseText($content, $this->door !== null) !== null || $this->withoutMentions($content) !== '' || self::attachmentsOf($activity) !== []) {
             // What is written in the room while the sender is looked up belongs to the next message.
             $seen = $this->ambientWindow()?->lastId() ?? 0;
             $this->door->enterInOrder(
@@ -509,7 +509,7 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
             'tenantId' => (string) ($activity['conversation']['tenantId'] ?? ''),
         ];
 
-        $command = Commands::parseText($content);
+        $command = Commands::parseText($content, $this->door !== null);
         if ($command !== null) {
             if ($command['name'] === 'pair' && $this->door === null) {
                 $this->handlePairCommand($ref, (array) $command['args'], $authorId, $isDm);
@@ -780,7 +780,7 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
             // An approver must reach /pair before anyone is paired, or no pairing could ever be approved.
             return true;
         }
-        if ($this->door !== null && (Commands::parseText($content)['name'] ?? '') === 'pair') {
+        if ($this->door !== null && (Commands::parseText($content, $this->door !== null)['name'] ?? '') === 'pair') {
             return true; // The same with access control on, where the sender's policy says who approves.
         }
         if (\trim($content) === '') {

@@ -273,7 +273,8 @@ abstract class ConversationRouterCore
     /**
      * Whether the sender may use a command that is answered here and not by the host, by their
      * policy; tells them if not. What the host judges itself is always passed on: `/stop`, since
-     * everybody may stop their own turn, and `/approve`.
+     * everybody may stop their own turn, and `/approve`. Every policy lists `/help`, `/whoami`
+     * and `/status`.
      *
      * @param array<string,mixed> $ref
      */
@@ -290,7 +291,7 @@ abstract class ConversationRouterCore
             return false;
         }
         $may = match (true) {
-            \in_array($name, ['stop', 'approve'], true), \in_array($name, $this->commandsForAll(), true) => true,
+            \in_array($name, ['stop', 'approve'], true) => true,
             // Who lets others in decides for everybody, like an answer that lasts.
             $name === 'pair' => $speaker->mayUse($name) && $speaker->approvesAll(),
             default => $speaker->mayUse($name),
@@ -301,12 +302,6 @@ abstract class ConversationRouterCore
         }
 
         return $may;
-    }
-
-    /** @return list<string> commands of the bundle that everybody who is let in may use */
-    protected function commandsForAll(): array
-    {
-        return [];
     }
 
     /**

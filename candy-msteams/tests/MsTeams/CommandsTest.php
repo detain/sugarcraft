@@ -17,6 +17,7 @@ final class CommandsTest extends TestCase
     public function testTheRosterIsTheSharedVocabulary(): void
     {
         self::assertSame(['new', 'stop', 'approve', 'queue', 'model', 'pair'], Commands::ROSTER);
+        self::assertSame(['whoami'], Commands::ACCESS_ONLY);
     }
 
     public function testBareCommandsParseWithTheirArgs(): void

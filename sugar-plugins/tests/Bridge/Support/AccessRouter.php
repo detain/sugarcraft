@@ -11,11 +11,6 @@ use SugarCraft\Plugins\Bridge\ProgressLine;
 /** A router whose bundle has texts for access control, as their names. */
 final class AccessRouter extends PlainRouter
 {
-    protected function commandsForAll(): array
-    {
-        return ['whoami'];
-    }
-
     protected function sayAccess(PlatformFace $channel, array $ref, AccessLine $line, array $params = [], ?ProgressLine $progress = null): void
     {
         $this->deliver($channel, $ref, \implode(' ', ['access', $line->value, ...\array_values($params)]));

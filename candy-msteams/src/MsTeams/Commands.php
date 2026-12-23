@@ -28,6 +28,9 @@ final class Commands
      */
     public const TEAMS_EXTRA = ['help', 'status', 'cost'];
 
+    /** Words that mean something only with access control on; without it they are ordinary text. */
+    public const ACCESS_ONLY = ['whoami'];
+
     /** One line per command the bundle answers, in the order /help lists them. */
     public const HELP = [
         'help' => 'channels.msteams.help.cmd.help',
@@ -46,9 +49,11 @@ final class Commands
      * `<at>Name</at>` mention markup (Teams delivers the bot mention as
      * inline markup in the activity text for some clients).
      *
+     * @param bool $hasAccessControl whether {@see ACCESS_ONLY} counts
+     *
      * @return array{name: string, args: list<string>}|null
      */
-    public static function parseText(string $content): ?array
+    public static function parseText(string $content, bool $hasAccessControl = false): ?array
     {
         $text = \trim($content);
         // Strip every leading <at>…</at> token (with trailing whitespace).
@@ -61,18 +66,19 @@ final class Commands
             return null;
         }
         $name = \strtolower(\array_shift($words));
-        if (!\in_array($name, \array_merge(self::ROSTER, self::TEAMS_EXTRA), true)) {
+        if (!\in_array($name, \array_merge(self::ROSTER, self::TEAMS_EXTRA, $hasAccessControl ? self::ACCESS_ONLY : []), true)) {
             return null;
         }
 
         return ['name' => $name, 'args' => $words];
     }
 
-    /** The /help body (Teams markdown). Lists exactly what HELP names. */
-    public static function helpText(): string
+    /** The /help body (Teams markdown). Lists exactly what HELP names, and with access control on ACCESS_ONLY. */
+    public static function helpText(bool $hasAccessControl = false): string
     {
         $lines = [Lang::t('channels.msteams.help.heading')];
-        foreach (self::HELP as $name => $key) {
+        $commands = $hasAccessControl ? self::HELP + ['whoami' => 'channels.msteams.help.cmd.whoami'] : self::HELP;
+        foreach ($commands as $name => $key) {
             $description = Lang::t($key);
             $lines[] = \str_contains($description, '`') ? "- {$description}" : "- `/{$name}`: {$description}";
         }

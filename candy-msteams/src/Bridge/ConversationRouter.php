@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace CandyCode\Bundles\MsTeams\Bridge;
 
+use CandyCode\Bundles\MsTeams\Access\WhoAmI;
 use CandyCode\Bundles\MsTeams\Candy\ServeError;
 use CandyCode\Bundles\MsTeams\MsTeams\Commands;
 use CandyCode\Bundles\MsTeams\Support\Keys;
@@ -20,6 +21,7 @@ use SugarCraft\Plugins\Bridge\CommandLine;
 use SugarCraft\Plugins\Bridge\ConversationRouterCore;
 use SugarCraft\Plugins\Bridge\ProgressLine;
 use SugarCraft\Plugins\Bridge\ServeClient;
+use SugarCraft\Plugins\Bridge\Speaker;
 use SugarCraft\Plugins\Host\ApprovalRight;
 
 /**
@@ -29,7 +31,7 @@ use SugarCraft\Plugins\Host\ApprovalRight;
  * What is Teams-specific here: per-conversation delivery chains (a reply's
  * chunks stay ordered within one conversation, and a failed chunk does not
  * stop the rest), the StreamingFace placeholder path for the final reply,
- * the `/help`, `/status` and `/cost` commands, the proactive conversation
+ * the `/help`, `/status`, `/cost` and `/whoami` commands, the proactive conversation
  * memory the notify door reads, and the Teams session grammar with its
  * colon-encoded conversation ids. Approvals keep the core's roster and
  * binding walls.
@@ -100,7 +102,7 @@ final class ConversationRouter extends ConversationRouterCore
     }
 
     /**
-     * `/help`, `/status` and `/cost` are Teams commands; everything else is the core's.
+     * `/help`, `/status`, `/cost` and `/whoami` are Teams commands; everything else is the core's.
      *
      * @param array{name:string, args:list<string>} $command
      */
@@ -110,7 +112,7 @@ final class ConversationRouter extends ConversationRouterCore
         if (!$this->mayRunCommand($key, $ref, $name)) {
             return;
         }
-        if (!\in_array($name, ['help', 'status', 'cost'], true)) {
+        if (!\in_array($name, ['help', 'status', 'cost', 'whoami'], true)) {
             parent::runCommand($platform, $key, $ref, $command);
 
             return;
@@ -120,16 +122,19 @@ final class ConversationRouter extends ConversationRouterCore
             return;
         }
         if ($name === 'help') {
-            $this->deliver($channel, $ref, Commands::helpText());
+            $this->deliver($channel, $ref, Commands::helpText($this->hasAccessControl()));
+
+            return;
+        }
+        if ($name === 'whoami') {
+            $speaker = Speaker::in((array) ($ref['__actor'] ?? []));
+            if ($speaker !== null) {
+                $this->sayLiterally($channel, $ref, WhoAmI::text($speaker));
+            }
 
             return;
         }
         $this->sessionReport($channel, $key, $ref, $name);
-    }
-
-    protected function commandsForAll(): array
-    {
-        return ['help'];
     }
 
     /** @param array<string,string> $params */

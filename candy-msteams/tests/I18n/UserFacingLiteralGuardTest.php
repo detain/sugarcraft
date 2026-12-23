@@ -35,6 +35,8 @@ final class UserFacingLiteralGuardTest extends TestCase
         'MsTeams/MsTeamsAccount.php',
         'Bridge/ConversationRouter.php',
         'Access/AccessDoor.php',
+        'Access/WhoAmI.php',
+        'MsTeams/Commands.php',
     ];
 
     /**
