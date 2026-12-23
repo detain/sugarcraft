@@ -52,6 +52,20 @@ namespace SugarCraft\Core\Util;
  * after one byte-class scan; anything else costs three PCRE counting passes
  * that build no match arrays.
  *
+ * WHY THREE SCANS AND NOT ONE PASS (sugar-core-STEP-63, measured 2026-12-23):
+ * the consolidation the audit asks for — one named-group alternation over the
+ * three weight classes — was built, proved count-equivalent over every valid
+ * scalar value, and benched: it is 1.6-1.8x slower per call at every turn size
+ * from 200 B to 128 KB, and up to 4x slower on dense non-ASCII. JIT compiles
+ * each lone class into a tight sweep, while an alternation re-attempts two
+ * lookahead-carrying branches at every non-ASCII position and pays a string
+ * slot per match; and the quarter base count is an mb_strlen pass no form
+ * folds away. Leaving the matches argument out is the saving a "single pass"
+ * hands back — measured, the count-only form costs half of the same pattern
+ * with matches. tests/Util/TokenEstimateTest.php now pins the law as literal
+ * token counts and the per-codepoint/whole-string composition exhaustively, so
+ * a future rewrite is judged on bytes rather than on argument.
+ *
  * candy-code's ContextCompactor uses it too (audit 15b-13-rem), so the
  * compactor's tiers and Chat's estimate agree on non-Latin text.
  */
