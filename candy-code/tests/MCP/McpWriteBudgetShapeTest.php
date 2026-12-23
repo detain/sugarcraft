@@ -331,7 +331,12 @@ final class McpWriteBudgetShapeTest extends TestCase
             . "    %s\n"
             . "    if (\$c === '') { usleep(1000); }\n"
             . "}\n",
-            $receipt === null ? '' : sprintf('file_put_contents(%s, (string) $n);', var_export($receipt, true)),
+            $receipt === null ? '' : sprintf(
+                // Renamed into place: a count written over the last one can be read half old, half new.
+                'file_put_contents(%1$s, (string) $n); rename(%1$s, %2$s);',
+                var_export($receipt . '.tmp', true),
+                var_export($receipt, true),
+            ),
         )));
 
         $client = new ClaudeCodeMcpClient(PHP_BINARY, [$script]);

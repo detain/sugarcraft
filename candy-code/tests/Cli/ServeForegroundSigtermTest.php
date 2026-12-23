@@ -86,7 +86,8 @@ final class ServeForegroundSigtermTest extends TestCase
         $this->assertIsResource($proc);
 
         $running = true;
-        $deadline = \microtime(true) + 15.0;
+        // Long enough for a busy host, where the start alone has taken over 15 s.
+        $deadline = \microtime(true) + 45.0;
         while (\microtime(true) < $deadline && $running) {
             $running = \proc_get_status($proc)['running'];
             \usleep(25000);
@@ -116,7 +117,7 @@ final class ServeForegroundSigtermTest extends TestCase
         $this->assertIsResource($proc);
         \stream_set_blocking($pipes[2], false);
         $err = '';
-        $deadline = \microtime(true) + 20;
+        $deadline = \microtime(true) + 40;
         while (\microtime(true) < $deadline && !\str_contains($err, 'sign in:')) {
             $err .= (string) \fread($pipes[2], 8192);
             \usleep(50000);

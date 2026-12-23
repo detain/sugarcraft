@@ -513,6 +513,9 @@ final class CommandBackendTest extends TestCase
                 self::waitUntilGone($pid, 2.0),
                 "grandchild sleep (pid {$pid}) survived the cancel after its shell exited: the kill ladder lost the group",
             );
+            // On a busy host the promise can settle before the kill ladder has seen
+            // the group empty; its timer stays on the shared loop until then.
+            \React\EventLoop\Loop::get()->run();
         } finally {
             if ($pid > 1 && self::isLive($pid)) {
                 @posix_kill($pid, 9);
