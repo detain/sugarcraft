@@ -208,7 +208,7 @@ final class VersionTest extends TestCase
             $this->pharMintRefusal = sprintf(
                 'the archive maker child exited with code %d: %s',
                 $code,
-                mb_strimwidth($first === '' ? 'no stderr from the maker child' : $first, 0, 300, '\u{2026}')
+                mb_strimwidth($first === '' ? 'no stderr from the maker child' : $first, 0, 300, '…')
             );
 
             return null;
