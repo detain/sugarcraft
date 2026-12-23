@@ -226,7 +226,7 @@ final class ColorPicker implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     {
         $totalColors = count($this->palette);
 
-        return new self(
+        $next = new self(
             palette: $this->palette,
             selectedIndex: max(0, min($index, $totalColors - 1)),
             showHex: $this->showHex,
@@ -234,6 +234,9 @@ final class ColorPicker implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             selectedColor: $this->selectedColor,
             hoverColor: $this->hoverColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -241,7 +244,7 @@ final class ColorPicker implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withShowHex(bool $show): self
     {
-        return new self(
+        $next = new self(
             palette: $this->palette,
             selectedIndex: $this->selectedIndex,
             showHex: $show,
@@ -249,6 +252,9 @@ final class ColorPicker implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             selectedColor: $this->selectedColor,
             hoverColor: $this->hoverColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -256,7 +262,7 @@ final class ColorPicker implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withColumns(int $cols): self
     {
-        return new self(
+        $next = new self(
             palette: $this->palette,
             selectedIndex: $this->selectedIndex,
             showHex: $this->showHex,
@@ -264,6 +270,9 @@ final class ColorPicker implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             selectedColor: $this->selectedColor,
             hoverColor: $this->hoverColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -271,7 +280,7 @@ final class ColorPicker implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withSelectedColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             palette: $this->palette,
             selectedIndex: $this->selectedIndex,
             showHex: $this->showHex,
@@ -279,6 +288,9 @@ final class ColorPicker implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             selectedColor: $color,
             hoverColor: $this->hoverColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -286,7 +298,7 @@ final class ColorPicker implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withHoverColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             palette: $this->palette,
             selectedIndex: $this->selectedIndex,
             showHex: $this->showHex,
@@ -294,6 +306,9 @@ final class ColorPicker implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             selectedColor: $this->selectedColor,
             hoverColor: $color,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -303,7 +318,7 @@ final class ColorPicker implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withPalette(array $palette): self
     {
-        return new self(
+        $next = new self(
             palette: $palette,
             selectedIndex: $this->selectedIndex === null
                 ? null
@@ -313,5 +328,8 @@ final class ColorPicker implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             selectedColor: $this->selectedColor,
             hoverColor: $this->hoverColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

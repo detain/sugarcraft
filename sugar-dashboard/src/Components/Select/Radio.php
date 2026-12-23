@@ -135,7 +135,7 @@ final class Radio implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withSelectedIndex(int $index): self
     {
-        return new self(
+        $next = new self(
             options: $this->options,
             selectedIndex: max(0, min($index, count($this->options) - 1)),
             selectedColor: $this->selectedColor,
@@ -143,6 +143,9 @@ final class Radio implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             selectedChar: $this->selectedChar,
             unselectedChar: $this->unselectedChar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -152,7 +155,7 @@ final class Radio implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withOptions(array $options): self
     {
-        return new self(
+        $next = new self(
             options: $options,
             selectedIndex: min($this->selectedIndex, count($options) - 1),
             selectedColor: $this->selectedColor,
@@ -160,6 +163,9 @@ final class Radio implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             selectedChar: $this->selectedChar,
             unselectedChar: $this->unselectedChar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -167,7 +173,7 @@ final class Radio implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withSelectedColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             options: $this->options,
             selectedIndex: $this->selectedIndex,
             selectedColor: $color,
@@ -175,6 +181,9 @@ final class Radio implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             selectedChar: $this->selectedChar,
             unselectedChar: $this->unselectedChar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -182,7 +191,7 @@ final class Radio implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withUnselectedColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             options: $this->options,
             selectedIndex: $this->selectedIndex,
             selectedColor: $this->selectedColor,
@@ -190,6 +199,9 @@ final class Radio implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             selectedChar: $this->selectedChar,
             unselectedChar: $this->unselectedChar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -197,7 +209,7 @@ final class Radio implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withChars(string $selected, string $unselected): self
     {
-        return new self(
+        $next = new self(
             options: $this->options,
             selectedIndex: $this->selectedIndex,
             selectedColor: $this->selectedColor,
@@ -205,5 +217,8 @@ final class Radio implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             selectedChar: $selected,
             unselectedChar: $unselected,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

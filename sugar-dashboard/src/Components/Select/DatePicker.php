@@ -251,7 +251,7 @@ final class DatePicker implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         $daysInMonth = (int) date('t', strtotime(sprintf('%04d-%02d-01', $year, $month)));
         $selectedDay = min($this->selectedDay, $daysInMonth);
 
-        return new self(
+        $next = new self(
             year: $year,
             month: $month,
             selectedDay: $selectedDay,
@@ -261,6 +261,9 @@ final class DatePicker implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             todayColor: $this->todayColor,
             weekendColor: $this->weekendColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -270,7 +273,7 @@ final class DatePicker implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     {
         $daysInMonth = $this->getDaysInMonth();
 
-        return new self(
+        $next = new self(
             year: $this->year,
             month: $this->month,
             selectedDay: max(1, min($day, $daysInMonth)),
@@ -280,6 +283,9 @@ final class DatePicker implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             todayColor: $this->todayColor,
             weekendColor: $this->weekendColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -288,7 +294,7 @@ final class DatePicker implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     public function withPreviousMonth(): self
     {
         if ($this->month === 1) {
-            return new self(
+            $next = new self(
                 year: $this->year - 1,
                 month: 12,
                 selectedDay: $this->selectedDay,
@@ -298,9 +304,12 @@ final class DatePicker implements \SugarCraft\Charts\Plot\Foundation\SizedItem
                 todayColor: $this->todayColor,
                 weekendColor: $this->weekendColor,
             );
+            $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+            $next->height = $this->height;
+            return $next;
         }
 
-        return new self(
+        $next = new self(
             year: $this->year,
             month: $this->month - 1,
             selectedDay: $this->selectedDay,
@@ -310,6 +319,9 @@ final class DatePicker implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             todayColor: $this->todayColor,
             weekendColor: $this->weekendColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -318,7 +330,7 @@ final class DatePicker implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     public function withNextMonth(): self
     {
         if ($this->month === 12) {
-            return new self(
+            $next = new self(
                 year: $this->year + 1,
                 month: 1,
                 selectedDay: $this->selectedDay,
@@ -328,9 +340,12 @@ final class DatePicker implements \SugarCraft\Charts\Plot\Foundation\SizedItem
                 todayColor: $this->todayColor,
                 weekendColor: $this->weekendColor,
             );
+            $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+            $next->height = $this->height;
+            return $next;
         }
 
-        return new self(
+        $next = new self(
             year: $this->year,
             month: $this->month + 1,
             selectedDay: $this->selectedDay,
@@ -340,6 +355,9 @@ final class DatePicker implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             todayColor: $this->todayColor,
             weekendColor: $this->weekendColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -347,7 +365,7 @@ final class DatePicker implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withStartDayOfWeek(int $day): self
     {
-        return new self(
+        $next = new self(
             year: $this->year,
             month: $this->month,
             selectedDay: $this->selectedDay,
@@ -357,6 +375,9 @@ final class DatePicker implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             todayColor: $this->todayColor,
             weekendColor: $this->weekendColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -364,7 +385,7 @@ final class DatePicker implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withHeaderColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             year: $this->year,
             month: $this->month,
             selectedDay: $this->selectedDay,
@@ -374,6 +395,9 @@ final class DatePicker implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             todayColor: $this->todayColor,
             weekendColor: $this->weekendColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -381,7 +405,7 @@ final class DatePicker implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withSelectedColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             year: $this->year,
             month: $this->month,
             selectedDay: $this->selectedDay,
@@ -391,6 +415,9 @@ final class DatePicker implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             todayColor: $this->todayColor,
             weekendColor: $this->weekendColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -398,7 +425,7 @@ final class DatePicker implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTodayColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             year: $this->year,
             month: $this->month,
             selectedDay: $this->selectedDay,
@@ -408,6 +435,9 @@ final class DatePicker implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             todayColor: $color,
             weekendColor: $this->weekendColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -415,7 +445,7 @@ final class DatePicker implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withWeekendColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             year: $this->year,
             month: $this->month,
             selectedDay: $this->selectedDay,
@@ -425,5 +455,8 @@ final class DatePicker implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             todayColor: $this->todayColor,
             weekendColor: $color,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }
