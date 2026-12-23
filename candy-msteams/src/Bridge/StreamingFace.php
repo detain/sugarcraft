@@ -18,8 +18,12 @@ use React\Promise\PromiseInterface;
  */
 interface StreamingFace
 {
-    /** Open a progressive placeholder for a prompt just admitted. No-op when streaming is off. */
-    public function beginReply(array $ref): void;
+    /**
+     * Open a progressive placeholder for a prompt just admitted, and say whether
+     * it is this prompt's: false when streaming is off, or when the placeholder
+     * of an earlier prompt is still open.
+     */
+    public function beginReply(array $ref): bool;
 
     /** True while a placeholder opened by beginReply() is still waiting for its reply. */
     public function hasOpenReply(array $ref): bool;

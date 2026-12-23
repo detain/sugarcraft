@@ -1291,15 +1291,15 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
      * The post is asynchronous, so a reply that lands first still finds the
      * placeholder through the pending `open` promise.
      */
-    public function beginReply(array $ref): void
+    public function beginReply(array $ref): bool
     {
         if (!$this->boolCfg('streamReplies', false)) {
-            return;
+            return false;
         }
         $conversationId = (string) ($ref['conversationId'] ?? '');
         $serviceUrl = (string) ($ref['serviceUrl'] ?? '');
         if ($conversationId === '' || $serviceUrl === '' || isset($this->replies[$conversationId])) {
-            return;
+            return false;
         }
         $token = ++$this->replySeq;
         $now = $this->now();
@@ -1327,6 +1327,8 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
                 $this->replies[$conversationId]['activityId'] = $activityId !== '' ? $activityId : null;
             }
         });
+
+        return true;
     }
 
     public function hasOpenReply(array $ref): bool

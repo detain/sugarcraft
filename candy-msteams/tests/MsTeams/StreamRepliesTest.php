@@ -240,6 +240,31 @@ final class StreamRepliesTest extends TestCase
         self::assertSame(['working…'], $this->sentTexts('POST'));
     }
 
+    /** @return iterable<string, array{?FakeRefusal, string}> */
+    public static function refusalsOfASecondMessage(): iterable
+    {
+        yield 'with a reason for the chat' => [new FakeRefusal('refused', 'Not while a turn runs.'), 'Not while a turn runs.'];
+        yield 'without one' => [null, 'never reached the agent'];
+    }
+
+    /** The open placeholder is that of the first message, whose turn goes on. */
+    #[DataProvider('refusalsOfASecondMessage')]
+    public function testARefusalLeavesThePlaceholderOfAnotherMessageOpen(?FakeRefusal $refusal, string $said): void
+    {
+        $this->startServe();
+        $this->serveFace(['dmPolicy' => 'pairing', 'streamReplies' => true], $this->frozenClock());
+        $this->face->handleActivity($this->activity('u1', 'hello there'));
+        $this->awaitPostText('working…');
+        $this->served->refuseWith = $refusal ?? new FakeRefusal('busy', '');
+        $this->face->handleActivity($this->activity('u1', '/clear'));
+        $this->awaitPostText($said);
+
+        self::assertSame([], $this->sentTexts('PUT'));
+        $this->served->pushEvent(['sessionId' => 'sess_fixture_1', 'type' => 'assistant.completed', 'seq' => 12, 'durable' => true, 'data' => ['content' => 'ANSWER text']]);
+        $this->awaitCall('PUT', '/activities/act_out_1');
+        self::assertSame(['ANSWER text'], $this->sentTexts('PUT'));
+    }
+
     public function testStreamingDefaultsOff(): void
     {
         $this->buildFace([], $this->frozenClock());

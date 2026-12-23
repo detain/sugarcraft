@@ -285,9 +285,8 @@ final class ConversationRouter extends ConversationRouterCore
      */
     protected function sendPrompt(\SugarCraft\Plugins\Bridge\PlatformFace $channel, array $ref, string $sessionId, string $fenced, string $delivery, array $images = [], array $documents = [], ApprovalRight $approval = ApprovalRight::None): PromiseInterface
     {
-        if ($channel instanceof StreamingFace) {
-            $channel->beginReply($ref);
-        }
+        // The placeholder of an earlier message stays open: its turn still runs.
+        $isItsOwn = $channel instanceof StreamingFace && $channel->beginReply($ref);
 
         // A prompt the serve never admitted must NOT end as silence: the
         // placeholder closes (refresh tick stops) and the chat gets one
@@ -296,11 +295,11 @@ final class ConversationRouter extends ConversationRouterCore
         // Callers do not chain on this promise, so the rejection ends here.
         return $this->sendPromptOnWire($channel, $ref, $sessionId, $fenced, $delivery, $images, $documents, $approval)->then(
             null,
-            function (\Throwable $error) use ($channel, $ref, $sessionId): void {
-                if ($this->saysWhatTheHostSaid($channel, $ref, $error, true)) {
+            function (\Throwable $error) use ($channel, $ref, $sessionId, $isItsOwn): void {
+                if ($this->saysWhatTheHostSaid($channel, $ref, $error, $isItsOwn)) {
                     return;
                 }
-                if ($channel instanceof StreamingFace) {
+                if ($isItsOwn) {
                     $channel->abandonReply($ref);
                 }
                 $this->log->warn('prompt_refused', ['session' => $sessionId, 'error' => $error->getMessage()]);
