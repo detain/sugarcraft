@@ -2453,7 +2453,9 @@ permission questions of its agents to the session, in the terminal and in the
 web interface alike, one at a time and under the agent's name. The answer goes
 back to the agent that asked, `always` holds for the rest of the session, and
 the session takes no other message until the run is over. Esc Esc, or Stop in
-the web interface, ends the run and withdraws the open question.
+the web interface, ends the run and withdraws the open question. What had ended by
+then is kept for a resume: finished stages, items, agents beside each other and
+commands. What was still working is killed, and the resume starts it again.
 
 *Reject & stop* on such a question (`x` in the terminal), and *Stop after this
 step* in the web, end the run **after what is under way**: the agents that work
@@ -2463,7 +2465,8 @@ steps, but no new round of a review and no waiting parallel agent starts in them
 It holds inside a `uses:` stage as well. Stages with `always: true` run as after a
 cancel. The report says **cancelled** and that you stopped it, and
 `/workflow resume <id>` goes on from there: finished items, agents and rounds are
-kept as after a crash. A stop in the last stage changes nothing, since nothing was
+kept as after a crash. An agent that still waited for a place under `maxConcurrent` had
+not started, so the resume starts it. A stop in the last stage changes nothing, since nothing was
 left to start. A run in the background or of another session is not touched.
 
 *Reject & stop* also ends the turn of the agent that asked: its work is not done, and

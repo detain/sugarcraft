@@ -5425,7 +5425,12 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 // for it would read as an invitation. Stored by stage name
                 // on the live slot, so every writer of the pause record
                 // (incremental, explicit, signal) carries the same map.
-                if ($stageResult->isSuccess()) {
+                //
+                // A stage that a cancel cut off is not settled, also when it
+                // reads as a success: killed agents leave no result that could
+                // fail it. What is done in it stays on the record for a resume.
+                $interrupted = $this->isCancelled();
+                if ($stageResult->isSuccess() && !$interrupted) {
                     $this->liveRuns[$liveToken]['inputHashes'][$stageResult->stageName] = self::stageInputHash($stage, $stageType);
                     if ($within !== null || $loadPath !== null) {
                         $this->liveRuns[$liveToken]['planHashes'][$stageResult->stageName] = self::planStageHash($stage);
@@ -5447,7 +5452,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 // byte-identical. Crash-class by construction: it is written in
                 // the middle of ordinary progress, so it is the only shape a
                 // SIGKILL can leave, and not a cooperative stop.
-                if (!$stageResult->isFailure()) {
+                if (!$stageResult->isFailure() && !$interrupted) {
                     $refresh();
                 }
 
@@ -5457,7 +5462,6 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 // and no later stage runs. The tokens it spent are still the
                 // run's spend, counted above. After a soft cancel its agents came
                 // to their end, so its row says itself what became of it.
-                $interrupted = $this->isCancelled();
                 if ($interrupted || ($stageResult->isFailure() && $this->isStopping())) {
                     return $this->cancelledRun(
                         $snapshot,
