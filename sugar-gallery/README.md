@@ -513,13 +513,14 @@ the zone id. Six laws follow:
 - **The sweep at admission.** `stripControls()` / `sanitize()` /
   `withSafePoster()` / `withSafeStyledTitle()` perform the surgical sweep
   (`AnsiGuard::stripSentinels()`).
-- **The sweep at paint.** The grid sweeps every card body on its way into the box
-  memo (the swept bytes ride the cached frame) and marks only swept output, and
-  `Rail::render()` sweeps its own title.
+- **The sweep at paint.** Verbatim storage is why the sweep runs again
+  downstream: the grid sweeps every card body on its way into the box memo (the
+  swept bytes ride the cached frame) and marks only swept output, and
+  `Rail::render()` sweeps its own title — so even verbatim `withPoster()` bytes
+  cannot reach the marking choke point with forgery intact.
 - **Verbatim storage stays verbatim.** The verbatim setters (`withPoster()`,
   `withStyledTitle()`, `withImage()`) deliberately store exactly the bytes you
-  handed them — so even their bytes cannot reach the marking choke point with
-  forgery intact.
+  handed them.
 - **The frame's own edge is yours.** Stored bytes can still be verbatim, so an
   app that composes frames for a marker-consuming renderer sanitises the
   assembled frame at its own boundary, not here.
