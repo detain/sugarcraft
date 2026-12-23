@@ -177,7 +177,7 @@ final class WatchRealHostTest extends TestCase
         $s = stat($path);
         $this->assertIsArray($s);
 
-        // P4-3d C3: the order matches PollingWatcher's own signature fold.
+        // The order matches PollingWatcher's own signature fold.
         return implode(',', [$s['dev'], $s['ino'], $s['mtime'], $s['size']]);
     }
 

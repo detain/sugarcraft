@@ -10,7 +10,7 @@ use SugarCraft\Animation\GifEncoder;
 use SugarCraft\Animation\GifFrame;
 
 /**
- * P3-2c: the demo GIF is built by sugar-animation's GifEncoder now, not by
+ * The demo GIF is built by sugar-animation's GifEncoder now, not by
  * stitching GD's imagegif() output through header surgery. This suite pins
  * the contract the swap relies on:
  *

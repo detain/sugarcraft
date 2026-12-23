@@ -91,7 +91,7 @@ final class Cli
      * drains.
      *
      * Decision (candy-gifview-STEP-03): lowering or re-scoping this budget so
-     * its own refusal could actually win was DECLINED — that is a behaviour
+     * its own refusal could actually win was DECLINED — that is a behavior
      * change beyond the doc defect being fixed; the honest move is disclosure
      * here and in the README Limits.
      */
@@ -259,15 +259,11 @@ final class Cli
                     continue;
                 }
 
-                if ($name === 'lang') {
-                    // A bare `--lang` answers the shared bad_value '' line,
-                    // byte-identical to the hand-rolled loop's value gate;
+                if ($name === 'lang' && $token !== $prefix) {
                     // `--lang=CODE` was already resolved (or refused) by the
-                    // pre-scan above, which keeps owning the locale roster.
-                    if ($token === $prefix) {
-                        return [$pos, Lang::t('cli.bad_value', ['flag' => '--lang', 'value' => ''])];
-                    }
-
+                    // pre-scan above, which keeps owning the locale roster;
+                    // a bare `--lang` rides the shared needs_value arm below
+                    // like every other value flag (STEP-14's second arm).
                     continue 2;
                 }
 
@@ -540,7 +536,7 @@ final class Cli
         // Locale ownership is UNCHANGED from the hand-rolled
         // loop — the pre-scan above resolves every `--lang=CODE` before the
         // first message prints, and a bare `--lang` is refused by the
-        // semantic pass with the shared bad_value '' line. sugar-cli's
+        // semantic pass with the shared needs_value line. sugar-cli's
         // space-form consumption therefore never reaches a locale here; the
         // spec declares lang so `--lang=de`-shaped tokens are recognized
         // syntax, and the parse's ParsedArgs lang value is intentionally

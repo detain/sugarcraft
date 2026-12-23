@@ -75,7 +75,7 @@ works — inline-protocol rendering is a different route, offered by
 | `--watch-interval=N`  | Backoff floor for `--watch` — quiet-file probes double from N seconds toward `max(N, 1 s)` and snap back to the floor on every change; at N ≥ 1 the ceiling is N itself, so the sweep runs at a fixed N-second cadence (default floor 10 ms). The interval gates only the reload sweep — in-play frame timing rides `--fps`/the nominal rate. Refused without `--watch`. |
 | `--paused`            | Start paused on the first frame (step with the arrow keys, `Space` resumes). Bare flag — it takes no value. |
 | `--lang=CODE`         | Answer in one of the 16 bundled locales regardless of the environment — the hatch for hosts where `LC_*` never exists (native Windows cmd). Resolved before the first message prints; unknown codes refuse with a plain English line naming the roster. |
-| `--help` / `-h`       | Print the usage line (localised) and exit 0.                      |
+| `--help` / `-h`       | Print the usage line (localized) and exit 0.                      |
 | `--version` / `-v`    | Print the version stamp and exit 0.                               |
 
 The rate spellings above (`--fps=N`, `--speed=N`, `--speed=Nfps`,
@@ -245,7 +245,7 @@ The key table is fixed in the player model; keys are not rebindable.
 - The player's frame rate is bounded by the scheduler's minimum tick
   interval (see `--fps`); `--speed=max` is
   opt-in, never the default.
-- All CLI messages are localised into 16 locales. The bin shim calls
+- All CLI messages are localized into 16 locales. The bin shim calls
   `T::setLocale(T::detect())` before its first message; `T::detect()`
   consults `LC_ALL`, then `LC_MESSAGES`, then `LANG`. Where those variables
   never exist (native Windows cmd), pick the locale explicitly with
@@ -289,7 +289,7 @@ the source:
   reason (which itself embeds a raw path) — passes a single `printable()`
   control-char choke before it reaches the terminal.
 - The decode-failure rescue catches take any `\Throwable`, so a raw engine
-  `\Error` still exits 1 loudly, wrapped in one localised
+  `\Error` still exits 1 loudly, wrapped in one localized
   `could not play` line.
 - The `$play` and `$decode` closure seams keep every branch testable
   without entering the blocking loop; the `--watch` change detector is a real

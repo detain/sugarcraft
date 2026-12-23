@@ -20,7 +20,7 @@ use PHPUnit\Framework\TestCase;
  *  2. tools/build-phar.php exists and refuses an unknown option with exit 2
  *     BEFORE touching the archive (so a typo cannot start a half-build);
  *  3. the version SOURCE agrees: the build stamps metadata['version'] and the
- *     runtime reader — the vendored sugar-releases PharVersion (P3-8c retired
+ *     runtime reader — the vendored sugar-releases PharVersion (the migration retired
  *     the app-side copy) — consumes exactly that field (DST-1),
  *     wired through Cli::runningVersion() into a --version/-v arm that stands
  *     in front of every decode and Program boot — the app is image-heavy, so
@@ -128,7 +128,7 @@ final class PharBuildScriptTest extends TestCase
         // Build side: metadata carries a 'version' field.
         self::assertStringContainsString("'version'", $build);
         self::assertStringContainsString('setMetadata', $build);
-        // Producer gate (gifview-05, P3-8c seat): every stamp — explicit or
+        // Producer gate: every stamp — explicit or
         // derived — is validated through the shared reader's own isStampable(),
         // required straight from the vendored package (the builder runs
         // pre-autoload, so it reads the single pure file, not a forked copy).

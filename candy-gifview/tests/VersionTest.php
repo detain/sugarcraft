@@ -9,9 +9,9 @@ use SugarCraft\GifView\Cli;
 use SugarCraft\Releases\PharVersion;
 
 /**
- * The stamp contract, from the consumer's side (gifview-05; P3-8c).
+ * The stamp contract, from the consumer's side.
  *
- * P3-8c retired the app-side `src/Support/Version.php` copy onto the shared
+ * The migration retired the app-side `src/Support/Version.php` copy onto the shared
  * `SugarCraft\Releases\PharVersion`; the stamp grammar itself is pinned
  * lib-side by sugar-releases' own `tests/PharVersionTest.php` (per the full
  * table on the tag-stripping/strip-once arms — trimming, prefix-strip-once,

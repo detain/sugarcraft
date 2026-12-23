@@ -155,7 +155,7 @@ final class CliLoopWatchTest extends TestCase
         $path = $this->blackGifPath();
 
         [$exit] = $this->cli(['--watch', $path], function (Player $p): int {
-            // P4-3d C3: the file never moves — the watcher's tick reports no
+            // The file never moves — the watcher's tick reports no
             // change, so the probe keeps the Player and re-arms the poll.
             [$same, $cmd] = $p->update(new WatchMsg());
             self::assertSame($p, $same);
@@ -184,7 +184,7 @@ final class CliLoopWatchTest extends TestCase
 
         // The swap happens AFTER wiring: the captured Player must hold the
         // black frames, and the reload must land on the looped gradient.
-        // P4-3d C3: rename installs a fresh inode — deterministic under the
+        // Rename installs a fresh inode — deterministic under the
         // watcher's [dev,ino,mtime,size] signature.
         $other = $this->paths[] = sys_get_temp_dir() . '/gifview-e10-swap-' . uniqid('', true) . '.gif';
         file_put_contents($other, $this->withLoopBlock($this->gradientGifBytes(), 1));
@@ -257,7 +257,7 @@ final class CliLoopWatchTest extends TestCase
 
         [$exit, , $err] = $this->cli(['--watch', $path], function (Player $p) use ($path, &$decodeCalls): int {
             self::assertSame(1, $decodeCalls, 'wiring consumed the first intake');
-            // P4-3d C3: a real size flip drives the watcher — no stat seam.
+            // A real size flip drives the watcher — no stat seam.
             file_put_contents($path, 'garbage bytes: longer than the black gif');
             [$same, $cmd] = $p->update(new WatchMsg());
             self::assertSame($p, $same, 'an \Error on reload keeps the stale frames');

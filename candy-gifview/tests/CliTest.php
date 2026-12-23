@@ -334,25 +334,26 @@ final class CliTest extends TestCase
         }
     }
 
-    public function testBareLangWithoutAValueKeepsTheSharedBadValueAnswer(): void
+    public function testBareLangRefusesNamingTheAttachmentRule(): void
     {
         // The pre-scan only consumes `--lang=`; a bare --lang reaches the
-        // loop and answers like --fps without a value — one message family
-        // for "this flag wants something after the =". P4-3d D0: sugar-cli
-        // would consume the next token as a space-form value, but the
-        // semantic pass refuses the bare flag at its own position first,
-        // so this contract is byte-preserved across the argv migration.
+        // loop and rides the shared bare-value-flag arm — the refusal
+        // names the attachment rule instead of quoting an empty value the
+        // user never gave (STEP-14 flipped this arm too; disclosed here).
+        // sugar-cli would consume the next token as a space-form value,
+        // but the semantic pass refuses the bare flag at its own position
+        // first, so exit code and position are preserved.
         [$stdout, $stderr] = self::pipes();
 
         $exit = Cli::main(['candy-gifview', '--lang', 'whatever.gif'], $stdout, $stderr);
 
         $this->assertSame(1, $exit);
-        $this->assertStringContainsString('invalid value', self::drain($stderr));
+        $this->assertStringContainsString('needs its value attached', self::drain($stderr));
     }
 
     public function testSpaceFormValueFlagsKeepTheLegacyRefusal(): void
     {
-        // P4-3d D0 pin: `--fps 10` is still refused at the flag's position,
+        // Decision pin: `--fps 10` is still refused at the flag's position,
         // exactly like the hand-rolled loop; sugar-cli's space-form
         // consumption is overridden by the pass. The refusal now names the
         // attachment rule instead of claiming an empty received value the
@@ -859,7 +860,7 @@ final class CliTest extends TestCase
     }
 
     /** @return array<string, array{string, string}> */
-    // P4-3d C3: the cadence arg is the PollingWatcher backoff closure. Called
+    // The cadence arg is the PollingWatcher backoff closure. Called
     // at wiring time (the wiring tick is a pure baseline, so the quiet streak
     // is still zero) it answers the attempt-1 delay: the FLOOR.
     public function testWatchIntervalWiresThePlayerCadence(): void
@@ -870,7 +871,7 @@ final class CliTest extends TestCase
         // checks the pairing — a cadence token before --watch is legal.
         $this->assertSame(2.0, ($this->wiredPlayer(['{gif}', '--watch-interval=2', '--watch'])->watchInterval)());
 
-        // Bare --watch rides the WATCH_POLL const as its floor (P4-3d); quiet
+        // Bare --watch rides the WATCH_POLL const as its floor; quiet
         // probes double it toward the 1 s ceiling.
         $this->assertSame(Player::WATCH_POLL_SECONDS, ($this->wiredPlayer(['{gif}', '--watch'])->watchInterval)());
     }
@@ -902,7 +903,7 @@ final class CliTest extends TestCase
             // other `=`-form now; flipping the guard back reddens these.
             'watch armed by empty value' => ['--watch=', 'takes no value'],
             'paused armed by empty value' => ['--paused=', 'takes no value'],
-            // P3-2c: --watch-interval shares the value-taking refusal grammar
+            // --watch-interval shares the value-taking refusal grammar
             // (bare and `=`-empty forms ride the shared gate).
             'zero interval' => ['--watch-interval=0', 'invalid value'],
             'negative interval' => ['--watch-interval=-2', 'invalid value'],

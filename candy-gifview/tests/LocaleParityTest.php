@@ -182,7 +182,7 @@ final class LocaleParityTest extends TestCase
     {
         $src = self::cliSource();
 
-        // P4-3d (sugar-cli era): the old hand-rolled `in_array($flag, [...],
+        // Sugar-cli era: the old hand-rolled `in_array($flag, [...],
         // true)` allow-list and `case 'fps':` value switch are gone; the
         // gifviewSpec Option declarations are now the single source of
         // accepted names. The derivation follows them — the roster contract
@@ -200,7 +200,7 @@ final class LocaleParityTest extends TestCase
 
         preg_match_all("/Option::value\('([a-z-]+)'\)/", $src, $valueCases);
         $takesValue = array_intersect($names[1], $valueCases[1]);
-        // P3-2c: --watch-interval joined the value-taking roster; P4-3d adds
+        // --watch-interval joined the value-taking roster; the argv migration adds
         // lang (declared Option::value so `--lang=` is spec-recognised — the
         // locale roster itself still lives in the pre-scan). A new value
         // flag must flip this count in-step, never sit uncounted.
