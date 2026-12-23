@@ -19,7 +19,7 @@ $theme = Theme::for(isDark: true);
 
 // Bind semantic roles once; widgets read them by name instead of each
 // re-implementing the theme glue. The role vocabulary is the 13 slot
-// names — the same words the typed colour doors speak — and an
+// names — the same words the typed color doors speak — and an
 // off-roster name refuses at the write, so typos store no orphans.
 $theme = $theme
     ->withStyle('primary', Style::new()->bold(true)->foreground($theme->primary))

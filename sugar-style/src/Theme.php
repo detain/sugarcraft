@@ -17,7 +17,7 @@ use SugarCraft\Core\Util\Palettes;
  * Theme (docs/research/libraries/sugar-style-research.md §5); the named
  * factories below are fleet additions, not upstream ports.
  *
- * ONE VOCABULARY FOR BOTH DOORS. The 13 typed colour slots
+ * ONE VOCABULARY FOR BOTH DOORS. The 13 typed color slots
  * (`withPrimary(Color)` … `withCursor(Color)`) and the semantic role
  * registry speak the same 13 names ({@see SLOT_NAMES}): a role is a slot
  * name, and `withStyle('primary', $style)` binds full SGR intent to the
@@ -73,7 +73,7 @@ final class Theme
     }
 
     /**
-     * The role vocabulary: the 13 colour-slot names, exactly as the
+     * The role vocabulary: the 13 color-slot names, exactly as the
      * constructor threads them through the private {@see with()} choke.
      * The Style registry speaks only these ({@see style()},
      * {@see withStyle()}) — typed and stringly doors share one roster —
@@ -503,7 +503,7 @@ final class Theme
      * field itself (finding 003).
      *
      * $role must be one of the 13 slot names ({@see SLOT_NAMES}) — the
-     * same vocabulary the typed colour doors speak. An unknown role
+     * same vocabulary the typed color doors speak. An unknown role
      * refuses at the write through {@see requireKnownRoles()} on the
      * fresh copy, naming the closest slot, so `'primery'` cannot store
      * an orphan beside a live `withPrimary()`. Removal of an absent role
