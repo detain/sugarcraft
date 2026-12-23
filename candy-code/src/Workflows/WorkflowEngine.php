@@ -507,6 +507,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
     /** Whether {@see stopsBefore()} kept something of the outermost run's stage in flight from starting. */
     private bool $cutShort = false;
 
+    /** When the live run was cancelled ({@see endedBeforeCancel()}). */
+    private ?\DateTimeImmutable $cancelledAt = null;
+
     /** @var (\Closure(): int)|null the clock of {@see $closingTime}, hrtime() when null */
     private ?\Closure $closingClock = null;
 
@@ -1896,7 +1899,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
         }
 
         $this->startedWith = $this->runCancellation = $cancellation;
+        $this->cancelledAt = null;
         $detach = $cancellation->onCancel(function (): void {
+            $this->cancelledAt = new \DateTimeImmutable();
             // After a soft cancel the closing stages may be under way: this is the second one.
             $this->closingTime?->end();
             $this->cancelDispatchingPools();
@@ -1910,6 +1915,37 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $this->closingTime = null;
             $this->dispatchPools = [];
         }
+    }
+
+    /**
+     * Whether the cancelled stage had ended before the cancel, whole, and the
+     * run had only not looked since: a resume then goes on after it. A command
+     * says itself when it was stopped. An agent's answer counts when it was given
+     * before the cancel, since one that is told to stop may still say something.
+     *
+     * Not for the stages that have a record of their own for what is done in
+     * them (items, agents beside each other, rounds, an included workflow).
+     *
+     * @param array<array-key, mixed> $stage
+     */
+    private function endedBeforeCancel(array $stage, string $stageType, StageResult $result): bool
+    {
+        if (!$result->isSuccess() || isset($stage['uses']) || is_array($stage['loop'] ?? null)) {
+            return false;
+        }
+        if ($stageType === 'command') {
+            return true;
+        }
+        if (!in_array($stageType, ['stage', 'pipeline', 'verification'], true) || $result->agents === []) {
+            return false;
+        }
+        foreach ($result->agents as $agent) {
+            if ($agent->completedAt === null || $this->cancelledAt === null || $agent->completedAt >= $this->cancelledAt) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /** Whether the run was cancelled, or its closing stages after that. */
@@ -5430,7 +5466,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 // reads as a success: killed agents leave no result that could
                 // fail it. What is done in it stays on the record for a resume.
                 $interrupted = $this->isCancelled();
-                if ($stageResult->isSuccess() && !$interrupted) {
+                $cutOff = $interrupted && !$this->endedBeforeCancel($stage, $stageType, $stageResult);
+                if ($stageResult->isSuccess() && !$cutOff) {
                     $this->liveRuns[$liveToken]['inputHashes'][$stageResult->stageName] = self::stageInputHash($stage, $stageType);
                     if ($within !== null || $loadPath !== null) {
                         $this->liveRuns[$liveToken]['planHashes'][$stageResult->stageName] = self::planStageHash($stage);
@@ -5452,7 +5489,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 // byte-identical. Crash-class by construction: it is written in
                 // the middle of ordinary progress, so it is the only shape a
                 // SIGKILL can leave, and not a cooperative stop.
-                if (!$stageResult->isFailure() && !$interrupted) {
+                if (!$stageResult->isFailure() && !$cutOff) {
                     $refresh();
                 }
 
@@ -5462,6 +5499,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 // and no later stage runs. The tokens it spent are still the
                 // run's spend, counted above. After a soft cancel its agents came
                 // to their end, so its row says itself what became of it.
+                if ($interrupted && !$cutOff) {
+                    continue;
+                }
                 if ($interrupted || ($stageResult->isFailure() && $this->isStopping())) {
                     return $this->cancelledRun(
                         $snapshot,

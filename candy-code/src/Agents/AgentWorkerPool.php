@@ -823,6 +823,15 @@ final class AgentWorkerPool
             }
         }
 
+        // A result still on disk is of an agent that had ended when cancelAll()
+        // dropped the bookkeeping, and that nobody had looked at since. Its work
+        // is done: without its result a resumed run would do it again.
+        foreach ($runAgents as $agent) {
+            if ($this->hasDecodableResult($agent->id) && ($result = $this->extractResult($agent->id)) !== null) {
+                yield $this->settleAttempts($agent->id, $result, $agent, $this->attemptLog[$agent->id]['attempts'] ?? 1);
+            }
+        }
+
         // Retries queued but never started: cancel() or cancelAll() dropped
         // them, or a fail-fast stage emptied the queue. Each still owes its
         // caller the one result it was dispatched for — its last attempt's.
@@ -1377,7 +1386,8 @@ final class AgentWorkerPool
      *
      * Sets an internal flag so that a subsequent executeAll() call that has
      * not yet dispatched any agents will return immediately without running
-     * anything.
+     * anything. An agent that had written its result by then is not cancelled:
+     * the executeAll() under way still yields it.
      */
     public function cancelAll(): void
     {

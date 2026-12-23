@@ -445,7 +445,8 @@ bound on, and gets whatever enforcement that executor applies.
 
 Cancelling a running agent (`AgentWorkerPool::cancel()` or `cancelAll()`) kills
 the same way a timeout does: the worker and every process it started, its Bash
-commands included, die with it, and the agent settles `stopped`.
+commands included, die with it, and the agent settles `stopped`. One that had
+given its answer by then keeps it, also when the pool had not looked yet.
 
 ### `stallTimeout:` bounds silence, and `restarts:` is its own budget
 
