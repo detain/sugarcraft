@@ -215,6 +215,55 @@ final class MyersTest extends TestCase
         self::assertSame(200, $blocked->addedLines());
     }
 
+    /** @return array{0:string,1:string} a disjoint n-vs-n middle: a1..an against b1..bn */
+    private function disjointMiddle(int $n): array
+    {
+        $old = [];
+        $new = [];
+        for ($i = 1; $i <= $n; $i++) {
+            $old[] = "a{$i}";
+            $new[] = "b{$i}";
+        }
+
+        return [implode("\n", $old) . "\n", implode("\n", $new) . "\n"];
+    }
+
+    public function test_the_2000_sweep_point_stays_on_the_myers_path_under_the_default_budget(): void
+    {
+        // sugar-diff-005 acceptance pin, behavioural arm: the measured
+        // 2000-vs-2000 sweep point — a completed walk retains
+        // (4001*4002)/2 = 8,006,001 frontier cells, inside the 10,000,000
+        // default — must still ANSWER ON THE MYERS PATH. degraded=false is
+        // the observation that the bound did not fire; the arithmetic pin
+        // in DiffOptionsTest cannot see a silent degrade, this fixture can.
+        [$old, $new] = $this->disjointMiddle(2000);
+
+        $diff = Diff::compute($old, $new, self::myers());
+
+        self::assertFalse($diff->degraded, 'the 2000-vs-2000 point stays correct-path');
+        self::assertSame(2000, $diff->removedLines(), 'the minimal script deletes the disjoint middle');
+        self::assertSame(2000, $diff->addedLines());
+    }
+
+    public function test_the_3000_sweep_point_degrades_instead_of_exhausting_the_trace(): void
+    {
+        // sugar-diff-005 acceptance pin, behavioural arm — the seat's
+        // 3000-fatal fixture. Before the bound landed this middle (a
+        // completed walk retains (6001*6002)/2 = 18,007,001 frontier cells)
+        // exhausted 1 GiB and died; now the default budget stops the walk
+        // and the run answers degraded through the fallback block, with
+        // the trace's peak measured under the fatal threshold. Mutation
+        // law: neuter the budget (e.g. the default to PHP_INT_MAX) and the
+        // walk completes again — degraded=false — reddening this pin.
+        [$old, $new] = $this->disjointMiddle(3000);
+
+        $diff = Diff::compute($old, $new, self::myers());
+
+        self::assertTrue($diff->degraded, 'the 3000-vs-3000 point stops inside the budget and degrades');
+        self::assertSame(3000, $diff->removedLines(), 'the degraded run still answers: delete-all/insert-all');
+        self::assertSame(3000, $diff->addedLines());
+    }
+
     public function test_kinds_stops_and_returns_null_once_the_frontier_budget_is_exhausted(): void
     {
         // Class-level pin for the bound itself (mutation target: neuter the
