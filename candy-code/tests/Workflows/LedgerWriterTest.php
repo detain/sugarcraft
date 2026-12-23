@@ -48,7 +48,8 @@ final class LedgerWriterTest extends TestCase
         $cost = [];
         foreach ([500, 2000] as $count) {
             [$this->items, $this->writes, $this->written] = [[], 0, 0];
-            $writer = $this->writer();
+            // Counted in bytes: thousands of waits for a busy disk took over a minute.
+            $writer = $this->writer(new ItemJournal($this->record, static fn (): bool => true));
             for ($i = 0; $i < $count; ++$i) {
                 $a = ['a' => ['status' => 'completed', 'output' => str_repeat('a', 2000)]];
                 $this->put($writer, $i, ['status' => 'running', 'steps' => $a]);
