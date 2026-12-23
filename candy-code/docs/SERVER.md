@@ -1469,7 +1469,10 @@ The host is spawned the way `/bg` spawns a session daemon: an argv (`php -r`
 with the entry point, nothing secret on it), in its own process group, with the
 root, a per-spawn token and the server's session settings (permission mode,
 `--allow-bypass`, the session and turn caps, the question timeout) on its
-stdin. The gateway binds a UNIX listener in `<state dir>/workspaces` (0700)
+stdin. With them go what the server's own command line said: the file `--config`
+named, `--restricted`, `--safe-mode`, `--incognito` and `--permission-mode` hold for
+the sessions of every project, not only for those of the server's own. A
+`--config` file that is gone by then is a reason not to start the host. The gateway binds a UNIX listener in `<state dir>/workspaces` (0700)
 only after the spawn, so no child inherits it; the child connects back and
 must send the token first, and from then on the socket carries the same
 `candy-code.v1` JSON-RPC, WebSocket-framed. On the gateway side that framing is

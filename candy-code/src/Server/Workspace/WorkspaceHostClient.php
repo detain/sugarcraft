@@ -15,6 +15,7 @@ use SugarCraft\Code\Host\RemoteSessionHost;
 use SugarCraft\Code\Server\ErrorLog;
 use SugarCraft\Code\Server\ServerConfig;
 use SugarCraft\Code\Background\BackgroundSupervisor;
+use SugarCraft\Code\Background\InheritedLaunch;
 use SugarCraft\Code\Support\ForkedChild;
 use SugarCraft\Code\Support\Log;
 use SugarCraft\Code\Support\OpcacheFlags;
@@ -100,6 +101,8 @@ final class WorkspaceHostClient
     ): PromiseInterface {
         $loop ??= Loop::get();
         try {
+            // Said here at once; the host refuses it too, but only into its log.
+            InheritedLaunch::requireConfig();
             PrivateDir::ensure($runDir, 'workspace host run directory');
         } catch (\RuntimeException $e) {
             return \React\Promise\reject($e);

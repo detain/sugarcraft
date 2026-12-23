@@ -6,7 +6,9 @@ namespace SugarCraft\Code\Server\Workspace;
 
 use React\EventLoop\Loop;
 use React\Socket\Connection as SocketConnection;
+use SugarCraft\Code\Background\InheritedLaunch;
 use SugarCraft\Code\Cli\Bootstrap;
+use SugarCraft\Code\Cli\LaunchContext;
 use SugarCraft\Code\Host\SessionHub;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Protocol\Dispatcher;
@@ -33,8 +35,9 @@ use SugarCraft\Code\Support\ProcessContainment;
  * ("bind after spawn, prove it is the child"): {@see WorkspaceHostClient}
  * spawns this with an argv that carries nothing but the PHP binary and this
  * entry point, then binds a UNIX listener of its own; this reads ONE JSON
- * line on stdin — the root, that socket's path, a per-spawn token and the
- * server's session settings, none of which may ride the world-readable argv —
+ * line on stdin — the root, that socket's path, a per-spawn token, the
+ * server's session settings and what its command line said ({@see
+ * InheritedLaunch}, `--permission-mode`), none of which may ride the world-readable argv —
  * connects, and sends the token as its first line. After that the socket
  * carries the same `candy-code.v1` JSON-RPC a browser speaks, WebSocket-framed
  * (this side is the SERVER end: the gateway's frames arrive masked), answered
@@ -124,12 +127,20 @@ final class WorkspaceHostProcess
             'maxOpenSessions' => $config->maxOpenSessions,
             'maxConcurrentTurns' => $config->maxConcurrentTurns,
             'askTimeoutSeconds' => $config->askTimeoutSeconds,
+            'launch' => [...InheritedLaunch::pack(), 'permissionMode' => LaunchContext::permissionModeOverride()],
         ];
     }
 
     /** @param array<string, mixed> $settings */
     private static function serve(array $settings): int
     {
+        // Before anything reads a setting: this process has no command line of
+        // its own, and its sessions are the server's all the same.
+        $launch = $settings['launch'] ?? null;
+        InheritedLaunch::adopt($launch);
+        LaunchContext::usePermissionMode(\is_array($launch) && \is_string($launch['permissionMode'] ?? null) ? $launch['permissionMode'] : null);
+        InheritedLaunch::requireConfig();
+
         $root = (string) $settings['root'];
         $loop = Loop::get();
         $config = self::configFrom($settings);

@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests\Server;
 
 use PHPUnit\Framework\TestCase;
 use React\EventLoop\Loop;
+use SugarCraft\Code\Cli\LaunchContext;
 use SugarCraft\Code\Host\RemoteSessionHost;
 use SugarCraft\Code\Protocol\ErrorCode;
 use SugarCraft\Code\Server\ServerConfig;
@@ -68,6 +69,9 @@ final class WorkspaceHostTest extends TestCase
     protected function tearDown(): void
     {
         $this->gateway->stop('test over');
+        LaunchContext::useConfigPath(null);
+        LaunchContext::usePermissionMode(null);
+        LaunchContext::useRestricted(false);
         $this->fixture->tearDown();
     }
 
@@ -335,6 +339,36 @@ final class WorkspaceHostTest extends TestCase
         self::assertSame(9.5, $back->askTimeoutSeconds);
         self::assertTrue($back->allowBypass);
         self::assertSame($config->permissionMode, $back->permissionMode);
+    }
+
+    /** The other project's sessions are the server's: its `--config` file and its other flags hold for them. */
+    public function testAHostTakesOverTheCommandLineOfTheServer(): void
+    {
+        $config = $this->fixture->dir . '/server.json';
+        \file_put_contents($config, '{"permissionMode": "plan", "permissionRules": [{"pattern": "Bash(only-here *)", "action": "deny"}]}');
+        LaunchContext::useConfigPath($config);
+        LaunchContext::usePermissionMode('accept-edits');
+        LaunchContext::useRestricted(true);
+        $settings = WorkspaceHostProcess::settingsFor(ServerConfig::new('/state'), '/r', '/s.sock', 'tok', 'v1');
+        self::assertSame(['config' => $config, 'restricted' => true, 'permissionMode' => 'accept-edits'], $settings['launch']);
+
+        $client = $this->client();
+        $sessionId = (string) $this->call($client, 'session.create', ['root' => $this->other])['id'];
+        $rules = $this->call($client, 'permission.rules', ['sessionId' => $sessionId]);
+
+        self::assertStringContainsString('only-here', (string) \json_encode($rules));
+    }
+
+    public function testWithoutTheConfigFileOfTheServerNoHostStarts(): void
+    {
+        LaunchContext::useConfigPath($this->fixture->dir . '/gone.json');
+        $client = $this->client();
+
+        $client->raw((string) \json_encode(['jsonrpc' => '2.0', 'id' => 'open-1', 'method' => 'workspace.open', 'params' => ['root' => $this->other]]));
+        self::assertTrue($this->runUntil(static fn (): bool => $client->response('open-1') !== null, 5.0));
+
+        self::assertStringContainsString('gone.json, which the session that started this was launched with (--config), cannot be read', (string) \json_encode($client->response('open-1'), \JSON_UNESCAPED_SLASHES));
+        self::assertSame([], $this->gateway->hostRoots());
     }
 
     // ── helpers ──────────────────────────────────────────────────────────
