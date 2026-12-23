@@ -463,6 +463,42 @@ final class ChildRunControlTest extends TestCase
         $this->assertTrue($r->succeeded());
     }
 
+    /**
+     * Regression: a child that had ended by itself while the loop was elsewhere
+     * was reported as cancelled, so a caller that repeats what a cancel cut off
+     * did finished work again.
+     */
+    public function testLaunchCancelAfterTheChildEndedUnseenReportsTheExit(): void
+    {
+        $this->requirePosixPipes();
+        if (!is_readable('/proc/self/stat')) {
+            $this->markTestSkipped('needs procfs');
+        }
+        $loop = new StreamSelectLoop();
+        $source = CancellationSource::new();
+        $pid = 0;
+        $promise = ChildRun::new($this->php('fwrite(STDOUT, "done"); fwrite(STDERR, "note"); exit(3);'))
+            ->withCancellation($source->token())
+            ->withOnSpawn(static function (int $spawned) use (&$pid): void {
+                $pid = $spawned;
+            })
+            ->launch($loop);
+        // The loop does not turn here, so nothing of the end is seen before the cancel.
+        $ended = BoundedShutdown::waitBounded(
+            static fn (): bool => preg_match('/\) Z /', (string) @file_get_contents("/proc/{$pid}/stat")) === 1,
+            10.0,
+        );
+        $this->assertTrue($ended, 'the child must have ended');
+        $source->cancel();
+
+        $r = $this->settle($loop, $promise);
+
+        $this->assertSame(ChildResult::EXITED, $r->status);
+        $this->assertSame(3, $r->exitCode);
+        $this->assertSame('done', $r->stdout);
+        $this->assertSame('note', $r->stderr);
+    }
+
     public function testLaunchIdleDeadlineKillsASilentChild(): void
     {
         $this->requirePosixPipes();

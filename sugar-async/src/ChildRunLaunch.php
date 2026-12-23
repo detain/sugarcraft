@@ -86,6 +86,9 @@ final class ChildRunLaunch
 
     private bool $cancelled = false;
 
+    /** A chunk is with the capture, and so with the caller's onChunk callback. */
+    private bool $offering = false;
+
     /**
      * The group read from the live child when the spawn-time snapshot named none.
      * Latched, since a reaped leader reads as no group.
@@ -304,7 +307,17 @@ final class ChildRunLaunch
         }
 
         $this->noteRead();
-        $this->capture->offer($slot, $chunk);
+        $this->offer($slot, $chunk);
+    }
+
+    private function offer(int $slot, string $chunk): void
+    {
+        $this->offering = true;
+        try {
+            $this->capture->offer($slot, $chunk);
+        } finally {
+            $this->offering = false;
+        }
     }
 
     /** A chunk was read: it resets both the idle budget and the exit grace. */
@@ -353,7 +366,7 @@ final class ChildRunLaunch
             $chunk = WindowsPipes::readAvailable($pipe, ChildPump::READ_BYTES);
             if ($chunk !== '') {
                 $this->noteRead();
-                $this->capture->offer($slot, $chunk);
+                $this->offer($slot, $chunk);
                 $got = true;
             }
         }
@@ -458,7 +471,7 @@ final class ChildRunLaunch
             $yielded = true;
             $budget -= strlen($chunk);
             $this->noteRead();
-            $this->capture->offer($slot, $chunk);
+            $this->offer($slot, $chunk);
         }
 
         return $yielded;
@@ -512,12 +525,36 @@ final class ChildRunLaunch
     /** The cancel token fired: the kill ladder runs as it does for the deadline. */
     private function cancel(): void
     {
-        if ($this->settled) {
+        if ($this->settled || $this->endedUnseen()) {
             return;
         }
 
         $this->cancelled = true;
         $this->expire();
+    }
+
+    /**
+     * Whether the child had ended by itself before the cancel, and the loop had
+     * only not looked since: it then settles as the exit it was. Reported as
+     * cancelled, work that is done would be done again by whoever repeats what a
+     * cancel cut off.
+     *
+     * Only with nothing left to stop or to read: its group empty and both pipes
+     * at their end. Not from inside the onChunk callback, whose cancel is an
+     * answer to the output and whose chunks must stay in order, and not on
+     * Windows, where a pipe does not report its end.
+     */
+    private function endedUnseen(): bool
+    {
+        if ($this->killing || $this->offering || $this->windows || !$this->probeGone() || !$this->groupGone()) {
+            return false;
+        }
+        foreach (array_keys($this->open) as $slot) {
+            $this->readBuffered($slot);
+        }
+        $this->checkDone();
+
+        return $this->settled;
     }
 
     /**
