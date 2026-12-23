@@ -80,8 +80,14 @@ final class PtyBackendTest extends TestCase
                         return '/dev/pts/fake-' . \uniqid('', true);
                     }
 
-                    public function spawn(array $cmd, ?array $env = null, int $cols = 80, int $rows = 24, bool $controllingTerminal = false): Child
-                    {
+                    public function spawn(
+                        array $cmd,
+                        ?array $env = null,
+                        ?int $cols = null,
+                        ?int $rows = null,
+                        bool $controllingTerminal = false,
+                        ?string $cwd = null,
+                    ): Child {
                         throw new \LogicException('the injected pair is never spawned from');
                     }
                 };
