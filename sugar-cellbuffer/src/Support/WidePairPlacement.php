@@ -87,6 +87,15 @@ trait WidePairPlacement
                 }
                 $grid[$row * $this->width + $c] = $c === $col ? $cell : Cell::continuation();
             }
+            if ($previousWidth >= 2) {
+                // The incoming cell is itself a lead: the else-branch sweep
+                // never runs, so the replaced lead's partners beyond the new
+                // span's reach must be swept here — a width-2 write over a
+                // width-3 lead would otherwise strand the third column as an
+                // orphan continuation its (now narrower) covering lead no
+                // longer reaches.
+                $this->blankSpanTail($grid, $row, $col, $previousWidth, $col, $last);
+            }
         } else {
             $grid[$idx] = $cell;
             if ($newWidth !== 0 && $previousWidth >= 2) {

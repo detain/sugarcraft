@@ -134,6 +134,35 @@ final class WideSpanPlacementTest extends TestCase
         self::assertEveryContinuationHasALead($buffer, 'lead replaced by a narrow cell');
     }
 
+    public function testReplacingASpanLeadWithANarrowerSpanBlanksTheOrphanTail(): void
+    {
+        // STEP-01's law is declared-span general for ANY width >= 2, so the
+        // orphan sweep must fire when the REPLACEMENT is itself a narrower
+        // multi-column lead — the width-2 write masks only col..col+1 and
+        // the dead width-3 span's third column must repaint, not ghost.
+        $buffer = Buffer::new(6, 1)
+            ->withCellAt(1, 0, new Cell(self::SPAN3, null, null, 3))
+            ->withCellAt(1, 0, new Cell('中', null, null, 2));
+
+        self::assertSame(2, $buffer->cellAt(1, 0)->width());
+        self::assertSame(0, $buffer->cellAt(2, 0)->width(), 'the new span still covers this column');
+        self::assertSame(1, $buffer->cellAt(3, 0)->width(), 'dead span column beyond the new reach must repaint as a blank');
+
+        self::assertEveryContinuationHasALead($buffer, 'width-3 lead narrowed to width-2');
+    }
+
+    public function testBuildMatchesDiffReplayForANarrowingSpanWrite(): void
+    {
+        $previous = Buffer::new(6, 1);
+        $built = $previous
+            ->withCellAt(1, 0, new Cell(self::SPAN3, null, null, 3))
+            ->withCellAt(1, 0, new Cell('中', null, null, 2));
+
+        $replayed = $previous->applyDiff($built->diff($previous));
+        self::assertSame($built->toAnsi(), $replayed->toAnsi());
+        self::assertSame($built->text(), $replayed->text());
+    }
+
     public function testOverwritingASpanPartnerSweepsTheStrandedLeadWithoutStaleColumns(): void
     {
         $buffer = Buffer::new(4, 1)
