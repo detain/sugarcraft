@@ -21,6 +21,7 @@ return [
     'channels.discord.approval.inexact' => '此调用的一部分无法在此原样显示，因此只能在会话本身中允许。',
     'channels.discord.approval.no_always' => '⛔ 此处不提供 "always"。请回答 once 或 deny。',
     'channels.discord.approval.not_shown_whole' => '⛔ 聊天中没有显示此调用的全部内容，因此无法从这里允许。请在会话本身中允许，或拒绝它。',
+    'channels.discord.approval.not_on_offer' => '⛔ 此调用只能在会话本身中允许。',
     'channels.discord.approval.own_words' => '代理自己的说法',
     'channels.discord.approval.reason' => '原因：{reason}',
     'channels.discord.approval.scope' => '"always" 涵盖：{pattern}',

@@ -205,7 +205,7 @@ final class ConversationRouterTest extends TestCase
         $this->boot();
         $this->inboundDm('bind me', false, 'm-1');
 
-        $this->pushSettled($this->envelope('permission.requested', 80, ['askId' => 'ask_9', 'tool' => 'Bash', 'arguments' => ['cmd' => 'ls']]));
+        $this->pushSettled($this->envelope('permission.requested', 80, ['askId' => 'ask_9', 'tool' => 'Bash', 'arguments' => ['cmd' => 'ls'], 'options' => ['once', 'reject']]));
 
         self::assertCount(1, $this->face->prompted);
         self::assertSame('ask_9', $this->face->prompted[0]['askId'] ?? null);
@@ -216,7 +216,7 @@ final class ConversationRouterTest extends TestCase
         $this->boot(['approvals' => ['enabled' => false]]);
         $this->inboundDm('bind me', false, 'm-1');
 
-        $this->pushSettled($this->envelope('permission.requested', 80, ['askId' => 'ask_9', 'tool' => 'Bash', 'arguments' => []]));
+        $this->pushSettled($this->envelope('permission.requested', 80, ['askId' => 'ask_9', 'tool' => 'Bash', 'arguments' => [], 'options' => ['once', 'reject']]));
 
         self::assertSame([], $this->face->prompted, 'buttons must not render when approvals are disabled');
         self::assertSame(['candy\\-code is asking to run Bash\\.' . "\n\\`{}\\`\n" . '/approve ask\\_9 \\<once\\|deny\\>'], \array_slice($this->face->delivered, -1));
@@ -231,7 +231,7 @@ final class ConversationRouterTest extends TestCase
         $this->boot(['approvals' => ['open' => true]]);
         $this->inboundDm('bind me', false, 'm-1');
 
-        $this->pushSettled($this->envelope('permission.requested', 80, ['askId' => 'ask_9', 'tool' => 'Bash', 'arguments' => []]));
+        $this->pushSettled($this->envelope('permission.requested', 80, ['askId' => 'ask_9', 'tool' => 'Bash', 'arguments' => [], 'options' => ['once', 'reject']]));
 
         $this->router->runCommand('discord', self::DM_KEY, ['channelId' => 'chan-9', '__actor' => ['userId' => 'peer-1', 'name' => 'P']], ['name' => 'approve', 'args' => ['ask_9']]);
         self::runFor($this->loop, 300);
@@ -256,7 +256,7 @@ final class ConversationRouterTest extends TestCase
         $channelKey = Keys::channelKey('discord', 'default', 'chan-9');
         $this->router->inbound('discord', $channelKey, ['channelId' => 'chan-9'], 'bind on channel', false, 'm-1');
 
-        $this->pushSettled($this->envelope('permission.requested', 80, ['askId' => 'ask_9', 'tool' => 'Bash', 'arguments' => []]));
+        $this->pushSettled($this->envelope('permission.requested', 80, ['askId' => 'ask_9', 'tool' => 'Bash', 'arguments' => [], 'options' => ['once', 'reject']]));
 
         self::assertSame([], $this->face->prompted, 'a dm-only target must keep channel-conversation asks unrendered');
         self::assertSame([], $this->face->delivered);
@@ -399,7 +399,7 @@ final class ConversationRouterTest extends TestCase
         $this->boot();
         $this->inboundDm('bind me', false, 'm-1');
 
-        $this->pushSettled($this->envelope('permission.requested', 80, ['askId' => 'ask_9', 'tool' => 'Bash', 'arguments' => []]));
+        $this->pushSettled($this->envelope('permission.requested', 80, ['askId' => 'ask_9', 'tool' => 'Bash', 'arguments' => [], 'options' => ['once', 'reject']]));
         self::assertCount(1, $this->face->prompted);
 
         $this->pushSettled($this->envelope('permission.resolved', 81, ['askId' => 'ask_9', 'reply' => 'once']));

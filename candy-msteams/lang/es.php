@@ -15,6 +15,7 @@ return [
     'channels.msteams.approval.inexact' => 'Una parte de esta llamada no se puede mostrar aquí tal cual, así que solo se puede permitir en la propia sesión.',
     'channels.msteams.approval.no_always' => '⛔ "always" no se ofrece aquí. Responde once o deny.',
     'channels.msteams.approval.not_shown_whole' => '⛔ El chat no ha visto esta llamada completa, así que no se puede permitir desde aquí. Permítela en la propia sesión o deniégala.',
+    'channels.msteams.approval.not_on_offer' => '⛔ Esta llamada solo se puede permitir en la propia sesión.',
     'channels.msteams.approval.own_words' => 'en palabras del agente',
     'channels.msteams.approval.reason' => 'Motivo: {reason}',
     'channels.msteams.approval.scope' => '"always" abarca: {pattern}',

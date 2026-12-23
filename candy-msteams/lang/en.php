@@ -15,6 +15,7 @@ return [
     'channels.msteams.approval.inexact' => 'Part of this call can\'t be shown here as it is, so it can only be allowed in the session itself.',
     'channels.msteams.approval.no_always' => '⛔ "always" is not on offer here. Answer once or deny.',
     'channels.msteams.approval.not_shown_whole' => '⛔ The chat was not shown all of this call, so it can\'t be allowed from here. Allow it in the session itself, or deny it.',
+    'channels.msteams.approval.not_on_offer' => '⛔ This call can only be allowed in the session itself.',
     'channels.msteams.approval.own_words' => 'the agent\'s own words',
     'channels.msteams.approval.reason' => 'Reason: {reason}',
     'channels.msteams.approval.scope' => '"always" covers: {pattern}',

@@ -497,6 +497,7 @@ final class ConversationRouter extends ConversationRouterCore
             'approval.inexact' => 'channels.msteams.approval.inexact',
             'approval.no_always' => 'channels.msteams.approval.no_always',
             'approval.not_shown_whole' => 'channels.msteams.approval.not_shown_whole',
+            'approval.not_on_offer' => 'channels.msteams.approval.not_on_offer',
             'approval.own_words' => 'channels.msteams.approval.own_words',
             'approval.reason' => 'channels.msteams.approval.reason',
             'approval.scope' => 'channels.msteams.approval.scope',

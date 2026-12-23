@@ -15,6 +15,7 @@ return [
     'channels.msteams.approval.inexact' => '此呼叫的一部分無法在此原樣顯示，因此只能在工作階段本身中允許。',
     'channels.msteams.approval.no_always' => '⛔ 此處不提供 "always"。請回答 once 或 deny。',
     'channels.msteams.approval.not_shown_whole' => '⛔ 聊天中沒有顯示此呼叫的全部內容，因此無法從這裡允許。請在工作階段本身中允許，或拒絕它。',
+    'channels.msteams.approval.not_on_offer' => '⛔ 此呼叫只能在工作階段本身中允許。',
     'channels.msteams.approval.own_words' => '代理自己的說法',
     'channels.msteams.approval.reason' => '原因：{reason}',
     'channels.msteams.approval.scope' => '"always" 涵蓋：{pattern}',

@@ -15,6 +15,7 @@ return [
     'channels.msteams.approval.inexact' => 'Une partie de cet appel ne peut pas être affichée ici telle quelle ; l\'autorisation ne peut donc être donnée que dans la session elle-même.',
     'channels.msteams.approval.no_always' => '⛔ "always" n\'est pas proposé ici. Répondez once ou deny.',
     'channels.msteams.approval.not_shown_whole' => '⛔ La discussion n\'a pas vu cet appel en entier ; il ne peut donc pas être autorisé d\'ici. Autorisez-le dans la session elle-même ou refusez-le.',
+    'channels.msteams.approval.not_on_offer' => '⛔ Cet appel ne peut être autorisé que dans la session elle-même.',
     'channels.msteams.approval.own_words' => 'selon les mots de l\'agent',
     'channels.msteams.approval.reason' => 'Motif : {reason}',
     'channels.msteams.approval.scope' => '"always" couvre : {pattern}',

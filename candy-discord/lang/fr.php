@@ -21,6 +21,7 @@ return [
     'channels.discord.approval.inexact' => 'Une partie de cet appel ne peut pas être affichée ici telle quelle ; l\'autorisation ne peut donc être donnée que dans la session elle-même.',
     'channels.discord.approval.no_always' => '⛔ "always" n\'est pas proposé ici. Répondez once ou deny.',
     'channels.discord.approval.not_shown_whole' => '⛔ La discussion n\'a pas vu cet appel en entier ; il ne peut donc pas être autorisé d\'ici. Autorisez-le dans la session elle-même ou refusez-le.',
+    'channels.discord.approval.not_on_offer' => '⛔ Cet appel ne peut être autorisé que dans la session elle-même.',
     'channels.discord.approval.own_words' => 'selon les mots de l\'agent',
     'channels.discord.approval.reason' => 'Motif : {reason}',
     'channels.discord.approval.scope' => '"always" couvre : {pattern}',

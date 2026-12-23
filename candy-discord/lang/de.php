@@ -21,6 +21,7 @@ return [
     'channels.discord.approval.inexact' => 'Ein Teil dieses Aufrufs lässt sich hier nicht unverändert zeigen, deshalb kann er nur in der Sitzung selbst erlaubt werden.',
     'channels.discord.approval.no_always' => '⛔ "always" steht hier nicht zur Wahl. Antworte mit once oder deny.',
     'channels.discord.approval.not_shown_whole' => '⛔ Der Chat hat diesen Aufruf nicht vollständig gesehen, deshalb kann er von hier aus nicht erlaubt werden. Erlaube ihn in der Sitzung selbst oder lehne ihn ab.',
+    'channels.discord.approval.not_on_offer' => '⛔ Dieser Aufruf kann nur in der Sitzung selbst erlaubt werden.',
     'channels.discord.approval.own_words' => 'in den Worten des Agenten',
     'channels.discord.approval.reason' => 'Grund: {reason}',
     'channels.discord.approval.scope' => '"always" gilt für: {pattern}',

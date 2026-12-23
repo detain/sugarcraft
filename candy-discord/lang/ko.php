@@ -21,6 +21,7 @@ return [
     'channels.discord.approval.inexact' => '이 호출의 일부는 여기에 그대로 표시할 수 없으므로 세션 자체에서만 허용할 수 있습니다.',
     'channels.discord.approval.no_always' => '⛔ 여기서는 "always"를 선택할 수 없습니다. once 또는 deny로 답하세요.',
     'channels.discord.approval.not_shown_whole' => '⛔ 이 호출 전체가 채팅에 표시되지 않았으므로 여기서 허용할 수 없습니다. 세션 자체에서 허용하거나 거부하세요.',
+    'channels.discord.approval.not_on_offer' => '⛔ 이 호출은 세션 자체에서만 허용할 수 있습니다.',
     'channels.discord.approval.own_words' => '에이전트 자신의 설명',
     'channels.discord.approval.reason' => '이유: {reason}',
     'channels.discord.approval.scope' => '"always" 적용 범위: {pattern}',

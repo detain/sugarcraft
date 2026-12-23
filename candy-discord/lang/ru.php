@@ -21,6 +21,7 @@ return [
     'channels.discord.approval.inexact' => 'Часть этого вызова нельзя показать здесь как есть, поэтому разрешить его можно только в самом сеансе.',
     'channels.discord.approval.no_always' => '⛔ "always" здесь не предлагается. Ответьте once или deny.',
     'channels.discord.approval.not_shown_whole' => '⛔ Чат видел этот вызов не полностью, поэтому разрешить его отсюда нельзя. Разрешите его в самом сеансе или отклоните.',
+    'channels.discord.approval.not_on_offer' => '⛔ Разрешить этот вызов можно только в самом сеансе.',
     'channels.discord.approval.own_words' => 'со слов агента',
     'channels.discord.approval.reason' => 'Причина: {reason}',
     'channels.discord.approval.scope' => '"always" распространяется на: {pattern}',

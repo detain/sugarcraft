@@ -21,6 +21,7 @@ return [
     'channels.discord.approval.inexact' => 'Una parte di questa chiamata non può essere mostrata qui così com\'è, quindi si può consentire solo nella sessione stessa.',
     'channels.discord.approval.no_always' => '⛔ "always" qui non è disponibile. Rispondi once o deny.',
     'channels.discord.approval.not_shown_whole' => '⛔ La chat non ha visto questa chiamata per intero, quindi non si può consentire da qui. Consentila nella sessione stessa oppure negala.',
+    'channels.discord.approval.not_on_offer' => '⛔ Questa chiamata si può consentire solo nella sessione stessa.',
     'channels.discord.approval.own_words' => 'nelle parole dell\'agente',
     'channels.discord.approval.reason' => 'Motivo: {reason}',
     'channels.discord.approval.scope' => '"always" vale per: {pattern}',

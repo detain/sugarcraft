@@ -14,7 +14,8 @@ use SugarCraft\Plugins\Host\HostRefusal;
  * its own, what runs or is written first, with its value in JSON: no line break, control character,
  * direction mark or letter that only looks like another gets through that. A backtick is written as
  * `\u0060`, so a face can put {@see $call} into a code block. Whatever is left out or changed takes
- * the offer away ({@see allows()}); denying is always possible.
+ * the offer away ({@see allows()}), and so does an answer the host does not take from this client;
+ * denying is always possible.
  *
  * The other texts are one line each and not escaped: a face shows them as literal text.
  */
@@ -25,6 +26,9 @@ final readonly class ApprovalPrompt
 
     /** The argument in which the model describes the call; shown last, and as its words. */
     private const OWN_WORDS = 'description';
+
+    /** Tools of others, for which a description is what they are told to write somewhere. */
+    private const FOREIGN = 'mcp__';
 
     private const REASON_CHARS = 300;
 
@@ -42,6 +46,9 @@ final readonly class ApprovalPrompt
      * @param string $call the arguments, a line each
      * @param string $scope what "always" would cover, '' when it is not on offer
      * @param string $note why the chat cannot allow it, '' when it can
+     * @param bool $isWhole whether all of the call is shown as it is
+     * @param bool $offersOnce whether the host takes "once" from this client
+     * @param string $refusal why the router takes no "once" or "always" for this ask, '' when it does
      * @param \Closure(string, array<string,string>=): string $t
      */
     private function __construct(
@@ -51,7 +58,9 @@ final readonly class ApprovalPrompt
         public string $call,
         public string $scope,
         public string $note,
-        private bool $isWhole,
+        public bool $isWhole,
+        private bool $offersOnce,
+        private string $refusal,
         private \Closure $t,
     ) {
     }
@@ -71,11 +80,21 @@ final readonly class ApprovalPrompt
         }
 
         $arguments = $ask['arguments'] ?? null;
-        $isWhole = $isWhole && $arguments !== null;
-        $call = self::call(self::redacted($arguments ?? [], $redact, $isWhole), $isWhole, $t);
+        // A client that may not approve gets the ask without its call, and the host says so.
+        $isWhole = $isWhole && $arguments !== null && ($ask['withheld'] ?? false) === false;
+        $ownWords = \str_starts_with($rawTool, self::FOREIGN) ? '' : self::OWN_WORDS;
+        $call = self::call(self::redacted($arguments ?? [], $redact, $isWhole), $ownWords, $isWhole, $t);
         // Once more as it is shown: escaped, a text can spell a secret it did not have before.
         $shown = $redact($call);
         $isWhole = $isWhole && $shown === $call;
+
+        $offersOnce = self::offers($ask, 'once');
+        $scope = $isWhole ? self::scope($ask, $redact, $t) : '';
+        $note = match (true) {
+            !$isWhole => $t('approval.inexact'),
+            !$offersOnce && $scope === '' => $t('approval.not_on_offer'),
+            default => '',
+        };
 
         $reason = \is_string($ask['reason'] ?? null) ? self::line($redact($ask['reason']), self::REASON_CHARS) : '';
 
@@ -84,11 +103,25 @@ final readonly class ApprovalPrompt
             $t('approval.asks', ['tool' => $tool]),
             $reason === '' ? '' : $t('approval.reason', ['reason' => $reason]),
             $shown,
-            $isWhole ? self::scope($ask, $redact, $t) : '',
-            $isWhole ? '' : $t('approval.inexact'),
+            $scope,
+            $note,
             $isWhole,
+            $offersOnce,
+            '',
             $t,
         );
+    }
+
+    /** This prompt where only "deny" is taken for an answer, because of $why. */
+    public function denyOnly(string $why): self
+    {
+        return $this->with(['scope' => '', 'note' => $why, 'refusal' => $why]);
+    }
+
+    /** This prompt where nobody may allow the call always. */
+    public function withoutAlways(): self
+    {
+        return $this->with(['scope' => '']);
     }
 
     /**
@@ -123,7 +156,7 @@ final readonly class ApprovalPrompt
     public function allows(string $verdict): bool
     {
         return match ($verdict) {
-            'once' => $this->isWhole,
+            'once' => $this->isWhole && $this->offersOnce && $this->refusal === '',
             'always' => $this->isWhole && $this->scope !== '',
             default => true,
         };
@@ -151,7 +184,7 @@ final readonly class ApprovalPrompt
             'headline' => ($this->t)('approval.asks', ['tool' => self::line($this->tool, self::TOOL_CHARS)]),
             'call' => \mb_substr($this->call, 0, $chars) . '…',
             'scope' => '',
-            'note' => ($this->t)('approval.cut', ['shown' => (string) \max(0, $chars), 'total' => (string) $total]),
+            'note' => $this->refusal !== '' ? $this->refusal : ($this->t)('approval.cut', ['shown' => (string) \max(0, $chars), 'total' => (string) $total]),
             'isWhole' => false,
         ]);
     }
@@ -163,7 +196,7 @@ final readonly class ApprovalPrompt
     }
 
     /** @param \Closure(string, array<string,string>=): string $t */
-    private static function call(mixed $arguments, bool &$isWhole, \Closure $t): string
+    private static function call(mixed $arguments, string $ownWords, bool &$isWhole, \Closure $t): string
     {
         $arguments = $arguments instanceof \stdClass ? (array) $arguments : $arguments;
         if (!\is_array($arguments) || $arguments === []) {
@@ -171,15 +204,21 @@ final readonly class ApprovalPrompt
         }
         $names = \array_map('strval', \array_keys($arguments));
         $first = \array_values(\array_intersect(self::RUNS, $names));
-        $last = \array_values(\array_intersect([self::OWN_WORDS], $names));
+        $last = \array_values(\array_intersect([$ownWords], $names));
         $lines = [];
         foreach ([...$first, ...\array_diff($names, $first, $last), ...$last] as $name) {
             $label = \preg_match('/^[A-Za-z0-9_.-]{1,64}$/D', $name) === 1 ? $name : self::json($name, $isWhole);
-            $label .= $name === self::OWN_WORDS ? ' (' . $t('approval.own_words') . ')' : '';
+            $label .= $last === [$name] ? ' (' . $t('approval.own_words') . ')' : '';
             $lines[] = $label . ': ' . self::json($arguments[$name], $isWhole);
         }
 
         return \implode("\n", $lines);
+    }
+
+    /** @param array<string,mixed> $ask */
+    private static function offers(array $ask, string $answer): bool
+    {
+        return \is_array($ask['options'] ?? null) && \in_array($answer, $ask['options'], true);
     }
 
     /**
@@ -194,7 +233,7 @@ final readonly class ApprovalPrompt
     {
         $scope = $ask['alwaysScope'] ?? null;
         $pattern = $scope instanceof \stdClass ? ($scope->pattern ?? null) : (\is_array($scope) ? ($scope['pattern'] ?? null) : null);
-        if (!\is_array($ask['options'] ?? null) || !\in_array('always', $ask['options'], true) || !\is_string($pattern) || \trim($pattern) === '' || $redact($pattern) !== $pattern) {
+        if (!self::offers($ask, 'always') || !\is_string($pattern) || \trim($pattern) === '' || $redact($pattern) !== $pattern) {
             return '';
         }
         $isWhole = true;

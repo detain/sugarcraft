@@ -21,6 +21,7 @@ return [
     'channels.discord.approval.inexact' => 'Part of this call can\'t be shown here as it is, so it can only be allowed in the session itself.',
     'channels.discord.approval.no_always' => '⛔ "always" is not on offer here. Answer once or deny.',
     'channels.discord.approval.not_shown_whole' => '⛔ The chat was not shown all of this call, so it can\'t be allowed from here. Allow it in the session itself, or deny it.',
+    'channels.discord.approval.not_on_offer' => '⛔ This call can only be allowed in the session itself.',
     'channels.discord.approval.own_words' => 'the agent\'s own words',
     'channels.discord.approval.reason' => 'Reason: {reason}',
     'channels.discord.approval.scope' => '"always" covers: {pattern}',

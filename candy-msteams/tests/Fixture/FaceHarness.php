@@ -79,7 +79,7 @@ trait FaceHarness
      *                         (empty = no tenant floor). Defaulted, so every
      *                         existing call site is untouched.
      */
-    protected function buildFace(array $cfg, ?\Closure $clock = null, ?\SugarCraft\Plugins\Bridge\ServeClient $serve = null, string $tenantId = ''): void
+    protected function buildFace(array $cfg, ?\Closure $clock = null, ?\SugarCraft\Plugins\Bridge\ServeClient $serve = null, string $tenantId = '', array $approvals = []): void
     {
         $rest = new Rest(new TokenBroker(
             ['appId' => self::HARNESS_APP_ID, 'appPassword' => 'p', 'tenantId' => 't'],
@@ -92,7 +92,7 @@ trait FaceHarness
             Log::silent(),
             $this->safety,
             $this->loop,
-            ['queue' => ['mode' => 'steer']],
+            ['queue' => ['mode' => 'steer'], 'approvals' => $approvals],
         );
         $this->face = new MsTeamsAccount('default', self::HARNESS_APP_ID, $rest, $router, $cfg, Log::silent(),
             $this->pairing, $this->safety, $this->loop, $tenantId, $clock);

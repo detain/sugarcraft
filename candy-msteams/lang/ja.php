@@ -15,6 +15,7 @@ return [
     'channels.msteams.approval.inexact' => 'この呼び出しの一部はここではそのまま表示できないため、許可できるのはセッション本体だけです。',
     'channels.msteams.approval.no_always' => '⛔ ここでは "always" は選べません。once か deny で回答してください。',
     'channels.msteams.approval.not_shown_whole' => '⛔ この呼び出しの全体がチャットに表示されていないため、ここからは許可できません。セッション本体で許可するか、拒否してください。',
+    'channels.msteams.approval.not_on_offer' => '⛔ この呼び出しを許可できるのはセッション本体だけです。',
     'channels.msteams.approval.own_words' => 'エージェント自身の説明',
     'channels.msteams.approval.reason' => '理由: {reason}',
     'channels.msteams.approval.scope' => '"always" の対象: {pattern}',

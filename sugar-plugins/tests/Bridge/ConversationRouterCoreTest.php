@@ -38,7 +38,7 @@ final class ConversationRouterCoreTest extends TestCase
     private const REF = ['conversationId' => 'c1'];
 
     /** A call the chat is shown whole. */
-    private const CALL = ['tool' => 'Bash', 'arguments' => ['command' => 'ls']];
+    private const CALL = ['tool' => 'Bash', 'arguments' => ['command' => 'ls'], 'options' => ['once', 'reject']];
 
     /** @param array<string,mixed> $policy */
     private function build(int $limit = 1000, array $policy = []): void
@@ -550,7 +550,7 @@ final class ConversationRouterCoreTest extends TestCase
     {
         $this->build();
         $this->bindWithPrompt();
-        $this->emitDurable('permission.requested', 2, ['askId' => 'a1', 'tool' => 'AskUser', 'source' => 'hook:confirm', 'arguments' => ['question' => 'Which store?']]);
+        $this->emitDurable('permission.requested', 2, ['askId' => 'a1', 'tool' => 'AskUser', 'source' => 'hook:confirm', 'arguments' => ['question' => 'Which store?'], 'options' => ['once', 'reject']]);
 
         $this->router->answerApproval('s1', 'a1', 'once', ['userId' => 'u1'], $this->face->approvals[0]['nonce'], self::KEY, 'button');
 

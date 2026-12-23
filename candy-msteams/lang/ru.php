@@ -15,6 +15,7 @@ return [
     'channels.msteams.approval.inexact' => 'Часть этого вызова нельзя показать здесь как есть, поэтому разрешить его можно только в самом сеансе.',
     'channels.msteams.approval.no_always' => '⛔ "always" здесь не предлагается. Ответьте once или deny.',
     'channels.msteams.approval.not_shown_whole' => '⛔ Чат видел этот вызов не полностью, поэтому разрешить его отсюда нельзя. Разрешите его в самом сеансе или отклоните.',
+    'channels.msteams.approval.not_on_offer' => '⛔ Разрешить этот вызов можно только в самом сеансе.',
     'channels.msteams.approval.own_words' => 'со слов агента',
     'channels.msteams.approval.reason' => 'Причина: {reason}',
     'channels.msteams.approval.scope' => '"always" распространяется на: {pattern}',

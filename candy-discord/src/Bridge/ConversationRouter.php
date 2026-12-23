@@ -224,6 +224,7 @@ final class ConversationRouter extends ConversationRouterCore
             'approval.inexact' => 'channels.discord.approval.inexact',
             'approval.no_always' => 'channels.discord.approval.no_always',
             'approval.not_shown_whole' => 'channels.discord.approval.not_shown_whole',
+            'approval.not_on_offer' => 'channels.discord.approval.not_on_offer',
             'approval.own_words' => 'channels.discord.approval.own_words',
             'approval.reason' => 'channels.discord.approval.reason',
             'approval.scope' => 'channels.discord.approval.scope',

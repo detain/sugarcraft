@@ -21,6 +21,7 @@ return [
     'channels.discord.approval.inexact' => 'この呼び出しの一部はここではそのまま表示できないため、許可できるのはセッション本体だけです。',
     'channels.discord.approval.no_always' => '⛔ ここでは "always" は選べません。once か deny で回答してください。',
     'channels.discord.approval.not_shown_whole' => '⛔ この呼び出しの全体がチャットに表示されていないため、ここからは許可できません。セッション本体で許可するか、拒否してください。',
+    'channels.discord.approval.not_on_offer' => '⛔ この呼び出しを許可できるのはセッション本体だけです。',
     'channels.discord.approval.own_words' => 'エージェント自身の説明',
     'channels.discord.approval.reason' => '理由: {reason}',
     'channels.discord.approval.scope' => '"always" の対象: {pattern}',

@@ -31,7 +31,7 @@ final class ApprovalPromptTest extends TestCase
     {
         $prompt = self::prompt(['tool' => 'Bash', 'reason' => 'no rule matches', 'arguments' => [
             'description' => \str_repeat('List the files. ', 26), 'timeout' => 5, 'command' => 'touch marker', 'cwd' => null,
-        ]]);
+        ], 'options' => ['once', 'reject']]);
 
         self::assertSame('approval.asks Bash', $prompt->headline);
         self::assertSame('approval.reason no rule matches', $prompt->reason);
@@ -87,7 +87,7 @@ final class ApprovalPromptTest extends TestCase
     #[DataProvider('otherShapesOfArguments')]
     public function testArgumentsOfAnyShapeAreShown(array $ask, string $call): void
     {
-        $prompt = self::prompt($ask + ['tool' => 'Bash']);
+        $prompt = self::prompt($ask + ['tool' => 'Bash', 'options' => ['once', 'reject']]);
 
         self::assertSame($call, $prompt->call);
         self::assertTrue($prompt->allows('once'));
@@ -102,6 +102,7 @@ final class ApprovalPromptTest extends TestCase
         yield 'a secret in a name' => [['tool' => 'X', 'arguments' => ['a' => ['hunter2' => 1]]], 'a: {"[redacted]":1}'];
         yield 'a secret in the tool' => [self::bash('ls', ['tool' => 'hunter2']), 'command: "ls"'];
         yield 'a secret that only the escaped text spells' => [self::bash("hun\n"), 'command: "[redacted]"', 'hun\n'];
+        yield 'a call the host keeps back' => [['withheld' => true, 'arguments' => []] + self::bash(''), '{}'];
         yield 'bytes that are no text' => [self::bash("ls \xff; touch marker"), 'command: "ls \ufffd; touch marker"'];
     }
 
@@ -142,13 +143,53 @@ final class ApprovalPromptTest extends TestCase
             'the host does not offer it' => ['options' => ['once', 'reject'], 'alwaysScope' => ['pattern' => 'git *']],
             'it does not say what it covers' => $offered + ['alwaysScope' => new \stdClass()],
             'it covers something secret' => $offered + ['alwaysScope' => ['pattern' => 'login hunter2']],
-            'it names no answers at all' => ['options' => null, 'alwaysScope' => ['pattern' => 'git *']],
         ] as $why => $more) {
             $prompt = self::prompt(self::bash('git status', $more), 'hunter2');
             self::assertSame(['once', 'deny'], $prompt->words(), $why);
             self::assertFalse($prompt->allows('always'), $why);
             self::assertSame('', $prompt->scope, $why);
         }
+    }
+
+    /** @return iterable<string, array{mixed}> */
+    public static function answersWithoutOnce(): iterable
+    {
+        yield 'none' => [[]];
+        yield 'not named' => [null];
+        yield 'deny alone' => [['reject']];
+    }
+
+    #[DataProvider('answersWithoutOnce')]
+    public function testOnceIsOnOfferOnlyWhereTheHostOffersIt(mixed $options): void
+    {
+        $prompt = self::prompt(self::bash('git status', ['options' => $options, 'alwaysScope' => ['pattern' => 'git *']]));
+
+        self::assertSame(['deny'], $prompt->words());
+        self::assertSame('approval.not_on_offer', $prompt->note);
+        self::assertSame('command: "git status"', $prompt->call);
+        $cut = $prompt->fitting(static fn (ApprovalPrompt $p): bool => \mb_strlen($p->call) < 10);
+        self::assertStringStartsWith('approval.cut ', $cut->note);
+    }
+
+    /** What a tracker is told to publish is no commentary. */
+    public function testTheDescriptionOfAnMcpToolIsAnArgumentLikeAnyOther(): void
+    {
+        $arguments = ['title' => 't', 'description' => 'the body', 'labels' => []];
+
+        self::assertSame("title: \"t\"\ndescription: \"the body\"\nlabels: []", self::prompt(['tool' => 'mcp__tracker__create_issue', 'arguments' => $arguments])->call);
+        self::assertSame("title: \"t\"\nlabels: []\ndescription (approval.own_words): \"the body\"", self::prompt(['tool' => 'Tracker', 'arguments' => $arguments])->call);
+    }
+
+    public function testWhatTheRouterRefusesIsNotOnOffer(): void
+    {
+        $prompt = self::prompt(self::bash('git status', ['options' => ['once', 'always', 'reject'], 'alwaysScope' => ['pattern' => 'git *']]));
+
+        self::assertSame(['once', 'deny'], $prompt->withoutAlways()->words());
+        self::assertSame('', $prompt->withoutAlways()->scope);
+        $denyOnly = $prompt->denyOnly('it is a question');
+        self::assertSame(['deny'], $denyOnly->words());
+        self::assertSame('it is a question', $denyOnly->note);
+        self::assertSame('it is a question', $denyOnly->fitting(static fn (ApprovalPrompt $p): bool => \mb_strlen($p->call) < 10)->note, 'cut or not, that is why');
     }
 
     public function testWhatDoesNotFitIsCutWithItsCountAndCannotBeAllowed(): void
@@ -177,7 +218,7 @@ final class ApprovalPromptTest extends TestCase
 
     public function testTheTextQuotesEveryLineOfTheCall(): void
     {
-        $prompt = self::prompt(['tool' => 'Edit', 'reason' => 'r', 'arguments' => ['new_string' => 'b', 'file_path' => 'README.md']]);
+        $prompt = self::prompt(['tool' => 'Edit', 'reason' => 'r', 'arguments' => ['new_string' => 'b', 'file_path' => 'README.md'], 'options' => ['once', 'reject']]);
 
         self::assertSame("approval.asks Edit\napproval.reason r\n`file_path: \"README.md\"`\n`new_string: \"b\"`", $prompt->text());
     }

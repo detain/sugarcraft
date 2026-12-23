@@ -115,9 +115,11 @@ What an approver is shown is what runs, or the chat offers no way to allow it.
 The prompt (`SugarCraft\Plugins\Bridge\ApprovalPrompt`) gives every argument of the
 call a line of its own, what runs first and the agent's own description last,
 with each value as JSON. If the call does not fit one message, or a secret was
-taken out of it, or it is not valid text, the prompt says so and offers only
-Deny; the session itself (terminal, web) can still allow it. "Always" is on
-offer only when the host offers it and says what it covers, which is shown.
+taken out of it, or it is not valid text, or the host kept it back, the prompt
+says so and offers only Deny; the session itself (terminal, web) can still allow
+it. An answer that would be refused is not on offer: "always" needs a named
+approver, a host that offers it and a scope, which is shown, and a question of
+the agent can only be declined here.
 `/approve <askId> once|always` follows the same rule as the buttons: an ask the
 chat has not been shown yet is shown first and allowed by a second answer. If
 Teams refuses the card, the same prompt goes out as text with the `/approve` line.

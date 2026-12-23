@@ -665,10 +665,19 @@ abstract class ConversationRouterCore
         });
     }
 
-    /** @param array<string,mixed> $ask */
+    /**
+     * What $ask looks like here, without the answers {@see answerApproval()} would refuse.
+     *
+     * @param array<string,mixed> $ask
+     */
     private function approvalPrompt(array $ask): ApprovalPrompt
     {
-        return ApprovalPrompt::of($ask, $this->safety->outbound(...), $this->t(...));
+        $prompt = ApprovalPrompt::of($ask, $this->safety->outbound(...), $this->t(...));
+        if (self::isQuestion($ask)) {
+            return $prompt->denyOnly($this->t('approval.is_question'));
+        }
+
+        return $this->approvers() === [] ? $prompt->withoutAlways() : $prompt;
     }
 
     /**
@@ -767,7 +776,11 @@ abstract class ConversationRouterCore
         }
         if ($verdict !== 'reject' && !$this->askShown[$askId]->allows($verdict)) {
             $this->log->warn('approval_not_on_offer', ['ask' => $askId, 'actor' => $userId, 'verdict' => $verdict]);
-            $this->sayWhereAsked($askId, $this->askShown[$askId]->allows('once') ? 'approval.no_always' : 'approval.not_shown_whole');
+            $this->sayWhereAsked($askId, match (true) {
+                $this->askShown[$askId]->allows('once') => 'approval.no_always',
+                $this->askShown[$askId]->isWhole => 'approval.not_on_offer',
+                default => 'approval.not_shown_whole',
+            });
 
             return;
         }

@@ -110,6 +110,40 @@ final class ApprovalPresentationTest extends TestCase
         self::assertSame(['once'], $this->replies());
     }
 
+    public function testAQuestionOfTheAgentOffersOnlyToDeclineIt(): void
+    {
+        $question = ['tool' => 'AskUser', 'source' => 'tool:AskUser', 'arguments' => ['question' => 'Which one?']];
+        $this->build();
+        $this->ask($question);
+        self::assertSame(['deny'], $this->face->approvals[0]['prompt']->words());
+        self::assertSame('approval.is_question', $this->face->approvals[0]['prompt']->note);
+
+        $this->build(['enabled' => false]);
+        $this->ask($question);
+        self::assertStringEndsWith("\napproval.is_question\napprove.hint a1/deny", $this->face->delivered[0]);
+
+        $this->ask(['askId' => 'a2', 'source' => 'hook'] + $question);
+        self::assertStringEndsWith('approve.hint a2/once|always|deny', $this->face->delivered[1], 'a hook asks about the call');
+    }
+
+    public function testWithoutAnApproverAlwaysIsNotOnOffer(): void
+    {
+        $this->build(['approvers' => []]);
+        $this->ask();
+
+        self::assertSame(['once', 'deny'], $this->face->approvals[0]['prompt']->words());
+        self::assertSame('', $this->face->approvals[0]['prompt']->scope);
+    }
+
+    public function testWhatTheHostDoesNotOfferIsRefusedInItsOwnWords(): void
+    {
+        $this->build();
+        $this->ask(['options' => ['reject']]);
+
+        self::assertSame('approval.not_on_offer', $this->approve('once'));
+        self::assertSame([], $this->replies());
+    }
+
     public function testWithoutCardsTheTextShowsTheSame(): void
     {
         $this->build(['enabled' => false]);

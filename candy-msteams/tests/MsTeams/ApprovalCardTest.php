@@ -19,7 +19,7 @@ final class ApprovalCardTest extends TestCase
     protected function setUp(): void
     {
         $this->bootFixtures();
-        $this->buildFace([]);
+        $this->buildFace([], approvals: ['approvers' => ['boss']]);
     }
 
     protected function tearDown(): void
