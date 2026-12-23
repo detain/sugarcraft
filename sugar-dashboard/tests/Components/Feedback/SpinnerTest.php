@@ -9,6 +9,7 @@ use SugarCraft\Dashboard\Foundation\Item;
 use SugarCraft\Dashboard\Foundation\Sizer;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Ansi;
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
 use PHPUnit\Framework\TestCase;
 
 final class SpinnerTest extends TestCase
@@ -55,8 +56,13 @@ final class SpinnerTest extends TestCase
     {
         $spinner = Spinner::new();
 
-        // Default frames should be the line spinner
-        $this->assertSame(['|', '/', '-', '\\'], $this->invokePrivate('getFrames', $spinner));
+        // Default frames are the line spinner, pinned through the public
+        // frame seam (frameAt/frameCount) rather than the private list.
+        $this->assertSame(4, $spinner->frameCount());
+        $this->assertSame('|', $spinner->frameAt(0));
+        $this->assertSame('/', $spinner->frameAt(1));
+        $this->assertSame('-', $spinner->frameAt(2));
+        $this->assertSame('\\', $spinner->frameAt(3));
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -174,20 +180,26 @@ final class SpinnerTest extends TestCase
 
     public function testWithIntervalAcceptsPositiveValues(): void
     {
-        $spinner = Spinner::new()->withInterval(100);
-        $this->assertSame(100, $this->invokePrivate('getInterval', $spinner));
+        // interval 100 advances one frame per 100 ms: the frame flips
+        // exactly at the 100 ms boundary, not at the 80 ms default.
+        $this->assertSame('a', $this->intervalViaWither(100, 99.0));
+        $this->assertSame('b', $this->intervalViaWither(100, 100.0));
+        $this->assertSame('b', $this->intervalViaWither(100, 179.0));
     }
 
     public function testWithIntervalClampsNegativeToOne(): void
     {
-        $spinner = Spinner::new()->withInterval(-50);
-        $this->assertSame(1, $this->invokePrivate('getInterval', $spinner));
+        // -50 floors to 1 ms: the frame advances every millisecond. A
+        // stored 0 or negative would divide by zero, and 80 would not
+        // move between these two one-millisecond-apart clocks.
+        $this->assertSame('a', $this->intervalViaWither(-50, 100.0));
+        $this->assertSame('b', $this->intervalViaWither(-50, 101.0));
     }
 
     public function testWithIntervalClampsZeroToOne(): void
     {
-        $spinner = Spinner::new()->withInterval(0);
-        $this->assertSame(1, $this->invokePrivate('getInterval', $spinner));
+        $this->assertSame('a', $this->intervalViaWither(0, 100.0));
+        $this->assertSame('b', $this->intervalViaWither(0, 101.0));
     }
 
     public function testConstructorClampsZeroIntervalToOne(): void
@@ -197,8 +209,9 @@ final class SpinnerTest extends TestCase
         // first render with a DivisionByZeroError instead of flooring
         // at 1 ms like the wither does.
         $spinner = new Spinner(['|'], 0);
-        $this->assertSame(1, $this->invokePrivate('getInterval', $spinner));
-        $this->assertSame('|', $spinner->currentFrame());
+        $this->assertSame('|', $spinner->currentFrame()); // single frame, no crash
+        $this->assertSame('a', $this->intervalViaCtor(0, 100.0));  // tick 100 -> 100 % 4 = 0
+        $this->assertSame('b', $this->intervalViaCtor(0, 101.0));  // advances every ms
 
         (new Spinner(['-', '\\'], -10))->render(); // must not throw
     }
@@ -213,29 +226,41 @@ final class SpinnerTest extends TestCase
         $updated = $original->withFrames(['*', '+']);
 
         $this->assertNotSame($original, $updated);
-        $this->assertSame(['*', '+'], $this->invokePrivate('getFrames', $updated));
-        $this->assertSame(['|', '/', '-', '\\'], $this->invokePrivate('getFrames', $original));
+        // The new frames ride the public frame seam; the original is untouched.
+        $this->assertSame(2, $updated->frameCount());
+        $this->assertSame('*', $updated->frameAt(0));
+        $this->assertSame('+', $updated->frameAt(1));
+        $this->assertSame(4, $original->frameCount());
+        $this->assertSame('|', $original->frameAt(0));
+        $this->assertSame('\\', $original->frameAt(3));
     }
 
     public function testWithColorReturnsNewInstance(): void
     {
-        $original = Spinner::new()->withColor(null);
+        $original = new Spinner(['a', 'b'], 80, null, '');
         $red = Color::ansi(9);
         $updated = $original->withColor($red);
 
         $this->assertNotSame($original, $updated);
-        $this->assertSame($red, $this->invokePrivate('getColor', $updated));
-        $this->assertNull($this->invokePrivate('getColor', $original));
+        // The color reaches the painted bytes; the original stays bare.
+        $this->assertSame('a', $original->render(0));
+        $this->assertSame(
+            $red->toFg(ColorMode::profile()) . 'a' . Ansi::reset(),
+            $updated->render(0)
+        );
     }
 
     public function testWithMessageReturnsNewInstance(): void
     {
-        $original = Spinner::new()->withMessage('');
+        $original = new Spinner(['a', 'b'], 80, null, '');
         $updated = $original->withMessage('Working');
 
         $this->assertNotSame($original, $updated);
-        $this->assertSame('Working', $this->invokePrivate('getMessage', $updated));
-        $this->assertSame('', $this->invokePrivate('getMessage', $original));
+        // The message reaches the painted bytes and the measured width.
+        $this->assertSame('a', $original->render(0));
+        $this->assertSame('a Working', $updated->render(0));
+        $this->assertSame(1, $original->innerSize()[0]);
+        $this->assertSame(9, $updated->innerSize()[0]); // frame + space + 'Working'
     }
 
     public function testSetSizeReturnsNewInstance(): void
@@ -413,7 +438,33 @@ final class SpinnerTest extends TestCase
     // ═══════════════════════════════════════════════════════════════
 
     /**
-     * Invoke a private property for testing via its getter name.
+     * currentFrame() of a four-frame spinner whose interval was set
+     * through the wither, driven by a fixed millisecond clock — the
+     * public seam that makes the interval observable as frame-advance
+     * rate (S56/D21: replaces reading the private $interval).
+     */
+    private function intervalViaWither(int $interval, float $ms): string
+    {
+        return (new Spinner(['a', 'b', 'c', 'd'], 80, null, '', static fn (): float => $ms))
+            ->withInterval($interval)
+            ->currentFrame();
+    }
+
+    /**
+     * Same observation through the constructor path.
+     */
+    private function intervalViaCtor(int $interval, float $ms): string
+    {
+        return (new Spinner(['a', 'b', 'c', 'd'], $interval, null, '', static fn (): float => $ms))
+            ->currentFrame();
+    }
+
+    /**
+     * Read the private setSize allocation (width/height). S56/D21: the
+     * allocation is never read back by Spinner::render()/innerSize(), so
+     * no public seam can observe a wither that drops it — this probe
+     * stays reflection-backed and is named in the dated present-suite
+     * allowlist (tests/Components/Feedback/ReflectionProbeAllowlistTest).
      */
     private function invokePrivate(string $getter, Spinner $spinner): mixed
     {

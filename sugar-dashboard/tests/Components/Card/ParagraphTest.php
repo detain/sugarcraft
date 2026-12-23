@@ -90,17 +90,24 @@ final class ParagraphTest extends TestCase
 
     public function testDefaultLeadingIsOne(): void
     {
-        $p = Paragraph::new('Hello');
-        $this->assertSame(1.0, $this->invokePrivate('getLeading', $p));
+        // Leading 1.0 (the default) inserts no blank lines: a two-line
+        // paragraph renders as exactly its content lines through the
+        // public render()/innerSize() seam rather than the private field.
+        $p = Paragraph::new("line1\nline2");
+        $this->assertSame("line1\nline2", $p->render());
+        $this->assertSame(1, substr_count($p->render(), "\n")); // no inserted blank line
     }
 
     public function testWithLeadingReturnsNewInstance(): void
     {
-        $original = Paragraph::new('text');
+        $original = Paragraph::new("line1\nline2");
         $updated = $original->withLeading(1.5);
 
         $this->assertNotSame($original, $updated);
-        $this->assertSame(1.5, $this->invokePrivate('getLeading', $updated));
+        // The new leading inserts a blank line between content lines; the
+        // original (leading 1.0) stays compact.
+        $this->assertSame("line1\nline2", $original->render());
+        $this->assertSame("line1\n\nline2", $updated->render());
     }
 
     public function testLeadingAffectsRender(): void
@@ -120,8 +127,9 @@ final class ParagraphTest extends TestCase
 
     public function testLeadingClampedToMinimumOne(): void
     {
-        $p = Paragraph::new('text')->withLeading(0.5);
-        $this->assertSame(1.0, $this->invokePrivate('getLeading', $p));
+        // 0.5 floors to 1.0, so no spacing is inserted between lines.
+        $p = Paragraph::new("line1\nline2")->withLeading(0.5);
+        $this->assertSame("line1\nline2", $p->render());
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -130,27 +138,32 @@ final class ParagraphTest extends TestCase
 
     public function testDefaultMarginsAreZero(): void
     {
-        $p = Paragraph::new('text');
-        $this->assertSame(0, $this->invokePrivate('getMarginTop', $p));
-        $this->assertSame(0, $this->invokePrivate('getMarginBottom', $p));
+        // No margins: the render is exactly the content, no blank padding,
+        // and the measured height is the content height.
+        $p = Paragraph::new("line1\nline2");
+        $this->assertSame("line1\nline2", $p->render());
     }
 
     public function testWithMarginTopReturnsNewInstance(): void
     {
-        $original = Paragraph::new('text');
+        $original = Paragraph::new('content');
         $updated = $original->withMarginTop(2);
 
         $this->assertNotSame($original, $updated);
-        $this->assertSame(2, $this->invokePrivate('getMarginTop', $updated));
+        // Two blank lines ride ahead of the content; the original is bare.
+        $this->assertSame('content', $original->render());
+        $this->assertSame("\n\ncontent", $updated->render());
     }
 
     public function testWithMarginBottomReturnsNewInstance(): void
     {
-        $original = Paragraph::new('text');
+        $original = Paragraph::new('content');
         $updated = $original->withMarginBottom(3);
 
         $this->assertNotSame($original, $updated);
-        $this->assertSame(3, $this->invokePrivate('getMarginBottom', $updated));
+        // Three blank lines trail the content; the original is bare.
+        $this->assertSame('content', $original->render());
+        $this->assertSame("content\n\n\n", $updated->render());
     }
 
     public function testMarginTopAddsBlankLinesBefore(): void
@@ -179,8 +192,10 @@ final class ParagraphTest extends TestCase
 
     public function testNegativeMarginClampedToZero(): void
     {
-        $p = Paragraph::new('text')->withMarginTop(-5);
-        $this->assertSame(0, $this->invokePrivate('getMarginTop', $p));
+        // -5 floors to 0: no blank padding is prepended.
+        $p = Paragraph::new('content')->withMarginTop(-5);
+        $this->assertSame('content', $p->render());
+        $this->assertSame(1, $p->innerSize()[1]);
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -189,17 +204,20 @@ final class ParagraphTest extends TestCase
 
     public function testDefaultVerticalAlignIsTop(): void
     {
-        $p = Paragraph::new('text');
-        $this->assertSame(VAlign::Top, $this->invokePrivate('getVerticalAlign', $p));
+        // Default valign is Top: in a taller box the content sits on line 0.
+        $p = Paragraph::new('content')->setSize(10, 5);
+        $this->assertSame('content', explode("\n", $p->render())[0]);
     }
 
     public function testWithVerticalAlignReturnsNewInstance(): void
     {
-        $original = Paragraph::new('text');
+        $original = Paragraph::new('content');
         $updated = $original->withVerticalAlign(VAlign::Middle);
 
         $this->assertNotSame($original, $updated);
-        $this->assertSame(VAlign::Middle, $this->invokePrivate('getVerticalAlign', $updated));
+        // Middle centers within the box; the original (Top) keeps content on line 0.
+        $this->assertSame('content', explode("\n", $original->setSize(10, 5)->render())[0]);
+        $this->assertSame('content', explode("\n", $updated->setSize(10, 5)->render())[2]);
     }
 
     public function testVerticalAlignTopPlacesContentAtTop(): void
@@ -358,7 +376,7 @@ final class ParagraphTest extends TestCase
 
     public function testAllWithersImmutable(): void
     {
-        $original = Paragraph::new('text');
+        $original = Paragraph::new("line1\nline2");
 
         $p1 = $original->withLeading(1.5);
         $p2 = $p1->withMarginTop(2);
@@ -371,9 +389,9 @@ final class ParagraphTest extends TestCase
         $this->assertNotSame($p2, $p3);
         $this->assertNotSame($p3, $p4);
 
-        // Original should be unchanged
-        $this->assertSame(1.0, $this->invokePrivate('getLeading', $original));
-        $this->assertSame(0, $this->invokePrivate('getMarginTop', $original));
+        // Original is untouched by the chain: still compact (leading 1.0)
+        // with no margins, observed through the public render()/innerSize().
+        $this->assertSame("line1\nline2", $original->render());
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -429,19 +447,8 @@ final class ParagraphTest extends TestCase
     }
 
     // ═══════════════════════════════════════════════════════════════
-    // Helper methods
+    // (S56/D21: the private-state invokePrivate helper is gone — every
+    // leading/margin/valign pin now rides the public render()/innerSize()
+    // seam, so a private-field rename can no longer redden this suite.)
     // ═══════════════════════════════════════════════════════════════
-
-    /**
-     * Invoke a private property for testing via its getter name.
-     */
-    private function invokePrivate(string $getter, Paragraph $p): mixed
-    {
-        $reflection = new \ReflectionClass($p);
-        // Convert getter name like 'getLeading' to property name 'leading'
-        $propName = lcfirst(ltrim($getter, 'get'));
-        $prop = $reflection->getProperty($propName);
-        $prop->setAccessible(true);
-        return $prop->getValue($p);
-    }
 }

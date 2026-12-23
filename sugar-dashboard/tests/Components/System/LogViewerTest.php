@@ -314,10 +314,19 @@ final class LogViewerTest extends TestCase
 
     public function testWithVisibleLinesClampsToMinimumOne(): void
     {
-        $viewer = LogViewer::new([['message' => 'Test', 'severity' => LogViewer::Info]])->withVisibleLines(0);
-        $lines = $this->invokePrivate('visibleLines', $viewer);
+        // withVisibleLines(0) floors to 1: five fed entries paint as a
+        // single line through the public render() seam, not the private
+        // counter (S56/D21).
+        $entries = array_map(
+            static fn (string $m): array => ['message' => $m, 'severity' => LogViewer::Info],
+            ['a', 'b', 'c', 'd', 'e'],
+        );
+        $viewer = (new LogViewer($entries))->withVisibleLines(0);
 
-        $this->assertSame(1, $lines);
+        $this->assertSame(0, substr_count($viewer->render(), "\n")); // exactly one line
+
+        $twoLines = (new LogViewer($entries))->withVisibleLines(2);
+        $this->assertSame(1, substr_count($twoLines->render(), "\n")); // two lines
     }
 
     public function testSetSizeReturnsNewInstance(): void
@@ -355,19 +364,9 @@ final class LogViewerTest extends TestCase
     }
 
     // ═══════════════════════════════════════════════════════════════
-    // Helper methods
+    // (S56/D21: the private-state invokePrivate helper is gone — the
+    // visibleLines floor is now pinned through render()'s painted lines.)
     // ═══════════════════════════════════════════════════════════════
-
-    /**
-     * Invoke a private property for testing.
-     */
-    private function invokePrivate(string $propName, LogViewer $viewer): mixed
-    {
-        $reflection = new \ReflectionClass($viewer);
-        $prop = $reflection->getProperty($propName);
-        $prop->setAccessible(true);
-        return $prop->getValue($viewer);
-    }
 
     // ═══════════════════════════════════════════════════════════════
     // D-72 (finding 169): roster shape proven at the boundary

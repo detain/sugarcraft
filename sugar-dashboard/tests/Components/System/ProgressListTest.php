@@ -229,10 +229,21 @@ final class ProgressListTest extends TestCase
 
     public function testWithProgressBarWidthClampsToMinimumOne(): void
     {
-        $list = ProgressList::new([['label' => 'Task', 'progress' => 0.5]])->withProgressBarWidth(0);
-        $width = $this->invokePrivate('progressBarWidth', $list);
+        // withProgressBarWidth(0) floors to 1: the painted bar is a single
+        // cell and measures identically to an explicit width of 1, while a
+        // width of 5 paints five cells (S56/D21 — public render()/innerSize()
+        // seam, not the private counter).
+        $items = [['label' => 'Task', 'progress' => 0.5]];
+        $clamped = ProgressList::new($items)->withProgressBarWidth(0);
+        $one = ProgressList::new($items)->withProgressBarWidth(1);
+        $five = ProgressList::new($items)->withProgressBarWidth(5);
 
-        $this->assertSame(1, $width);
+        $this->assertSame($one->innerSize(), $clamped->innerSize());
+        $this->assertGreaterThan($clamped->innerSize()[0], $five->innerSize()[0]);
+
+        $strip = static fn (string $s): string => preg_replace('/\x1b\[[0-9;]*m/', '', $s);
+        $this->assertStringContainsString('[█]', $strip($clamped->render()));   // one filled cell
+        $this->assertStringNotContainsString('[███', $strip($clamped->render())); // never wider than 1
     }
 
     public function testWithLabelAlignReturnsNewInstance(): void
@@ -324,14 +335,6 @@ final class ProgressListTest extends TestCase
     // Helper methods
     // ═══════════════════════════════════════════════════════════════
 
-    /**
-     * Invoke a private property for testing via its getter name.
-     */
-    private function invokePrivate(string $propName, ProgressList $list): mixed
-    {
-        $reflection = new \ReflectionClass($list);
-        $prop = $reflection->getProperty($propName);
-        $prop->setAccessible(true);
-        return $prop->getValue($list);
-    }
+    // (S56/D21: the private-state invokePrivate helper is gone — the
+    // progressBarWidth floor is now pinned through render()/innerSize().)
 }
