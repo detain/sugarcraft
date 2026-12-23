@@ -203,6 +203,7 @@ return [
     'conn.help_empty' => '[j/k] nav  [f] filter  [r] vernieuwen',
     'conn.help_full' => '[j/k] nav  [K] kill  [X] query-kill  [f] filter  [r] vernieuwen',
     'conn.help_tabs' => '[tab/1-3] detailtabblad  [esc] klaar',
+    'conn.footer_rows' => '{total} verbindingen',
     'conn.tab_details' => 'Details',
     'conn.tab_attributes' => 'Attributen',
     'conn.tab_mdl' => 'MDL',

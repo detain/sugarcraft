@@ -250,6 +250,36 @@ final class ConnectionsPageTest extends TestCase
         $this->assertFalse($newPage->filters()->skipFullInfo);
     }
 
+    public function testSkipFullInfoChordChangesRender(): void
+    {
+        $this->db->setQueryResult([
+            ['PROCESSLIST_ID' => '1', 'PROCESSLIST_USER' => 'root', 'PROCESSLIST_HOST' => 'localhost', 'PROCESSLIST_DB' => '', 'PROCESSLIST_COMMAND' => 'Query', 'PROCESSLIST_TIME' => '1', 'PROCESSLIST_STATE' => '', 'PROCESSLIST_INFO' => 'SELECT 1', 'PROCESSLIST_ATTRS' => ''],
+            ['PROCESSLIST_ID' => '2', 'PROCESSLIST_USER' => 'app', 'PROCESSLIST_HOST' => 'localhost', 'PROCESSLIST_DB' => '', 'PROCESSLIST_COMMAND' => 'Query', 'PROCESSLIST_TIME' => '2', 'PROCESSLIST_STATE' => '', 'PROCESSLIST_INFO' => 'SELECT 2', 'PROCESSLIST_ATTRS' => ''],
+        ]);
+
+        $page = ConnectionsPage::new($this->context);
+        $baseline = $page->view();
+
+        // candy-sql-STEP-13 fix round 1: the render pin the prop-level test
+        // lacked. The static footer is visible at baseline, so the 'i' chord
+        // must observably drop it — byte-diff and line count, not a prop
+        // flip — and a second press must restore it exactly.
+        $this->assertStringContainsString('2 connections', $baseline, 'the footer renders at baseline');
+
+        [$skipped, ] = $page->update(new KeyMsg(KeyType::Char, 'i'));
+        $skippedView = $skipped->view();
+        $this->assertNotSame($baseline, $skippedView, "the 'i' chord must change the rendered view");
+        $this->assertStringNotContainsString('2 connections', $skippedView, "the 'i' chord skips the footer");
+        $this->assertSame(
+            substr_count($baseline, "\n") - 1,
+            substr_count($skippedView, "\n"),
+            "the 'i' chord drops exactly the footer line",
+        );
+
+        [$restored, ] = $skipped->update(new KeyMsg(KeyType::Char, 'i'));
+        $this->assertSame($baseline, $restored->view(), "a second 'i' restores the footer byte-identically");
+    }
+
     public function testUpdateReturnsRefreshCmdForRKey(): void
     {
         $this->db->setQueryResult([

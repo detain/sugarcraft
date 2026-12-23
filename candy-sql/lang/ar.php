@@ -203,6 +203,7 @@ return [
     'conn.help_empty' => '[j/k] تنقّل  [f] تصفية  [r] تحديث',
     'conn.help_full' => '[j/k] تنقّل  [K] إنهاء  [X] إنهاء الاستعلام  [f] تصفية  [r] تحديث',
     'conn.help_tabs' => '[tab/1-3] لسان التفاصيل  [esc] تم',
+    'conn.footer_rows' => '{total} اتصال',
     'conn.tab_details' => 'التفاصيل',
     'conn.tab_attributes' => 'السمات',
     'conn.tab_mdl' => 'MDL',

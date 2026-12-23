@@ -203,6 +203,7 @@ return [
     'conn.help_empty' => '[j/k] ход  [f] фильтр  [r] обновить',
     'conn.help_full' => '[j/k] ход  [K] kill  [X] kill запроса  [f] фильтр  [r] обновить',
     'conn.help_tabs' => '[tab/1-3] вкладка деталей  [esc] готово',
+    'conn.footer_rows' => 'Соединений: {total}',
     'conn.tab_details' => 'Подробности',
     'conn.tab_attributes' => 'Атрибуты',
     'conn.tab_mdl' => 'MDL',

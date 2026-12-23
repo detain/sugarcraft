@@ -203,6 +203,7 @@ return [
     'conn.help_empty' => '[j/k] 移動  [f] フィルタ  [r] 更新',
     'conn.help_full' => '[j/k] 移動  [K] kill  [X] クエリ kill  [f] フィルタ  [r] 更新',
     'conn.help_tabs' => '[tab/1-3] 詳細タブ  [esc] 完了',
+    'conn.footer_rows' => '接続 {total}',
     'conn.tab_details' => '詳細',
     'conn.tab_attributes' => '属性',
     'conn.tab_mdl' => 'MDL',

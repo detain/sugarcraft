@@ -203,6 +203,7 @@ return [
     'conn.help_empty' => '[j/k] 이동  [f] 필터  [r] 새로고침',
     'conn.help_full' => '[j/k] 이동  [K] kill  [X] 쿼리 kill  [f] 필터  [r] 새로고침',
     'conn.help_tabs' => '[tab/1-3] 세부 탭  [esc] 완료',
+    'conn.footer_rows' => '연결 {total}개',
     'conn.tab_details' => '세부 정보',
     'conn.tab_attributes' => '속성',
     'conn.tab_mdl' => 'MDL',

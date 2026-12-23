@@ -203,6 +203,7 @@ return [
     'conn.help_empty' => '[j/k] nav  [f] filtre  [r] actualiser',
     'conn.help_full' => '[j/k] nav  [K] kill  [X] kill de requête  [f] filtre  [r] actualiser',
     'conn.help_tabs' => '[tab/1-3] onglet de détail  [esc] terminé',
+    'conn.footer_rows' => '{total} connexions',
     'conn.tab_details' => 'Détails',
     'conn.tab_attributes' => 'Attributs',
     'conn.tab_mdl' => 'MDL',

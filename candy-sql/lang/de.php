@@ -203,6 +203,7 @@ return [
     'conn.help_empty' => '[j/k] nav  [f] Filter  [r] aktualisieren',
     'conn.help_full' => '[j/k] nav  [K] kill  [X] Abfrage-kill  [f] Filter  [r] aktualisieren',
     'conn.help_tabs' => '[tab/1-3] Detail-Tab  [esc] fertig',
+    'conn.footer_rows' => '{total} Verbindungen',
     'conn.tab_details' => 'Details',
     'conn.tab_attributes' => 'Attribute',
     'conn.tab_mdl' => 'MDL',

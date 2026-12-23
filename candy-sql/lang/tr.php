@@ -203,6 +203,7 @@ return [
     'conn.help_empty' => '[j/k] gezin  [f] filtre  [r] yenile',
     'conn.help_full' => '[j/k] gezin  [K] kill  [X] sorgu kill  [f] filtre  [r] yenile',
     'conn.help_tabs' => '[tab/1-3] ayrıntı sekmesi  [esc] bitti',
+    'conn.footer_rows' => '{total} bağlantı',
     'conn.tab_details' => 'Ayrıntılar',
     'conn.tab_attributes' => 'Öznitelikler',
     'conn.tab_mdl' => 'MDL',

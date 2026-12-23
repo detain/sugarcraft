@@ -203,6 +203,7 @@ return [
     'conn.help_empty' => '[j/k] pohyb  [f] filtr  [r] obnovit',
     'conn.help_full' => '[j/k] pohyb  [K] kill  [X] kill dotazu  [f] filtr  [r] obnovit',
     'conn.help_tabs' => '[tab/1-3] karta podrobností  [esc] hotovo',
+    'conn.footer_rows' => '{total} spojení',
     'conn.tab_details' => 'Podrobnosti',
     'conn.tab_attributes' => 'Atributy',
     'conn.tab_mdl' => 'MDL',

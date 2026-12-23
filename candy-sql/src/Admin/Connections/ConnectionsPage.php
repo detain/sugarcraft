@@ -1116,7 +1116,14 @@ final class ConnectionsPage extends PageBase implements RowNavigable
         $table = Table::fromColumns($columns)
             ->withRows($tableRows)
             ->withSelectable($shown)
-            ->withZebra();
+            ->withZebra()
+            // candy-sql-STEP-13 fix round 1: the footer has to be REAL for
+            // the 'i' chord to mean anything — sugar-table gates
+            // footerVisible() on showFooter && (pageSize > 0 || staticFooter
+            // !== ''), and this table windows rows through ROW_WINDOW
+            // instead of pageSize, so without a static footer there was
+            // never a footer to skip and withShowFooter(false) was a no-op.
+            ->withStaticFooter(Lang::t('conn.footer_rows', ['total' => count($rows)]));
         if ($shown) {
             $table = $table->withSelectedIndex($cursor);
         }

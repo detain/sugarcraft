@@ -203,6 +203,7 @@ return [
     'conn.help_empty' => '[j/k] 导航  [f] 过滤  [r] 刷新',
     'conn.help_full' => '[j/k] 导航  [K] kill  [X] kill 查询  [f] 过滤  [r] 刷新',
     'conn.help_tabs' => '[tab/1-3] 详情标签  [esc] 完成',
+    'conn.footer_rows' => '连接数 {total}',
     'conn.tab_details' => '详情',
     'conn.tab_attributes' => '属性',
     'conn.tab_mdl' => 'MDL',

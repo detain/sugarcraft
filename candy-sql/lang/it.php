@@ -203,6 +203,7 @@ return [
     'conn.help_empty' => '[j/k] nav  [f] filtro  [r] aggiorna',
     'conn.help_full' => '[j/k] nav  [K] kill  [X] kill query  [f] filtro  [r] aggiorna',
     'conn.help_tabs' => '[tab/1-3] scheda di dettaglio  [esc] fatto',
+    'conn.footer_rows' => '{total} connessioni',
     'conn.tab_details' => 'Dettagli',
     'conn.tab_attributes' => 'Attributi',
     'conn.tab_mdl' => 'MDL',

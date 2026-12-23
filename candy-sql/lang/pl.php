@@ -203,6 +203,7 @@ return [
     'conn.help_empty' => '[j/k] nawig  [f] filtr  [r] odśwież',
     'conn.help_full' => '[j/k] nawig  [K] kill  [X] kill zapytania  [f] filtr  [r] odśwież',
     'conn.help_tabs' => '[tab/1-3] karta szczegółów  [esc] gotowe',
+    'conn.footer_rows' => '{total} połączeń',
     'conn.tab_details' => 'Szczegóły',
     'conn.tab_attributes' => 'Atrybuty',
     'conn.tab_mdl' => 'MDL',
