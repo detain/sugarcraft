@@ -29,11 +29,11 @@ use SugarCraft\Code\Workflows\WorkflowRegistry;
 /** A chat's sender who is no named approver sees and stops only the work of the chat's own session. */
 final class ChatOwnWorkTest extends TestCase
 {
-    private const OWN = 'sess_20260101000000_aaaaaaaa';
+    private const OWN_JOB = 'sess_20260101000000_aaaaaaaa';
 
-    private const FOREIGN = 'sess_20260101000000_bbbbbbbb';
+    private const FOREIGN_JOB = 'sess_20260101000000_bbbbbbbb';
 
-    private const UNKNOWN = 'sess_20260101000000_cccccccc';
+    private const NO_JOB = 'sess_20260101000000_cccccccc';
 
     private string $dir;
 
@@ -44,8 +44,8 @@ final class ChatOwnWorkTest extends TestCase
         $this->dir = (string) realpath(sys_get_temp_dir()) . '/cow' . bin2hex(random_bytes(4));
         mkdir($this->dir . '/workflows/' . WorkflowEngine::PAUSE_DIR, 0o700, true);
         $this->supervisor = new BackgroundSupervisor();
-        $this->background(self::OWN, 'my job', 's1');
-        $this->background(self::FOREIGN, 'their job', 's2');
+        $this->background(self::OWN_JOB, 'my job', 's1');
+        $this->background(self::FOREIGN_JOB, 'their job', 's2');
         $this->background('sess_20260101000000_dddddddd', 'nightly job', null);
         $this->background('sess_20260101000000_eeeeeeee', 'workflow: their plan', 's2', 'plan-22222222-1');
         $this->record('plan-11111111-1', 'report', 's1', 100);
@@ -65,19 +65,19 @@ final class ChatOwnWorkTest extends TestCase
     {
         foreach ([ChatApproval::None, ChatApproval::Open] as $approval) {
             $said = $this->said($text, $approval);
-            self::assertStringContainsString(self::OWN, $said);
-            foreach ([self::FOREIGN, 'their job', 'nightly job', 'their plan', 'plan-22222222-1'] as $other) {
+            self::assertStringContainsString(self::OWN_JOB, $said);
+            foreach ([self::FOREIGN_JOB, 'their job', 'nightly job', 'their plan', 'plan-22222222-1'] as $other) {
                 self::assertStringNotContainsString($other, $said);
             }
         }
 
         $named = $this->said($text, ChatApproval::Named);
-        self::assertStringContainsString(self::OWN, $named);
-        self::assertStringContainsString(self::FOREIGN, $named);
+        self::assertStringContainsString(self::OWN_JOB, $named);
+        self::assertStringContainsString(self::FOREIGN_JOB, $named);
     }
 
     /** Whether an id exists elsewhere is not for this sender to know. */
-    #[TestWith(['/bg stop %s', self::FOREIGN, self::UNKNOWN])]
+    #[TestWith(['/bg stop %s', self::FOREIGN_JOB, self::NO_JOB])]
     #[TestWith(['/workflow view %s', 'plan-22222222-1', 'plan-33333333-1'])]
     #[TestWith(['/workflow status %s', 'plan-22222222-1', 'plan-33333333-1'])]
     #[TestWith(['/workflow pause %s', 'plan-22222222-1', 'plan-33333333-1'])]
@@ -96,12 +96,12 @@ final class ChatOwnWorkTest extends TestCase
         }
 
         self::assertSame($answers[0], $answers[1]);
-        self::assertTrue($this->supervisor->session(self::FOREIGN)?->isActive());
+        self::assertTrue($this->supervisor->session(self::FOREIGN_JOB)?->isActive());
     }
 
     public function testWorkOfThisSessionCanBeStoppedAndLookedAt(): void
     {
-        $stop = $this->answer('/bg stop ' . self::OWN, ChatApproval::Open);
+        $stop = $this->answer('/bg stop ' . self::OWN_JOB, ChatApproval::Open);
         self::assertInstanceOf(CommandResult::class, $stop);
         self::assertCount(1, $stop->effects);
 

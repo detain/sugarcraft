@@ -24,10 +24,6 @@ use SugarCraft\Code\ToolCall;
 /** A built-in command as a chat's text runs it, without a session around it. */
 final class ChatCommandRun
 {
-    private function __construct()
-    {
-    }
-
     /**
      * What $text answers in a chat, or the reason it is refused for.
      *

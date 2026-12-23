@@ -13,6 +13,7 @@ use SugarCraft\Code\Goal\GoalMode;
 use SugarCraft\Code\Goal\GoalState;
 use SugarCraft\Code\Host\ChatApproval;
 use SugarCraft\Code\Host\ChatTextJudge;
+use SugarCraft\Code\Host\Commands\BranchGoal;
 use SugarCraft\Code\Host\Commands\CommandContext;
 use SugarCraft\Code\Host\Commands\CommandResult;
 use SugarCraft\Code\Host\TranscriptStore;
@@ -125,6 +126,24 @@ final class ChatSelfRunningWorkTest extends TestCase
         self::assertSame($goesOn, GoalState::activeIn($transcripts->load($copies[0])) !== null);
         self::assertNotNull(GoalState::activeIn($transcripts->load('s1')), 'the goal itself stays');
         self::assertSame('hello', $transcripts->load($copies[0])[0]->content);
+    }
+
+    public function testACopyWithoutALiveGoalIsLeftAsItIs(): void
+    {
+        $store = new EnhancedSessionStore($this->dir . '/session.db');
+        $store->createSession('copy', 'p', 'm');
+        $transcripts = TranscriptStore::new($store);
+        $transcripts->save('copy', [Message::user('hello')]);
+
+        $answer = ChatCommandRun::answer('/help', ChatApproval::None, $this->dir, static function (ChatTextJudge $judge) use ($transcripts): CommandContext {
+            $context = CommandContext::new(transcripts: $transcripts, chat: $judge);
+            BranchGoal::settle($context, 'copy');
+
+            return $context;
+        });
+
+        self::assertInstanceOf(CommandResult::class, $answer);
+        self::assertCount(1, $transcripts->load('copy'));
     }
 
     private function limited(): PermissionGate

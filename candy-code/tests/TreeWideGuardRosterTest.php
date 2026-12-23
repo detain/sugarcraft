@@ -779,6 +779,15 @@ final class TreeWideGuardRosterTest extends TestCase
         // derivation promotes the file through channel B and settles membership
         // BEFORE consulting the residue — the tempDir glob can never be read
         // again, and rule 33 says the licence goes with the promotion.
+        // The sys_get_temp_dir() project, home and neighbor directory setUp()
+        // made: which files a command wrote there, and that the ones outside
+        // the project are as they were.
+        'Host/ChatCommandFilesTest.php' => [
+            "glob(\$this->root.'/'.\$written)",
+            "scandir(\$this->root.'/in')",
+            "glob(\$this->home.'/.candy-code/exports/transcript-*')",
+            'RecursiveDirectoryIterator($this->dir.$directory,\FilesystemIterator::SKIP_DOTS)',
+        ],
         // C-SES-7.e: tearDown() purges the sys_get_temp_dir() crush-session-hub-*
         // fixture tree setUp() made (session.db, transcripts, locks); the three
         // globs are that unlink-then-rmdir walk, confined to the test's own dir.

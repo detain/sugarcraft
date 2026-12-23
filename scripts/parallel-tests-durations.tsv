@@ -905,7 +905,7 @@ candy-code/tests/App/HoverMotionTest.php	0.500	8
 candy-code/tests/Agents/Live/TurnClockTest.php	0.500	15
 candy-code/tests/Palette/PaletteChoicesTest.php	0.500	17
 candy-code/tests/Workflows/ListsAreFilledInTest.php	0.500	5
-candy-code/tests/Host/ChatSelfRunningWorkTest.php	0.500	13
+candy-code/tests/Host/ChatSelfRunningWorkTest.php	0.500	14
 candy-code/tests/Renderer/ScreenReaderRenderTest.php	0.498	10
 candy-code/tests/Context/SortedWalkCapTest.php	0.497	9
 candy-code/tests/Chat/UiSettingsTest.php	0.495	21
@@ -1288,6 +1288,7 @@ candy-code/tests/Tui/Workflow/WorkflowViewKeysTest.php	0.100	1
 candy-code/tests/App/AgentViewTailTest.php	0.100	3
 candy-code/tests/Agents/AgentSeatsTest.php	0.100	5
 candy-code/tests/Host/QueuedSubmissionTest.php	0.100	2
+candy-code/tests/Cli/LaunchToolFilterTest.php	0.100	8
 candy-code/tests/Tui/MediaForm/ImageSectionMaskTest.php	0.099	13
 candy-code/tests/Channels/DiscordBundleWeldTest.php	0.099	3
 candy-code/tests/Context/RulebookPromptRenderTest.php	0.099	14

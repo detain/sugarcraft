@@ -1647,7 +1647,7 @@ Every cell of the matrix in §3 is expanded below with its full detail and evide
 </details>
 <details><summary><b>MEM-09</b> User UI to view/edit memory (/memory, panel)</summary>
 
-- **candy-code** ✅ — MemoryCommand` is a host command, so it also works over `serve` except `open`, which needs a terminal and is refused there. In the TUI, `memoryOpenArm` resolves the id and hands the note file to `EditorCommand::openFile()` on the `Cmd::exec` channel. — _Evidence:_ `src/Chat.php:15609-15660`; `src/Host/Commands/MemoryCommand.php:65-79`; `src/Commands/EditorCommand.php:118
+- **candy-code** ✅ — MemoryCommand` is a host command, so it also works over `serve` except `open`, which needs a terminal and is refused there. In the TUI, `memoryOpenArm` resolves the id and hands the note file to `EditorCommand::openFile()` on the `Cmd::exec` channel. — _Evidence:_ `src/Chat.php:15609-15660`; `src/Host/Commands/MemoryCommand.php:70-84`; `src/Commands/EditorCommand.php:118
 - **candy-code-web** ✅ — Covered by e2e "the memory panel adds, finds and deletes a note". — _Evidence:_ `src-web/components/panels/MemoryPanel.vue`; `e2e/panels.spec.ts:24`
 - **Claude Code 2.1.311** ✅ — Left/right arrows flip toggles; files open in $EDITOR/GUI editor. — _Evidence:_ cc:memory#view-and-edit-with-/memory; CL v2.1.274 (VS Code Memory/Instructions entries); CL v2.1.287 (arrow toggles)
 - **OpenCode 1.19.4** ❌ — No `/memory` command or panel. — _Evidence:_ DOCS/tui (commands list)
@@ -3916,7 +3916,7 @@ Every cell of the matrix in §3 is expanded below with its full detail and evide
 </details>
 <details><summary><b>PER-09</b> Secret redaction / env scrubbing</summary>
 
-- **candy-code** 🟡 — SECRET_ENV_PATTERNS scrubs `*_API_KEY`, `*_TOKEN`, `*_SECRET`, `AWS_*`, `*_PASSWORD/_PASS/_PWD`, `*_DSN`, `*_CREDENTIALS`, `*_KEY`, `DATABASE_URL` and `PGPASSWORD`. SSH_AUTH_SOCK is kept on purpose, and `secretEnvAllowlist` releases named variables. `env`/`printenv` are never auto-run. Streamed and recorded tool output is not redacted, and `/export` writes raw bytes by design (`/share` redacts). — _Evidence:_ `src/Support/ProcessContainment.php:115-135`; `src/Permissions/ReadOnlyCommands.php:353-359`; `src/Commands/ExportCommand.php:20-33`; `src/Hooks/BuiltIn/AuditHook.php:479-503`
+- **candy-code** 🟡 — SECRET_ENV_PATTERNS scrubs `*_API_KEY`, `*_TOKEN`, `*_SECRET`, `AWS_*`, `*_PASSWORD/_PASS/_PWD`, `*_DSN`, `*_CREDENTIALS`, `*_KEY`, `DATABASE_URL` and `PGPASSWORD`. SSH_AUTH_SOCK is kept on purpose, and `secretEnvAllowlist` releases named variables. `env`/`printenv` are never auto-run. Streamed and recorded tool output is not redacted, and `/export` writes raw bytes by design (`/share` redacts). — _Evidence:_ `src/Support/ProcessContainment.php:115-135`; `src/Permissions/ReadOnlyCommands.php:353-359`; `src/Commands/ExportCommand.php:21-34`; `src/Hooks/BuiltIn/AuditHook.php:479-503`
 - **candy-code-web** ✅ — — — _Evidence:_ `candy-code/docs/SERVER.md:666-668`
 - **Claude Code 2.1.311** 🟡 — No general secret redaction of transcripts or model context. — _Evidence:_ cc:sandboxing#protect-credentials; cc:data-usage
 - **OpenCode 1.19.4** 🟡 — — — _Evidence:_ CLI: `opencode export --help`; DOCS/ecosystem
@@ -5004,7 +5004,7 @@ Every cell of the matrix in §3 is expanded below with its full detail and evide
 </details>
 <details><summary><b>OBS-05</b> Raw transcript files on disk</summary>
 
-- **candy-code** 🟡 — The durable per-session event log lives in `session_events` (capped). `-p` runs are saved to a session row and are resumable. `/export` writes raw local files; `/share` writes redacted ones. — _Evidence:_ `src/Cli/NonInteractive.php:295-311,643-651`; `src/Commands/ExportCommand.php:216-218`; `src/Session/EnhancedSessionStore.php:595-641`
+- **candy-code** 🟡 — The durable per-session event log lives in `session_events` (capped). `-p` runs are saved to a session row and are resumable. `/export` writes raw local files; `/share` writes redacted ones. — _Evidence:_ `src/Cli/NonInteractive.php:295-311,643-651`; `src/Commands/ExportCommand.php:222-224`; `src/Session/EnhancedSessionStore.php:595-641`
 - **candy-code-web** 🟡 — The session-row menu downloads a transcript through `session.export` as Markdown, JSON or text; the raw on-disk files are not exposed. — _Evidence:_ `web:components/SessionSidebar.vue:26,93-97,187-189`; `web:stores/sessions.ts:113-115`
 - **Claude Code 2.1.311** ✅ — — — _Evidence:_ cc:sessions#where-transcripts-are-stored
 - **OpenCode 1.19.4** 🟡 — — — _Evidence:_ CLI: `opencode db --help`
