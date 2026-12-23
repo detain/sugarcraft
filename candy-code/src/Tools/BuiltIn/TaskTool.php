@@ -1539,6 +1539,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
                 'task',
                 \SugarCraft\Code\Background\BackgroundSupervisor::AGENT_TAG_PREFIX . $agentName,
                 ...(($engine->sessionId() ?? '') !== '' ? [\SugarCraft\Code\Background\BackgroundSession::PARENT_TAG_PREFIX . $engine->sessionId()] : []),
+                ...($agent->isolation === \SugarCraft\Code\Agents\Isolation::Worktree ? [\SugarCraft\Code\Background\BackgroundSession::WORKTREE_TAG] : []),
             ],
             delegation: $delegation,
             // The daemon's own kill bound: the call's, else the preset's, else

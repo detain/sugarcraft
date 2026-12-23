@@ -317,7 +317,8 @@ final class PermissionMethods
         $parent = $events->conversationOf($sessionId);
         $host = $parent === null ? null : $call->server->hub()->get($parent);
         $workspace = $host?->workspace() ?? $call->server->hub()->workspace();
-        $root = $events->supervisor()->session($sessionId)->workingDirectory ?? $workspace->root;
+        $run = $events->supervisor()->session($sessionId);
+        $root = $run->workingDirectory ?? $workspace->root;
         if ($asked !== null) {
             if ($rememberUser && $asked->isPolicyAsk()) {
                 throw RpcError::of(ErrorCode::Forbidden, 'a protect-files policy answer is a session grant and is never saved; answer it without remember: "user"', 'remember_refused');
@@ -344,7 +345,11 @@ final class PermissionMethods
         $saved = null;
         if ($asked !== null && $applied === PermissionReply::Always) {
             $host?->keepGrant($asked, $scope ?? '', $pattern);
-            $saved = $rememberUser ? self::saveAnsweredGrant($asked, $workspace, $root, $pattern) : null;
+            $saved = match (true) {
+                !$rememberUser => null,
+                $run?->isolated() === true => Lang::t('chat.permission.not_persisted_worktree', ['scope' => self::scopeOf($asked, $pattern, $root)]),
+                default => self::saveAnsweredGrant($asked, $workspace, $root, $pattern),
+            };
         } elseif ($asked !== null && $rememberUser && $reply === PermissionReply::Always) {
             $saved = Lang::t('chat.permission.not_persisted_once', ['tool' => $asked->tool]);
         }

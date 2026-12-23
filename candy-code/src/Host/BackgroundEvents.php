@@ -627,7 +627,7 @@ final class BackgroundEvents
     {
         $run = $this->supervisor->session($bgId);
 
-        return $run !== null && $this->root !== null && \realpath($run->workingDirectory) === \realpath($this->root) ? $run->parentSessionId() : null;
+        return $run?->worksIn($this->root) === true ? $run->parentSessionId() : null;
     }
 
     /** The open question $askId of the run $bgId, as its asking $askToken put it; null when that is not open. */
@@ -830,6 +830,7 @@ final class BackgroundEvents
     private function relayRow(string $bgId, array $ask): array
     {
         $parent = $this->conversationOf($bgId);
+        $ask = $this->supervisor->session($bgId)?->askShown($ask) ?? $ask;
         if (\in_array(BackgroundPermissionRelay::REPLY_ALWAYS, (array) ($ask['options'] ?? []), true)
             && ($parent === null || $this->isOpen === null || !($this->isOpen)($parent))) {
             $ask['runOnly'] = true;

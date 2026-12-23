@@ -62,6 +62,13 @@ final class BackgroundSession
      */
     public const PARENT_TAG_PREFIX = 'parent:';
 
+    /**
+     * The tag of a run whose agent works in a git worktree of its own
+     * (`isolation: worktree`). A Task's is made in the daemon, so
+     * {@see $workingDirectory} is still the project then.
+     */
+    public const WORKTREE_TAG = 'isolation:worktree';
+
     /** @var list<string> User-defined labels for organization */
     public readonly array $tags;
 
@@ -351,6 +358,37 @@ final class BackgroundSession
         }
 
         return null;
+    }
+
+    /** Whether the run has a git worktree of its own ({@see WORKTREE_TAG}). */
+    public function isolated(): bool
+    {
+        return \in_array(self::WORKTREE_TAG, $this->tags, true);
+    }
+
+    /** Whether the run works in $directory itself, not in a worktree of it or elsewhere. */
+    public function worksIn(?string $directory): bool
+    {
+        $root = $directory === null || $this->isolated() ? false : \realpath($directory);
+
+        return $root !== false && \realpath($this->workingDirectory) === $root;
+    }
+
+    /**
+     * A question of this run as it is put: of one in a worktree without a rule
+     * to save, which would name the project's own files.
+     *
+     * @param array<string, mixed> $row
+     *
+     * @return array<string, mixed>
+     */
+    public function askShown(array $row): array
+    {
+        if ($this->isolated() && \is_array($row['alwaysScope'] ?? null)) {
+            unset($row['alwaysScope']['saves']);
+        }
+
+        return $row;
     }
 
     /**

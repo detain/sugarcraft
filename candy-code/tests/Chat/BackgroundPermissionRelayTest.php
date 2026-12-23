@@ -410,10 +410,6 @@ final class BackgroundPermissionRelayTest extends TestCase
         $this->assertSame('a1b2c3d4e5f60715', $back->pendingPermission()?->pendingAsk?->askId);
     }
 
-    /**
-     * The question belongs to a background run, not to the tab it came up in:
-     * it is asked in the tab in front, and a tab left behind keeps none.
-     */
     /** The conversation that started the run is open in the tab behind: what is allowed there holds for its run, and the other way round. */
     public function testAlwaysToAQuestionOfAnotherTabsRunIsKeptByThatTab(): void
     {
@@ -452,21 +448,23 @@ final class BackgroundPermissionRelayTest extends TestCase
         self::assertSame(['always', 'once'], array_column($supervisor->permissionAnswers(self::RELAY_SESSION_ID), 'reply'));
     }
 
-    /** @return iterable<string, array{?string, ?string, bool}> */
+    /** @return iterable<string, array{0: ?string, 1: ?string, 2: bool, 3?: bool}> */
     public static function runsNobodyHereStarted(): iterable
     {
+        yield 'its own, in a worktree that is made in the daemon' => ['here', 'here', false, true];
         yield 'a conversation that is not open' => ['here', 'there', false];
         yield 'the same one, in another directory' => ['here', 'here', true];
         yield 'neither is stored' => [null, null, false];
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('runsNobodyHereStarted')]
-    public function testWhereOnlyTheRunRemembersTheChoiceSaysSo(?string $conversation, ?string $startedBy, bool $elsewhere): void
+    public function testWhereOnlyTheRunRemembersTheChoiceSaysSo(?string $conversation, ?string $startedBy, bool $elsewhere, bool $isolated = false): void
     {
-        [$chat] = $this->relayChat('a1b2c3d4e5f60781', 'run it', conversation: $conversation, startedBy: $startedBy, elsewhere: $elsewhere, offered: true);
+        [$chat] = $this->relayChat('a1b2c3d4e5f60781', 'run it', conversation: $conversation, startedBy: $startedBy, elsewhere: $elsewhere, offered: true, isolated: $isolated);
 
         self::assertStringContainsString('(this run)', self::modal($chat));
         self::assertStringNotContainsString('this session', self::modal($chat));
+        self::assertSame(!$isolated, isset($chat->pendingPermission()?->pendingAsk?->alwaysScope['saves']), 'a rule to save would name the files of the project');
         [$chat, $cmd] = $chat->update(new KeyMsg(KeyType::Char, 'a'));
         self::assertNull($cmd);
         self::assertSame([], $chat->permissionGrants());
@@ -477,6 +475,10 @@ final class BackgroundPermissionRelayTest extends TestCase
         return Ansi::strip(implode("\n", \SugarCraft\Code\Tui\PermissionModal\PermissionModalLayout::view($chat, \SugarCraft\Code\Theme::dark())->rows));
     }
 
+    /**
+     * The question belongs to a background run, not to the tab it came up in:
+     * it is asked in the tab in front, and a tab left behind keeps none.
+     */
     public function testARelayedQuestionGoesWithTheUserToAnotherTab(): void
     {
         [$chat, $supervisor, $askFile] = $this->relayChat('a1b2c3d4e5f60718', 'rotate the logs');
@@ -621,7 +623,7 @@ final class BackgroundPermissionRelayTest extends TestCase
     /**
      * @return array{0: Chat, 1: BackgroundSupervisor, 2: string, 3: string}
      */
-    private function relayChat(string $askId, string $reason, ?\SugarCraft\Async\CancellationSource $turn = null, ?\ArrayObject $workingTurn = null, ?string $conversation = null, ?string $startedBy = null, bool $elsewhere = false, array $grants = [], bool $offered = false, bool $arm = true): array
+    private function relayChat(string $askId, string $reason, ?\SugarCraft\Async\CancellationSource $turn = null, ?\ArrayObject $workingTurn = null, ?string $conversation = null, ?string $startedBy = null, bool $elsewhere = false, array $grants = [], bool $offered = false, bool $arm = true, bool $isolated = false): array
     {
         $root = (string) realpath(\sys_get_temp_dir());
         $runDir = $root . '/relay-fold-' . bin2hex(\random_bytes(6));
@@ -656,7 +658,7 @@ final class BackgroundPermissionRelayTest extends TestCase
             'task' => 'hold a question',
             'workingDirectory' => $project,
             'timeoutSeconds' => 120,
-            'tags' => $startedBy === null ? [] : ['parent:' . $startedBy],
+            'tags' => [...($startedBy === null ? [] : ['parent:' . $startedBy]), ...($isolated ? [\SugarCraft\Code\Background\BackgroundSession::WORKTREE_TAG] : [])],
             'createdAt' => \time() - 60,
             'agent' => (new Agent(
                 name: 'bg-agent',

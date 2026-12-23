@@ -707,7 +707,7 @@ trait HandlesSessionSurface
         $supervisor = $chat->backgroundSupervisor;
         $bridge = self::$relayBridge;
         \assert($supervisor !== null && $bridge !== null);
-        $row = $arm['row'];
+        $row = $supervisor->session($arm['bgId'])?->askShown($arm['row']) ?? $arm['row'];
         $askId = $arm['askId'];
         $key = $arm['bgId'] . ':' . $askId;
 

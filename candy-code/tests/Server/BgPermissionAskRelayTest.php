@@ -471,6 +471,41 @@ final class BgPermissionAskRelayTest extends TestCase
         }
     }
 
+    /** The worktree of a Task is made in the daemon: until then the run's directory is the project. */
+    public function testAnAlwaysToARunInAWorktreeHoldsForThatRunAlone(): void
+    {
+        $id = 'sess_20261017000000_aaaa0015';
+        $askId = '5a0b0c0d0e0f1019';
+        [$fixture, , $supervisor] = $this->serveWithAskedQuestion($id, (string) json_encode([
+            ...(array) json_decode($this->askRow($askId, 'Bash'), true),
+            'arguments' => ['command' => 'make -j4'],
+            'options' => ['once', 'always', 'reject'],
+            'alwaysScope' => \SugarCraft\Code\Backend\PendingAsk::alwaysScopeOf('Bash', ['command' => 'make -j4'], null),
+        ]) . "\n");
+        $client = $fixture->client();
+        $parent = $fixture->session($client);
+        $supervisor->addSession(new BackgroundSession(
+            id: $id,
+            name: 'ask relay job',
+            agent: $this->agent(),
+            task: 'hold a question',
+            workingDirectory: (string) $fixture->context->hub()->workspace()->root,
+            status: BackgroundSessionStatus::Running,
+            tags: [BackgroundSession::PARENT_TAG_PREFIX . $parent, BackgroundSession::WORKTREE_TAG],
+        ));
+        $fixture->context->background()?->poll();
+
+        $shown = array_values(array_filter($this->checked($client, 'permission.pending', [])['items'], static fn (array $item): bool => ($item['askId'] ?? null) === $askId))[0];
+        self::assertTrue($shown['runOnly'] ?? null);
+        self::assertArrayNotHasKey('saves', $shown['alwaysScope']);
+
+        $answered = $this->checked($client, 'permission.respond', ['sessionId' => $id, 'askId' => $askId, 'askToken' => self::token($askId), 'reply' => 'always', 'remember' => 'user']);
+        self::assertSame('always', $answered['reply']);
+        self::assertStringContainsString('not saved: it works in a worktree of its own', (string) $answered['saved']);
+        self::assertFileDoesNotExist($fixture->dir . '/config.json');
+        self::assertSame([], $fixture->context->hub()->get($parent)?->grants()->grants());
+    }
+
     public function testWithoutASupervisorTheLegacyAskNotFoundIsByteForByteWhatItAlwaysWas(): void
     {
         $fixture = $this->fixture = ProtocolFixture::new();

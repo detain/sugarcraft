@@ -303,6 +303,20 @@ final class TaskToolBackgroundTest extends TestCase
         $this->assertStringContainsString('ran in the foreground', $foreground->content(), '`background: false` wins over the preset');
     }
 
+    /** The daemon makes the worktree, so nobody else can see that the run has one. */
+    public function testARunThatGetsAWorktreeSaysSo(): void
+    {
+        foreach ([[null, false], [\SugarCraft\Code\Agents\Isolation::Worktree, true]] as [$isolation, $isolated]) {
+            $supervisor = new BackgroundSupervisor(tempRoot: $this->root);
+            $started = $this->task($supervisor, presetBackground: true, isolation: $isolation)->execute(['id' => 'c1', 'description' => 'd', 'prompt' => 'p', 'agent' => 'coder']);
+            preg_match('/"agent_id":"([^"]+)"/', $started->content(), $m);
+            $this->trackDaemon(json_decode((string) file_get_contents($this->indexDir() . '/' . $m[1] . '.json'), true));
+
+            $this->assertSame($isolated, $supervisor->getSession($m[1])?->isolated());
+            $this->assertSame(!$isolated, $supervisor->getSession($m[1])->worksIn($this->fixtureHome));
+        }
+    }
+
     /**
      * `task.backgroundDefault` backgrounds a call that names no `background`
      * even when the preset does not ask; the call's own `false` still wins.
@@ -348,7 +362,7 @@ final class TaskToolBackgroundTest extends TestCase
     // ── harness ─────────────────────────────────────────────────────────
 
     /** @param list<CompleteResponse> $script */
-    private function task(?BackgroundSupervisor $supervisor, bool $presetBackground = false, array $script = []): TaskTool
+    private function task(?BackgroundSupervisor $supervisor, bool $presetBackground = false, array $script = [], ?\SugarCraft\Code\Agents\Isolation $isolation = null): TaskTool
     {
         $manager = new AgentManager(new ScriptedProvider([]), new SkillRegistry(), toolRegistry: [], toolUniverse: []);
         // RosterAgent's, but with no provider name — the daemon then builds
@@ -365,6 +379,7 @@ final class TaskToolBackgroundTest extends TestCase
             hooks: [],
             isActive: true,
             background: $presetBackground,
+            isolation: $isolation,
             inheritsModel: true,
         ));
 

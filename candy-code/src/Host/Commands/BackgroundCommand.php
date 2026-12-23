@@ -151,6 +151,7 @@ final class BackgroundCommand implements HostCommand
         $tags = [
             ...($forkedSessionId === null ? [] : ['fork', 'session:' . $forkedSessionId]),
             ...($parentSessionId === null || $parentSessionId === '' ? [] : [BackgroundSession::PARENT_TAG_PREFIX . $parentSessionId]),
+            ...($agent->isolation === \SugarCraft\Code\Agents\Isolation::Worktree ? [BackgroundSession::WORKTREE_TAG] : []),
         ];
         $tags = $tags === [] ? null : $tags;
 
