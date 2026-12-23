@@ -39,7 +39,7 @@ final class Node implements Item
         private readonly bool $noBorder = false,
         private readonly string $address = '',
         // D-157: the last two open promoted fields on an otherwise-readonly
-        // value tree; setSize now rebuilds through the ctor like every
+        // value tree; withSize now rebuilds through the ctor like every
         // sibling wither instead of writing the clone.
         private readonly int $width = 0,
         private readonly int $height = 0,
@@ -156,7 +156,7 @@ final class Node implements Item
     /**
      * Create a new node with updated dimensions.
      */
-    public function setSize(int $width, int $height): self
+    public function withSize(int $width, int $height): self
     {
         if ($width === $this->width && $height === $this->height) {
             return $this;
@@ -254,12 +254,13 @@ final class Node implements Item
     /**
      * Update the size of this node and its children recursively.
      *
-     * @return Node The updated node (may be a new instance)
+     * @return Node $this when the node and its subtree already hold these
+     *         dimensions, otherwise a new instance
      */
     public function updateSizeRecursive(int $totalWidth, int $totalHeight): self
     {
         // Set own size first
-        $node = $this->setSize($totalWidth, $totalHeight);
+        $node = $this->withSize($totalWidth, $totalHeight);
 
         // Reduce size for border between children
         if (!$node->noBorder && count($node->children) > 0) {
@@ -318,7 +319,7 @@ final class Node implements Item
                 }
             }
 
-            // Finding sugar-dashboard-222: setSize() answers by identity when
+            // Finding sugar-dashboard-222: withSize() answers by identity when
             // a node keeps its dimensions, so a branch whose children ALL
             // came back identical holds the same layout — rebuilding it (and
             // every ancestor above it) with withChildren() was pure churn.
@@ -359,7 +360,7 @@ final class Node implements Item
      */
     private function collapseSubtree(): self
     {
-        $node = $this->setSize(0, 0);
+        $node = $this->withSize(0, 0);
 
         if ($node->isLeaf() || $node->children === []) {
             return $node;
@@ -383,7 +384,7 @@ final class Node implements Item
      */
     public function renderTree(array $modelMap, int $width, int $height): array|string|\SugarCraft\Dashboard\Layout\Boxer\SizeError
     {
-        $node = $this->setSize($width, $height);
+        $node = $this->withSize($width, $height);
 
         // If leaf, render the content from modelMap
         if ($node->isLeaf()) {

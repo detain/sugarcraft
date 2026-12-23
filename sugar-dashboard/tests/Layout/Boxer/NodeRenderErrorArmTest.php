@@ -56,8 +56,8 @@ final class NodeRenderErrorArmTest extends TestCase
     public function testHorizontalWithMismatchedChildHeightsReturnsSizeError(): void
     {
         $root = Node::horizontal(
-            Node::leaf('0')->setSize(5, 3),
-            Node::leaf('1')->setSize(5, 4),
+            Node::leaf('0')->withSize(5, 3),
+            Node::leaf('1')->withSize(5, 4),
         );
 
         // Child 0 must render successfully first — the loop checks the
@@ -71,8 +71,8 @@ final class NodeRenderErrorArmTest extends TestCase
     public function testVerticalWithMismatchedChildWidthsReturnsSizeError(): void
     {
         $root = Node::vertical(
-            Node::leaf('0')->setSize(5, 2),
-            Node::leaf('1')->setSize(6, 2),
+            Node::leaf('0')->withSize(5, 2),
+            Node::leaf('1')->withSize(6, 2),
         );
 
         $result = $root->renderTree(['0' => self::item('ab')], 6, 4);
@@ -86,10 +86,10 @@ final class NodeRenderErrorArmTest extends TestCase
         // Child A is sized 8 wide by the parent join but wraps a 20-wide
         // inner child — its returned lines pass A's own check and fail
         // the parent's width budget (the str_repeat-underflow arm).
-        $inner = Node::leaf('0')->setSize(20, 2);
+        $inner = Node::leaf('0')->withSize(20, 2);
         $root = Node::horizontal(
-            Node::horizontal($inner)->setSize(8, 2),
-            Node::leaf('1')->setSize(2, 2),
+            Node::horizontal($inner)->withSize(8, 2),
+            Node::leaf('1')->withSize(2, 2),
         );
 
         $result = $root->renderTree(
@@ -105,8 +105,8 @@ final class NodeRenderErrorArmTest extends TestCase
     public function testHorizontalWrapErrorChannelCarriesChildIndex(): void
     {
         $root = Node::horizontal(
-            Node::horizontal()->setSize(5, 2), // empty branch: fails deep
-            Node::leaf('1')->setSize(5, 2),
+            Node::horizontal()->withSize(5, 2), // empty branch: fails deep
+            Node::leaf('1')->withSize(5, 2),
         );
 
         $result = $root->renderTree([], 10, 2);
@@ -118,8 +118,8 @@ final class NodeRenderErrorArmTest extends TestCase
     public function testVerticalWrapErrorChannelCarriesChildIndex(): void
     {
         $root = Node::vertical(
-            Node::horizontal()->setSize(5, 3), // empty branch: fails deep
-            Node::leaf('1')->setSize(5, 3),
+            Node::horizontal()->withSize(5, 3), // empty branch: fails deep
+            Node::leaf('1')->withSize(5, 3),
         );
 
         $result = $root->renderTree([], 5, 6);

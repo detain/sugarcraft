@@ -63,20 +63,20 @@ final class NodeTest extends TestCase
         $this->assertTrue($node->isVerticalStacked());
     }
 
-    public function testSetSizeReturnsNewInstance(): void
+    public function testWithSizeReturnsNewInstance(): void
     {
         $node = Node::leaf('0');
-        $sized = $node->setSize(80, 24);
+        $sized = $node->withSize(80, 24);
 
         $this->assertNotSame($node, $sized);
         $this->assertSame(80, $sized->width());
         $this->assertSame(24, $sized->height());
     }
 
-    public function testSetSizeSameDimensionsReturnsSame(): void
+    public function testWithSizeSameDimensionsReturnsSame(): void
     {
-        $node = Node::leaf('0')->setSize(80, 24);
-        $result = $node->setSize(80, 24);
+        $node = Node::leaf('0')->withSize(80, 24);
+        $result = $node->withSize(80, 24);
 
         $this->assertSame($node, $result);
     }
@@ -165,7 +165,7 @@ final class NodeTest extends TestCase
 
     public function testUpdateSizeRecursiveLeaf(): void
     {
-        $node = Node::leaf('0')->setSize(0, 0);
+        $node = Node::leaf('0')->withSize(0, 0);
         $updated = $node->updateSizeRecursive(80, 24);
 
         $this->assertSame(80, $updated->width());
@@ -198,7 +198,7 @@ final class NodeTest extends TestCase
 
     public function testUpdateSizeRecursiveNegativeReturnsSameNode(): void
     {
-        $node = Node::leaf('0')->setSize(0, 0);
+        $node = Node::leaf('0')->withSize(0, 0);
         $updated = $node->updateSizeRecursive(-1, 24);
 
         // A non-positive budget clamps the node own size and collapses the whole
@@ -216,7 +216,7 @@ final class NodeTest extends TestCase
 
     public function testNonPositiveBudgetCollapsesWholeStaleSubtree(): void
     {
-        $root = Node::horizontal(Node::leaf('0'), Node::leaf('1'))->setSize(0, 0);
+        $root = Node::horizontal(Node::leaf('0'), Node::leaf('1'))->withSize(0, 0);
         $seeded = $root->updateSizeRecursive(40, 10);
 
         $children = (new \ReflectionProperty(Node::class, 'children'))->getValue($seeded);
@@ -233,13 +233,13 @@ final class NodeTest extends TestCase
     }
 
     /**
-     * D-157: setSize writes the clone, which froze once width/height joined
+     * D-157: withSize writes the clone, which froze once width/height joined
      * the class's readonly posture; the rebuild-through-ctor shape is the
      * contract now.
      */
-    public function testSetSizeRebuildsThroughTheConstructorAndIsFullyImmutable(): void
+    public function testWithSizeRebuildsThroughTheConstructorAndIsFullyImmutable(): void
     {
-        $node = (new Node([Node::leaf('0')], true))->setSize(40, 12);
+        $node = (new Node([Node::leaf('0')], true))->withSize(40, 12);
 
         foreach (['width', 'height'] as $field) {
             $property = new \ReflectionProperty(Node::class, $field);
@@ -249,7 +249,7 @@ final class NodeTest extends TestCase
         $this->assertSame(0, Node::leaf('0')->width());
         $this->assertSame(40, $node->width());
         $this->assertSame(12, $node->height());
-        $this->assertSame($node, $node->setSize(40, 12), 'equal size keeps identity');
+        $this->assertSame($node, $node->withSize(40, 12), 'equal size keeps identity');
     }
 
 }
