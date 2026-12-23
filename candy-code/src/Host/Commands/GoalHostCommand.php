@@ -59,7 +59,7 @@ final class GoalHostCommand implements HostCommand
             return CommandResult::refused(Lang::t('host.command.read_only', ['name' => $mode->command()]));
         }
 
-        if (\in_array(strtolower($condition), ['clear', 'off', 'stop'], true)) {
+        if (self::clears($condition)) {
             return CommandResult::new(Message::user($text)->withUiOnly())->withRows(...($live === null
                 ? [Message::assistant(Lang::t('chat.goal.nothing_to_clear'))->withUiOnly()]
                 : [
@@ -83,5 +83,11 @@ final class GoalHostCommand implements HostCommand
             ])),
             $goal->toMessage(),
         )->withEffect(CommandEffect::submitPrompt(GoalJudge::kickoffPrompt($goal)));
+    }
+
+    /** Whether $argument ends the goal instead of setting one. */
+    public static function clears(string $argument): bool
+    {
+        return \in_array(strtolower($argument), ['clear', 'off', 'stop'], true);
     }
 }

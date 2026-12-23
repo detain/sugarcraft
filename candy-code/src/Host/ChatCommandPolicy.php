@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Host;
 
 use SugarCraft\Code\CommandParser;
 use SugarCraft\Code\Host\Commands\CommandText;
+use SugarCraft\Code\Host\Commands\GoalHostCommand;
 use SugarCraft\Code\Host\Commands\McpAuthHostCommand;
 use SugarCraft\Code\Host\Commands\SchedulesCommand;
 use SugarCraft\Code\Host\Commands\ShellsCommand;
@@ -20,8 +21,9 @@ use SugarCraft\Code\ToolCall;
  * - {@see FREE}: it shows something, changes only this conversation, or starts
  *   a turn, whose own calls are judged as it makes them.
  * - A named approver: it changes permissions, saves settings that outlive the
- *   conversation, gives something outside it access, or shows other
- *   conversations. Where a command also has a form that only shows, that form
+ *   conversation, gives something outside it access, shows other
+ *   conversations, or starts work that goes on by itself when its sender has
+ *   left. Where a command also has a form that only shows, that form
  *   is free ({@see SHOWS}).
  * - A tool call: it does on its own what the model would need a tool for.
  *
@@ -35,7 +37,7 @@ final class ChatCommandPolicy
     public const FREE = [
         'help', 'notices', 'status', 'doctor', 'sweep', 'pruning', 'compress', 'decompress', 'recompress', 'hooks',
         'newrule', 'compact', 'clear', 'budget', 'usage', 'instructions', 'init', 'branch', 'rename', 'review',
-        'security-review', 'pr', 'loop', 'goal', 'grind', 'btw', 'recap',
+        'security-review', 'pr', 'btw', 'recap',
     ];
 
     /**
@@ -54,6 +56,9 @@ final class ChatCommandPolicy
         'skills' => ['', 'installed', 'list', 'proposed', 'history'],
         'mcp' => ['', 'list'],
         'schedules' => ['', ...SchedulesCommand::READ_VERBS],
+        'loop' => [''],
+        'goal' => [''],
+        'grind' => [''],
         // The report names every conversation of this machine, and is saved.
         'insights' => [],
     ];
@@ -87,6 +92,8 @@ final class ChatCommandPolicy
         $verb = strtolower($words[0] ?? '');
         if (!\in_array($name, self::CALLS, true)) {
             $shows = \in_array($verb, self::SHOWS[$name] ?? [], true)
+                // The whole text, not its first word: `/goal stop the leak` sets one.
+                || (($name === 'goal' || $name === 'grind') && GoalHostCommand::clears(CommandText::argument($text)))
                 // `/agents <name>` shows that preset; the words that change something take a second one, or are known.
                 || ($name === 'agents' && \count($words) === 1 && !\in_array($verb, ['use', 'accept', 'capabilities', 'handoff'], true));
 

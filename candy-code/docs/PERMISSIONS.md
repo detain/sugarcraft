@@ -1832,14 +1832,18 @@ does not count as a block in `auto` mode. A `PreToolUse` hook of your own that
 would see the call is a program that may not run for a question, so such a
 shortcut is refused too.
 
-Text that waits in the queue, and a `/loop` made in a chat, is judged when it
-runs, by what its sender could answer when it was sent; a loop has nobody to
-answer.
+Text that waits in the queue is judged when it runs, by what its sender could
+answer when it was sent. The prompt of a `/loop` made in a chat is judged each
+time it fires, as text of somebody who may answer nothing, whoever made the
+loop: nobody is there to answer. What the session would ask about is refused.
 
 Host commands are sorted in `src/Host/ChatCommandPolicy.php`. One that shows
 something or changes only the conversation is free. One that changes permissions
 or saves settings (`/permissions mode`, `/model name`, `/mcp login`,
-`/schedules add`) needs a named approver. One that does what the model needs a
+`/schedules add`) needs a named approver, and so does one that starts work that
+goes on by itself: `/loop`, `/goal` and `/grind`. Showing a goal and ending it
+stay free, and both a loop and a goal go on only in the session they were set
+in, or for a goal in a branch of it. One that does what the model needs a
 tool for (`/commit`, `/export`, `/undo`, `/bg`, `/workflow run`) is judged as
 that tool.
 

@@ -12,6 +12,7 @@ use SugarCraft\Code\Attachment;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Background\ScheduleRegistry;
 use SugarCraft\Code\Commands\CommandLoader;
+use SugarCraft\Code\Goal\GoalState;
 use SugarCraft\Code\Host\ChatReply;
 use SugarCraft\Code\Host\InProcessHostServices;
 use SugarCraft\Code\Host\SessionEvent;
@@ -270,6 +271,40 @@ final class ChatTextTest extends TestCase
         $this->release();
 
         self::assertSame(['command_output', 'command_output', 'refused'], $this->replies());
+    }
+
+    /** It goes on by itself when its sender has left, so it takes more than being in the room. */
+    #[TestWith(['loop', '1m look again'])]
+    #[TestWith(['goal', 'the tests pass'])]
+    #[TestWith(['grind', 'the tests pass'])]
+    public function testWorkThatGoesOnByItselfNeedsANamedApprover(string $name, string $args): void
+    {
+        $registry = ScheduleRegistry::inMemory();
+        $this->open(new PermissionGate(PermissionMode::BypassPermissions), schedules: $registry);
+
+        foreach (['none', 'open'] as $approval) {
+            self::assertSame('command_refused', $this->exec($name, $args, $approval)->kind ?? null);
+            self::assertInstanceOf(RpcError::class, $this->send("/{$name} {$args}", $approval));
+        }
+        self::assertSame([], $registry->all());
+        self::assertNull(GoalState::fromHistory($this->session()->history()));
+
+        self::assertIsArray($this->exec($name, '', 'none'));
+        self::assertIsArray($this->exec($name, $args, 'named'));
+    }
+
+    public function testALoopRunsOnlyInTheSessionItWasMadeIn(): void
+    {
+        $registry = ScheduleRegistry::inMemory();
+        $this->open(new PermissionGate(PermissionMode::Default, [new PermissionRule('Bash', PermissionAction::Allow)]), schedules: $registry);
+        self::assertIsArray($this->exec('loop', '1m !touch marker', 'named'));
+        $other = $this->fixture()->hub->open($this->call($this->host->createSession(null, null))['id']);
+
+        self::assertSame(0, $other->tick(time() + 120));
+        self::assertFileDoesNotExist($this->path('marker'));
+        self::assertSame(1, $this->session()->tick(time() + 120));
+        $this->settle();
+        self::assertFileExists($this->path('marker'));
     }
 
     /** A loop fires when nobody is there to answer for it, whoever made it. */
