@@ -129,6 +129,10 @@ Accounts are discovered from the store; `accounts.<id>.*` override rows win
 over the shared configuration. The account id rides the conversation key, so
 two accounts on one instance never share a keyspace.
 
+A settings key nothing reads, at the top, in a section or in an account's row,
+is named once at start in the log (`channels.discord.unknown_setting`), without
+its value.
+
 ## §9.1 — Key grammar
 
 Every bound conversation carries the key

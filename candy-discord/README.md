@@ -346,7 +346,7 @@ when a key is absent.
 | `approvals.ttlMinutes` | `30` | How long a presented ask waits. |
 | `slash.deploy` | `true` | Register slash commands on startup. |
 | `slash.ephemeral` | `true` | Make slash replies ephemeral. |
-| `accounts` | `{}` | Per-account overrides, keyed by account name. |
+| `accounts` | `{}` | Per-account overrides, keyed by account name and written flat: `dmPolicy`, `allowFrom`, `groupPolicy`, `guilds` (the rows themselves), … |
 
 The full default tree (the shape the bundle sees when settings say nothing —
 see the table above for every key's meaning):
@@ -376,6 +376,7 @@ Every row is one structured line in the channel log.
 
 | Event | Meaning | First remedy |
 | --- | --- | --- |
+| `channels.discord.unknown_setting` | Nothing reads the setting this row names (the value is never logged). | Fix the spelling or its place in the tree. |
 | `channels.discord.missing_extension` | `ext-pdo_sqlite` is not loaded, so the session store cannot open (pairing rides the JSON `channels.json`). | Enable the extension and restart — nothing else starts. |
 | `channels.discord.account_without_credentials` | One named account booted without a token and was skipped (the `account` field names it). | Fill that account's `token` row in `channels.json`. |
 | `channels.discord.no_usable_accounts` | No token survived the account scan — including the plain no-credential boot (each skipped account first logs `account_without_credentials`). | Add the token(s); or leave `enabled: false` to stay dark on purpose. |

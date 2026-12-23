@@ -107,6 +107,10 @@ account segment, routing is `<platform>:<account>` with a bare-platform
 fallback for keys whose account lost its face, and `accounts.<id>` config
 rows override everything above per account.
 
+A settings key nothing reads, at the top, in a section or in an account's row,
+is named once at start in the log (`channels.msteams.unknown_setting`), without
+its value.
+
 ## §8 — The Teams transport
 
 The `sugarcraft/candy-msteams` channel root: Microsoft Teams dialogs over Bot

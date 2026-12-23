@@ -125,6 +125,32 @@ final class DiscordChannelTest extends TestCase
         $channel->dispose();
     }
 
+    public function testASettingNothingReadsIsNamedOnceAtStart(): void
+    {
+        file_put_contents(
+            $this->homeRoot . '/.candy-code/config.json',
+            (string) json_encode(['channels.discord' => [
+                'enabled' => true,
+                'slach' => ['deploy' => 'value-one'],
+                'access' => ['allowForm' => ['value-two'], 'dmPolicy' => 'pairing'],
+                'accounts' => ['work' => ['guildz' => 'value-three'], 'home' => ['guildz' => 'value-four']],
+            ]]),
+        );
+
+        $lines = '';
+        $channel = new DiscordChannel();
+        $channel->start($this->ctx('candy-discord', 'discord', $this->homeRoot, $this->loop, static function (string $line) use (&$lines): void {
+            $lines .= $line . "\n";
+        }));
+        $channel->dispose();
+
+        foreach (['slach', 'access.allowForm', 'accounts.*.guildz'] as $name) {
+            self::assertSame(1, \substr_count($lines, '"setting":"' . $name . '"'), $name);
+        }
+        self::assertSame(3, \substr_count($lines, 'channels.discord.unknown_setting'));
+        self::assertStringNotContainsString('value-', $lines, 'what it was set to stays out of the log');
+    }
+
     public function testMissingPdoSqliteRefusesToStartByNamedEvent(): void
     {
         if (\extension_loaded('pdo_sqlite')) {

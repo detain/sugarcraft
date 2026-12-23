@@ -10,6 +10,7 @@ use CandyCode\Bundles\MsTeams\MsTeams\Jwk;
 use CandyCode\Bundles\MsTeams\MsTeamsChannel;
 use CandyCode\Bundles\MsTeams\Tests\Fixture\FakeServe;
 use CandyCode\Bundles\MsTeams\Support\CredentialStore;
+use CandyCode\Bundles\MsTeams\Support\KnownSettings;
 use CandyCode\Bundles\MsTeams\Support\RateLimiter;
 use CandyCode\Bundles\MsTeams\Support\TextSafety;
 use GuzzleHttp\Psr7\ServerRequest;
@@ -216,6 +217,68 @@ final class MsTeamsChannelTest extends TestCase
         self::assertSame(1, \substr_count($joined, 'channels.msteams.approvals_open_roster'), 'exactly once per boot');
         self::assertStringNotContainsString('open-roster-secret', $joined, 'content-free');
         $channel->dispose();
+    }
+
+    /** They used to work inside an account's row only, and nothing said so. */
+    public function testAmbientAndThreadContextWorkAtTheTopLevelAndPerAccount(): void
+    {
+        $faces = $this->bootTwoAccounts([
+            'ambient' => ['enabled' => true, 'maxMessages' => 3],
+            'threadContext' => ['enabled' => true],
+            'accounts' => ['second' => ['ambient' => ['enabled' => false]]],
+        ], $lines);
+
+        self::assertSame(['enabled' => true, 'maxMessages' => 3], $faces['default']['ambient']);
+        self::assertSame(['enabled' => true], $faces['default']['threadContext']);
+        self::assertSame(['enabled' => false], $faces['second']['ambient'], 'an account still has the last word');
+        self::assertSame(['enabled' => true], $faces['second']['threadContext']);
+        self::assertStringNotContainsString('unknown_setting', $lines);
+        self::assertSame([], KnownSettings::unknownIn(['accounts' => ['work' => $faces['default']]]), 'an account may set all a face is built from');
+    }
+
+    public function testASettingNothingReadsIsNamedOnceAtStart(): void
+    {
+        $this->bootTwoAccounts([
+            'ambiant' => ['enabled' => 'value-one'],
+            'access' => ['allowForm' => ['value-two']],
+            'accounts' => ['second' => ['groupPolicey' => 'value-three']],
+        ], $lines);
+
+        foreach (['ambiant', 'access.allowForm', 'accounts.*.groupPolicey'] as $name) {
+            self::assertSame(1, \substr_count($lines, '"setting":"' . $name . '"'), $name);
+        }
+        self::assertSame(3, \substr_count($lines, 'channels.msteams.unknown_setting'));
+        self::assertStringNotContainsString('value-', $lines, 'what it was set to stays out of the log');
+    }
+
+    /**
+     * Boot the accounts `default` and `second` over $settings.
+     *
+     * @param array<string,mixed> $settings
+     * @return array<string, array<string,mixed>> account → what its face was built from
+     */
+    private function bootTwoAccounts(array $settings, ?string &$lines): array
+    {
+        $this->writeUserConfig(['channels.msteams' => ['enabled' => true] + $settings]);
+        $store = new CredentialStore($this->channelsPath(), new FileCredentialWriter($this->channelsPath()));
+        foreach (['default', 'second'] as $account) {
+            $store->writeMsteamsPairing($account, [], [], [
+                'appId' => 'app-' . $account, 'appPassword' => 'secret-' . $account, 'tenantId' => '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d',
+            ]);
+        }
+        $lines = '';
+        $channel = new MsTeamsChannel();
+        $channel->start($this->context(static function (string $line) use (&$lines): void {
+            $lines .= $line . "\n";
+        }));
+        $built = [];
+        foreach ((new \ReflectionProperty($channel, 'faces'))->getValue($channel) as $face) {
+            $built[$face->accountName()] = (new \ReflectionProperty($face, 'cfg'))->getValue($face);
+        }
+        $channel->dispose();
+        self::assertSame(['default', 'second'], \array_keys($built));
+
+        return $built;
     }
 
     public function testANamedApproverRosterAndTheDisabledDoorBothBootQuietly(): void

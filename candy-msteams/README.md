@@ -412,6 +412,9 @@ group, grepping only the core misses `ttlMinutes`.
 | `groups.rows.<conversationId>.requireMention` | `true` | |
 | `groups.rows.<conversationId>.allowFrom` | unset | **New.** Per-user list for one group; unset or empty means anyone. |
 | `streamReplies` | `false` | **New.** Progressive `working…` placeholder. |
+| `ambient.enabled` | `false` | Exactly `true`: the next prompt in a served group carries the messages the bot was not addressed in. |
+| `ambient.maxMessages` / `maxChars` / `maxAgeSeconds` | `20` / `500` / `3600` | How many messages, how much of each, and how old. Kept in memory only. |
+| `threadContext.enabled` | `false` | Exactly `true`: a prompt in a channel thread carries the thread's earlier replies. Needs the Graph application permission `ChannelMessage.Read.All` with admin consent. |
 | `outbound.typing` | `true` | |
 | `outbound.textChunkLimit` | `3800` | Integer. Values below 100, or a non-integer, fall back to the default `3800`. |
 | `outbound.maxLinesPerMessage` | `40` | |
@@ -427,7 +430,13 @@ group, grepping only the core misses `ttlMinutes`.
 | `transport.authBaseUrl` | `https://login.microsoftonline.com` | Override needs https, or loopback with the opt-in below. |
 | `transport.jwksUrl` | `https://login.botframework.com/v1/.well-known/keys` | Override needs https, loopback with the opt-in, or `file:///`. |
 | `transport.insecureLoopbackProxy` | `false` | Allows `http://` for a loopback host only. |
-| `accounts.<name>` | none | Per-account overrides of the rows above. |
+| `accounts.<name>` | none | Per-account overrides, written flat: `dmPolicy`, `allowFrom`, `groupPolicy`, `groups` (the rows themselves), `ambient`, … |
+
+A key nothing reads, at the top or inside a section or an account, is named once
+at start as `channels.msteams.unknown_setting` in the channel log, without its value.
+A message with other people's words in front of it (`ambient`, `threadContext`)
+carries the lowest right to approve among all of them; the bot's own thread
+replies count as nobody's.
 
 ### Environment overrides
 

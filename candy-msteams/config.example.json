@@ -34,6 +34,12 @@
         "maxPending": 20
     },
     "streamReplies": false,
+    "ambient": {
+        "enabled": false
+    },
+    "threadContext": {
+        "enabled": false
+    },
     "accounts": {
         "default": {}
     }
