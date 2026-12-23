@@ -28,6 +28,7 @@ use SugarCraft\Code\Host\SessionEvent;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Permissions\PermissionReply;
+use SugarCraft\Code\Permissions\StopAtRefusal;
 use SugarCraft\Code\Protocol\RpcError;
 use SugarCraft\Code\Providers\ProviderFailureKind;
 use SugarCraft\Code\Providers\WorkerFailureException;
@@ -240,6 +241,23 @@ final class RemoteBackendTest extends TestCase
         self::assertSame('done', $this->await($reply)->content ?? null);
     }
 
+    /** The server refuses what the turn asks after it; this terminal only says that it is to. */
+    public function testARefusalThatStopsTheTurnReachesTheServerAsOne(): void
+    {
+        $turn = CancellationSource::new();
+        [$asked] = $this->turnOf($this->attached(), $turn);
+        $this->fixture->backend->ask('c1', 'Bash', ['command' => 'rm -r build']);
+        self::assertTrue($this->until(static fn (): bool => $asked->count() === 1), 'the question never came up here');
+
+        StopAtRefusal::begin($turn);
+        $asked[0]->ask->reply(PermissionReply::Reject, byUser: true);
+        self::assertTrue($this->until(fn (): bool => $this->fixture->backend->settled !== []));
+
+        self::assertSame(PermissionReply::Reject, $this->fixture->backend->settled[0]->reply);
+        self::assertTrue(StopAtRefusal::holds($this->fixture->backend->cancellation()));
+        self::assertTrue($this->fixture->backend->cancellation()?->isSoftCancelled());
+    }
+
     public function testAQuestionAnsweredByAnotherClientFirstComesDownHere(): void
     {
         $host = $this->attached();
@@ -332,11 +350,11 @@ final class RemoteBackendTest extends TestCase
      *
      * @return array{0: \ArrayObject<int, PermissionAsked>, 1: \ArrayObject<int, PermissionResolved>}
      */
-    private function turnOf(RemoteSessionHost $host): array
+    private function turnOf(RemoteSessionHost $host, ?CancellationSource $turn = null): array
     {
         $asked = new \ArrayObject();
         $resolved = new \ArrayObject();
-        RemoteBackend::new($host)->completeInteractive([Message::user('clean up')], null, null, static function (object $e) use ($asked, $resolved): void {
+        RemoteBackend::new($host)->completeInteractive([Message::user('clean up')], null, $turn, static function (object $e) use ($asked, $resolved): void {
             if ($e instanceof PermissionAsked) {
                 $asked[] = $e;
             } elseif ($e instanceof PermissionResolved) {

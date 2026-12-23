@@ -41,6 +41,7 @@ use SugarCraft\Code\Permissions\PermissionAction;
 use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Permissions\PermissionRule;
+use SugarCraft\Code\Permissions\StopAtRefusal;
 use SugarCraft\Code\Permissions\ToolDeclaration;
 use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Support\Log;
@@ -2161,7 +2162,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         // way a refused first dispatch does. After a soft cancel none starts.
         if ($this->tokenCeiling !== null || $this->costCeiling !== null || $this->runCancellation !== null) {
             $pool = $pool->withRetryGate(function (int $tokens, float $cost): ?string {
-                if ($this->isStopping()) {
+                if ($this->isStopping() || StopAtRefusal::holds($this->startedWith)) {
                     return 'the run was asked to stop';
                 }
                 $refusal = $this->budgetRefusal($tokens, $cost);
@@ -4993,6 +4994,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 $this->cutShort = false;
                 $this->giveBack($reserve);
                 $reserve = ClosingStages::isOne($stage) ? $this->takeReserve() : null;
+                if (ClosingStages::isOne($stage)) {
+                    StopAtRefusal::end($this->startedWith);
+                }
                 $this->agentCeilingHit = false;
                 $this->runTokens['status'] = $closing['status'] ?? (ClosingStages::onlyFrom($workflow->stages, (int) $stageIndex) ? WorkflowStatus::Completed : WorkflowStatus::Running)->value;
                 $this->runTokens['error'] = $closing['error'] ?? ClosingStages::error($stageResults, WorkflowStatus::Running);

@@ -27,6 +27,7 @@ use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Permissions\DenialKind;
 use SugarCraft\Code\Permissions\PermissionReply;
+use SugarCraft\Code\Permissions\StopAtRefusal;
 use SugarCraft\Code\Protocol\RpcError;
 use SugarCraft\Code\Providers\ProviderFailureKind;
 use SugarCraft\Code\Providers\WorkerFailureException;
@@ -762,7 +763,7 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
             }
         };
 
-        $settleAsk = static function (PermissionResolved $resolution) use ($host, &$asks, &$answeredElsewhere, &$frames, &$put, $cut, $onEvent): void {
+        $settleAsk = static function (PermissionResolved $resolution) use ($host, $cancellation, &$asks, &$answeredElsewhere, &$frames, &$put, $cut, $onEvent): void {
             $elsewhere = $answeredElsewhere[$resolution->askId] ?? null;
             $ask = $asks[$resolution->askId] ?? null;
             $key = \bin2hex(\random_bytes(12));
@@ -789,6 +790,7 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
                 $resolution->save,
                 $resolution->pattern,
                 $key,
+                stop: !$resolution->cancelled && StopAtRefusal::holds($cancellation),
             );
             if ($resolution->cancelled) {
                 $sent->then(null, static function (): void {

@@ -153,7 +153,10 @@ final class PermissionMethods
             $pattern = self::checkedPattern($pattern, $reply, $asked, $host->workspace()->root);
             self::assertOffersPaths($reply, $asked, $scope);
         }
-        $resolution = $host->answer($askId, $reply, $note, $scope, $params->bool('byUser'), $pattern);
+        $stops = $reply === PermissionReply::Reject && $params->bool('cascade');
+        $resolution = $stops
+            ? $host->rejectAndStop($askId, $note, $params->bool('byUser'))
+            : $host->answer($askId, $reply, $note, $scope, $params->bool('byUser'), $pattern);
         if ($resolution === null) {
             $previous = $host->resolution($askId);
             if ($previous !== null) {
@@ -164,13 +167,12 @@ final class PermissionMethods
         }
 
         $cascaded = [];
-        if ($reply === PermissionReply::Reject && $params->bool('cascade')) {
+        if ($stops) {
             foreach ($host->pendingAsks() as $other) {
                 if ($host->answer($other->askId, PermissionReply::Reject, 'rejected together with an earlier question') !== null) {
                     $cascaded[] = $other->askId;
                 }
             }
-            $host->cancelSoft();
         } elseif ($resolution->reply === PermissionReply::Always && $asked !== null) {
             // Only what the grant just remembered covers — the pattern
             // (`Bash(git status *)`) or the identical call — never the tool as

@@ -22,6 +22,7 @@ use SugarCraft\Code\Message;
 use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Permissions\PermissionReply;
+use SugarCraft\Code\Permissions\StopAtRefusal;
 use SugarCraft\Code\Protocol\SessionFeed;
 use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Providers\CompleteResponse;
@@ -283,6 +284,65 @@ final class WorkflowRunInTheSessionTest extends TestCase
         self::assertSame(['touched'], $this->touched());
     }
 
+    /** The one that was refused is over with that, and nobody sees a question of the other one. */
+    public function testAfterRejectAndStopNoAgentAsksAnythingMore(): void
+    {
+        $this->save(self::TWO . "  - {name: log, always: true, prompt: 'log it'}\n");
+        $said = $this->dir . '/said';
+        $host = $this->host('a', self::asksOnAndOn(static function (CompleteRequest $request) use ($said): void {
+            file_put_contents($said, json_encode(serialize($request->messages)) . "\n", FILE_APPEND | LOCK_EX);
+        }));
+        $host->submit('/workflow run --wait ship');
+        $this->until($host, static fn (): bool => $host->pendingAsks() !== []);
+        $refused = (string) $host->pendingAsks()[0]->askedBy()?->agentName;
+
+        self::assertNull($host->rejectAndStop('another'));
+        self::assertNotNull($host->rejectAndStop($host->pendingAsks()[0]->askId, byUser: true));
+        $asked = [];
+        $this->until($host, static function () use ($host, &$asked): bool {
+            foreach ($host->pendingAsks() as $ask) {
+                $asked[] = $ask->askedBy()?->agentName;
+                $host->answer($ask->askId, PermissionReply::Once, byUser: true);
+            }
+
+            return !$host->isBusy();
+        });
+
+        self::assertSame(['coder', 'coder', 'coder'], $asked, 'a closing stage was not what the user refused');
+        self::assertCount(3, $this->touched());
+        $record = json_decode((string) file_get_contents($this->dir . '/workflows/.running/ship.json'), true);
+        self::assertSame([], array_column($record['stageResults'], 'stageName'), 'a resume starts the stage again');
+        $history = self::text($host->history());
+        self::assertStringContainsString('You stopped it', $history);
+        self::assertStringContainsString(EngineExecutor::REFUSED_AND_STOPPED, $history);
+        $requests = (string) file_get_contents($said);
+        self::assertSame(2 + 2, substr_count($requests, "\n"), 'the other agent and the closing one went on, the refused one did not');
+        self::assertStringContainsString(StopAtRefusal::REFUSED_UNSEEN, $requests);
+        self::assertStringNotContainsString("go {$refused}", $requests);
+    }
+
+    /** A turn has the step it is in to end, which may hold more calls. */
+    public function testAfterRejectAndStopATurnAsksNothingMore(): void
+    {
+        $said = $this->dir . '/said';
+        $host = $this->host('a', self::asksOnAndOn(static function () use ($said): void {
+            file_put_contents($said, '.', FILE_APPEND);
+        }));
+        $host->submit('go');
+        $this->until($host, static fn (): bool => $host->pendingAsks() !== []);
+
+        $host->rejectAndStop($host->pendingAsks()[0]->askId, byUser: true);
+        $this->until($host, static function () use ($host): bool {
+            self::assertSame([], $host->pendingAsks());
+
+            return !$host->isBusy();
+        });
+
+        self::assertSame([], $this->touched());
+        self::assertFileDoesNotExist($said, 'the model is not asked again');
+        self::assertStringContainsString(StopAtRefusal::REFUSED_UNSEEN, self::text($host->history()));
+    }
+
     /** No turn.completed ends it, and the queue may hold the next run. */
     public function testEveryClientHearsThatTheRunIsToStopAndThatItHas(): void
     {
@@ -373,13 +433,13 @@ final class WorkflowRunInTheSessionTest extends TestCase
     public function testRejectAndStopInTheTerminalEndsTheRun(): void
     {
         $this->save(str_replace(', always: true', '', self::NEXT));
-        [$chat, $done] = $this->askedInTheTerminal();
+        [$chat, $done] = $this->askedInTheTerminal(self::asksOnAndOn());
 
         [$chat] = $chat->update(new KeyMsg(KeyType::Char, 'x'));
         self::assertStringContainsString('stopping · Esc to cancel now', Renderer::render($chat));
         $this->loop(static function () use (&$chat, $done): bool {
             [$chat] = $chat->update(new ToolEventPumpMsg());
-            self::assertNull($chat->pendingPermission(), 'no later stage asks');
+            self::assertNull($chat->pendingPermission(), 'nothing asks any more');
 
             return $done->count() > 0;
         });
@@ -397,9 +457,9 @@ final class WorkflowRunInTheSessionTest extends TestCase
      *
      * @return array{0: Chat, 1: \ArrayObject<int, object>} the chat, and where the message that ends the run goes
      */
-    private function askedInTheTerminal(): array
+    private function askedInTheTerminal(?ScriptedProvider $provider = null): array
     {
-        $chat = new Chat(inputBuf: '/workflow run --wait ship', backend: $this->backend(self::asking()), workflowEngine: $this->engine, projectRoot: $this->dir . '/project');
+        $chat = new Chat(inputBuf: '/workflow run --wait ship', backend: $this->backend($provider ?? self::asking()), workflowEngine: $this->engine, projectRoot: $this->dir . '/project');
         [$chat, $cmd] = $chat->update(new KeyMsg(KeyType::Enter));
         self::assertInstanceOf(\Closure::class, $cmd);
         $msg = $cmd();
@@ -427,6 +487,23 @@ final class WorkflowRunInTheSessionTest extends TestCase
 
                 return new CompleteResponse(content: 'done');
             },
+        ]);
+    }
+
+    /** A model that calls `touch` twice, then once more, whatever came back. */
+    private static function asksOnAndOn(?\Closure $heard = null): ScriptedProvider
+    {
+        $goesOn = static fn (CompleteResponse $with): \Closure => static function (CompleteRequest $request) use ($heard, $with): CompleteResponse {
+            $heard === null || $heard($request);
+
+            return $with;
+        };
+        $call = static fn (string $path): ToolCall => new ToolCall("call_{$path}", 'touch', ['path' => $path]);
+
+        return new ScriptedProvider([
+            new CompleteResponse(content: '', toolCalls: [$call('x'), $call('y')]),
+            $goesOn(new CompleteResponse(content: '', toolCalls: [$call('z')])),
+            $goesOn(new CompleteResponse(content: 'done')),
         ]);
     }
 

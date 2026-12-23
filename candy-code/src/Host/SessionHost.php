@@ -83,6 +83,7 @@ use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Permissions\PermissionReply;
 use SugarCraft\Code\Permissions\SafetyClassifier;
 use SugarCraft\Code\Permissions\SessionPermissionMemo;
+use SugarCraft\Code\Permissions\StopAtRefusal;
 use SugarCraft\Code\Session\EnhancedSessionStore;
 use SugarCraft\Code\Session\SessionLock;
 use SugarCraft\Code\ToolCall;
@@ -896,6 +897,25 @@ final class SessionHost
         }
 
         return $resolution;
+    }
+
+    /**
+     * Refuse the open question $askId and stop what asked: the turn or run ends
+     * softly, and nothing it asks from here on is put to anybody. What the
+     * parameters mean and what it returns is as for {@see answer()}.
+     */
+    public function rejectAndStop(string $askId, ?string $note = null, bool $byUser = false): ?PermissionResolved
+    {
+        if (!isset($this->pendingAsks[$askId])) {
+            return null;
+        }
+        // Ahead of the answer, or the agent could go on to its next step on it.
+        if ($this->turn !== null) {
+            StopAtRefusal::begin($this->turn);
+            $this->cancelSoft();
+        }
+
+        return $this->answer($askId, PermissionReply::Reject, $note, byUser: $byUser);
     }
 
     /** How the question $askId was settled, when it was settled recently here. */

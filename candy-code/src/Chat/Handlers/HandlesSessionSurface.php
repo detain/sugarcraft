@@ -737,7 +737,10 @@ trait HandlesSessionSurface
     {
         $key = $this->relayedSeatKey();
         if ($key === null) {
-            $this->inFlightCancellation?->cancelSoft();
+            if ($this->inFlightCancellation !== null) {
+                \SugarCraft\Code\Permissions\StopAtRefusal::begin($this->inFlightCancellation);
+                $this->inFlightCancellation->cancelSoft();
+            }
 
             return $this->answerPermission(\SugarCraft\Code\Permissions\PermissionReply::Reject, 'The user refused this call and stopped the turn.');
         }

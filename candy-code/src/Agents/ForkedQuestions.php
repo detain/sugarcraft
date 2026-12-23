@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Agents;
 
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\PendingAsk;
 use SugarCraft\Code\Events\PermissionAsked;
 use SugarCraft\Code\Events\PermissionResolved;
 use SugarCraft\Code\Hooks\HookResult;
 use SugarCraft\Code\Permissions\ApprovalVerdict;
 use SugarCraft\Code\Permissions\AskOrigin;
+use SugarCraft\Code\Permissions\PermissionReply;
+use SugarCraft\Code\Permissions\StopAtRefusal;
 use SugarCraft\Code\Support\PermissionAskRelay;
 use SugarCraft\Code\Tools\ToolCall;
 
@@ -43,11 +46,13 @@ final class ForkedQuestions
      * @param \Closure(PermissionAsked|PermissionResolved): void $tell the session: told each question, and how it was settled
      * @param string  $mode the permission mode the run is judged under
      * @param ?string $root the project the questions are about
+     * @param ?CancellationSource $run the token that cancels the run
      */
     public function __construct(
         private readonly \Closure $tell,
         private readonly string $mode,
         private readonly ?string $root,
+        private readonly ?CancellationSource $run = null,
     ) {
     }
 
@@ -110,6 +115,12 @@ final class ForkedQuestions
     private function put(array $question): void
     {
         ['agent' => $agent, 'relay' => $relay] = $this->members[$question['agentId']];
+        $askId = $question['askId'];
+        if (StopAtRefusal::holds($this->run)) {
+            $relay->reply($askId, ApprovalVerdict::reject(StopAtRefusal::REFUSED_UNSEEN));
+
+            return;
+        }
         $call = $question['call'];
         // Providers that number their calls give two agents the same id, and a
         // question is known to its clients by a hash over it.
@@ -118,11 +129,11 @@ final class ForkedQuestions
             new AskOrigin($agent->id, $agent->agent->name),
             fn (): array => PendingAsk::describe($named, $question['ask'], $this->mode, $this->root),
         );
-        $askId = $question['askId'];
         $ask = PendingAsk::fromFrame($frame, function (PermissionResolved $resolution) use ($relay, $askId): void {
             $this->open = null;
             $this->openAgent = '';
-            $relay->reply($askId, ApprovalVerdict::fromResolution($resolution));
+            // Nothing is put any more once a refusal has stopped the run, so this is the one that did.
+            $relay->reply($askId, ApprovalVerdict::fromResolution($resolution), $resolution->reply === PermissionReply::Reject && StopAtRefusal::holds($this->run));
             ($this->tell)($resolution);
         });
         if ($ask === null) {

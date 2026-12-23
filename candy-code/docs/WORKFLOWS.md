@@ -2466,6 +2466,11 @@ cancel. The report says **cancelled** and that you stopped it, and
 kept as after a crash. A stop in the last stage changes nothing, since nothing was
 left to start. A run in the background or of another session is not touched.
 
+*Reject & stop* also ends the turn of the agent that asked: it counts as failed, and
+the resume starts it again. The agents and items in work beside it go on, but what
+they ask is refused without being shown. A stage with `always: true` that starts
+after it asks as usual.
+
 `/workflow status <id>` says, under the status word, where the run stands: the
 stage in flight, how many optional stages failed so far, its agents running, done
 and failed, and the whole run's tokens so far, an unfinished stage's included. `candy-code workflow status`

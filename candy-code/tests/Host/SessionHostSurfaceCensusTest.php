@@ -88,7 +88,8 @@ final class SessionHostSurfaceCensusTest extends TestCase
      * choose) were added the same way, taking it to 119 methods and 46 public
      * signatures. `hearRunQuestion`, `isGranted`, `putQuestion` and
      * `announceBackendEvent` (the permission questions of a workflow run that
-     * holds the session) were added the same way, four more.
+     * holds the session) were added the same way, four more, and
+     * `rejectAndStop` (the refusal that ends the turn as well), one more.
      *
      * `answer()` took a trailing `$byUser` (whether a person refused) and a
      * `$pattern` (the narrower scope an `always` was given for), so its two
@@ -249,7 +250,7 @@ final class SessionHostSurfaceCensusTest extends TestCase
             "CONSTANTS 2\n",
             "  private CONTEXT_CHANGING_COMMANDS = [\"rules\",\"memory\",\"init\"]\n",
             "  private RESOLUTIONS_KEPT = 64\n",
-            "METHODS 124\n",
+            "METHODS 125\n",
             "  private __construct(string \$sessionId, SugarCraft\\Code\\Host\\WorkspaceContext \$workspace, SugarCraft\\Code\\Host\\TranscriptStore \$transcripts, ?SugarCraft\\Code\\Session\\SessionLock \$lease, array \$history, ?SugarCraft\\Code\\Context\\CompactorConfig \$compactorConfig, ?array \$customCommands, ?Closure \$mcpProvider, bool \$ephemeral = false, ?string \$ephemeralName = null) hidden\n",
             "  public activeBackend(): ?SugarCraft\\Code\\Backend public\n",
             "  private admit(string \$text, SugarCraft\\Code\\Host\\SubmitOptions \$options): SugarCraft\\Code\\Host\\TurnTicket hidden\n",
@@ -341,6 +342,7 @@ final class SessionHostSurfaceCensusTest extends TestCase
             "  public queued(): array public\n",
             "  public refusePermissionModes(Closure \$refusal): void public\n",
             "  public registerClientTools(string \$clientKey, array \$specs): string public\n",
+            "  public rejectAndStop(string \$askId, ?string \$note = null, bool \$byUser = false): ?SugarCraft\\Code\\Events\\PermissionResolved public\n",
             "  public release(): void public\n",
             "  private releaseQueue(): void hidden\n",
             "  private remember(SugarCraft\\Code\\Events\\PermissionResolved \$resolution): void hidden\n",
@@ -374,7 +376,7 @@ final class SessionHostSurfaceCensusTest extends TestCase
             "  private unknownCommand(string \$text): ?SugarCraft\\Code\\Commands\\UnknownCommand hidden\n",
             "  private usageRecordSink(): ?Closure hidden\n",
             "  public workspace(): SugarCraft\\Code\\Host\\WorkspaceContext public\n",
-            "PUBLIC_SIGNATURES 47\n",
+            "PUBLIC_SIGNATURES 48\n",
             "  activeBackend(): ?SugarCraft\\Code\\Backend\n",
             "  announce(SugarCraft\\Code\\Host\\SessionEvent \$event): ?SugarCraft\\Code\\Host\\SessionEvent\n",
             "  answer(string \$askId, SugarCraft\\Code\\Permissions\\PermissionReply \$reply, ?string \$note = null, ?string \$scope = null, bool \$byUser = false, string \$pattern = \"\"): ?SugarCraft\\Code\\Events\\PermissionResolved\n",
@@ -406,6 +408,7 @@ final class SessionHostSurfaceCensusTest extends TestCase
             "  queued(): array\n",
             "  refusePermissionModes(Closure \$refusal): void\n",
             "  registerClientTools(string \$clientKey, array \$specs): string\n",
+            "  rejectAndStop(string \$askId, ?string \$note = null, bool \$byUser = false): ?SugarCraft\\Code\\Events\\PermissionResolved\n",
             "  release(): void\n",
             "  removeQueued(int \$index): ?string\n",
             "  resolution(string \$askId): ?SugarCraft\\Code\\Events\\PermissionResolved\n",

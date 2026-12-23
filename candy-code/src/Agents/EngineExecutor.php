@@ -64,6 +64,9 @@ final class EngineExecutor implements AsksThroughRelay, ForksAskFreeAgents
     /** At most one streamed append per this many seconds; a tool call flushes at once. */
     public const STREAM_FLUSH_SECONDS = 0.25;
 
+    /** The error of an agent whose refused call stopped the run with it. */
+    public const REFUSED_AND_STOPPED = 'you refused a call of this agent and stopped the run, so it ended there';
+
     /** A tool line in the live stream is one line, capped here. */
     private const TOOL_LINE_MAX = 120;
 
@@ -116,6 +119,9 @@ final class EngineExecutor implements AsksThroughRelay, ForksAskFreeAgents
     private ?\SugarCraft\Code\Workflows\WorkflowAgentObserver $observer = null;
 
     private ?ForkedQuestions $questions = null;
+
+    /** In a forked child: the way its questions go. */
+    private ?PermissionAskRelay $relay = null;
 
     /**
      * Report every agent this executor runs to $observer (the run's progress
@@ -211,6 +217,7 @@ final class EngineExecutor implements AsksThroughRelay, ForksAskFreeAgents
     {
         $this->questions?->leaveToParent();
         $this->questions = null;
+        $this->relay = $relay;
         $this->engine = $this->engine?->withPermissionApprover($relay->childApprover());
     }
 
@@ -662,7 +669,8 @@ final class EngineExecutor implements AsksThroughRelay, ForksAskFreeAgents
         /** @var list<Message> $attemptMessages */
         $attemptMessages = $messages;
         $schemaNudged = false;
-        $stopRequested = $structured === null ? null : static fn (): bool => $structured->accepted();
+        $relay = $this->relay;
+        $stopRequested = $structured === null && $relay === null ? null : static fn (): bool => $structured?->accepted() === true || $relay?->toldToStop() === true;
 
         while (true) {
             try {
@@ -709,6 +717,14 @@ final class EngineExecutor implements AsksThroughRelay, ForksAskFreeAgents
                     Usage::sum([...$blankUsages, ...$usages]),
                     $expired ? AgentStatus::TimedOut : AgentStatus::Failed,
                 );
+            }
+
+            // The user refused a call of it and stopped the run: what it said so
+            // far is no result, and a resume starts it again.
+            if ($relay?->toldToStop() === true && $structured?->accepted() !== true) {
+                [$treeNote,] = WorktreeIsolation::leave($manager, $worktree, $agent->agent->name);
+
+                return self::failed($agent, $startedAt, self::REFUSED_AND_STOPPED . $treeNote, Usage::sum([...$blankUsages, $turn->reply->usage]));
             }
 
             $output = trim($turn->reply->content);

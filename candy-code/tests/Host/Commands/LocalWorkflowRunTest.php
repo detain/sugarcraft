@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests\Host\Commands;
 
 use PHPUnit\Framework\TestCase;
 use React\EventLoop\Loop;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Agents\AgentWorkerPool;
 use SugarCraft\Code\Agents\EngineExecutor;
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
@@ -66,7 +67,7 @@ final class LocalWorkflowRunTest extends TestCase
             return 'done';
         });
         $this->save("name: demo\nstages:\n  - {name: one, prompt: go}\n");
-        $local = LocalWorkflowRun::on($engine, $this->context($engine));
+        $local = LocalWorkflowRun::on($engine, $this->context($engine), CancellationSource::new());
 
         $result = $local->execute(static fn (): WorkflowResult => $engine->run('demo'));
 
@@ -126,7 +127,7 @@ final class LocalWorkflowRunTest extends TestCase
         $engine = $this->engine(static fn (): string => 'done');
         $this->save("name: demo\nstages:\n  - {name: check, type: command, command: ['false'], optional: true}\n  - {name: one, prompt: go}\n");
 
-        LocalWorkflowRun::on($engine, $this->context($engine))->execute(static fn (): WorkflowResult => $engine->run('demo'));
+        LocalWorkflowRun::on($engine, $this->context($engine), CancellationSource::new())->execute(static fn (): WorkflowResult => $engine->run('demo'));
 
         $row = array_values($this->registry->all())[0];
         self::assertSame([SubAgentActivity::OUTCOME_COMPLETE, '1 optional stage failed'], [$row->outcome, $row->error]);
@@ -137,7 +138,7 @@ final class LocalWorkflowRunTest extends TestCase
     {
         $engine = $this->engine(static fn (): string => throw new \RuntimeException('no route to the model'));
         $this->save("name: demo\nstages:\n  - {name: one, prompt: go}\n");
-        $local = LocalWorkflowRun::on($engine, $this->context($engine));
+        $local = LocalWorkflowRun::on($engine, $this->context($engine), CancellationSource::new());
 
         $local->execute(static fn (): WorkflowResult => $engine->run('demo'));
 
@@ -151,10 +152,10 @@ final class LocalWorkflowRunTest extends TestCase
     {
         $engine = $this->engine(static fn (): string => throw new \RuntimeException('down'));
         $this->save("name: demo\nstages:\n  - {name: one, prompt: go}\n");
-        $first = LocalWorkflowRun::on($engine, $this->context($engine, 'first'))->execute(static fn (): WorkflowResult => $engine->run('demo'));
+        $first = LocalWorkflowRun::on($engine, $this->context($engine, 'first'), CancellationSource::new())->execute(static fn (): WorkflowResult => $engine->run('demo'));
         $engine->pause('demo');
 
-        LocalWorkflowRun::on($engine, $this->context($engine, 'second'))->execute(static fn (): WorkflowResult => $engine->resume('demo'));
+        LocalWorkflowRun::on($engine, $this->context($engine, 'second'), CancellationSource::new())->execute(static fn (): WorkflowResult => $engine->resume('demo'));
 
         $runs = WorkflowRunCatalog::in($engine->runRecordDirectory());
         self::assertSame([$first->workflowId], array_map(static fn (WorkflowRunEntry $run): string => $run->id, $runs->ofSession('first')));

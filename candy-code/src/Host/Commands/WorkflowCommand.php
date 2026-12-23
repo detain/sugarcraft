@@ -344,7 +344,7 @@ final class WorkflowCommand implements HostCommand
 
         // Built here, started by the driver's FIRST timer tick. Everything
         // inside runs off the main stack.
-        $local = LocalWorkflowRun::on($engine, $commandContext);
+        $local = LocalWorkflowRun::on($engine, $commandContext, $cancellation);
         $fiber = new \Fiber(static function () use ($engine, $workflowName, $context, $cancellation, $lintWarnings, $local) {
             try {
                 $result = $local->execute(static fn (): WorkflowResult => $engine->run($workflowName, $context, $cancellation));
@@ -875,7 +875,7 @@ final class WorkflowCommand implements HostCommand
         $cancellation = CancellationSource::new();
 
         // Static for the reason start()'s fiber is: it outlives the Chat that typed it.
-        $local = LocalWorkflowRun::on($engine, $context);
+        $local = LocalWorkflowRun::on($engine, $context, $cancellation);
         $fiber = new \Fiber(static function () use ($engine, $workflowId, $cancellation, $local) {
             try {
                 $result = $local->execute(static fn (): WorkflowResult => $engine->resume($workflowId, $cancellation));

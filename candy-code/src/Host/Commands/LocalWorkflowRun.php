@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Host\Commands;
 
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Agents\ForkedQuestions;
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Code\Agents\Live\WorkflowRunProjection;
@@ -45,7 +46,8 @@ final class LocalWorkflowRun
     ) {
     }
 
-    public static function on(WorkflowEngineInterface $engine, ?CommandContext $context): self
+    /** @param CancellationSource $cancellation what cancels the run */
+    public static function on(WorkflowEngineInterface $engine, ?CommandContext $context, CancellationSource $cancellation): self
     {
         $registry = $context?->workspace?->service(AgentLiveRegistry::class);
 
@@ -54,6 +56,7 @@ final class LocalWorkflowRun
             $context->onQuestion,
             ($backend->permissionGate()?->mode() ?? PermissionMode::Default)->value,
             $context->root,
+            $cancellation,
         );
 
         return new self($engine, $registry instanceof AgentLiveRegistry ? $registry : null, $context?->sessionId, $backend, $questions);

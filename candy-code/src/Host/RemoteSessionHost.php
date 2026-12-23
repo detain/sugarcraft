@@ -825,11 +825,12 @@ final class RemoteSessionHost
      * $pattern narrows an `always`; send one only to a server whose question
      * offers it (`alwaysScope.edit`). An answer whose outcome was lost with the
      * connection is sent again under the same $idempotencyKey: the server then
-     * says what it did with the first one, and does nothing twice.
+     * says what it did with the first one, and does nothing twice. $stop refuses
+     * what the turn asks after this as well, and ends it.
      *
      * @return PromiseInterface<array<string, mixed>>
      */
-    public function answerPermission(string $askId, PermissionReply $reply, ?string $note = null, ?string $scope = null, bool $byUser = false, bool $save = false, string $pattern = '', ?string $idempotencyKey = null): PromiseInterface
+    public function answerPermission(string $askId, PermissionReply $reply, ?string $note = null, ?string $scope = null, bool $byUser = false, bool $save = false, string $pattern = '', ?string $idempotencyKey = null, bool $stop = false): PromiseInterface
     {
         return $this->call('permission.respond', \array_filter([
             'sessionId' => $this->requireSession(),
@@ -838,6 +839,7 @@ final class RemoteSessionHost
             'note' => $note !== null && $note !== '' ? $note : null,
             'scope' => $scope !== null && $scope !== '' ? $scope : null,
             'byUser' => $byUser ?: null,
+            'cascade' => $stop ?: null,
             'remember' => $save ? 'user' : null,
             'pattern' => $pattern !== '' ? $pattern : null,
             'idempotencyKey' => $idempotencyKey,

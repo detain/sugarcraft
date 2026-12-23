@@ -36,7 +36,7 @@ use SugarCraft\Code\Tools\ToolCall;
  * | Direction           | `kind`      | Fields                                              |
  * |---------------------|-------------|-----------------------------------------------------|
  * | member → turn child | `ask`       | `askId`, `call{id,name,arguments}`, `reason`, `askedBy` |
- * | turn child → member | `ask_reply` | `askId`, `reply` (`once`/`always`/`reject`/null), `feedback`, optional `byUser` |
+ * | turn child → member | `ask_reply` | `askId`, `reply` (`once`/`always`/`reject`/null), `feedback`, optional `byUser`, `stop` |
  *
  * The reply carries the turn child's {@see ApprovalVerdict} EXACTLY — a
  * question nobody answered stays unanswered (`Permission required:`), and a
@@ -64,6 +64,8 @@ final class PermissionAskRelay
     private const MAX_SELECT_FAILURES = 100;
 
     private string $inbound = '';
+
+    private bool $toldToStop = false;
 
     /**
      * @param resource|null $reader the turn child's end
@@ -177,9 +179,10 @@ final class PermissionAskRelay
     /**
      * Answer one question with the turn child's verdict. A member that is
      * already gone costs nothing: the write fails quietly and the reap loop
-     * reports the member's own exit.
+     * reports the member's own exit. $stop also ends the member's turn, once
+     * the step that asked is over ({@see toldToStop()}).
      */
-    public function reply(string $askId, ApprovalVerdict $verdict): void
+    public function reply(string $askId, ApprovalVerdict $verdict, bool $stop = false): void
     {
         if (!is_resource($this->reader)) {
             return;
@@ -191,7 +194,14 @@ final class PermissionAskRelay
             'reply' => $verdict->reply?->value,
             'feedback' => $verdict->feedback,
             ...($verdict->byUser ? ['byUser' => true] : []),
+            ...($stop ? ['stop' => true] : []),
         ]);
+    }
+
+    /** In the member: whether an answer said that its turn is to end. */
+    public function toldToStop(): bool
+    {
+        return $this->toldToStop;
     }
 
     public function close(): void
@@ -285,6 +295,8 @@ final class PermissionAskRelay
             $corrupt = false;
             foreach (self::drainFrames($buffer, $corrupt) as $frame) {
                 if (($frame['kind'] ?? null) === self::ASK_REPLY && ($frame['askId'] ?? null) === $askId) {
+                    $this->toldToStop = $this->toldToStop || ($frame['stop'] ?? null) === true;
+
                     return self::verdictFromReply($frame);
                 }
             }

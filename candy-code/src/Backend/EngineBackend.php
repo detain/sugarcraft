@@ -5193,7 +5193,17 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
         // A frame too broken to rebuild still gets a reject when it names
         // its askId; one that does not cannot be answered, and leaves the
         // idle ceiling running to bound it.
-        $handleAsk = function (array $frame) use (&$pendingAsks, $settleAsk, $sendToChild, $resetTimeout, $onEvent, $interactive): void {
+        $handleAsk = function (array $frame) use (&$pendingAsks, $settleAsk, $sendToChild, $resetTimeout, $onEvent, $interactive, $cancellation): void {
+            if (\SugarCraft\Code\Permissions\StopAtRefusal::holds($cancellation) && is_string($frame['askId'] ?? null)) {
+                $sendToChild([
+                    'kind' => ChildChannel::ASK_REPLY,
+                    'askId' => $frame['askId'],
+                    'reply' => \SugarCraft\Code\Permissions\PermissionReply::Reject->value,
+                    'note' => \SugarCraft\Code\Permissions\StopAtRefusal::REFUSED_UNSEEN,
+                ]);
+
+                return;
+            }
             $pending = PendingAsk::fromFrame($frame, $settleAsk);
             if ($pending === null) {
                 $askId = $frame['askId'] ?? null;

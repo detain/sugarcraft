@@ -950,7 +950,9 @@ know reaches such a client empty.
   question), and is null when nothing is remembered. Show that, not what was
   asked for.
 - `reject` with `cascade: true` rejects every other open question of the
-  session and stops the turn at its next step.
+  session and stops the turn, or the workflow run that holds the session, at its
+  next step. What it still asks until then is refused without a
+  `permission.requested`.
 - `remember: "project"` is refused — permission rules are user-tier only.
   `remember: "user"` (the card's **Always (save)**) answers `always`
   and additionally saves the question's patterns as allow-rules in your user

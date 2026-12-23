@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Agents;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Agents\ForkedQuestions;
 use SugarCraft\Code\Agents\SubAgent;
 use SugarCraft\Code\Backend\PendingAsk;
@@ -12,6 +13,7 @@ use SugarCraft\Code\Events\PermissionAsked;
 use SugarCraft\Code\Events\PermissionResolved;
 use SugarCraft\Code\Hooks\HookResult;
 use SugarCraft\Code\Permissions\PermissionReply;
+use SugarCraft\Code\Permissions\StopAtRefusal;
 use SugarCraft\Code\Support\ForkedChild;
 use SugarCraft\Code\Support\PermissionAskRelay;
 use SugarCraft\Code\Tests\Support\ReapsForkedChildrenTrait;
@@ -30,6 +32,8 @@ final class ForkedQuestionsTest extends TestCase
     private string $dir;
 
     private ForkedQuestions $questions;
+
+    private CancellationSource $run;
 
     /** @var array<string, PermissionAskRelay> by agent id */
     private array $relays = [];
@@ -50,13 +54,14 @@ final class ForkedQuestionsTest extends TestCase
         }
         $this->dir = sys_get_temp_dir() . '/cc_forked_questions_' . bin2hex(random_bytes(6));
         mkdir($this->dir, 0o700);
+        $this->run = CancellationSource::new();
         $this->questions = new ForkedQuestions(function (PermissionAsked|PermissionResolved $event): void {
             if ($event instanceof PermissionAsked) {
                 $this->put[] = $event->ask;
             } else {
                 $this->settled[] = [$event->askId, $event->cancelled];
             }
-        }, 'default', $this->dir);
+        }, 'default', $this->dir, $this->run);
     }
 
     protected function tearDown(): void
@@ -108,6 +113,24 @@ final class ForkedQuestionsTest extends TestCase
         self::assertNotSame($over, $this->put[1]->askedBy()?->agentName);
     }
 
+    /** The user refused a call and stopped the run: that agent ends, and the other one is refused unseen. */
+    public function testARefusalThatStopsTheRunIsTheLastQuestionPut(): void
+    {
+        $this->agent('left');
+        $this->agent('right');
+        $this->until(fn (): bool => $this->questions->isAsking('left') && $this->questions->isAsking('right'));
+        $first = (string) $this->put[0]->askedBy()?->agentName;
+
+        StopAtRefusal::begin($this->run);
+        $this->put[0]->reply(PermissionReply::Reject, byUser: true);
+        $this->questions->poll();
+
+        self::assertCount(1, $this->put);
+        self::assertCount(1, $this->settled);
+        self::assertSame('reject, told to stop', $this->verdictOf($first));
+        self::assertSame('reject', $this->verdictOf($first === 'left' ? 'right' : 'left'));
+    }
+
     /** What a forked child does with the questions of its siblings: they are not its to read. */
     public function testAChildLetsGoOfTheOthers(): void
     {
@@ -135,7 +158,7 @@ final class ForkedQuestionsTest extends TestCase
                 $other->close();
             }
             $verdict = ($relay->childApprover())(new ToolCall('call_0', 'Bash', ['command' => 'echo hello']), HookResult::ask('Bash?'));
-            file_put_contents($this->dir . '/' . $name . '.tmp', $verdict->reply?->value ?? 'unanswered');
+            file_put_contents($this->dir . '/' . $name . '.tmp', ($verdict->reply?->value ?? 'unanswered') . ($relay->toldToStop() ? ', told to stop' : ''));
             rename($this->dir . '/' . $name . '.tmp', $this->dir . '/' . $name);
             ForkedChild::exitNow();
         }
