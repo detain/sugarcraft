@@ -21,7 +21,37 @@ tagged commit's author date (`git log -1 --format=%ad <tag>`).
 |---|---|---|---|
 | `candy-code/v0.1.0` | 2026-10-20 | Original build, Remediation pass, Second audit pass, Feature-parity pass, Review wave (2026-10-14) | everything below it in time |
 | `candy-code/v0.1.1` | 2026-10-20 | (same set as v0.1.0 — a same-day re-tag) | Security and one-shot hardening (2026-10-21) onward |
-| `candy-code/latest` | rolling (last moved 2026-12-22, `dccac639f3`) | everything through the first part of round 6 (2026-12-22) | round 6, second to tenth part (2026-12-22) |
+| `candy-code/latest` | rolling (last moved 2026-12-22, `dccac639f3`) | everything through the first part of round 6 (2026-12-22) | round 6, second to eleventh part (2026-12-22, 2026-12-23) |
+
+## Fixed — issue sweep round 6, eleventh part, 2026-12-23
+
+Two more lanes, in the same form: a resume does not repeat finished work, and
+sockets work below a directory with a long path.
+
+- **What a resume of a workflow run keeps after Esc, Stop and "Reject & stop".**
+  - Items of a map, agents beside each other and commands that had finished are
+    kept; before, the resume asked every agent of such a stage again
+    (`be4f529276`). That holds also for what ended in
+    the instant before the cancel (`28886e0e5c`,
+    `5df264fae4`).
+  - What the cancel killed counts as unfinished and is done again. A killed item
+    with a `verification` read as completed before, and its row on a plan board as
+    done (`25608782c0`). A stage whose agents work one after the
+    other, such as a `pipeline`, starts again from its first.
+  - After "Stop after this step" or "Reject & stop", a loop with `accumulate`
+    does the round that was cut short again, whole. Before, it counted as
+    finished without the agents that had waited or were refused
+    (`a4e7ad7d29`). A plain `loop:` starts again at round 1.
+  - The report of a stopped run says what happened for each way to end it
+    (`8ee6325dad`).
+- **Sockets below a long path.** Background sessions, `candy-code serve`,
+  workspace hosts and the sandbox's egress proxy now work on Linux when the
+  temporary or state directory has a long path: their sockets get a short name, if
+  need be in the owner-only `/tmp/candy-code-<uid>`
+  (`01d59e168f`,
+  `4ee3fd4ac3`, `c3f00c2efb`).
+  A background session that an earlier version started below such a `TMPDIR` can
+  still be stopped only by a signal.
 
 ## Fixed — issue sweep round 6, tenth part, 2026-12-22
 
