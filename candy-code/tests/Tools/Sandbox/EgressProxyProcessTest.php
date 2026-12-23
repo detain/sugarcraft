@@ -123,6 +123,7 @@ final class EgressProxyProcessTest extends TestCase
         fclose($pipes[1]);
         fclose($pipes[2]);
         $status = proc_close($process);
+        unlink($script);
         // The wrapper SIGKILLs itself on purpose (destructors must not run,
         // so only the stdin-EOF liveness path can end the proxy); proc_close
         // reports a signal death as the signal number.
@@ -246,10 +247,6 @@ final class EgressProxyProcessTest extends TestCase
             . 'posix_kill(posix_getpid(), 9);' . "\n";
         $path = sys_get_temp_dir() . '/cc4f-wrapper-' . bin2hex(random_bytes(4)) . '.php';
         self::assertNotFalse(file_put_contents($path, $code));
-
-        register_shutdown_function(static function () use ($path): void {
-            @unlink($path);
-        });
 
         return $path;
     }

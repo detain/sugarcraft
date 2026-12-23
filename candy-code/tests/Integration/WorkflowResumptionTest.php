@@ -11,6 +11,7 @@ use SugarCraft\Code\Agents\AgentWorkerPool;
 use SugarCraft\Code\Agents\ExecutorInterface;
 use SugarCraft\Code\Agents\SubAgent;
 use SugarCraft\Code\Providers\CompleteRequest;
+use SugarCraft\Code\Support\ForkedChild;
 use SugarCraft\Code\Workflows\Tasks;
 use SugarCraft\Code\Workflows\WorkflowBuilder;
 use SugarCraft\Code\Workflows\WorkflowEngine;
@@ -457,6 +458,7 @@ final class WorkflowResumptionTest extends TestCase
             // is a stand-in for an actual LLM call, so this exercises the
             // genuine stage-execution loop, context bookkeeping, and the
             // real SIGTERM handler installed by WorkflowEngine itself.
+            $this->logErrorsOfThisChild();
             $registry = new WorkflowRegistry();
             $workflow = (new WorkflowBuilder())
                 ->name('real-sigterm-test')
@@ -539,17 +541,13 @@ final class WorkflowResumptionTest extends TestCase
         // and the 10 s sleep window holds the child still blocked while the
         // parent acts. The deadline only fails loudly when the child never
         // reaches stage 2 at all.
-        $markerDeadline = microtime(true) + 5.0;
-        while (!is_file($stageTwoMarker)) {
-            if (microtime(true) >= $markerDeadline) {
-                posix_kill($pid, SIGKILL);
-                pcntl_waitpid($pid, $status);
-                $this->fail(
-                    'the forked workflow child never reached stage 2 within 5s — the interrupt '
-                    . 'window this test drives does not exist, so no timing below means anything',
-                );
-            }
-            usleep(20_000);
+        if (!self::waitFor(static fn (): bool => is_file($stageTwoMarker), 5.0)) {
+            posix_kill($pid, SIGKILL);
+            pcntl_waitpid($pid, $status);
+            $this->fail(
+                'the forked workflow child never reached stage 2 within 5s — the interrupt '
+                . 'window this test drives does not exist, so no timing below means anything',
+            );
         }
         posix_kill($pid, SIGTERM);
 
@@ -558,7 +556,7 @@ final class WorkflowResumptionTest extends TestCase
 
         $this->assertTrue(pcntl_wifexited($status), 'Child process should have exited normally after the real SIGTERM.');
         $this->assertNotSame(99, pcntl_wexitstatus($status), 'Child ran to completion instead of being genuinely interrupted mid-run.');
-        $this->assertSame(143, pcntl_wexitstatus($status), 'Child should exit with the SIGTERM-convention code from the real interrupt handler.');
+        $this->assertSame(143, pcntl_wexitstatus($status), 'Child should exit with the SIGTERM-convention code from the real interrupt handler. ' . $this->errorsOfTheChild());
 
         $this->assertFileExists($pauseFile, 'A real SIGTERM mid-workflow should materialize a genuine pause file on disk.');
 
@@ -575,6 +573,122 @@ final class WorkflowResumptionTest extends TestCase
         $this->assertSame('quick', $data['stageResults'][0]['stageName']);
         $this->assertSame('output-1', $data['context']['quick.output']);
         $this->assertArrayNotHasKey('slow.output', $data['context'], 'The in-flight "slow" stage must not appear as if it completed.');
+    }
+
+    /**
+     * Read sets an error handler that throws while it reads. The handler of the
+     * signal never returns to it, so it stood until the process was gone, and a
+     * silenced warning in a shutdown function ended the run with 255.
+     */
+    public function testAnErrorHandlerOfWhatWasInterruptedDoesNotChangeHowTheRunEnds(): void
+    {
+        [$code, $record] = $this->interruptedRun(static function (): void {
+            register_shutdown_function(static fn (): bool => @unlink('/nonexistent/file'));
+            set_error_handler(static fn (int $level, string $message): bool => throw new \RuntimeException($message));
+            try {
+                posix_kill((int) getmypid(), SIGTERM);
+                self::waitFor(static fn (): bool => false, 20.0);
+            } finally {
+                restore_error_handler();
+            }
+        });
+
+        $this->assertSame(143, $code, $this->errorsOfTheChild());
+        $this->assertTrue($record['pausedCleanly'] ?? null);
+    }
+
+    /**
+     * The handler of the signal waited five seconds for the lock of the write it
+     * had interrupted, gave up, and the run had no record at all. The context is
+     * large so that the write takes long enough to be met; when it is missed the
+     * signal arrives in the stage, which must do as well.
+     */
+    public function testASignalWhileTheRecordIsWrittenLosesNeither(): void
+    {
+        $directory = $this->tempDir . '/.candy-code/workflows/.running';
+
+        [$code, $record] = $this->interruptedRun(
+            static fn (): bool => self::waitFor(static fn (): bool => false, 20.0),
+            ['large' => str_repeat('x', 30_000_000)],
+            static function (int $pid) use ($directory): void {
+                self::waitFor(static fn (): bool => (glob($directory . '/.interrupted.json.tmp.*') ?: []) !== [], 20.0);
+                posix_kill($pid, SIGTERM);
+            },
+        );
+
+        $this->assertSame(143, $code, $this->errorsOfTheChild());
+        $this->assertTrue($record['pausedCleanly'] ?? null, 'the run has no pause record');
+        $this->assertSame([], glob($directory . '/.interrupted.json.tmp.*'), 'half a record was left');
+    }
+
+    /**
+     * Run a workflow of one stage in a child until a signal ends it.
+     *
+     * @param \Closure(): mixed $stage what the stage does
+     * @param array<string, string> $context
+     * @param (\Closure(int): void)|null $meanwhile gets the pid of the child
+     *
+     * @return array{int, array<string, mixed>} the exit code (-1 for none) and the pause record
+     */
+    private function interruptedRun(\Closure $stage, array $context = [], ?\Closure $meanwhile = null): array
+    {
+        if (!function_exists('pcntl_fork') || !function_exists('posix_kill')) {
+            $this->markTestSkipped('pcntl/posix extensions are not available in this environment.');
+        }
+        $pid = $this->forkTracked();
+        if ($pid === 0) {
+            $this->logErrorsOfThisChild();
+            $executor = $this->createStub(ExecutorInterface::class);
+            $executor->method('execute')->willReturnCallback(static function () use ($stage): never {
+                $stage();
+                ForkedChild::exitNow(99);
+            });
+            $registry = new WorkflowRegistry();
+            $registry->register((new WorkflowBuilder())->name('interrupted')->description('Interrupted')->stage('only', Tasks::agent('worker')->prompt('Wait'))->build());
+            (new WorkflowEngine($registry, new AgentWorkerPool(1, $executor)))->run('interrupted', $context);
+            ForkedChild::exitNow(98);
+        }
+        $this->assertGreaterThan(0, $pid);
+        if ($meanwhile !== null) {
+            $meanwhile($pid);
+        }
+        pcntl_waitpid($pid, $status);
+        $file = $this->tempDir . '/.candy-code/workflows/.running/interrupted.json';
+
+        return [pcntl_wifexited($status) ? pcntl_wexitstatus($status) : -1, is_file($file) ? json_decode((string) file_get_contents($file), true) : []];
+    }
+
+    /**
+     * @param \Closure(): bool $come
+     *
+     * @return bool false when it did not come in time
+     */
+    private static function waitFor(\Closure $come, float $seconds): bool
+    {
+        $deadline = microtime(true) + $seconds;
+        while (!$come()) {
+            if (microtime(true) >= $deadline) {
+                return false;
+            }
+            usleep(200);
+        }
+
+        return true;
+    }
+
+    /** What ends a child before its time is said on the worker's stderr, which nobody keeps. */
+    private function logErrorsOfThisChild(): void
+    {
+        ini_set('display_errors', '0');
+        ini_set('log_errors', '1');
+        ini_set('error_log', $this->tempDir . '/child-errors.log');
+    }
+
+    private function errorsOfTheChild(): string
+    {
+        $file = $this->tempDir . '/child-errors.log';
+
+        return is_file($file) ? 'It said: ' . file_get_contents($file) : 'It logged no error.';
     }
 
     /**

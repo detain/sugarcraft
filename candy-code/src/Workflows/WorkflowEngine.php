@@ -4406,21 +4406,42 @@ final class WorkflowEngine implements WorkflowEngineInterface
         // workflow's accumulated context verbatim.
         $path = $this->getPauseFilePath($key);
         $file = AtomicJsonFile::new($path)->withPermissions(0600);
+        self::withoutInterrupt(static function () use ($file, $data, $journal, $journalBase): void {
+            try {
+                $file->write($data);
+            } catch (\JsonException) {
+                // One byte that is not UTF-8 (a file name from a glob, a cell of a
+                // plan board) must not cost the run its record: most writers of it
+                // are best effort, so nobody would hear of it.
+                array_walk_recursive($data, static function (mixed &$value): void {
+                    $value = is_string($value) ? Utf8Scrub::clean($value) : $value;
+                });
+                $file->write($data);
+            }
+            if ($journalBase !== null) {
+                $journal?->rebase($journalBase, is_array($data['mapProgress']['items'] ?? null) ? $data['mapProgress']['items'] : [], ItemJournal::claimedItems($data));
+            } else {
+                $journal?->drop();
+            }
+        });
+    }
+
+    /**
+     * Do $write with SIGINT and SIGTERM held back until it is done. Their
+     * handler writes the same record: on top of an unfinished write it would
+     * wait for a lock that this very process holds, give up, and end the run
+     * with neither of the two.
+     */
+    private static function withoutInterrupt(\Closure $write): void
+    {
+        $before = [];
+        $held = function_exists('pcntl_sigprocmask') && pcntl_sigprocmask(\SIG_BLOCK, [\SIGINT, \SIGTERM], $before);
         try {
-            $file->write($data);
-        } catch (\JsonException) {
-            // One byte that is not UTF-8 (a file name from a glob, a cell of a
-            // plan board) must not cost the run its record: most writers of it
-            // are best effort, so nobody would hear of it.
-            array_walk_recursive($data, static function (mixed &$value): void {
-                $value = is_string($value) ? Utf8Scrub::clean($value) : $value;
-            });
-            $file->write($data);
-        }
-        if ($journalBase !== null) {
-            $journal?->rebase($journalBase, is_array($data['mapProgress']['items'] ?? null) ? $data['mapProgress']['items'] : [], ItemJournal::claimedItems($data));
-        } else {
-            $journal?->drop();
+            $write();
+        } finally {
+            if ($held) {
+                pcntl_sigprocmask(\SIG_SETMASK, $before);
+            }
         }
     }
 
@@ -12203,6 +12224,13 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 ForkedChild::exitNow($signo === \SIGINT ? 130 : 143);
             }
 
+            // What was interrupted may have set an error handler that throws
+            // ({@see \SugarCraft\Code\Tools\BuiltIn\Read} does), and it will
+            // never take it away again. Left in place, the first warning of
+            // anything below or of a shutdown function, also a silenced one,
+            // would end this process with 255.
+            set_error_handler(null);
+
             $partialResult = new WorkflowResult(
                 workflowId: $resolvedWorkflowId,
                 status: WorkflowStatus::Running,
@@ -12221,9 +12249,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
             // result map by the run ID while run() keyed it by the name, so
             // whether `/workflow pause <id>` worked depended on how the run had
             // ended.
-            $this->rememberResult($interruptId, $partialResult, $loadPath);
-
             try {
+                $this->rememberResult($interruptId, $partialResult, $loadPath);
                 $this->writePauseFile($interruptId, $partialResult, $loadPath, true);
             } catch (\Throwable) {
                 // Best-effort: still exit below even if pause() itself
