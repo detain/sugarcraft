@@ -5176,6 +5176,8 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
                     ...($resolution->pattern === '' ? [] : ['pattern' => $resolution->pattern]),
                     // Who refused, so the model is told "the user" only when it was one.
                     ...($resolution->byUser ? ['byUser' => true] : []),
+                    // It ends what asked, not only the call.
+                    ...($resolution->reply === \SugarCraft\Code\Permissions\PermissionReply::Reject && \SugarCraft\Code\Permissions\StopAtRefusal::holds($cancellation) ? ['stop' => true] : []),
                 ]);
             }
             if ($interactive && $onEvent !== null) {
@@ -5194,12 +5196,16 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
         // its askId; one that does not cannot be answered, and leaves the
         // idle ceiling running to bound it.
         $handleAsk = function (array $frame) use (&$pendingAsks, $settleAsk, $sendToChild, $resetTimeout, $onEvent, $interactive, $cancellation): void {
+            ($frame['closing'] ?? null) === true
+                ? \SugarCraft\Code\Permissions\StopAtRefusal::lift($cancellation)
+                : \SugarCraft\Code\Permissions\StopAtRefusal::resume($cancellation);
             if (\SugarCraft\Code\Permissions\StopAtRefusal::holds($cancellation) && is_string($frame['askId'] ?? null)) {
                 $sendToChild([
                     'kind' => ChildChannel::ASK_REPLY,
                     'askId' => $frame['askId'],
                     'reply' => \SugarCraft\Code\Permissions\PermissionReply::Reject->value,
                     'note' => \SugarCraft\Code\Permissions\StopAtRefusal::REFUSED_UNSEEN,
+                    'stop' => true,
                 ]);
 
                 return;
@@ -6111,6 +6117,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
             // reads that same gate for its approver).
             $engine = $this->honouringHostGate();
             $this->primeMemoryRecallForTurn($history);
+            \SugarCraft\Code\Permissions\StopAtRefusal::enterTurn();
             $channel = ChildChannel::new(
                 $childSocket,
                 static function (array $frame) use ($childSocket): void {

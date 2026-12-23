@@ -2466,10 +2466,12 @@ cancel. The report says **cancelled** and that you stopped it, and
 kept as after a crash. A stop in the last stage changes nothing, since nothing was
 left to start. A run in the background or of another session is not touched.
 
-*Reject & stop* also ends the turn of the agent that asked: it counts as failed, and
+*Reject & stop* also ends the turn of the agent that asked: its work is not done, and
 the resume starts it again. The agents and items in work beside it go on, but what
-they ask is refused without being shown. A stage with `always: true` that starts
-after it asks as usual.
+they ask is refused without being shown, and ends them in the same way; `minSuccess`
+does not count them as losses to live with. A stage with `always: true` that starts
+after it asks as usual. A run that the model started with the `Workflow` tool inside
+your turn is stopped in the same way, and the turn ends after it.
 
 `/workflow status <id>` says, under the status word, where the run stands: the
 stage in flight, how many optional stages failed so far, its agents running, done

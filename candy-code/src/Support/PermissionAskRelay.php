@@ -9,6 +9,7 @@ use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Hooks\HookResult;
 use SugarCraft\Code\Permissions\ApprovalVerdict;
 use SugarCraft\Code\Permissions\PermissionReply;
+use SugarCraft\Code\Permissions\StopAtRefusal;
 use SugarCraft\Code\Tools\ToolCall;
 
 /**
@@ -64,8 +65,6 @@ final class PermissionAskRelay
     private const MAX_SELECT_FAILURES = 100;
 
     private string $inbound = '';
-
-    private bool $toldToStop = false;
 
     /**
      * @param resource|null $reader the turn child's end
@@ -180,7 +179,7 @@ final class PermissionAskRelay
      * Answer one question with the turn child's verdict. A member that is
      * already gone costs nothing: the write fails quietly and the reap loop
      * reports the member's own exit. $stop also ends the member's turn, once
-     * the step that asked is over ({@see toldToStop()}).
+     * the step that asked is over ({@see StopAtRefusal::heard()}).
      */
     public function reply(string $askId, ApprovalVerdict $verdict, bool $stop = false): void
     {
@@ -196,12 +195,6 @@ final class PermissionAskRelay
             ...($verdict->byUser ? ['byUser' => true] : []),
             ...($stop ? ['stop' => true] : []),
         ]);
-    }
-
-    /** In the member: whether an answer said that its turn is to end. */
-    public function toldToStop(): bool
-    {
-        return $this->toldToStop;
     }
 
     public function close(): void
@@ -295,7 +288,9 @@ final class PermissionAskRelay
             $corrupt = false;
             foreach (self::drainFrames($buffer, $corrupt) as $frame) {
                 if (($frame['kind'] ?? null) === self::ASK_REPLY && ($frame['askId'] ?? null) === $askId) {
-                    $this->toldToStop = $this->toldToStop || ($frame['stop'] ?? null) === true;
+                    if (($frame['stop'] ?? null) === true) {
+                        StopAtRefusal::heard();
+                    }
 
                     return self::verdictFromReply($frame);
                 }

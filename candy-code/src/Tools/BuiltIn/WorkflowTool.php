@@ -9,6 +9,7 @@ use SugarCraft\Code\Agents\EngineExecutor;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Events\SubAgentActivity;
+use SugarCraft\Code\Permissions\StopAtRefusal;
 use SugarCraft\Code\Support\Log;
 use SugarCraft\Code\Tools\Catalog\BuildsFromCatalog;
 use SugarCraft\Code\Tools\Catalog\BuiltInTool;
@@ -687,9 +688,9 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
             $result = WorkflowFeedAttachment::around(
                 $workflows,
                 static fn (): WorkflowResult => match (true) {
-                    $resumeFrom === null => $workflows->runPlan($workflow, (string) $plan, $context, null, $budget, $savedAs),
-                    $savedRun => $workflows->resume($resumeFrom, null, $budget)->withStagesCarried((int) $preview?->carried),
-                    default => $workflows->resumePlan($resumeFrom, $workflow, $plan, $contextGiven ? $context : null, null, $budget, $savedAs),
+                    $resumeFrom === null => $workflows->runPlan($workflow, (string) $plan, $context, StopAtRefusal::turn(), $budget, $savedAs),
+                    $savedRun => $workflows->resume($resumeFrom, StopAtRefusal::turn(), $budget)->withStagesCarried((int) $preview?->carried),
+                    default => $workflows->resumePlan($resumeFrom, $workflow, $plan, $contextGiven ? $context : null, StopAtRefusal::turn(), $budget, $savedAs),
                 },
                 $onStarted,
             );
@@ -701,6 +702,8 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
             $narration->finished(SubAgentActivity::OUTCOME_FAILED, $e->getMessage());
 
             return new ToolResult($toolCallId, 'Error: the workflow could not run. ' . $e->getMessage(), true);
+        } finally {
+            StopAtRefusal::resume(StopAtRefusal::turn());
         }
         $narration->finished(match ($result->status) {
             WorkflowStatus::Completed => SubAgentActivity::OUTCOME_COMPLETE,

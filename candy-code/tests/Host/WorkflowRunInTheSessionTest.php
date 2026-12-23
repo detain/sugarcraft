@@ -294,7 +294,6 @@ final class WorkflowRunInTheSessionTest extends TestCase
         }));
         $host->submit('/workflow run --wait ship');
         $this->until($host, static fn (): bool => $host->pendingAsks() !== []);
-        $refused = (string) $host->pendingAsks()[0]->askedBy()?->agentName;
 
         self::assertNull($host->rejectAndStop('another'));
         self::assertNotNull($host->rejectAndStop($host->pendingAsks()[0]->askId, byUser: true));
@@ -316,9 +315,8 @@ final class WorkflowRunInTheSessionTest extends TestCase
         self::assertStringContainsString('You stopped it', $history);
         self::assertStringContainsString(EngineExecutor::REFUSED_AND_STOPPED, $history);
         $requests = (string) file_get_contents($said);
-        self::assertSame(2 + 2, substr_count($requests, "\n"), 'the other agent and the closing one went on, the refused one did not');
-        self::assertStringContainsString(StopAtRefusal::REFUSED_UNSEEN, $requests);
-        self::assertStringNotContainsString("go {$refused}", $requests);
+        self::assertSame(2, substr_count($requests, "\n"), 'the closing agent goes on after an answer, the others end');
+        self::assertStringNotContainsString('go ', $requests);
     }
 
     /** A turn has the step it is in to end, which may hold more calls. */

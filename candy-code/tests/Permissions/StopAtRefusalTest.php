@@ -11,19 +11,23 @@ use SugarCraft\Code\Permissions\StopAtRefusal;
 /** What it does to a turn and to a workflow run is in {@see \SugarCraft\Code\Tests\Host\WorkflowRunInTheSessionTest}. */
 final class StopAtRefusalTest extends TestCase
 {
-    public function testItHoldsForTheTurnItWasSaidOfUntilItIsEnded(): void
+    public function testItHoldsForTheTurnItWasSaidOfButNotForItsClosingStages(): void
     {
         [$turn, $other] = [CancellationSource::new(), CancellationSource::new()];
-        StopAtRefusal::end($turn);
+        StopAtRefusal::lift($turn);
+        StopAtRefusal::resume($turn);
         self::assertFalse(StopAtRefusal::holds($turn));
 
         StopAtRefusal::begin($turn);
         self::assertSame([true, false, false], [StopAtRefusal::holds($turn), StopAtRefusal::holds($other), StopAtRefusal::holds(null)]);
 
-        StopAtRefusal::end(null);
-        StopAtRefusal::end($other);
+        StopAtRefusal::lift(null);
+        StopAtRefusal::lift($other);
         self::assertTrue(StopAtRefusal::holds($turn));
-        StopAtRefusal::end($turn);
-        self::assertFalse(StopAtRefusal::holds($turn));
+        self::assertFalse(StopAtRefusal::isLifted($turn));
+        StopAtRefusal::lift($turn);
+        self::assertSame([false, true, false], [StopAtRefusal::holds($turn), StopAtRefusal::isLifted($turn), StopAtRefusal::isLifted($other)]);
+        StopAtRefusal::resume($turn);
+        self::assertSame([true, false], [StopAtRefusal::holds($turn), StopAtRefusal::isLifted($turn)]);
     }
 }

@@ -117,7 +117,7 @@ final class ForkedQuestions
         ['agent' => $agent, 'relay' => $relay] = $this->members[$question['agentId']];
         $askId = $question['askId'];
         if (StopAtRefusal::holds($this->run)) {
-            $relay->reply($askId, ApprovalVerdict::reject(StopAtRefusal::REFUSED_UNSEEN));
+            $relay->reply($askId, ApprovalVerdict::reject(StopAtRefusal::REFUSED_UNSEEN), true);
 
             return;
         }
@@ -132,7 +132,6 @@ final class ForkedQuestions
         $ask = PendingAsk::fromFrame($frame, function (PermissionResolved $resolution) use ($relay, $askId): void {
             $this->open = null;
             $this->openAgent = '';
-            // Nothing is put any more once a refusal has stopped the run, so this is the one that did.
             $relay->reply($askId, ApprovalVerdict::fromResolution($resolution), $resolution->reply === PermissionReply::Reject && StopAtRefusal::holds($this->run));
             ($this->tell)($resolution);
         });

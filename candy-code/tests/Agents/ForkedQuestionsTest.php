@@ -128,7 +128,7 @@ final class ForkedQuestionsTest extends TestCase
         self::assertCount(1, $this->put);
         self::assertCount(1, $this->settled);
         self::assertSame('reject, told to stop', $this->verdictOf($first));
-        self::assertSame('reject', $this->verdictOf($first === 'left' ? 'right' : 'left'));
+        self::assertSame('reject, told to stop', $this->verdictOf($first === 'left' ? 'right' : 'left'), 'refused unseen is not done either');
     }
 
     /** What a forked child does with the questions of its siblings: they are not its to read. */
@@ -158,7 +158,7 @@ final class ForkedQuestionsTest extends TestCase
                 $other->close();
             }
             $verdict = ($relay->childApprover())(new ToolCall('call_0', 'Bash', ['command' => 'echo hello']), HookResult::ask('Bash?'));
-            file_put_contents($this->dir . '/' . $name . '.tmp', ($verdict->reply?->value ?? 'unanswered') . ($relay->toldToStop() ? ', told to stop' : ''));
+            file_put_contents($this->dir . '/' . $name . '.tmp', ($verdict->reply?->value ?? 'unanswered') . (StopAtRefusal::timesHeard() > 0 ? ', told to stop' : ''));
             rename($this->dir . '/' . $name . '.tmp', $this->dir . '/' . $name);
             ForkedChild::exitNow();
         }

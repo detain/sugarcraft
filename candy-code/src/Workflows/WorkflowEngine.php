@@ -934,6 +934,10 @@ final class WorkflowEngine implements WorkflowEngineInterface
     private function noteSettled(AgentResult $result): void
     {
         $this->foldStageWriteSignal($result);
+        // Whatever `minSuccess` says: a resume is to start it again.
+        if (EngineExecutor::endedAtRefusal($result) && $this->isStopping()) {
+            $this->cutShort = true;
+        }
         $this->spentTokens += $result->tokensUsed;
         $this->spentCost += $result->costUsd;
         $this->agentObserver?->settledInParent($result);
@@ -4995,7 +4999,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 $this->giveBack($reserve);
                 $reserve = ClosingStages::isOne($stage) ? $this->takeReserve() : null;
                 if (ClosingStages::isOne($stage)) {
-                    StopAtRefusal::end($this->startedWith);
+                    StopAtRefusal::lift($this->startedWith);
                 }
                 $this->agentCeilingHit = false;
                 $this->runTokens['status'] = $closing['status'] ?? (ClosingStages::onlyFrom($workflow->stages, (int) $stageIndex) ? WorkflowStatus::Completed : WorkflowStatus::Running)->value;
@@ -8863,7 +8867,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 $said[] = $result->output ?? '';
                 continue;
             }
-            $states[$keys[$i]] = $result === null || $result->status === AgentStatus::Stopped ? 'cancelled' : 'failed';
+            $states[$keys[$i]] = $result === null || $result->status === AgentStatus::Stopped || EngineExecutor::endedAtRefusal($result) ? 'cancelled' : 'failed';
             $failed[] = $keys[$i] . ' (' . self::oneLine($result?->error?->getMessage() ?? $states[$keys[$i]]) . ')';
         }
         $required = is_array($step['minSuccess'] ?? null) ? WorkflowBuilder::requiredSuccesses($step['minSuccess'], count($tasks)) : count($tasks);

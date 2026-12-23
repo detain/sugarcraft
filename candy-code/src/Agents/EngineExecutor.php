@@ -14,6 +14,7 @@ use SugarCraft\Code\Events\ToolFinished;
 use SugarCraft\Code\Events\ToolStarted;
 use SugarCraft\Code\Hooks\BuiltIn\SubAgentGrantHook;
 use SugarCraft\Code\Permissions\PermissionMode;
+use SugarCraft\Code\Permissions\StopAtRefusal;
 use SugarCraft\Code\Hooks\HookManager;
 use SugarCraft\Code\Messages\AssistantMessage;
 use SugarCraft\Code\Messages\Message;
@@ -64,8 +65,8 @@ final class EngineExecutor implements AsksThroughRelay, ForksAskFreeAgents
     /** At most one streamed append per this many seconds; a tool call flushes at once. */
     public const STREAM_FLUSH_SECONDS = 0.25;
 
-    /** The error of an agent whose refused call stopped the run with it. */
-    public const REFUSED_AND_STOPPED = 'you refused a call of this agent and stopped the run, so it ended there';
+    /** The error of an agent that ended because a call of it was refused as the run was stopped. */
+    public const REFUSED_AND_STOPPED = 'a call of this agent was refused when you stopped the run, so it ended there';
 
     /** A tool line in the live stream is one line, capped here. */
     private const TOOL_LINE_MAX = 120;
@@ -119,9 +120,6 @@ final class EngineExecutor implements AsksThroughRelay, ForksAskFreeAgents
     private ?\SugarCraft\Code\Workflows\WorkflowAgentObserver $observer = null;
 
     private ?ForkedQuestions $questions = null;
-
-    /** In a forked child: the way its questions go. */
-    private ?PermissionAskRelay $relay = null;
 
     /**
      * Report every agent this executor runs to $observer (the run's progress
@@ -217,7 +215,6 @@ final class EngineExecutor implements AsksThroughRelay, ForksAskFreeAgents
     {
         $this->questions?->leaveToParent();
         $this->questions = null;
-        $this->relay = $relay;
         $this->engine = $this->engine?->withPermissionApprover($relay->childApprover());
     }
 
@@ -669,8 +666,9 @@ final class EngineExecutor implements AsksThroughRelay, ForksAskFreeAgents
         /** @var list<Message> $attemptMessages */
         $attemptMessages = $messages;
         $schemaNudged = false;
-        $relay = $this->relay;
-        $stopRequested = $structured === null && $relay === null ? null : static fn (): bool => $structured?->accepted() === true || $relay?->toldToStop() === true;
+        $heard = StopAtRefusal::timesHeard();
+        $refused = static fn (): bool => StopAtRefusal::timesHeard() > $heard;
+        $stopRequested = static fn (): bool => $structured?->accepted() === true || $refused();
 
         while (true) {
             try {
@@ -719,9 +717,9 @@ final class EngineExecutor implements AsksThroughRelay, ForksAskFreeAgents
                 );
             }
 
-            // The user refused a call of it and stopped the run: what it said so
+            // A call of it was refused and the run is to stop: what it said so
             // far is no result, and a resume starts it again.
-            if ($relay?->toldToStop() === true && $structured?->accepted() !== true) {
+            if ($refused() && $structured?->accepted() !== true) {
                 [$treeNote,] = WorktreeIsolation::leave($manager, $worktree, $agent->agent->name);
 
                 return self::failed($agent, $startedAt, self::REFUSED_AND_STOPPED . $treeNote, Usage::sum([...$blankUsages, $turn->reply->usage]));
@@ -955,6 +953,12 @@ final class EngineExecutor implements AsksThroughRelay, ForksAskFreeAgents
      * un-spend it, and the workflow's cost totals read it off this result.
      * $status is Failed, or TimedOut for a run its own timeout stopped.
      */
+    /** Whether $result is of an agent that ended at a refusal which stopped the run: its work is still to be done. */
+    public static function endedAtRefusal(AgentResult $result): bool
+    {
+        return $result->status === AgentStatus::Failed && str_starts_with($result->error?->getMessage() ?? '', self::REFUSED_AND_STOPPED);
+    }
+
     private static function failed(
         SubAgent $agent,
         \DateTimeImmutable $startedAt,

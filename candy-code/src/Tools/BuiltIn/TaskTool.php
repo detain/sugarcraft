@@ -31,6 +31,7 @@ use SugarCraft\Code\Messages\UserMessage;
 use SugarCraft\Code\Memory\MemoryWriter;
 use SugarCraft\Code\Permissions\PermissionAction;
 use SugarCraft\Code\Permissions\PermissionRule;
+use SugarCraft\Code\Permissions\StopAtRefusal;
 use SugarCraft\Code\Support\ParentProcessGuard;
 use SugarCraft\Code\Support\SiblingSpendLedger;
 use SugarCraft\Code\Providers\CompleteRequest;
@@ -2678,11 +2679,14 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
         $blankResume = new BlankReturnResume();
         $blankUsages = [];
         $attemptMessages = $messages;
+        $heard = StopAtRefusal::timesHeard();
 
         while (true) {
             try {
                 $turn = $runEngine->completeTranscript(
                     $attemptMessages,
+                        // "Reject & stop" on a call of this agent ends it with the turn.
+                        stopRequested: static fn (): bool => StopAtRefusal::timesHeard() > $heard,
                         // SubAgentActivity is deliberately NOT in this signature:
                         // a nested Task (roadmap 4.7-3) keeps the delegating run's
                         // emitter (EngineBackend::turnTools() leaves a pre-bound

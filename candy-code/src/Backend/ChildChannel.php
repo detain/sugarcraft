@@ -8,6 +8,7 @@ use SugarCraft\Code\Events\PermissionResolved;
 use SugarCraft\Code\Hooks\HookResult;
 use SugarCraft\Code\Permissions\ApprovalVerdict;
 use SugarCraft\Code\Permissions\PermissionReply;
+use SugarCraft\Code\Permissions\StopAtRefusal;
 use SugarCraft\Code\Tools\ToolCall;
 use SugarCraft\Code\Tools\ToolResult;
 use React\EventLoop\LoopInterface;
@@ -376,7 +377,8 @@ final class ChildChannel
             return reject(new ChildRequestCancelled($askId, self::PARENT_GONE));
         }
 
-        ($this->writeFrame)($frame);
+        // Asked by a closing stage of a run the user stopped: shown all the same.
+        ($this->writeFrame)(StopAtRefusal::isLifted(StopAtRefusal::turn()) ? $frame + ['closing' => true] : $frame);
 
         return $this->awaitReply($askId)->then(
             function (?array $reply) use ($askId, $call, $rememberable, $root): PermissionResolved {
@@ -384,6 +386,9 @@ final class ChildChannel
                     throw new ChildRequestCancelled($askId, self::PARENT_GONE);
                 }
 
+                if (($reply['stop'] ?? null) === true) {
+                    StopAtRefusal::heard();
+                }
                 $parsed = PermissionReply::tryFrom(is_string($reply['reply'] ?? null) ? $reply['reply'] : '');
                 $note = self::clipNote(is_string($reply['note'] ?? null) ? $reply['note'] : '');
                 // A policy answer names which subjects it covered; anything else
