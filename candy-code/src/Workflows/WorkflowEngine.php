@@ -400,6 +400,22 @@ final class WorkflowEngine implements WorkflowEngineInterface
     private array $liveRunOwners = [];
 
     /**
+     * The gate each run of {@see $liveRunOwners} is judged by, in the same
+     * order. It is the run's from start to end: sessions of one server share
+     * this engine, and each has a gate of its own, so what another session
+     * hands over while a run is live is for the next one.
+     *
+     * @var list<?PermissionGate>
+     */
+    private array $runGates = [];
+
+    /** The backend handed over while a run was live, which is bound when that run has ended. */
+    private ?EngineBackend $nextBackend = null;
+
+    /** The gate this engine was built with, for a session that has none. */
+    private readonly ?PermissionGate $launchGate;
+
+    /**
      * Every run whose stage loop is executing right now, keyed by a per-engine
      * sequence number, innermost (nested) last.
      *
@@ -866,6 +882,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         private ?HookDispatcher $hookDispatcher = null,
     ) {
         $this->stepScope = new StepScope();
+        $this->launchGate = $permissionGate;
     }
 
     /**
@@ -970,7 +987,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
     }
 
     /**
-     * The gate this engine's sub-agents carry, or null when none was given.
+     * The gate the next run is judged by, or null when none was given. A live
+     * run has its own ({@see $runGates}).
      */
     public function permissionGate(): ?PermissionGate
     {
@@ -1448,7 +1466,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         return (new PlanAskRisk(
             array_values(array_filter($this->toolRegistry ?? [], static fn (mixed $tool): bool => $tool instanceof Tool)),
             $this->permissionGate,
-            $this->stageGate(...),
+            fn (WorkflowTask $task): ?PermissionGate => $this->narrowedFor($task, $this->permissionGate),
             fn (string $name): Workflow => $merged($this->registry->load($name)),
             $this->environmentRoot,
             $this->permissionGate === null ? null : DelegatedPermissionGate::foresee($this->permissionGate, $spawnMode),
@@ -1637,18 +1655,24 @@ final class WorkflowEngine implements WorkflowEngineInterface
      */
     private function stageGate(WorkflowTask $task): ?PermissionGate
     {
+        return $this->narrowedFor($task, $this->runGate());
+    }
+
+    /** $gate in the mode the preset of $task declares, where that is the stricter one. */
+    private function narrowedFor(WorkflowTask $task, ?PermissionGate $gate): ?PermissionGate
+    {
         $preset = $this->presetOf($task);
-        if ($preset === null || $this->permissionGate === null) {
-            return $this->permissionGate;
+        if ($preset === null || $gate === null) {
+            return $gate;
         }
 
-        $session = $this->permissionGate->mode();
+        $session = $gate->mode();
         $declared = $preset->agent->declaredMode();
         if ($declared === null || $session->isBypass() || !$declared->isStricterThan($session)) {
-            return $this->permissionGate;
+            return $gate;
         }
 
-        return $this->permissionGate->withMode($declared);
+        return $gate->withMode($declared);
     }
 
     /**
@@ -1744,11 +1768,19 @@ final class WorkflowEngine implements WorkflowEngineInterface
      *
      * So does its permission gate: the one this engine was built with is the
      * launch's, and the session may have switched modes since.
+     *
+     * A live run keeps the backend it started on, whose gate judges what its
+     * agents do: $engine is bound when that run has ended.
      */
     public function bindEngineBackend(EngineBackend $engine): void
     {
-        $gate = $engine->permissionGate();
-        $gate === null || $this->judgeBy($gate);
+        $this->judgeBy($engine->permissionGate());
+        if ($this->isRunning()) {
+            $this->nextBackend = $engine;
+
+            return;
+        }
+        $this->nextBackend = null;
         $executor = $this->pool->forkedExecutor();
         if ($executor instanceof EngineExecutor) {
             $executor->bind($engine, $this->agentManager);
@@ -1774,20 +1806,18 @@ final class WorkflowEngine implements WorkflowEngineInterface
     }
 
     /**
-     * Judge the runs that start from now on by $gate. A live run keeps the
-     * gate it started under, so while there is one the answer is whether that
-     * gate refuses at least as much as $gate: false means that a run started
-     * now would be allowed more than its session.
+     * Judge the runs that start from now on by $gate, null for the one this
+     * engine was built with. A live run keeps the gate it started under.
      */
-    public function judgeBy(PermissionGate $gate): bool
+    public function judgeBy(?PermissionGate $gate): void
     {
-        if ($this->liveRuns !== []) {
-            return !$gate->mode()->isStricterThan($this->permissionGate?->mode() ?? PermissionMode::BypassPermissions)
-                && ($gate->channelScope() === null || $gate->channelScope() == $this->permissionGate?->channelScope());
-        }
-        $this->permissionGate = $gate;
+        $this->permissionGate = $gate ?? $this->launchGate;
+    }
 
-        return true;
+    /** The gate of the run under way, or the next run's while there is none. */
+    private function runGate(): ?PermissionGate
+    {
+        return $this->runGates === [] ? $this->permissionGate : $this->runGates[array_key_last($this->runGates)];
     }
 
     /**
@@ -4736,6 +4766,10 @@ final class WorkflowEngine implements WorkflowEngineInterface
             // In a finally so a throwing run cannot strand its slot and wedge
             // the engine against every later run.
             array_pop($this->liveRunOwners);
+            array_pop($this->runGates);
+            if ($this->nextBackend !== null && !$this->isRunning()) {
+                $this->bindEngineBackend($this->nextBackend);
+            }
         }
     }
 
@@ -4764,6 +4798,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
             }
         }
 
+        // A run inside another one is part of it.
+        $this->runGates[] = $this->runGate();
         $this->liveRunOwners[] = $current;
     }
 
@@ -9067,7 +9103,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         $written = array_values(array_map('strval', is_array($stage['command'] ?? null) ? $stage['command'] : []));
         $result = (new CommandStageRunner(
             CommandStageRunner::shellFrom($this->toolRegistry, $this->environmentRoot),
-            $this->permissionGate,
+            $this->runGate(),
             $engine?->hookDispatcher() ?? $this->hookDispatcher,
             $this->environmentRoot,
             $engine?->sessionId() ?? '',
@@ -10990,7 +11026,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
      */
     private function refuseDeniedTools(WorkflowTask $task, string $where): void
     {
-        if ($this->permissionGate === null) {
+        $gate = $this->runGate();
+        if ($gate === null) {
             return;
         }
 
@@ -11010,13 +11047,13 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 ));
             }
 
-            if ($this->permissionGate->refuses(new ToolDeclaration(self::declaredToolName($tool)))) {
+            if ($gate->refuses(new ToolDeclaration(self::declaredToolName($tool)))) {
                 throw new StageConfigRefusal(sprintf(
                     '%s declares tool "%s", which this session\'s permission mode (%s) denies.',
                     $where,
                     $tool,
                     // In a background run the mode may be another's than the user has before him.
-                    $this->permissionGate->mode()->value . ($this->permissionGate->modeSource() === null ? '' : ', from ' . $this->permissionGate->modeSource()),
+                    $gate->mode()->value . ($gate->modeSource() === null ? '' : ', from ' . $gate->modeSource()),
                 ));
             }
         }
@@ -11048,7 +11085,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
      */
     private function firstDeclarationRefusal(Workflow $workflow): ?array
     {
-        if ($this->permissionGate === null) {
+        if ($this->runGate() === null) {
             return null;
         }
 
@@ -11164,7 +11201,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
      */
     private function commandLint(?bool $writtenInCall = null): PlanCommandLint
     {
-        return new PlanCommandLint($this->permissionGate, $this->stageEngine()?->hookDispatcher() ?? $this->hookDispatcher, $this->environmentRoot, $this->callPlanLimits($writtenInCall));
+        return new PlanCommandLint($this->runGate(), $this->stageEngine()?->hookDispatcher() ?? $this->hookDispatcher, $this->environmentRoot, $this->callPlanLimits($writtenInCall));
     }
 
     /**

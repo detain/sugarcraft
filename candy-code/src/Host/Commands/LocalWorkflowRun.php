@@ -10,6 +10,7 @@ use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Code\Agents\Live\WorkflowRunProjection;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Events\SubAgentActivity;
+use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Workflows\Workflow;
 use SugarCraft\Code\Workflows\WorkflowEngine;
@@ -43,6 +44,7 @@ final class LocalWorkflowRun
         private readonly ?string $sessionId,
         private readonly ?EngineBackend $backend,
         private readonly ?ForkedQuestions $questions,
+        private readonly ?PermissionGate $gate,
     ) {
     }
 
@@ -59,7 +61,7 @@ final class LocalWorkflowRun
             $cancellation,
         );
 
-        return new self($engine, $registry instanceof AgentLiveRegistry ? $registry : null, $context?->sessionId, $backend, $questions);
+        return new self($engine, $registry instanceof AgentLiveRegistry ? $registry : null, $context?->sessionId, $backend, $questions, $context?->permissionGate);
     }
 
     /** @param \Closure(): WorkflowResult $run */
@@ -71,8 +73,13 @@ final class LocalWorkflowRun
             return $run();
         }
         $this->engine->setSession($this->sessionId);
+        // Here and not when the command was typed: another session may have
+        // handed its own gate over since, and nothing comes between this and
+        // the start of the run, which then keeps it.
         if ($this->backend !== null) {
             $this->engine->bindEngineBackend($this->backend);
+        } else {
+            $this->engine->judgeBy($this->gate);
         }
         $this->engine->askThrough($this->questions);
         $result = null;

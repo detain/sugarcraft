@@ -139,24 +139,6 @@ final class WorkflowRunLintTest extends TestCase
         self::assertSame($now, $engine->permissionGate()?->mode());
     }
 
-    /** Sessions of one server share the engine: none may start a run under another's looser mode. */
-    public function testARunIsNotStartedUnderALooserModeThanItsSession(): void
-    {
-        $name = $this->writePlan("stages:\n  - {name: go, type: command, command: [git, status]}\n");
-        $engine = new WorkflowEngine(new WorkflowRegistry(\dirname($this->files[0])), permissionGate: new PermissionGate(PermissionMode::BypassPermissions));
-        (new \ReflectionProperty(WorkflowEngine::class, 'liveRuns'))->setValue($engine, [1 => ['workflowId' => 'other']]);
-
-        $result = (new WorkflowCommand())->run(CommandContext::new(
-            workflowEngine: $engine,
-            root: sys_get_temp_dir(),
-            backend: EngineBackend::new(new ScriptedProvider([]), 'm')->withPermissionGate(new PermissionGate(PermissionMode::Default)),
-        ), "/workflow run --wait {$name}");
-
-        self::assertSame([], $result->effects);
-        self::assertStringContainsString('under looser permissions than this session\'s (default)', $result->rows[1]->content);
-        self::assertTrue($engine->permissionGate()?->mode()->isBypass(), 'the live run keeps its gate');
-    }
-
     public function testStartWithoutACommandContextKeepsThePreLintBehaviour(): void
     {
         $name = $this->writePlan(<<<'YAML'

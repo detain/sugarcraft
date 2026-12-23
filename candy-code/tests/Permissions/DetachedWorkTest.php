@@ -216,16 +216,6 @@ final class DetachedWorkTest extends TestCase
         }
     }
 
-    /** Sessions of one server share the engine, and a live run keeps the gate it started under. */
-    public function testARunIsNotStartedBesideOneWithoutItsLimits(): void
-    {
-        $engine = new WorkflowEngine(new WorkflowRegistry($this->dir), permissionGate: new PermissionGate(PermissionMode::BypassPermissions));
-        (new \ReflectionProperty(WorkflowEngine::class, 'liveRuns'))->setValue($engine, [1 => ['workflowId' => 'other']]);
-
-        $this->assertTrue($engine->judgeBy(new PermissionGate(PermissionMode::BypassPermissions)));
-        $this->assertFalse($engine->judgeBy($this->gate()));
-    }
-
     public function testAProviderThatRunsItsOwnToolsIsNotUsedForALimitedSession(): void
     {
         // Never started: the binary does not exist, and the refusal comes first.
