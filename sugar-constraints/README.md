@@ -99,7 +99,7 @@ Cross-references only — nothing here depends on sugar-flexbox.
 ```
 Direction (enum)                 canonical split axis for the whole stack: Horizontal | Vertical,
                                  other(). sugar-style's Layout consumes this enum (its own copy was removed).
-LayoutSolver (interface)         one method: solve(Region, Direction, list<Constraint>)
+LayoutSolver (interface)         two methods: solve(Region, Direction, list<Constraint>) and demandOf(Region, Direction, list<Constraint>): int
   └─ GreedySolver (final)        the supported solver
   └─ CassowarySolver (final)     real two-phase simplex — the alternative solver option
 Constraint (abstract class)      lives in the Constraint\ namespace, factories on Constraint
