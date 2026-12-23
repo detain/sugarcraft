@@ -101,12 +101,15 @@ final class TabPane implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBorderColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             content: $this->content,
             borderColor: $color,
             borderChar: $this->borderChar,
             padded: $this->padded,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -114,12 +117,15 @@ final class TabPane implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBorderChar(string $char): self
     {
-        return new self(
+        $next = new self(
             content: $this->content,
             borderColor: $this->borderColor,
             borderChar: $char,
             padded: $this->padded,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -127,11 +133,14 @@ final class TabPane implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withPadded(bool $padded): self
     {
-        return new self(
+        $next = new self(
             content: $this->content,
             borderColor: $this->borderColor,
             borderChar: $this->borderChar,
             padded: $padded,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

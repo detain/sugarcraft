@@ -207,7 +207,7 @@ final class TabsVertical implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withSelectedIndex(int $index): self
     {
-        return new self(
+        $next = new self(
             tabs: $this->tabs,
             selectedIndex: max(0, min($index, count($this->tabs) - 1)),
             activeColor: $this->activeColor,
@@ -215,6 +215,9 @@ final class TabsVertical implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             separator: $this->separator,
             labelWidth: $this->labelWidth,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -222,7 +225,7 @@ final class TabsVertical implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withActiveColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             tabs: $this->tabs,
             selectedIndex: $this->selectedIndex,
             activeColor: $color,
@@ -230,6 +233,9 @@ final class TabsVertical implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             separator: $this->separator,
             labelWidth: $this->labelWidth,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -237,7 +243,7 @@ final class TabsVertical implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withInactiveColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             tabs: $this->tabs,
             selectedIndex: $this->selectedIndex,
             activeColor: $this->activeColor,
@@ -245,6 +251,9 @@ final class TabsVertical implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             separator: $this->separator,
             labelWidth: $this->labelWidth,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -252,7 +261,7 @@ final class TabsVertical implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withSeparator(string $separator): self
     {
-        return new self(
+        $next = new self(
             tabs: $this->tabs,
             selectedIndex: $this->selectedIndex,
             activeColor: $this->activeColor,
@@ -260,6 +269,9 @@ final class TabsVertical implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             separator: $separator,
             labelWidth: $this->labelWidth,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -267,7 +279,7 @@ final class TabsVertical implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withLabelWidth(int $width): self
     {
-        return new self(
+        $next = new self(
             tabs: $this->tabs,
             selectedIndex: $this->selectedIndex,
             activeColor: $this->activeColor,
@@ -275,6 +287,9 @@ final class TabsVertical implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             separator: $this->separator,
             labelWidth: max(4, $width),
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -284,7 +299,7 @@ final class TabsVertical implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTabs(array $tabs): self
     {
-        return new self(
+        $next = new self(
             tabs: $tabs,
             selectedIndex: min($this->selectedIndex, count($tabs) - 1),
             activeColor: $this->activeColor,
@@ -292,5 +307,8 @@ final class TabsVertical implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             separator: $this->separator,
             labelWidth: $this->labelWidth,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }
