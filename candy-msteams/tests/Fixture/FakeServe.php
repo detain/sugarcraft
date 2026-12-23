@@ -235,7 +235,11 @@ final class FakeServe implements HostServices
         return resolve(null);
     }
 
-    public function sendTurn(string $sessionId, string $text, string $delivery, ?string $idempotencyKey, array $images, array $documents, string $approval = 'none'): PromiseInterface
+    /**
+     * The right is recorded as `not said` when the caller left it out: the host reads that as the
+     * lowest one, which would hide that nobody passed it on.
+     */
+    public function sendTurn(string $sessionId, string $text, string $delivery, ?string $idempotencyKey, array $images, array $documents, string $approval = 'not said'): PromiseInterface
     {
         $this->sendSeen++;
         $this->seenText = $text;
@@ -299,7 +303,7 @@ final class FakeServe implements HostServices
         ]);
     }
 
-    public function execCommand(string $sessionId, string $name, string $args, string $approval = 'none'): PromiseInterface
+    public function execCommand(string $sessionId, string $name, string $args, string $approval = 'not said'): PromiseInterface
     {
         $this->execSeen++;
         $this->execs[] = ['name' => $name, 'args' => $args, 'approval' => $approval];

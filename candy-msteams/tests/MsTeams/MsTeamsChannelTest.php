@@ -913,7 +913,7 @@ final class MsTeamsChannelTest extends TestCase
                 return $this->inner->unsubscribeSession($sessionId);
             }
 
-            public function sendTurn(string $sessionId, string $text, string $delivery, ?string $idempotencyKey, array $images, array $documents, string $approval = 'none'): \React\Promise\PromiseInterface
+            public function sendTurn(string $sessionId, string $text, string $delivery, ?string $idempotencyKey, array $images, array $documents, string $approval = 'not said'): \React\Promise\PromiseInterface
             {
                 return $this->inner->sendTurn($sessionId, $text, $delivery, $idempotencyKey, $images, $documents, $approval);
             }
@@ -938,7 +938,7 @@ final class MsTeamsChannelTest extends TestCase
                 return $this->inner->sessionSnapshot($sessionId, $limit);
             }
 
-            public function execCommand(string $sessionId, string $name, string $args, string $approval = 'none'): \React\Promise\PromiseInterface
+            public function execCommand(string $sessionId, string $name, string $args, string $approval = 'not said'): \React\Promise\PromiseInterface
             {
                 return $this->inner->execCommand($sessionId, $name, $args, $approval);
             }

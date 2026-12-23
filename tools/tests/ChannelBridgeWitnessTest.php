@@ -69,10 +69,15 @@ use ChannelBridge\SessionMap;
 use ChannelBridge\Teams\TeamsAdapter;
 use ChannelBridge\TextSafety;
 use PHPUnit\Framework\TestCase;
+use Psr\Http\Message\ServerRequestInterface;
+use React\EventLoop\Loop;
 use React\Http\Browser;
+use React\Http\HttpServer;
+use React\Http\Message\Response;
 use React\Promise\Deferred;
 use React\Promise\PromiseInterface;
 use React\Socket\ConnectorInterface;
+use React\Socket\SocketServer;
 use SugarCraft\Code\Context\PromptFence;
 
 require_once __DIR__ . '/_bootstrap.php';
@@ -796,6 +801,36 @@ final class ChannelBridgeWitnessTest extends TestCase
 
         self::assertCount(4, $this->warnedEvents('approval_answer_failed'), 'the approver gets through every door');
         self::assertCount(4, $channel->delivered);
+    }
+
+    /** Discord refuses a reply to an empty message id, and with it the whole message. */
+    public function testAnAnswerToASlashCommandNamesNoMessageToReplyTo(): void
+    {
+        $this->requireReactPromise();
+        $bodies = [];
+        $server = new HttpServer(static function (ServerRequestInterface $request) use (&$bodies): Response {
+            $bodies[] = \json_decode((string) $request->getBody(), true);
+
+            return Response::json(['id' => '1']);
+        });
+        $socket = new SocketServer('127.0.0.1:0');
+        $server->listen($socket);
+        $log = new Log($this->tmpDir . '/rest.log', 'warn');
+        $adapter = $this->withProps(DiscordAdapter::class, ['rest' => new Rest('t', $log, \str_replace('tcp:', 'http:', (string) $socket->getAddress()))]);
+
+        $guard = Loop::addTimer(10.0, static fn () => Loop::stop());
+        \React\Promise\all([
+            $adapter->deliver(['channelId' => 'c-1', 'messageId' => ''], 'to a slash command'),
+            $adapter->deliver(['channelId' => 'c-1', 'messageId' => 'm-1'], 'to a message'),
+        ])->finally(static fn () => Loop::stop())->then(null, static function (): void {
+        });
+        Loop::run();
+        Loop::cancelTimer($guard);
+        $socket->close();
+
+        $references = \array_column(\array_map(static fn (array $body): array => $body + ['message_reference' => null], $bodies), 'message_reference', 'content');
+        \ksort($references);
+        self::assertSame(['to a message' => ['message_id' => 'm-1', 'fail_if_not_exists' => false], 'to a slash command' => null], $references);
     }
 
     private const NOT_YOURS = '⛔ This approval is not yours to answer. It stays open for an approver.';

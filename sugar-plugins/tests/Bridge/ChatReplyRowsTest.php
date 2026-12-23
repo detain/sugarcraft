@@ -142,8 +142,9 @@ final class ChatReplyRowsTest extends TestCase
     public function testARowOfASessionNoConversationOwnsIsIgnored(): void
     {
         $this->row(['chatReply' => 'shell_output', 'content' => 'not for this room'], 'someone-elses');
+        $this->row(['chatReply' => 'refused', 'content' => 'for this room']);
 
-        $this->assertSame([], $this->face->delivered);
+        $this->assertSame(['for this room'], $this->face->delivered);
     }
 
     public function testAReplayedRowIsNotShownTwice(): void
