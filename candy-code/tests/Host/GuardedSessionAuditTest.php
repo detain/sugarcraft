@@ -5,13 +5,19 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Host;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Agents\AgentManager;
 use SugarCraft\Code\Hooks\BuiltIn\AuditHook;
 use SugarCraft\Code\Hooks\BuiltIn\AuditLogReader;
 use SugarCraft\Code\Hooks\HookContext;
 use SugarCraft\Code\Hooks\HookManager;
 use SugarCraft\Code\Hooks\HookRegistry;
+use SugarCraft\Code\Skills\SkillRegistry;
 use SugarCraft\Code\Tests\Host\Support\GuardedSession;
+use SugarCraft\Code\Tests\Host\Support\MarkerTool;
+use SugarCraft\Code\Tests\Support\RosterAgent;
+use SugarCraft\Code\Tests\Support\ScriptedProvider;
 use SugarCraft\Code\Tools\BuiltIn\Bash;
+use SugarCraft\Code\Tools\BuiltIn\TaskTool;
 use SugarCraft\Plugins\Authorization\Principal;
 
 /** The record of what was called says who it was called for. */
@@ -24,9 +30,16 @@ final class GuardedSessionAuditTest extends TestCase
     protected function setUp(): void
     {
         $this->log = sys_get_temp_dir() . '/audit' . bin2hex(random_bytes(6)) . '.log';
+        $hooks = $this->hooks();
+        $this->chat = GuardedSession::open(static fn (string $root): array => [new Bash($root)], configure: static fn ($engine) => $engine->withHooks($hooks));
+    }
+
+    private function hooks(): HookManager
+    {
         $hooks = new HookManager(new HookRegistry());
         $hooks->register(new AuditHook($this->log));
-        $this->chat = GuardedSession::open(static fn (string $root): array => [new Bash($root)], configure: static fn ($engine) => $engine->withHooks($hooks));
+
+        return $hooks;
     }
 
     protected function tearDown(): void
@@ -52,6 +65,26 @@ final class GuardedSessionAuditTest extends TestCase
             array_map(static fn (array $row): array => [$row['account'] ?? null, $row['principalId'] ?? null, $row['verdict']], AuditLogReader::tail(10, $this->log)['rows']),
         );
         self::assertMatchesRegularExpression('/^\[[^]]+\] \S+ Bash /', (string) file_get_contents($this->log), 'without a person the line is the one it was');
+    }
+
+    /** Its work is somebody's too, also what they may not have it do. */
+    public function testTheCallsOfASubAgentAreItsSenders(): void
+    {
+        $this->chat->close();
+        $hooks = $this->hooks();
+        $this->chat = GuardedSession::open(static function (string $root) use ($hooks): array {
+            $tools = [new Bash($root), MarkerTool::named('Read', $root)];
+            $manager = new AgentManager(new ScriptedProvider([]), new SkillRegistry(), toolRegistry: $tools, toolUniverse: $tools);
+            $manager->register(RosterAgent::named('coder', ['Bash', 'Read']));
+
+            return [...$tools, new TaskTool($manager)];
+        }, configure: static fn ($engine) => $engine->withHooks($hooks));
+        $this->chat->send('CALL Task ' . json_encode(['description' => 'look', 'agent' => 'coder', 'prompt' => "CALL Read {\"file_path\":\"a\"}\nCALL Bash {\"command\":\"touch bash\"}"]), $this->chat->authorize('Jane', GuardedSession::policy(['Task', 'Read'])));
+        $this->chat->settle();
+
+        $rows = array_map(static fn (array $row): array => [$row['tool'], $row['verdict'], $row['account'] ?? null], AuditLogReader::tail(10, $this->log)['rows']);
+        sort($rows);
+        self::assertSame([['Bash', 'deny', 'account-jane'], ['Read', 'allow', 'account-jane'], ['Task', 'allow', 'account-jane']], $rows);
     }
 
     public function testNoNameBreaksOutOfItsPlace(): void

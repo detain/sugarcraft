@@ -720,7 +720,7 @@ candy-code/tests/Tools/ToolSecurityTest.php	1.002	82
 candy-code/tests/Server/Push/VapidKeysTest.php	1.000	16
 candy-code/tests/Server/PinnedViewerTest.php	1.000	5
 candy-code/tests/Permissions/DetachedWorkTest.php	1.000	18
-tests/Host/GuardedSessionAuditTest.php	1.000	2
+tests/Host/GuardedSessionAuditTest.php	1.000	3
 tests/Host/NeverAuthorizedSessionTest.php	1.000	2
 tests/Host/PersonToolListTest.php	1.000	13
 candy-code/tests/Automation/OutboundWebhookWiringTest.php	0.995	11
