@@ -17,7 +17,7 @@ final class AccessPolicyTest extends TestCase
         'tools' => ['Read(/srv/work/**)', 'mcp__tickets__get_*'],
         'deny' => ['Bash'],
         'modeCeiling' => 'accept-edits',
-        'commands' => ['help', 'kit:review', 'git/log'],
+        'commands' => ['help', 'reviewkit:review', 'deploy/staging', 'kit:deploy/staging'],
         'approve' => 'own',
     ];
 
@@ -60,6 +60,9 @@ final class AccessPolicyTest extends TestCase
         yield 'invisible character' => [['deny' => ["Ba\u{200B}sh"]] + self::VALID, 'deny[0]'];
         yield 'pattern beyond the matcher' => [['deny' => ['Bash(' . \str_repeat('x', 2000) . ')']] + self::VALID, 'deny[0]'];
         yield 'command with slash' => [['commands' => ['/new']] + self::VALID, 'commands[0]'];
+        foreach (['..', '../new', 'deploy/../new', 'deploy//new', 'deploy/', ':new', 'kit:', 'kit::new', 'kit:/new', 'Deploy/new', 'deploy/*', '*'] as $name) {
+            yield "command {$name}" => [['commands' => [$name]] + self::VALID, 'commands[0]'];
+        }
         yield 'command in upper case' => [['commands' => ['help', 'New']] + self::VALID, 'commands[1]'];
         yield 'command with a newline' => [['commands' => ["new\n"]] + self::VALID, 'commands[0]'];
         yield 'bypass as ceiling' => [['modeCeiling' => 'bypass-permissions'] + self::VALID, 'modeCeiling'];

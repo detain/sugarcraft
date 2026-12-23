@@ -40,7 +40,10 @@ final class Scratch
     public static function remove(string $path): void
     {
         if (\is_link($path) || \is_file($path)) {
-            @\chmod($path, 0644);
+            if (!\is_link($path)) {
+                // On a link this would change the target, which may lie outside the tree.
+                @\chmod($path, 0644);
+            }
             @\unlink($path);
 
             return;

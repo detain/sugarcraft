@@ -90,7 +90,7 @@ final class AccessPolicy
     {
         self::requireEach($commands, $path, static fn (string $name): ?string => \preg_match(self::COMMAND, $name) === 1
             ? null
-            : 'must be a command name in lower case, without the slash');
+            : 'must be a command name in lower case, without the leading slash');
     }
 
     /**
