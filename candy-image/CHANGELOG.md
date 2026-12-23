@@ -26,7 +26,7 @@ contract, or a refusal boundary moved, and to what.
   now exits **1** with the localized `box too large` refusal on every leg —
   argv pair, single `--width`/`--height`, the `--size` spelling, the sixel
   and `--animate` derivations alike.
-- **Env rungs are bounded too.** `COLUMNS`/`ROWS` values beyond
+- **Env rungs are bounded too.** `COLUMNS`/`LINES` values beyond
   `MAX_CELL_DIM` (100,000) answer as unset and fall to the next rung instead
   of feeding an unbounded box into the render; the chosen-or-env pair is
   checked against the product ceiling, not the argv pair alone.
