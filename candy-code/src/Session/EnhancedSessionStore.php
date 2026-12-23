@@ -344,6 +344,18 @@ final class EnhancedSessionStore
         return $this->sessionStore->channelIdentity($id);
     }
 
+    /** @see SessionStore::isGuarded() */
+    public function isGuarded(string $id): ?bool
+    {
+        return $this->sessionStore->isGuarded($id);
+    }
+
+    /** @see SessionStore::guardSession() */
+    public function guardSession(string $id): bool
+    {
+        return $this->sessionStore->guardSession($id);
+    }
+
     /** @see SessionStore::clearSessionName() */
     public function clearSessionName(string $id): bool
     {

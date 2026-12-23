@@ -31,6 +31,11 @@ use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 use SugarCraft\Code\Tests\Server\Support\WireClient;
 use SugarCraft\McpClient\PendingCalls;
 use SugarCraft\McpClient\Protocol\JsonRpc;
+use SugarCraft\Plugins\Authorization\AccessPolicy;
+use SugarCraft\Plugins\Authorization\ApproveLevel;
+use SugarCraft\Plugins\Authorization\ModeCeiling;
+use SugarCraft\Plugins\Authorization\Principal;
+use SugarCraft\Plugins\Host\AuthorizesSessions;
 use SugarCraft\Plugins\Host\RefusedCall;
 use SugarCraft\WsRpc\Transport\FrameMachine;
 
@@ -181,6 +186,47 @@ final class InProcessRoutedTest extends TestCase
         self::assertSame('!ls', $last['params']['text'], 'the wire client reached the host');
         self::assertArrayNotHasKey('approval', $last['params']);
         $this->replyToLast(['admitted' => 'queued']);
+    }
+
+    /** The host of another root takes the gateway's word for whom a call is made for, too. */
+    public function testOnlyAPluginSaysForWhomACallIsMade(): void
+    {
+        $root = $this->scriptedRoot();
+        $sessionId = $this->scriptedSession($root);
+        $this->door->sendTurn($sessionId, 'hi', 'queue', null, [], [], 'none', 'an-id');
+        $sent = $this->scripted['sent'];
+        self::assertSame('an-id', $sent[\count($sent) - 1]['params']['authorizationId'] ?? null);
+        $this->replyToLast(['admitted' => 'queued']);
+
+        $wire = WireClient::open($this->gateway, 'owner');
+        $wire->hello();
+        $wire->raw((string) \json_encode(['jsonrpc' => '2.0', 'id' => 'x1', 'method' => 'session.cancel', 'params' => ['sessionId' => $sessionId, 'authorizationId' => 'an-id']]));
+        $last = $sent[\count($sent) - 1];
+        self::assertSame('session.cancel', $last['method'], 'the wire client reached the host');
+        self::assertArrayNotHasKey('authorizationId', $last['params']);
+        $this->replyToLast(['cancelled' => false, 'mode' => 'hard', 'cleared' => 0]);
+
+        $before = \count($sent);
+        $wire->raw((string) \json_encode(['jsonrpc' => '2.0', 'id' => 'x2', 'method' => 'session.authorize', 'params' => [
+            'sessionId' => $sessionId,
+            'principal' => ['platform' => 'example', 'id' => 'u1', 'account' => 'a1', 'label' => 'Jane'],
+            'policy' => ['tools' => ['*'], 'deny' => [], 'modeCeiling' => 'auto', 'commands' => [], 'approve' => 'any'],
+        ]]));
+        self::assertCount($before, $sent, 'nobody but a plugin gets as far as the host with this');
+        self::assertSame('plugin_only', $wire->response('x2')['error']['data']['kind'] ?? null);
+    }
+
+    public function testASessionOfAnotherRootIsGuardedByItsOwnHost(): void
+    {
+        $sessionId = $this->call($this->door->createSessionIn($this->other, null, null))['id'];
+        $jane = new Principal('example', 'u1', 'a1', 'Jane');
+        $id = $this->call($this->door->authorizeSession($sessionId, $jane, new AccessPolicy([], [], ModeCeiling::Plan, ['status'], ApproveLevel::None)));
+
+        self::assertIsString($id);
+        $refused = $this->fixture->await($this->door->sendTurn($sessionId, 'hi', 'queue', null, [], [], 'named'));
+        self::assertInstanceOf(RefusedCall::class, $refused);
+        self::assertSame(AuthorizesSessions::REQUIRED, $refused->refusalKind());
+        self::assertIsArray($this->call($this->door->execCommand($sessionId, 'status', '', 'none', $id)));
     }
 
     public function testPendingPermissionsInAnswersFromTheRootWithTheTopLevelRoot(): void

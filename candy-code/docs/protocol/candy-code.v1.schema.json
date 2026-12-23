@@ -3020,6 +3020,11 @@
                         ],
                         "description": "What the person who wrote the text in a chat may answer: `none` no approval, `open` one question when no approver is named, `named` every question and changes of permissions and settings. Read only from a plugin that runs in the server, where it is `none` when absent; from every other client it changes nothing."
                     },
+                    "authorizationId": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "description": "The person the call is made for, as `session.authorize` named them. A guarded session refuses the call without one (`authorization_required`) and with one it does not know (`authorization_unknown`). Read only from a plugin that runs in the server."
+                    },
                     "idempotencyKey": {
                         "type": "string",
                         "maxLength": 64,
@@ -4652,6 +4657,11 @@
                         "maxLength": 64,
                         "description": "required on an answer to a question relayed from a background run: the `askToken` its `permission.asked` carried (missing: `ask_token_required`; an earlier asking's: `ask_reissued`); ignored by every other question"
                     },
+                    "authorizationId": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "description": "The person the call is made for, as `session.authorize` named them. A guarded session refuses the call without one (`authorization_required`) and with one it does not know (`authorization_unknown`). Read only from a plugin that runs in the server."
+                    },
                     "idempotencyKey": {
                         "type": "string",
                         "maxLength": 64,
@@ -5557,6 +5567,120 @@
                 "$ref": "#/$defs/SessionSummary"
             }
         },
+        "session.authorize": {
+            "description": "Let a person act in a session under an access policy, and guard the session: from then on nothing runs in it but for the people authorized. Only for a chat plugin that runs in the server.",
+            "scope": "admin",
+            "idempotent": true,
+            "params": {
+                "type": "object",
+                "properties": {
+                    "sessionId": {
+                        "$ref": "#/$defs/SessionId"
+                    },
+                    "principal": {
+                        "type": "object",
+                        "properties": {
+                            "platform": {
+                                "type": "string",
+                                "description": "The chat platform, in the plugin's own word."
+                            },
+                            "id": {
+                                "type": "string",
+                                "description": "The person's user id on the platform."
+                            },
+                            "account": {
+                                "type": "string",
+                                "description": "The account the site knows the person by."
+                            },
+                            "label": {
+                                "type": "string",
+                                "description": "The name others see; cut to one line of 64 characters."
+                            }
+                        },
+                        "required": [
+                            "platform",
+                            "id",
+                            "account",
+                            "label"
+                        ],
+                        "additionalProperties": false
+                    },
+                    "policy": {
+                        "type": "object",
+                        "properties": {
+                            "tools": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "The only tool calls the person's work may make, as permission rules; an empty list allows none."
+                            },
+                            "deny": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "Tool calls it may not make, whatever `tools` says."
+                            },
+                            "modeCeiling": {
+                                "enum": [
+                                    "plan",
+                                    "default",
+                                    "accept-edits",
+                                    "auto"
+                                ],
+                                "description": "The most permissive mode it runs in."
+                            },
+                            "commands": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "The slash commands the person may use, in lower case and without the slash."
+                            },
+                            "approve": {
+                                "enum": [
+                                    "none",
+                                    "own",
+                                    "any"
+                                ],
+                                "description": "Whose permission questions the person may answer: nobody's, their own, or everybody's."
+                            }
+                        },
+                        "required": [
+                            "tools",
+                            "deny",
+                            "modeCeiling",
+                            "commands",
+                            "approve"
+                        ],
+                        "additionalProperties": false
+                    },
+                    "idempotencyKey": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "description": "A retry with the same key gets the original answer (5 min)."
+                    }
+                },
+                "required": [
+                    "sessionId",
+                    "principal",
+                    "policy"
+                ]
+            },
+            "result": {
+                "type": "object",
+                "properties": {
+                    "authorizationId": {
+                        "type": "string",
+                        "maxLength": 64
+                    }
+                },
+                "required": [
+                    "authorizationId"
+                ]
+            }
+        },
         "session.cancel": {
             "description": "Cancel the running turn (hard, or soft at the next step boundary).",
             "scope": "write",
@@ -5579,6 +5703,11 @@
                     },
                     "clearQueue": {
                         "type": "boolean"
+                    },
+                    "authorizationId": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "description": "The person the call is made for, as `session.authorize` named them. A guarded session refuses the call without one (`authorization_required`) and with one it does not know (`authorization_unknown`). Read only from a plugin that runs in the server."
                     },
                     "idempotencyKey": {
                         "type": "string",
@@ -6332,6 +6461,11 @@
                             "named"
                         ],
                         "description": "What the person who wrote the text in a chat may answer: `none` no approval, `open` one question when no approver is named, `named` every question and changes of permissions and settings. Read only from a plugin that runs in the server, where it is `none` when absent; from every other client it changes nothing."
+                    },
+                    "authorizationId": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "description": "The person the call is made for, as `session.authorize` named them. A guarded session refuses the call without one (`authorization_required`) and with one it does not know (`authorization_unknown`). Read only from a plugin that runs in the server."
                     },
                     "images": {
                         "type": "array",

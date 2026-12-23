@@ -13,6 +13,7 @@ use SugarCraft\Code\Host\Runs\HostRuns;
 use SugarCraft\Code\Host\SessionRuns;
 use SugarCraft\Code\Host\SessionSnapshot;
 use SugarCraft\Code\Memory\MemoryHistory;
+use SugarCraft\Code\Protocol\Methods\AuthorizationMethods;
 use SugarCraft\Code\Protocol\Methods\FsMethods;
 use SugarCraft\Code\Protocol\Methods\PermissionMethods;
 use SugarCraft\Code\Protocol\Methods\SessionMethods;
@@ -25,6 +26,8 @@ use SugarCraft\Code\Session\Import\ImportFormat;
 use SugarCraft\Code\Share\ShareSession;
 use SugarCraft\Code\Share\ShareStore;
 use SugarCraft\Code\Support\Directories\DirectoryBrowser;
+use SugarCraft\Plugins\Authorization\ApproveLevel;
+use SugarCraft\Plugins\Authorization\ModeCeiling;
 
 /**
  * The params and result of every `candy-code.v1` method (roadmap O-3c).
@@ -354,6 +357,25 @@ final class MethodSchemas
                 Schema::object(['permissionMode' => Schema::ref(D::PERMISSION_MODE)], ['permissionMode']),
             ],
 
+            AuthorizationMethods::METHOD => [
+                Schema::object([
+                    ...$sid,
+                    'principal' => Schema::object([
+                        'platform' => Schema::string()->describe('The chat platform, in the plugin\'s own word.'),
+                        'id' => Schema::string()->describe('The person\'s user id on the platform.'),
+                        'account' => Schema::string()->describe('The account the site knows the person by.'),
+                        'label' => Schema::string()->describe('The name others see; cut to one line of 64 characters.'),
+                    ], ['platform', 'id', 'account', 'label'], false),
+                    'policy' => Schema::object([
+                        'tools' => Schema::arrayOf(Schema::string())->describe('The only tool calls the person\'s work may make, as permission rules; an empty list allows none.'),
+                        'deny' => Schema::arrayOf(Schema::string())->describe('Tool calls it may not make, whatever `tools` says.'),
+                        'modeCeiling' => Schema::enum(\array_column(ModeCeiling::cases(), 'value'))->describe('The most permissive mode it runs in.'),
+                        'commands' => Schema::arrayOf(Schema::string())->describe('The slash commands the person may use, in lower case and without the slash.'),
+                        'approve' => Schema::enum(\array_column(ApproveLevel::cases(), 'value'))->describe('Whose permission questions the person may answer: nobody\'s, their own, or everybody\'s.'),
+                    ], ['tools', 'deny', 'modeCeiling', 'commands', 'approve'], false),
+                ], ['sessionId', 'principal', 'policy']),
+                Schema::object([AuthorizationMethods::PARAM => Schema::string(64)], [AuthorizationMethods::PARAM]),
+            ],
             'session.send' => [
                 Schema::object([
                     ...$sid,
@@ -361,6 +383,7 @@ final class MethodSchemas
                     'delivery' => Schema::enum(['queue', 'steer', 'interrupt']),
                     'notice' => Schema::boolean()->describe('True when the client\'s harness wrote the text (a background result, a goal follow-up): it is recorded as a notice, not as the user\'s words, and its `@` mentions attach nothing.'),
                     ChatApproval::PARAM => self::chatApproval(),
+                    AuthorizationMethods::PARAM => self::authorizationId(),
                     // WEB-5b: pasted images, base64. `data` is strict base64 and
                     // `mime` a claim — the handler sniffs the bytes and refuses
                     // any mismatch; the caps here bound the frame, the handler
@@ -384,7 +407,7 @@ final class MethodSchemas
                 Schema::ref(D::ADMISSION),
             ],
             'session.cancel' => [
-                Schema::object([...$sid, 'turnId' => Schema::string(64), 'mode' => Schema::enum(['hard', 'soft']), 'clearQueue' => Schema::boolean()], ['sessionId']),
+                Schema::object([...$sid, 'turnId' => Schema::string(64), 'mode' => Schema::enum(['hard', 'soft']), 'clearQueue' => Schema::boolean(), AuthorizationMethods::PARAM => self::authorizationId()], ['sessionId']),
                 Schema::object(['cancelled' => Schema::boolean(), 'mode' => Schema::enum(['hard', 'soft']), 'cleared' => Schema::integer(0)], ['cancelled', 'mode', 'cleared']),
             ],
             'session.received' => [
@@ -413,6 +436,7 @@ final class MethodSchemas
                     'pattern' => Schema::string(PermissionMethods::PATTERN_BYTES)->describe('on an always to a question whose `alwaysScope` has `edit`: the scope to remember in place of the offered one, written as `edit` is (`git push origin main`). It must cover this very call and allow nothing the offer does not; otherwise the answer is refused `scope_refused` with the reason, nothing is granted and the question stays open. `remember: "user"` then saves this scope'),
                     'byUser' => Schema::boolean()->describe('on a reject: true when a person refused. The model is then told that the user rejected the call, and the note is passed on as the user\'s words; without it the note is passed on as a plain reason; the same holds for a question relayed from a background run'),
                     'askToken' => Schema::string(64)->describe('required on an answer to a question relayed from a background run: the `askToken` its `permission.asked` carried (missing: `ask_token_required`; an earlier asking\'s: `ask_reissued`); ignored by every other question'),
+                    AuthorizationMethods::PARAM => self::authorizationId(),
                 ], ['sessionId', 'askId', 'reply']),
                 Schema::object([
                     'applied' => Schema::boolean(),
@@ -492,7 +516,7 @@ final class MethodSchemas
                 'slash' => Schema::boolean()->describe('False for a row that has no `/name`: a palette lists it, a slash menu does not.'),
             ], ['name', 'source', 'runsIn']))],
             'command.exec' => [
-                Schema::object([...$sid, 'name' => Schema::string(128), 'args' => Schema::string(65_536), ChatApproval::PARAM => self::chatApproval()], ['sessionId', 'name']),
+                Schema::object([...$sid, 'name' => Schema::string(128), 'args' => Schema::string(65_536), ChatApproval::PARAM => self::chatApproval(), AuthorizationMethods::PARAM => self::authorizationId()], ['sessionId', 'name']),
                 Schema::oneOf(
                     Schema::ref(D::ADMISSION)->describe('A command file, or a built-in queued behind the running turn: admitted like session.send, plus empty `rows` and `effects`.'),
                     Schema::object([
@@ -1224,6 +1248,13 @@ final class MethodSchemas
     public static function result(string $method): ?Schema
     {
         return self::all()[$method][1] ?? null;
+    }
+
+    /** Whom a chat plugin's call is made for. */
+    private static function authorizationId(): Schema
+    {
+        return Schema::string(64)
+            ->describe('The person the call is made for, as `session.authorize` named them. A guarded session refuses the call without one (`authorization_required`) and with one it does not know (`authorization_unknown`). Read only from a plugin that runs in the server.');
     }
 
     /** The parameter only a chat plugin's text carries. */

@@ -98,6 +98,9 @@ final class SessionHostSurfaceCensusTest extends TestCase
      * more, and the methods that text goes through took its options, its
      * approval or the facts of its rows as trailing parameters.
      *
+     * `access` and `authorize` hold a session to the permissions of the people
+     * a chat plugin authorized in it; they came the same way, two more.
+     *
      * `answer()` took a trailing `$byUser` (whether a person refused) and a
      * `$pattern` (the narrower scope an `always` was given for), so its two
      * rows differ from the pre-split ones by those parameters, and
@@ -257,8 +260,9 @@ final class SessionHostSurfaceCensusTest extends TestCase
             "CONSTANTS 2\n",
             "  private CONTEXT_CHANGING_COMMANDS = [\"rules\",\"memory\",\"init\"]\n",
             "  private RESOLUTIONS_KEPT = 64\n",
-            "METHODS 130\n",
+            "METHODS 132\n",
             "  private __construct(string \$sessionId, SugarCraft\\Code\\Host\\WorkspaceContext \$workspace, SugarCraft\\Code\\Host\\TranscriptStore \$transcripts, ?SugarCraft\\Code\\Session\\SessionLock \$lease, array \$history, ?SugarCraft\\Code\\Context\\CompactorConfig \$compactorConfig, ?array \$customCommands, ?Closure \$mcpProvider, bool \$ephemeral = false, ?string \$ephemeralName = null) hidden\n",
+            "  public access(): SugarCraft\\Code\\Host\\SessionAccess public\n",
             "  public activeBackend(): ?SugarCraft\\Code\\Backend public\n",
             "  private admit(string \$text, SugarCraft\\Code\\Host\\SubmitOptions \$options): SugarCraft\\Code\\Host\\TurnTicket hidden\n",
             "  private admitExpanded(string \$typed, ?string \$expanded, SugarCraft\\Code\\Host\\SubmitOptions \$options, ?SugarCraft\\Code\\Commands\\CommandSpec \$spec = null): SugarCraft\\Code\\Host\\TurnTicket hidden\n",
@@ -281,6 +285,7 @@ final class SessionHostSurfaceCensusTest extends TestCase
             "  private applyCommandResult(SugarCraft\\Code\\Host\\Commands\\CommandResult \$result, string \$commandName = \"\", ?SugarCraft\\Code\\Host\\ChatApproval \$approval = null, bool \$told = false): SugarCraft\\Code\\Host\\Commands\\CommandResult hidden\n",
             "  private armIdleAutoCompaction(): void hidden\n",
             "  private armNoticeWake(): void hidden\n",
+            "  public authorize(SugarCraft\\Plugins\\Authorization\\Principal \$principal, SugarCraft\\Plugins\\Authorization\\AccessPolicy \$policy): ?string public\n",
             "  private backend(?SugarCraft\\Code\\Permissions\\PermissionMode \$ceiling = null): SugarCraft\\Code\\Backend hidden\n",
             "  private basePermissionGate(): ?SugarCraft\\Code\\Permissions\\PermissionGate hidden\n",
             "  private callForecaster(?SugarCraft\\Code\\Permissions\\PermissionMode \$modeCeiling): Closure hidden\n",
@@ -388,11 +393,13 @@ final class SessionHostSurfaceCensusTest extends TestCase
             "  private unknownCommand(string \$text): ?SugarCraft\\Code\\Commands\\UnknownCommand hidden\n",
             "  private usageRecordSink(): ?Closure hidden\n",
             "  public workspace(): SugarCraft\\Code\\Host\\WorkspaceContext public\n",
-            "PUBLIC_SIGNATURES 50\n",
+            "PUBLIC_SIGNATURES 52\n",
+            "  access(): SugarCraft\\Code\\Host\\SessionAccess\n",
             "  activeBackend(): ?SugarCraft\\Code\\Backend\n",
             "  announce(SugarCraft\\Code\\Host\\SessionEvent \$event): ?SugarCraft\\Code\\Host\\SessionEvent\n",
             "  answer(string \$askId, SugarCraft\\Code\\Permissions\\PermissionReply \$reply, ?string \$note = null, ?string \$scope = null, bool \$byUser = false, string \$pattern = \"\"): ?SugarCraft\\Code\\Events\\PermissionResolved\n",
             "  appendNotice(string \$text): void\n",
+            "  authorize(SugarCraft\\Plugins\\Authorization\\Principal \$principal, SugarCraft\\Plugins\\Authorization\\AccessPolicy \$policy): ?string\n",
             "  cancel(?string \$turnId = null): bool\n",
             "  cancelSoft(): bool\n",
             "  clearQueue(): int\n",

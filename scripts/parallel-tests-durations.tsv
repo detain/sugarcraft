@@ -350,6 +350,7 @@ candy-code/tests/Renderer/ImageRenderingTest.php	3.219	12
 candy-code/tests/Tui/Transcript/OutputToggleTest.php	3.207	13
 candy-code/tests/Host/Commands/MemoryExportCommandTest.php	3.204	8
 candy-code/tests/Tools/TaskNestingDepthCapTest.php	3.203	6
+candy-code/tests/Host/SessionAuthorizeTest.php	3.200	17
 candy-code/tests/Host/Commands/ShellsCommandTest.php	3.195	22
 candy-code/tests/Host/ServedRuntimeNoticeDrainTest.php	3.172	6
 candy-code/tests/Tools/TaskToolProgressFramesTest.php	3.159	15
@@ -1365,6 +1366,7 @@ candy-code/tests/Commands/UnknownSlashCommandTest.php	0.072	14
 candy-code/tests/Tools/CapturedOutputCapTest.php	0.072	6
 candy-code/tests/Renderer/SettledToolBodyMemoTest.php	0.072	14
 candy-code/tests/Chat/ChatAttachmentsTest.php	0.072	10
+candy-code/tests/Session/SessionGuardTest.php	0.070	13
 candy-code/tests/Tools/PlanQueueToolTest.php	0.070	9
 candy-code/tests/Cli/NonInteractiveTest.php	0.069	25
 candy-code/tests/Tools/BuiltIn/EditFailureHintsTest.php	0.069	10

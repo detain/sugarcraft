@@ -112,6 +112,7 @@ final class CommandMethods
             throw RpcError::of(ErrorCode::Busy, 'the server is shutting down', 'draining');
         }
         $host = $call->host(SessionMethods::sessionId($params));
+        $authorizationId = AuthorizationMethods::check($call, $host, $params);
         $name = \ltrim($params->string('name', 128), '/');
         $args = \trim((string) ($params->optionalString('args', 65_536) ?? ''));
 

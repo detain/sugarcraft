@@ -594,6 +594,7 @@ it and the two tables below are generated from the code
 | `server.shutdown` | admin | yes | — | Stop the server, draining running turns first. |
 | `server.strings` | read |  | — | The web UI chrome strings in one locale: only web.-prefixed keys; server, tool and model text stay untranslated. |
 | `session.archive` | write | yes | `sessionId` | Move a session to the archive tray; it leaves the default listing. |
+| `session.authorize` | admin | yes | `sessionId`, `principal`, `policy` | Let a person act in a session under an access policy, and guard the session: from then on nothing runs in it but for the people authorized. Only for a chat plugin that runs in the server. |
 | `session.cancel` | write | yes | `sessionId` | Cancel the running turn (hard, or soft at the next step boundary). |
 | `session.children` | read |  | `sessionId` | The sub-agents, background runs and workflows a session started, or one of those runs did, paged; the session is not opened. |
 | `session.close` | write | yes | `sessionId` | Release a session (refused while a turn runs unless force). |

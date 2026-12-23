@@ -135,6 +135,7 @@ final class TurnMethods
             throw RpcError::of(ErrorCode::Busy, 'the server is shutting down', 'draining');
         }
         $host = $call->host(SessionMethods::sessionId($params));
+        $authorizationId = AuthorizationMethods::check($call, $host, $params);
         $text = $params->string('text', ServerConfig::MAX_CLIENT_MESSAGE_BYTES);
         $delivery = self::DELIVERY[$params->enum('delivery', \array_keys(self::DELIVERY), 'queue')];
 
@@ -388,6 +389,7 @@ final class TurnMethods
     private static function cancel(CallContext $call, Params $params): array
     {
         $host = $call->host(SessionMethods::sessionId($params));
+        $authorizationId = AuthorizationMethods::check($call, $host, $params);
         $turnId = $params->optionalString('turnId', 64);
         $mode = $params->enum('mode', ['hard', 'soft'], 'hard');
         $cleared = $params->bool('clearQueue') ? $host->clearQueue() : 0;

@@ -91,6 +91,8 @@ use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\Usage;
 use SugarCraft\Code\Util\TokenTracker;
 use SugarCraft\Code\Workspace\AutoCommittedMsg;
+use SugarCraft\Plugins\Authorization\AccessPolicy;
+use SugarCraft\Plugins\Authorization\Principal;
 
 /**
  * One open session, driven without a screen (roadmap O-2g, Appendix O §4.3).
@@ -382,6 +384,9 @@ final class SessionHost
      */
     private readonly NoticeSink $notices;
 
+    /** Whose permissions work in this session runs under, when a chat plugin authorizes its people. */
+    private readonly SessionAccess $access;
+
     /** Whose channel tool limits bind this session; {@see channelScoped()} looks it up. */
     private ?string $channelIdentity = null;
 
@@ -440,6 +445,7 @@ final class SessionHost
         // The session's own "always" answers, saved with it (Chat does the same).
         $this->grants = SessionPermissionMemo::fromGrants($transcripts->loadPermissionGrants($sessionId));
         $this->policyGrants = \SugarCraft\Code\Permissions\PolicyPathGrants::new();
+        $this->access = SessionAccess::of($sessionId, $workspace->sessionStore, $ephemeral);
         // SES-1b: serve adopts the durable ledger the way the interactive
         // launch adopts it (the `tokenTracker:` seam in Bootstrap::chat()) —
         // a host over a session whose usage_records hold rows must not show
@@ -589,6 +595,12 @@ final class SessionHost
     public function customCommands(): array
     {
         return $this->customCommands;
+    }
+
+    /** Whose permissions work in this session runs under. */
+    public function access(): SessionAccess
+    {
+        return $this->access;
     }
 
     /** The session's todo list (roadmap 3.C), as its `Todo` tool last wrote it. */
@@ -817,6 +829,30 @@ final class SessionHost
     private function permissionModeRefusal(?PermissionMode $mode): ?string
     {
         return $mode === null || $this->modeRefusal === null ? null : ($this->modeRefusal)($mode);
+    }
+
+    /**
+     * Let $principal act in this session under $policy from now on, and guard
+     * the session. Answers the authorization id everything they ask for has to
+     * carry, or null when the guard could not be written down.
+     *
+     * A turn that was started under what no longer holds is cancelled: the
+     * person's own when their policy or account changed, and, when the session
+     * was not guarded until now, whatever is running and waiting.
+     */
+    public function authorize(Principal $principal, AccessPolicy $policy): ?string
+    {
+        $first = !$this->access->isGuarded();
+        if (!$this->access->guard()) {
+            return null;
+        }
+        [$now] = $this->access->authorize($principal, $policy);
+        if ($first && ($this->cancel() || $this->queue !== [])) {
+            $this->clearQueue();
+            $this->appendNotice(Lang::t('host.access.taken_over'));
+        }
+
+        return $now->id;
     }
 
     /**

@@ -18,6 +18,7 @@ use SugarCraft\Code\Protocol\Dispatcher;
 use SugarCraft\Code\Protocol\ErrorCode;
 use SugarCraft\Code\Protocol\EventEnvelope;
 use SugarCraft\Code\Protocol\EventType;
+use SugarCraft\Code\Protocol\Methods\AuthorizationMethods;
 use SugarCraft\Code\Protocol\Params;
 use SugarCraft\Code\Protocol\RpcError;
 use SugarCraft\Code\Server\ServerConfig;
@@ -718,7 +719,12 @@ final class Gateway implements MessageHandler
 
         // Only a plugin of this process says what a chat's sender may answer,
         // and the host takes the word of this connection for it.
-        unset($params->{ChatApproval::PARAM});
+        unset($params->{ChatApproval::PARAM}, $params->{AuthorizationMethods::PARAM});
+        if ($method === AuthorizationMethods::METHOD) {
+            $this->refuse($connection, $id, RpcError::of(ErrorCode::Forbidden, 'only a chat plugin that runs in the server may authorize people', 'plugin_only'), $root);
+
+            return;
+        }
 
         $sight = $target->sight();
         foreach ($sight->toldToAHost($method) as $name => $value) {

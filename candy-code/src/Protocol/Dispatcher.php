@@ -9,6 +9,7 @@ use React\Promise\PromiseInterface;
 use Ratchet\RFC6455\Messaging\Frame;
 use SugarCraft\Code\Host\BackgroundEvents;
 use SugarCraft\Code\Protocol\Methods\AgentsMethods;
+use SugarCraft\Code\Protocol\Methods\AuthorizationMethods;
 use SugarCraft\Code\Protocol\Methods\BgMethods;
 use SugarCraft\Code\Protocol\Methods\CheckpointMethods;
 use SugarCraft\Code\Protocol\Methods\ClientToolMethods;
@@ -172,6 +173,7 @@ final class Dispatcher implements MessageHandler
         SessionMethods::register($registry);
         SessionTreeMethods::register($registry);
         TurnMethods::register($registry);
+        AuthorizationMethods::register($registry);
         PermissionMethods::register($registry);
         CommandMethods::register($registry);
         ModelMethods::register($registry);

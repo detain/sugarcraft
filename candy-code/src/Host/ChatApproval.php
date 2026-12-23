@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Host;
 use SugarCraft\Code\Protocol\Client;
 use SugarCraft\Code\Protocol\Params;
 use SugarCraft\Code\Protocol\RpcError;
+use SugarCraft\Plugins\Authorization\ApproveLevel;
 
 /**
  * What the person behind a chat message may answer, as the plugin that carried
@@ -49,6 +50,16 @@ enum ChatApproval: string
             $client->isInProcess() => $named ?? self::None,
             $client->principal() === self::GATEWAY_PRINCIPAL => $named,
             default => null,
+        };
+    }
+
+    /** What a person may answer whose access policy says $level. */
+    public static function ofLevel(ApproveLevel $level): self
+    {
+        return match ($level) {
+            ApproveLevel::None => self::None,
+            ApproveLevel::Own => self::Open,
+            ApproveLevel::Any => self::Named,
         };
     }
 

@@ -1,0 +1,178 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SugarCraft\Code\Tests\Host;
+
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Host\InProcessHostServices;
+use SugarCraft\Code\Protocol\RpcError;
+use SugarCraft\Code\Tests\Host\Support\GuardedSession;
+use SugarCraft\Code\Tools\BuiltIn\Bash;
+use SugarCraft\Plugins\Authorization\AccessPolicy;
+use SugarCraft\Plugins\Authorization\Principal;
+use SugarCraft\Plugins\Host\AuthorizesSessions;
+
+/** A session somebody was authorized in does nothing any more for a caller who names nobody it knows. */
+final class SessionAuthorizeTest extends TestCase
+{
+    private GuardedSession $chat;
+
+    protected function setUp(): void
+    {
+        $this->chat = GuardedSession::open([new Bash()]);
+    }
+
+    protected function tearDown(): void
+    {
+        $this->chat->close();
+    }
+
+    /** @return iterable<string, array{\Closure(GuardedSession, ?string): mixed}> */
+    public static function calls(): iterable
+    {
+        yield 'session.send' => [static fn (GuardedSession $chat, ?string $as): mixed => $chat->send('hello', $as, 'named')];
+        yield 'command.exec' => [static fn (GuardedSession $chat, ?string $as): mixed => $chat->exec('status', '', $as, 'named')];
+        yield 'permission.respond' => [static fn (GuardedSession $chat, ?string $as): mixed => $chat->respond('none-such', 'once', $as)];
+        yield 'session.cancel' => [static fn (GuardedSession $chat, ?string $as): mixed => $chat->cancel($as)];
+    }
+
+    /** @param \Closure(GuardedSession, ?string): mixed $ask */
+    #[DataProvider('calls')]
+    public function testAGuardedSessionWantsToKnowForWhom(\Closure $ask): void
+    {
+        $jane = $this->chat->authorize('Jane', GuardedSession::policy(['*'], commands: ['status']));
+
+        self::assertSame(AuthorizesSessions::REQUIRED, $this->kind($ask($this->chat, null)));
+        self::assertSame(AuthorizesSessions::UNKNOWN, $this->kind($ask($this->chat, str_repeat('0', 32))));
+        self::assertSame('invalid_params', $this->kind($ask($this->chat, '')));
+        self::assertNotContains($this->kind($ask($this->chat, $jane)), [AuthorizesSessions::REQUIRED, AuthorizesSessions::UNKNOWN]);
+    }
+
+    /** @param \Closure(GuardedSession, ?string): mixed $ask */
+    #[DataProvider('calls')]
+    public function testAnIdIsCheckedInASessionNobodyGuards(\Closure $ask): void
+    {
+        self::assertSame(AuthorizesSessions::UNKNOWN, $this->kind($ask($this->chat, str_repeat('0', 32))));
+        self::assertNotContains($this->kind($ask($this->chat, null)), [AuthorizesSessions::REQUIRED, AuthorizesSessions::UNKNOWN]);
+        self::assertFalse($this->chat->fixture->store->isGuarded($this->chat->id));
+    }
+
+    public function testAnIdIsGoodInItsOwnSessionOnly(): void
+    {
+        $elsewhere = $this->chat->call($this->chat->host->createSession(null, null))['id'];
+        $foreign = $this->chat->call($this->chat->host->authorizeSession($elsewhere, GuardedSession::person('Jane'), GuardedSession::policy(['*'])));
+        $this->chat->authorize('Jane', GuardedSession::policy());
+
+        self::assertSame(AuthorizesSessions::UNKNOWN, $this->kind($this->chat->send('hello', $foreign)));
+    }
+
+    public function testTheSamePersonKeepsTheirIdAndAnotherAccountGetsItsOwn(): void
+    {
+        $jane = $this->chat->authorize('Jane', GuardedSession::policy());
+        self::assertSame($jane, $this->chat->authorize('Jane', GuardedSession::policy(['Bash'])));
+        self::assertNotSame($jane, $this->chat->authorize('John', GuardedSession::policy()));
+
+        $other = $this->chat->authorize('Jane', GuardedSession::policy(), account: 'account-other');
+        self::assertNotSame($jane, $other);
+        self::assertSame(AuthorizesSessions::UNKNOWN, $this->kind($this->chat->send('hello', $jane)));
+        self::assertIsArray($this->chat->send('hello', $other));
+    }
+
+    public function testTheGuardOutlivesTheHostAndNoPersonDoes(): void
+    {
+        $jane = $this->chat->authorize('Jane', GuardedSession::policy(['*']));
+        $this->chat->forget();
+
+        self::assertSame(AuthorizesSessions::REQUIRED, $this->kind($this->chat->send('hello', null, 'named')));
+        self::assertSame(AuthorizesSessions::UNKNOWN, $this->kind($this->chat->send('hello', $jane)));
+        self::assertIsArray($this->chat->send('hello', $this->chat->authorize('Jane', GuardedSession::policy(['*']))));
+    }
+
+    public function testARenameKeepsTheGuardAndACopyHasIt(): void
+    {
+        $this->chat->authorize('Jane', GuardedSession::policy());
+        $wire = $this->chat->fixture->client();
+        $wire->call('session.rename', ['sessionId' => $this->chat->id, 'name' => 'another name']);
+        $fork = $wire->call('session.fork', ['sessionId' => $this->chat->id])['id'];
+
+        self::assertTrue($this->chat->fixture->store->isGuarded($this->chat->id));
+        self::assertTrue($this->chat->fixture->store->isGuarded($fork));
+    }
+
+    public function testTheOwnersOwnClientsAreNobodyInAGuardedSession(): void
+    {
+        $wire = $this->chat->fixture->client();
+        $refused = $wire->request('session.authorize', ['sessionId' => $this->chat->id, 'principal' => GuardedSession::person('Jane')->toArray(), 'policy' => GuardedSession::policy()->toArray()]);
+        self::assertSame('plugin_only', $refused['error']['data']['kind'] ?? null);
+
+        $jane = $this->chat->authorize('Jane', GuardedSession::policy(['*']));
+        foreach ([[], ['authorizationId' => $jane]] as $named) {
+            $refused = $wire->request('session.send', ['sessionId' => $this->chat->id, 'text' => 'hello', ...$named]);
+            self::assertSame(AuthorizesSessions::REQUIRED, $refused['error']['data']['kind'] ?? null);
+        }
+    }
+
+    public function testAnotherPluginNeedsAnIdAsWell(): void
+    {
+        $this->chat->authorize('Jane', GuardedSession::policy(['*']));
+        $second = InProcessHostServices::new($this->chat->fixture->dispatcher, \React\EventLoop\Loop::get());
+        $this->chat->call($second->connect());
+
+        self::assertSame(AuthorizesSessions::REQUIRED, $this->kind($this->chat->call($second->sendTurn($this->chat->id, 'hello', 'queue', null, [], [], 'named'))));
+        $this->chat->call($second->disconnect());
+    }
+
+    public function testWhatRanForNobodyEndsWhenTheSessionBecomesGuarded(): void
+    {
+        $this->chat->hold();
+        self::assertSame('started', $this->chat->send("WAIT\nCALL Bash {\"command\":\"touch late\"}", null)['admitted']);
+        self::assertSame('queued', $this->chat->send('!touch queued', null, 'named')['admitted']);
+
+        $this->chat->authorize('Jane', GuardedSession::policy(['*']));
+        self::assertFalse($this->chat->session()->isBusy());
+        self::assertSame([], $this->chat->session()->queued());
+        $this->chat->release();
+        $this->chat->settle();
+        $this->chat->fixture->run(0.3);
+
+        self::assertFalse($this->chat->has('late'));
+        self::assertFalse($this->chat->has('queued'));
+    }
+
+    public function testASessionWhoseRowCannotBeReadIsNobodysToAct(): void
+    {
+        self::assertIsArray($this->chat->send('hello', null, 'named'));
+        $this->chat->settle();
+        $this->chat->forget();
+        (new \PDO('sqlite:' . $this->chat->fixture->store->path()))
+            ->prepare('UPDATE sessions SET metadata = ? WHERE id = ?')->execute(['{damaged', $this->chat->id]);
+
+        self::assertSame(AuthorizesSessions::REQUIRED, $this->kind($this->chat->send('hello', null, 'named')));
+        $refused = $this->chat->call($this->chat->host->authorizeSession($this->chat->id, GuardedSession::person('Jane'), GuardedSession::policy()));
+        self::assertSame('session_not_guarded', $this->kind($refused));
+    }
+
+    public function testAShapeThatIsNotExactIsRefusedAndGuardsNothing(): void
+    {
+        $dispatch = fn (array $params): mixed => $this->chat->call((new \ReflectionMethod($this->chat->host, 'answer'))->invoke(
+            $this->chat->host,
+            fn (): mixed => (new \ReflectionMethod($this->chat->host, 'bySession'))->invoke($this->chat->host, 'session.authorize', $this->chat->id, ['sessionId' => $this->chat->id, ...$params]),
+        ));
+        $principal = GuardedSession::person('Jane')->toArray();
+        $policy = GuardedSession::policy()->toArray();
+
+        self::assertInstanceOf(RpcError::class, $dispatch(['principal' => $principal]));
+        self::assertInstanceOf(RpcError::class, $dispatch(['principal' => $principal, 'policy' => [...$policy, 'more' => true]]));
+        self::assertInstanceOf(RpcError::class, $dispatch(['principal' => $principal, 'policy' => [...$policy, 'modeCeiling' => 'bypass-permissions']]));
+        self::assertInstanceOf(RpcError::class, $dispatch(['principal' => [...$principal, 'id' => ''], 'policy' => $policy]));
+        self::assertFalse($this->chat->fixture->store->isGuarded($this->chat->id));
+        self::assertIsArray($dispatch(['principal' => $principal, 'policy' => $policy]));
+    }
+
+    private function kind(mixed $answer): ?string
+    {
+        return $answer instanceof RpcError ? $answer->kind : null;
+    }
+}

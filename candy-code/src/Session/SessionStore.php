@@ -356,7 +356,7 @@ final class SessionStore
                 $provider,
                 $model,
                 self::blankToNull($name),
-                ChannelIdentity::into(null, $this->channelIdentity($parentId)),
+                SessionGuard::copied(ChannelIdentity::into(null, $this->channelIdentity($parentId)), $this->isGuarded($parentId)),
                 $kind->value,
                 $parentId,
                 self::blankToNull($parentCallId),
@@ -453,6 +453,33 @@ final class SessionStore
             \is_string($row['metadata'] ?? null) ? $row['metadata'] : null,
             \is_string($row['name'] ?? null) ? $row['name'] : null,
         );
+    }
+
+    /**
+     * Whether $id is guarded ({@see SessionGuard}): false when it is not or
+     * there is no such row, null when its metadata cannot be read.
+     */
+    public function isGuarded(string $id): ?bool
+    {
+        $row = $this->session($id);
+
+        return $row === null ? false : SessionGuard::of(\is_string($row['metadata'] ?? null) ? $row['metadata'] : null);
+    }
+
+    /** Mark $id as guarded, for good. False when that could not be written down. */
+    public function guardSession(string $id): bool
+    {
+        return $this->immediateTransaction(function () use ($id): bool {
+            $row = $this->session($id);
+            $metadata = $row === null ? null : SessionGuard::into(\is_string($row['metadata'] ?? null) ? $row['metadata'] : null);
+            if ($metadata === null) {
+                return false;
+            }
+            $this->pdo->prepare('UPDATE sessions SET metadata = ? WHERE id = ?')->execute([$metadata, $id]);
+            $this->sessionWriteSeq++;
+
+            return true;
+        });
     }
 
     /**
@@ -915,8 +942,8 @@ final class SessionStore
             $session['system_prompt'],
             $name,
             // A copy of a channel's conversation is still that channel's, so
-            // it is held to the same tool limits.
-            ChannelIdentity::into(null, $this->channelIdentity($id)),
+            // it is held to the same tool limits, and as guarded as it was.
+            SessionGuard::copied(ChannelIdentity::into(null, $this->channelIdentity($id)), $this->isGuarded($id)),
             $kind->value,
             $id,
             // The "(branch)" name is derived from the parent's, so it keeps

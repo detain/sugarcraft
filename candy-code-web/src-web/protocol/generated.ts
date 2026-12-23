@@ -828,6 +828,8 @@ export interface Methods {
       args?: string
       /** What the person who wrote the text in a chat may answer: `none` no approval, `open` one question when no approver is named, `named` every question and changes of permissions and settings. Read only from a plugin that runs in the server, where it is `none` when absent; from every other client it changes nothing. */
       approval?: "none" | "open" | "named"
+      /** The person the call is made for, as `session.authorize` named them. A guarded session refuses the call without one (`authorization_required`) and with one it does not know (`authorization_unknown`). Read only from a plugin that runs in the server. */
+      authorizationId?: string
       /** A retry with the same key gets the original answer (5 min). */
       idempotencyKey?: string
     }
@@ -1321,6 +1323,8 @@ export interface Methods {
       byUser?: boolean
       /** required on an answer to a question relayed from a background run: the `askToken` its `permission.asked` carried (missing: `ask_token_required`; an earlier asking's: `ask_reissued`); ignored by every other question */
       askToken?: string
+      /** The person the call is made for, as `session.authorize` named them. A guarded session refuses the call without one (`authorization_required`) and with one it does not know (`authorization_unknown`). Read only from a plugin that runs in the server. */
+      authorizationId?: string
       /** A retry with the same key gets the original answer (5 min). */
       idempotencyKey?: string
     }
@@ -1581,6 +1585,39 @@ export interface Methods {
     }
     result: SessionSummary
   }
+  /** Let a person act in a session under an access policy, and guard the session: from then on nothing runs in it but for the people authorized. Only for a chat plugin that runs in the server. */
+  "session.authorize": {
+    params: {
+      sessionId: SessionId
+      principal: {
+        /** The chat platform, in the plugin's own word. */
+        platform: string
+        /** The person's user id on the platform. */
+        id: string
+        /** The account the site knows the person by. */
+        account: string
+        /** The name others see; cut to one line of 64 characters. */
+        label: string
+      }
+      policy: {
+        /** The only tool calls the person's work may make, as permission rules; an empty list allows none. */
+        tools: string[]
+        /** Tool calls it may not make, whatever `tools` says. */
+        deny: string[]
+        /** The most permissive mode it runs in. */
+        modeCeiling: "plan" | "default" | "accept-edits" | "auto"
+        /** The slash commands the person may use, in lower case and without the slash. */
+        commands: string[]
+        /** Whose permission questions the person may answer: nobody's, their own, or everybody's. */
+        approve: "none" | "own" | "any"
+      }
+      /** A retry with the same key gets the original answer (5 min). */
+      idempotencyKey?: string
+    }
+    result: {
+      authorizationId: string
+    }
+  }
   /** Cancel the running turn (hard, or soft at the next step boundary). */
   "session.cancel": {
     params: {
@@ -1588,6 +1625,8 @@ export interface Methods {
       turnId?: string
       mode?: "hard" | "soft"
       clearQueue?: boolean
+      /** The person the call is made for, as `session.authorize` named them. A guarded session refuses the call without one (`authorization_required`) and with one it does not know (`authorization_unknown`). Read only from a plugin that runs in the server. */
+      authorizationId?: string
       /** A retry with the same key gets the original answer (5 min). */
       idempotencyKey?: string
     }
@@ -1827,6 +1866,8 @@ export interface Methods {
       notice?: boolean
       /** What the person who wrote the text in a chat may answer: `none` no approval, `open` one question when no approver is named, `named` every question and changes of permissions and settings. Read only from a plugin that runs in the server, where it is `none` when absent; from every other client it changes nothing. */
       approval?: "none" | "open" | "named"
+      /** The person the call is made for, as `session.authorize` named them. A guarded session refuses the call without one (`authorization_required`) and with one it does not know (`authorization_unknown`). Read only from a plugin that runs in the server. */
+      authorizationId?: string
       images?: ({
         name?: string
         mime: "image/png" | "image/jpeg" | "image/gif" | "image/webp"
@@ -2569,6 +2610,7 @@ export const METHOD_SCOPES: { readonly [M in MethodName]: Scope } = {
   "server.shutdown": "admin",
   "server.strings": "read",
   "session.archive": "write",
+  "session.authorize": "admin",
   "session.cancel": "write",
   "session.children": "read",
   "session.close": "write",
@@ -2645,6 +2687,7 @@ export const IDEMPOTENT_METHODS: readonly MethodName[] = [
   "schedules.set",
   "server.shutdown",
   "session.archive",
+  "session.authorize",
   "session.cancel",
   "session.close",
   "session.create",

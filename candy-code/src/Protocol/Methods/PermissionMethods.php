@@ -108,6 +108,7 @@ final class PermissionMethods
         }
 
         $host = $call->server->hub()->get($sessionId);
+        $authorizationId = AuthorizationMethods::check($call, $host, $params);
         if ($host === null) {
             // ISS-004: not a hosted session — it may be a background daemon
             // whose question this server is relaying. Those live outside the

@@ -11,10 +11,14 @@ use SugarCraft\Code\Protocol\Client;
 use SugarCraft\Code\Protocol\Dispatcher;
 use SugarCraft\Code\Protocol\ErrorCode;
 use SugarCraft\Code\Protocol\EventEnvelope;
+use SugarCraft\Code\Protocol\Methods\AuthorizationMethods;
 use SugarCraft\Code\Protocol\Methods\ServerMethods;
 use SugarCraft\Code\Protocol\RpcError;
 use SugarCraft\Code\Protocol\Scope;
 use SugarCraft\Code\Server\Workspace\Gateway;
+use SugarCraft\Plugins\Authorization\AccessPolicy;
+use SugarCraft\Plugins\Authorization\Principal;
+use SugarCraft\Plugins\Host\AuthorizesSessions;
 use SugarCraft\Plugins\Host\HostServices;
 use SugarCraft\Plugins\Host\RootedHostServices;
 use function React\Promise\reject;
@@ -97,7 +101,7 @@ use function React\Promise\resolve;
  * Events of a routed session reach the {@see subscribeEvents()} listeners through this client's
  * {@see InProcessEventSink}, with the `root` the gateway adds.
  */
-final class InProcessHostServices implements HostServices, RootedHostServices
+final class InProcessHostServices implements AuthorizesSessions, RootedHostServices
 {
     /** The window a `session.subscribe` without an `afterSeq` pages its reset snapshot to: the bundles' own rule. */
     public const SNAPSHOT_LIMIT = 200;
@@ -335,9 +339,10 @@ final class InProcessHostServices implements HostServices, RootedHostServices
         array $images,
         array $documents,
         string $approval = 'none',
+        ?string $authorizationId = null,
     ): PromiseInterface {
-        return $this->answer(function () use ($sessionId, $text, $delivery, $idempotencyKey, $images, $documents, $approval): PromiseInterface|array {
-            $params = ['sessionId' => $sessionId, 'text' => $text, 'delivery' => $delivery, ChatApproval::PARAM => $approval];
+        return $this->answer(function () use ($sessionId, $text, $delivery, $idempotencyKey, $images, $documents, $approval, $authorizationId): PromiseInterface|array {
+            $params = ['sessionId' => $sessionId, 'text' => $text, 'delivery' => $delivery, ChatApproval::PARAM => $approval, ...self::actingFor($authorizationId)];
             if ($idempotencyKey !== null) {
                 $params['idempotencyKey'] = $idempotencyKey;
             }
@@ -350,6 +355,37 @@ final class InProcessHostServices implements HostServices, RootedHostServices
 
             return $this->bySession('session.send', $sessionId, $params);
         });
+    }
+
+    /** Mirrors session.authorize: $principal acts in the session under $policy from now on. */
+    public function authorizeSession(string $sessionId, Principal $principal, AccessPolicy $policy): PromiseInterface
+    {
+        return $this->answer(function () use ($sessionId, $principal, $policy): PromiseInterface {
+            $answer = $this->bySession(AuthorizationMethods::METHOD, $sessionId, [
+                'sessionId' => $sessionId,
+                'principal' => $principal->toArray(),
+                'policy' => $policy->toArray(),
+            ]);
+
+            return resolve($answer)->then(static function (mixed $answer): string {
+                $id = \is_array($answer) ? $answer[AuthorizationMethods::PARAM] ?? null : null;
+
+                return \is_string($id) && $id !== ''
+                    ? $id
+                    : throw RpcError::of(ErrorCode::Internal, 'the host answered without an authorization id', 'authorization_unknown');
+            });
+        });
+    }
+
+    /**
+     * What a call made for somebody carries. An empty id is passed on as it is,
+     * so that the host refuses it: it is no way to say "nobody".
+     *
+     * @return array<string, string>
+     */
+    private static function actingFor(?string $authorizationId): array
+    {
+        return $authorizationId === null ? [] : [AuthorizationMethods::PARAM => $authorizationId];
     }
 
     /** Mirrors session.create (row 5). The primary root only: a bundle asks for another root with {@see createSessionIn()}. */
@@ -391,10 +427,10 @@ final class InProcessHostServices implements HostServices, RootedHostServices
     }
 
     /** Mirrors permission.respond (row 6). */
-    public function respondPermission(string $sessionId, string $askId, string $reply, ?string $note, string $scope = ''): PromiseInterface
+    public function respondPermission(string $sessionId, string $askId, string $reply, ?string $note, string $scope = '', ?string $authorizationId = null): PromiseInterface
     {
-        return $this->answer(function () use ($sessionId, $askId, $reply, $note, $scope): PromiseInterface|array {
-            $params = ['sessionId' => $sessionId, 'askId' => $askId, 'reply' => $reply];
+        return $this->answer(function () use ($sessionId, $askId, $reply, $note, $scope, $authorizationId): PromiseInterface|array {
+            $params = ['sessionId' => $sessionId, 'askId' => $askId, 'reply' => $reply, ...self::actingFor($authorizationId)];
             if ($note !== null) {
                 $params['note'] = $note;
             }
@@ -407,12 +443,12 @@ final class InProcessHostServices implements HostServices, RootedHostServices
     }
 
     /** Mirrors session.cancel (row 7). */
-    public function cancelSession(string $sessionId, string $mode): PromiseInterface
+    public function cancelSession(string $sessionId, string $mode, ?string $authorizationId = null): PromiseInterface
     {
         return $this->answer(fn (): PromiseInterface|array => $this->bySession(
             'session.cancel',
             $sessionId,
-            ['sessionId' => $sessionId, 'mode' => $mode],
+            ['sessionId' => $sessionId, 'mode' => $mode, ...self::actingFor($authorizationId)],
         ));
     }
 
@@ -427,11 +463,11 @@ final class InProcessHostServices implements HostServices, RootedHostServices
     }
 
     /** Mirrors command.exec (row 9); $approval is {@see sendTurn()}'s. */
-    public function execCommand(string $sessionId, string $name, string $args, string $approval = 'none'): PromiseInterface
+    public function execCommand(string $sessionId, string $name, string $args, string $approval = 'none', ?string $authorizationId = null): PromiseInterface
     {
-        return $this->answer(function () use ($sessionId, $name, $args, $approval): PromiseInterface|array {
+        return $this->answer(function () use ($sessionId, $name, $args, $approval, $authorizationId): PromiseInterface|array {
             // The wire refuses `args: ""` as invalid params; an empty argument list is an absent key.
-            $params = ['sessionId' => $sessionId, 'name' => $name, ChatApproval::PARAM => $approval];
+            $params = ['sessionId' => $sessionId, 'name' => $name, ChatApproval::PARAM => $approval, ...self::actingFor($authorizationId)];
             if ($args !== '') {
                 $params['args'] = $args;
             }
