@@ -28,6 +28,7 @@ const DORMANT_REASONS: Record<string, string> = {
   // C-SES-7.e shipped session.import and CW-EU-01 wired its browser seat (the
   // sidebar's Import affordance); that roster row came out in the same commit
   // as the caller, per this spec's own rule.
+  'session.authorize': 'only a chat plugin that runs in the server may authorize people; a browser is refused plugin_only',
 }
 
 /** Every module that ships to the browser: src minus the generated schema, tests and fixtures. */

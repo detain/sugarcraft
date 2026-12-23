@@ -28,6 +28,12 @@ final class AccessRefusal
         return new self(AuthorizesSessions::UNKNOWN, Lang::t('host.access.unknown'));
     }
 
+    /** Nobody could be authorized: that the session is guarded could not be stored. */
+    public static function notGuarded(): self
+    {
+        return new self('session_not_guarded', Lang::t('host.access.not_guarded'));
+    }
+
     /** The person's policy says no, for the reason $message gives. */
     public static function denied(string $message): self
     {

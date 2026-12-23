@@ -28,6 +28,7 @@ use SugarCraft\Code\Skills\SkillRegistry;
 use SugarCraft\Code\Tests\Server\Support\EngineFixture;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
+use SugarCraft\Code\Tests\Support\SharedLoopResidue;
 use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Tools\ToolCall;
 use SugarCraft\Plugins\Authorization\AccessPolicy;
@@ -126,7 +127,18 @@ final class GuardedSession
         $this->fixture->run(0.05);
         $this->fixture->await($this->host->disconnect());
         $this->fixture->tearDown();
+        self::letTurnsEnd();
         ProtocolFixture::removeTree($this->dir);
+    }
+
+    /** Run the loop until the process of a turn that was stopped is gone, which timers of the loop see to. */
+    public static function letTurnsEnd(): void
+    {
+        for ($i = 0; $i < 250 && array_sum(SharedLoopResidue::census()) > 0; $i++) {
+            $timer = Loop::addTimer(0.02, static fn () => Loop::stop());
+            Loop::run();
+            Loop::cancelTimer($timer);
+        }
     }
 
     /**

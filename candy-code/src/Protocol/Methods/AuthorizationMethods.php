@@ -8,7 +8,6 @@ use SugarCraft\Code\Host\AccessRefusal;
 use SugarCraft\Code\Host\ChatApproval;
 use SugarCraft\Code\Host\SessionAccess;
 use SugarCraft\Code\Host\SessionHost;
-use SugarCraft\Code\Lang;
 use SugarCraft\Code\Protocol\CallContext;
 use SugarCraft\Code\Protocol\Client;
 use SugarCraft\Code\Protocol\ErrorCode;
@@ -128,8 +127,11 @@ final class AuthorizationMethods
         $host = $call->host(SessionMethods::sessionId($params));
         // What it cancels and drops from the queue is told to whoever follows the session.
         $feed = $call->feed($host);
-        $id = $host->authorize($principal, $policy)
-            ?? throw RpcError::of(ErrorCode::Conflict, Lang::t('host.access.not_guarded'), 'session_not_guarded');
+        $id = $host->authorize($principal, $policy);
+        if ($id === null) {
+            $refusal = AccessRefusal::notGuarded();
+            throw RpcError::of(ErrorCode::Conflict, $refusal->message, $refusal->kind);
+        }
         $feed->reconcileQueue('removed');
 
         return [self::PARAM => $id];

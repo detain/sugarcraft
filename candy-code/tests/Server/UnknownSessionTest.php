@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests\Server;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Memory\MemoryStore;
+use SugarCraft\Code\Protocol\Methods\AuthorizationMethods;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 
 /**
@@ -22,7 +23,7 @@ final class UnknownSessionTest extends TestCase
         // is refused all the same.
         'permission.respond' => 'ask_not_found',
         // No client on the wire is a chat plugin, whatever session it names.
-        'session.authorize' => 'plugin_only',
+        AuthorizationMethods::METHOD => 'plugin_only',
         // Letting go of what is not there: nothing was closed, nothing is told.
         'session.close' => ['closed' => false],
         'session.unsubscribe' => ['unsubscribed' => false],

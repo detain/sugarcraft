@@ -9,6 +9,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Backend\CommandBackend;
 use SugarCraft\Code\Host\InProcessHostServices;
 use SugarCraft\Code\Lang;
+use SugarCraft\Code\Protocol\Methods\AuthorizationMethods;
 use SugarCraft\Code\Protocol\RpcError;
 use SugarCraft\Code\Tests\Host\Support\GuardedSession;
 use SugarCraft\Code\Tools\BuiltIn\Bash;
@@ -106,7 +107,7 @@ final class SessionAuthorizeTest extends TestCase
     public function testTheOwnersOwnClientsAreNobodyInAGuardedSession(): void
     {
         $wire = $this->chat->fixture->client();
-        $refused = $wire->request('session.authorize', ['sessionId' => $this->chat->id, 'principal' => GuardedSession::person('Jane')->toArray(), 'policy' => GuardedSession::policy()->toArray()]);
+        $refused = $wire->request(AuthorizationMethods::METHOD, ['sessionId' => $this->chat->id, 'principal' => GuardedSession::person('Jane')->toArray(), 'policy' => GuardedSession::policy()->toArray()]);
         self::assertSame('plugin_only', $refused['error']['data']['kind'] ?? null);
 
         $jane = $this->chat->authorize('Jane', GuardedSession::policy(['*']));
@@ -174,7 +175,7 @@ final class SessionAuthorizeTest extends TestCase
     {
         $dispatch = fn (array $params): mixed => $this->chat->call((new \ReflectionMethod($this->chat->host, 'answer'))->invoke(
             $this->chat->host,
-            fn (): mixed => (new \ReflectionMethod($this->chat->host, 'bySession'))->invoke($this->chat->host, 'session.authorize', $this->chat->id, ['sessionId' => $this->chat->id, ...$params]),
+            fn (): mixed => (new \ReflectionMethod($this->chat->host, 'bySession'))->invoke($this->chat->host, AuthorizationMethods::METHOD, $this->chat->id, ['sessionId' => $this->chat->id, ...$params]),
         ));
         $principal = GuardedSession::person('Jane')->toArray();
         $policy = GuardedSession::policy()->toArray();

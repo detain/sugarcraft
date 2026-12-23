@@ -13,7 +13,7 @@ use SugarCraft\Code\Tools\ToolResult;
  */
 final class MarkerTool implements Tool
 {
-    private function __construct(
+    public function __construct(
         private readonly string $name,
         private readonly string $dir,
     ) {

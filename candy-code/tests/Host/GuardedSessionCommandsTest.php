@@ -130,6 +130,7 @@ final class GuardedSessionCommandsTest extends TestCase
         }
         $host->cancel();
         $host->release();
+        GuardedSession::letTurnsEnd();
     }
 
     public function testACommandThatWaitedNeedsToBeListedWhenItRuns(): void

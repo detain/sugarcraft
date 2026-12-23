@@ -1303,6 +1303,7 @@ candy-code/tests/App/AgentViewTailTest.php	0.100	3
 candy-code/tests/Agents/AgentSeatsTest.php	0.100	5
 candy-code/tests/Host/QueuedSubmissionTest.php	0.100	2
 candy-code/tests/Cli/LaunchToolFilterTest.php	0.100	8
+tests/Host/SessionAuthorizationsTest.php	0.100	8
 candy-code/tests/Tui/MediaForm/ImageSectionMaskTest.php	0.099	13
 candy-code/tests/Channels/DiscordBundleWeldTest.php	0.099	3
 candy-code/tests/Context/RulebookPromptRenderTest.php	0.099	14
