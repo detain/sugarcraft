@@ -1748,15 +1748,26 @@ final class Table
      * The authored-width path IS Column::padded() — the same call the frame
      * made before the fit door existed, byte for byte. Only a column the
      * door shrank takes the local leg, which repeats padded()'s
-     * formatter → sanitize → truncate → pad pipeline at the fitted budget;
-     * padded() cannot take a budget, it reads its own width.
+     * formatter → sanitize → truncate → pad pipeline at the fitted budget,
+     * hint leg included. padded() cannot take a budget, it reads its own
+     * width, so the local leg re-implements the whole pipeline including
+     * the truncation-hint branch: an armed column the door shrank still
+     * ends a cut cell with its hint (audit fixer, sugar-flexbox-STEP-04).
      */
     private function cellAt(Column $col, string $value, int $rowIndex, int $cells): string
     {
         if ($cells === $col->width) {
             return $col->padded($value, $rowIndex);
         }
-        $v = Width::truncateAnsi($col->format($value, $rowIndex), $cells);
+        $v = $col->format($value, $rowIndex);
+        if (
+            $col->truncationHint !== ''
+            && $cells > 0
+            && Width::string($v) > $cells
+        ) {
+            $v = Width::truncateAnsi($v, $cells - 1) . $col->truncationHint;
+        }
+        $v = Width::truncateAnsi($v, $cells);
         return match ($col->align) {
             'right'  => Width::padLeft($v, $cells),
             'center' => Width::padCenter($v, $cells),

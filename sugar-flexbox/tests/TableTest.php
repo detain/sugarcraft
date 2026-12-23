@@ -2133,6 +2133,58 @@ final class TableTest extends TestCase
         $this->assertSame(0, Table::new()->withMaxWidth(5)->computeTotalWidth());
     }
 
+    public function testMaxWidthKeepsTheTruncationHintOnAShrunkColumn(): void
+    {
+        // Audit fixer (sugar-flexbox-STEP-04): the fit door's local leg in
+        // cellAt() re-implements padded() at the fitted budget, and until
+        // now it dropped padded()'s truncation-hint branch. A column
+        // authored with a hint that the door then shrinks must STILL end a
+        // cut cell with the hint and never gain one on a complete cell —
+        // the README contract, measured at the fitted budget, not only the
+        // authored one.
+        $t = Table::new()
+            ->withColumn(Column::new('Path', 10)->withTruncation(TruncatedColumn::HINT))
+            ->withColumn(Column::new('Size', 10))
+            ->withRow(['a-very-long-path', 'small'])
+            ->withRow(['short', 'fits']);
+
+        // 23 authored (10 + 10 + 3 joint); a 16-cell budget shrinks both
+        // columns below their authored width, so the hint column takes the
+        // fitted local leg rather than padded().
+        $fit = $t->withMaxWidth(16);
+
+        $cutCell = null;
+        $completeCell = null;
+        foreach ($fit->buildLines() as $line) {
+            $cells = \explode(' │ ', $line);
+            if (\count($cells) !== 2) {
+                continue;
+            }
+            if (\str_contains($cells[1], 'small')) {
+                $cutCell = $cells[0];
+            } elseif (\str_contains($cells[1], 'fits')) {
+                $completeCell = $cells[0];
+            }
+        }
+
+        $this->assertNotNull($cutCell, 'the overflowing row must be painted');
+        $this->assertNotNull($completeCell, 'the fitting row must be painted');
+
+        // The overflowing value is cut at the fitted budget and the hint
+        // rides the last cell; the complete value never gains one.
+        $this->assertStringEndsWith(
+            TruncatedColumn::HINT,
+            $cutCell,
+            'a hint column shrunk by the fit door must still cut with its hint'
+        );
+        $this->assertStringNotContainsString(
+            TruncatedColumn::HINT,
+            $completeCell,
+            'a complete cell at the fitted budget never gains the hint'
+        );
+        $this->assertStringStartsWith('short', $completeCell);
+    }
+
     // ---- bulk doors (sugar-flexbox-STEP-07 / sugar-flexbox-010) ----------
 
     public function testWithColumnsAppendsTheWholeSetInOneDoor(): void
