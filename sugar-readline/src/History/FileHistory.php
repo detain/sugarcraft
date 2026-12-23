@@ -479,7 +479,7 @@ final class FileHistory extends InMemoryHistory
      * 'regular' when the fd is not a regular file, 'inode' when the path's
      * own lstat no longer names that inode, null when both hold. Extracted
      * from openVerified so the arms that must answer with a bool instead
-     * of a throw — the swap ladder's copy rung — honour the same identity
+     * of a throw — the swap ladder's copy rung — honor the same identity
      * law (finding 004).
      *
      * @param resource $fp
