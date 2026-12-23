@@ -335,7 +335,7 @@ final class Sidebar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     /**
      * Set the background color.
      */
-    public function withBgColor(?Color $color): static
+    public function withBackgroundColor(?Color $color): static
     {
         return $this->carried(new self(
             items: $this->items,
@@ -346,6 +346,25 @@ final class Sidebar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             bgColor: $color,
             collapsed: $this->collapsed,
         ));
+    }
+
+    /**
+     * Legacy spelling of {@see self::withBackgroundColor()}.
+     *
+     * @deprecated 2026-12-23 (sugar-dashboard-STEP-52, finding
+     *             sugar-dashboard-135) — the color-wither vocabulary is
+     *             one family in this package,
+     *             `withBackgroundColor()` and `withBorderColor()`;
+     *             `Bg` was the second name the same knob answered to, so
+     *             no chain spelled across the library. Same-behaviour
+     *             delegation, pinned by ColorWitherVocabularyTest and
+     *             removable one release after this lands. Docblock-only
+     *             notice, no runtime E_USER_DEPRECATED (the house in-lib
+     *             window precedent).
+     */
+    public function withBgColor(?Color $color): static
+    {
+        return $this->withBackgroundColor($color);
     }
 
     /**

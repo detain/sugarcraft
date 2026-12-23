@@ -56,7 +56,7 @@ final class CTA implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     public static function primary(string $label, string $description = ''): self
     {
         return self::new($label, $description)
-            ->withBgColor(Color::hex('#2563EB'))
+            ->withBackgroundColor(Color::hex('#2563EB'))
             ->withBorderColor(Color::hex('#1D4ED8'));
     }
 
@@ -66,7 +66,7 @@ final class CTA implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     public static function success(string $label, string $description = ''): self
     {
         return self::new($label, $description)
-            ->withBgColor(Color::hex('#059669'))
+            ->withBackgroundColor(Color::hex('#059669'))
             ->withBorderColor(Color::hex('#047857'));
     }
 
@@ -76,7 +76,7 @@ final class CTA implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     public static function danger(string $label, string $description = ''): self
     {
         return self::new($label, $description)
-            ->withBgColor(Color::hex('#DC2626'))
+            ->withBackgroundColor(Color::hex('#DC2626'))
             ->withBorderColor(Color::hex('#B91C1C'));
     }
 
@@ -251,7 +251,7 @@ final class CTA implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     /**
      * Set the background color.
      */
-    public function withBgColor(?Color $color): self
+    public function withBackgroundColor(?Color $color): self
     {
         return new self(
             label: $this->label,
@@ -263,6 +263,25 @@ final class CTA implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             style: $this->style,
             showArrow: $this->showArrow,
         );
+    }
+
+    /**
+     * Legacy spelling of {@see self::withBackgroundColor()}.
+     *
+     * @deprecated 2026-12-23 (sugar-dashboard-STEP-52, finding
+     *             sugar-dashboard-135) — the color-wither vocabulary is
+     *             one family in this package,
+     *             `withBackgroundColor()` and `withBorderColor()`;
+     *             `Bg` was the second name the same knob answered to, so
+     *             no chain spelled across the library. Same-behaviour
+     *             delegation, pinned by ColorWitherVocabularyTest and
+     *             removable one release after this lands. Docblock-only
+     *             notice, no runtime E_USER_DEPRECATED (the house in-lib
+     *             window precedent).
+     */
+    public function withBgColor(?Color $color): self
+    {
+        return $this->withBackgroundColor($color);
     }
 
     /**
