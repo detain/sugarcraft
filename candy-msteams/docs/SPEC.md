@@ -239,7 +239,8 @@ else's. Use it only where everybody who may write to the bot may read all of it.
 `steer` — the default: a mention while the turn runs piggybacks on it;
 `interrupt` — a mention while busy cancels then sends; `collect` — plain
 queued text coalesces behind the debounce gate (default window 500 ms, cap 20
-prompts); `queue` — it waits its turn.
+prompts), and a command keeps its place but goes alone; `queue` — it waits its
+turn.
 
 ## §9.3 — The one rule
 

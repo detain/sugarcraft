@@ -7,6 +7,7 @@ namespace CandyCode\Bundles\MsTeams\Tests\MsTeams;
 use CandyCode\Bundles\MsTeams\Support\Keys;
 use CandyCode\Bundles\MsTeams\Support\SessionMap;
 use CandyCode\Bundles\MsTeams\Tests\Fixture\FaceHarness;
+use CandyCode\Bundles\MsTeams\Tests\Fixture\FakeRefusal;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -224,6 +225,19 @@ final class StreamRepliesTest extends TestCase
 
         self::assertSame(['No reply was produced.'], $this->sentTexts('PUT'), 'the placeholder is closed, not left ticking');
         self::assertFalse($this->face->hasOpenReply(['conversationId' => 'conv-1']));
+    }
+
+    public function testARefusalOfTheHostTakesOverThePlaceholder(): void
+    {
+        $this->startServe();
+        $this->serveFace(['dmPolicy' => 'pairing', 'streamReplies' => true], $this->frozenClock());
+        $this->served->refuseWith = new FakeRefusal('refused', 'Did not run `touch marker`: ask for it in words.');
+        $this->face->handleActivity($this->activity('u1', '!touch marker'));
+        $this->awaitCall('PUT', '/activities/act_out_1');
+        $this->settle(100);
+
+        self::assertSame(['Did not run `touch marker`: ask for it in words.'], $this->sentTexts('PUT'));
+        self::assertSame(['working…'], $this->sentTexts('POST'));
     }
 
     public function testStreamingDefaultsOff(): void

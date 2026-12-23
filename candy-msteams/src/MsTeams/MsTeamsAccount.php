@@ -6,6 +6,7 @@ namespace CandyCode\Bundles\MsTeams\MsTeams;
 
 use CandyCode\Bundles\MsTeams\Bridge\ConversationRouter;
 use SugarCraft\Plugins\Bridge\ApprovalPrompt;
+use SugarCraft\Plugins\Bridge\CommandLine;
 use SugarCraft\Plugins\Host\AskExpiry;
 use CandyCode\Bundles\MsTeams\Bridge\PlatformFace;
 use CandyCode\Bundles\MsTeams\Bridge\StreamingFace;
@@ -478,7 +479,7 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
             return;
         }
 
-        $root = $this->threadRoot($activity, $conversationId, $isDm);
+        $root = CommandLine::is($text) ? null : $this->threadRoot($activity, $conversationId, $isDm);
         if ($root === null) {
             $this->dispatchPrompt($key, $ref, $conversationId, $isDm, $text, $isMention, $rawAttachments, $actor);
 
@@ -504,7 +505,8 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
      * The prompt goes out once its channel-level and thread-level context are in
      * place: the ambient window first, then the media path or a plain inbound. The
      * people quoted in that context are passed on beside the sender, because their
-     * words must not run with the sender's right to approve.
+     * words must not run with the sender's right to approve. A command goes out as it
+     * was typed, and what the others said waits for the next message to the model.
      *
      * @param array{serviceUrl?: string, conversationId?: string, activityId?: string, tenantId?: string} $ref
      * @param list<array<mixed>> $rawAttachments
@@ -513,7 +515,7 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
      */
     private function dispatchPrompt(string $key, array $ref, string $conversationId, bool $isDm, string $text, bool $isMention, array $rawAttachments, array $actor, array $quotedAuthors = []): void
     {
-        [$text, $ambientAuthors] = $this->withAmbientContext($conversationId, $isDm, $text);
+        [$text, $ambientAuthors] = CommandLine::is($text) ? [$text, []] : $this->withAmbientContext($conversationId, $isDm, $text);
         $quotedAuthors = [...$quotedAuthors, ...$ambientAuthors];
 
         if ($rawAttachments === []) {

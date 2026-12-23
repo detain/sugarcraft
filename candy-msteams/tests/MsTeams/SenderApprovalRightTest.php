@@ -91,6 +91,41 @@ final class SenderApprovalRightTest extends TestCase
         self::assertSame(['named', 'none'], $this->rights());
     }
 
+    /** With other people's words in front of it the host would hand it to the model. */
+    public function testACommandGoesOutAloneAndWhatOthersSaidWaitsForTheNextMessage(): void
+    {
+        $this->face(self::GROUP + ['ambient' => ['enabled' => true]]);
+        $this->face->handleActivity($this->activity('u2', 'a remark of the guest', 'groupChat'));
+        foreach (['!cat <env.txt', '/export'] as $i => $command) {
+            $this->face->handleActivity($this->mentioned('u1', $command));
+            $this->sends($i + 1);
+            self::assertSame($command, $this->served->seenText);
+        }
+        $this->face->handleActivity($this->mentioned('u1', 'and now'));
+        $this->sends(3);
+
+        self::assertStringContainsString('a remark of the guest', $this->served->seenText);
+        self::assertSame(['named', 'named', 'none'], $this->rights());
+    }
+
+    public function testACommandInAThreadGoesOutWithoutTheReplies(): void
+    {
+        $threadId = '19:chan@thread.tacv2;messageid=1700000000000';
+        $this->face(
+            ['groups' => [$threadId => ['policy' => 'allowlist', 'requireMention' => false]], 'threadContext' => ['enabled' => true]],
+            $this->graph([['id' => 'r1', 'createdDateTime' => '2026-01-01T00:00:00Z', 'from' => ['user' => ['id' => 'u2', 'displayName' => 'Peer']], 'body' => ['content' => 'an earlier reply']]]),
+        );
+        $activity = $this->activity('u1', '!ls', 'groupChat');
+        $activity['conversation']['id'] = $threadId;
+        $activity['replyToId'] = '1700000000000';
+        $activity['channelData'] = ['team' => ['id' => '19:team@thread.tacv2'], 'channel' => ['id' => '19:chan@thread.tacv2']];
+        $this->face->handleActivity($activity);
+        $this->sends(1);
+
+        self::assertSame('!ls', $this->served->seenText);
+        self::assertSame(['named'], $this->rights());
+    }
+
     public function testThreadRepliesOfAGuestInFrontOfTheMessageLowerTheRight(): void
     {
         $threadId = '19:chan@thread.tacv2;messageid=1700000000000';

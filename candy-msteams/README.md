@@ -449,7 +449,8 @@ A key nothing reads, at the top or inside a section or an account, is named once
 at start as `channels.msteams.unknown_setting` in the channel log, without its value.
 A message with other people's words in front of it (`ambient`, `threadContext`)
 carries the lowest right to approve among all of them; the bot's own thread
-replies count as nobody's.
+replies count as nobody's. A command (`!…` or `/…`) goes to the host alone and as
+it was typed, and what the others said waits for the next message.
 
 ### Environment overrides
 

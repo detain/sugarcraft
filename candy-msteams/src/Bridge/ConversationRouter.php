@@ -297,11 +297,11 @@ final class ConversationRouter extends ConversationRouterCore
         return $this->sendPromptOnWire($channel, $ref, $sessionId, $fenced, $delivery, $images, $documents, $approval)->then(
             null,
             function (\Throwable $error) use ($channel, $ref, $sessionId): void {
+                if ($this->saysWhatTheHostSaid($channel, $ref, $error, true)) {
+                    return;
+                }
                 if ($channel instanceof StreamingFace) {
                     $channel->abandonReply($ref);
-                }
-                if ($this->saysWhatTheHostSaid($channel, $ref, $error)) {
-                    return;
                 }
                 $this->log->warn('prompt_refused', ['session' => $sessionId, 'error' => $error->getMessage()]);
                 $this->deliver($channel, $ref, Lang::t('channels.msteams.prompt.refused'));
