@@ -28,13 +28,14 @@ in `docs/MATCHUPS.md`.
 9. [Allowed IDs: aadObjectId vs 29:… ids](#allowed-ids-aadobjectid-vs-29-ids)
 10. [Access, groups and mentions](#access-groups-and-mentions)
 11. [Pairing and approvers](#pairing-and-approvers)
-12. [Commands](#commands)
-13. [Streaming replies](#streaming-replies)
-14. [Proactive notify](#proactive-notify)
-15. [Local testing with a tunnel](#local-testing-with-a-tunnel)
-16. [Language](#language)
-17. [Settings reference](#settings-reference)
-18. [Troubleshooting](#troubleshooting)
+12. [Access control](#access-control)
+13. [Commands](#commands)
+14. [Streaming replies](#streaming-replies)
+15. [Proactive notify](#proactive-notify)
+16. [Local testing with a tunnel](#local-testing-with-a-tunnel)
+17. [Language](#language)
+18. [Settings reference](#settings-reference)
+19. [Troubleshooting](#troubleshooting)
 
 ## Requirements
 
@@ -234,7 +235,8 @@ is not consulted; only paired users pass.
 ## Access, groups and mentions
 
 - **Direct messages** follow `access.dmPolicy`: `pairing` (default), `allowlist`
-  (pairing store plus `access.allowFrom`), `open`, or `disabled`.
+  (pairing store plus `access.allowFrom`), `open`, `disabled`, or `directory`: everybody
+  whom [access control](#access-control) lets in, and nobody while that is off.
 - **Group chats and channels are blocked by default.** A conversation is
   served only when it has a `groups.rows.<conversationId>` row, or when
   `groups.groupPolicy` is `open`. The `conversationId` is the `conversation.id`
@@ -313,6 +315,18 @@ Latin, such as the Russian `как` or the Greek `και`.
 `/approve` follows the same rule, and an ask you have not
 been shown where you write is shown there first; send the line again to answer it.
 
+## Access control
+
+Everything above decides whom the bot answers. Whoever gets an answer can use everything the bot
+can. `authorization` changes that: the bot asks your own user directory about each person, and every
+message, command and click runs under the rights of whoever sent it.
+
+- [docs/ACCESS.md](docs/ACCESS.md): how to set it up, step by step
+- [docs/SECURITY.md](docs/SECURITY.md): what it doesn't protect against
+- [Access control for chat users](https://github.com/detain/sugarcraft/blob/master/sugar-plugins/docs/AUTHORIZATION.md): all settings
+
+It is off by default, and nothing changes while it is.
+
 ## Commands
 
 Typed as messages (a leading `@bot` mention is stripped first).
@@ -328,9 +342,13 @@ Typed as messages (a leading `@bot` mention is stripped first).
 | `/model [name]` | Runs the session's `/model` command. |
 | `/approve <askId> [once\|always\|deny]` | Answers a tool approval in chat. |
 | `/pair` | Pairing, approvers only. |
+| `/whoami` | Who the bot takes you for and what you may do. Only with [access control](#access-control). |
 
 In a group, commands follow the same door as prompts: the conversation must be
 served, and `requireMention` applies.
+
+With access control, everybody who is let in may use `/help`, `/whoami`, `/status` and `/stop`. The others need to
+be listed in one of the person's profiles.
 
 ## Streaming replies
 
@@ -386,7 +404,7 @@ checked by `tests/I18n/LangParityTest`.
 The group reveal notice, the approver pairing replies, the approval card and
 expiry text, the `[skipped: ...]` media notes and the refused-prompt notice are
 catalog keys too. `tests/I18n/UserFacingLiteralGuardTest` keeps them there: it
-token-scans `MsTeamsAccount.php` and `ConversationRouter.php` and fails on a
+token-scans `MsTeamsAccount.php`, `ConversationRouter.php` and `AccessDoor.php` and fails on a
 prose literal that is not inside a `->log->` call, the `NoSessionIdException`
 constructor, or the `RuntimeException` rejection of `deliver` and
 `notifyConversation` in `MsTeamsAccount.php` (host-facing, never shown in chat).
@@ -414,7 +432,7 @@ group, grepping only the core misses `ttlMinutes`.
 | Key | Default | Notes |
 | --- | --- | --- |
 | `enabled` | `false` | Must be exactly `true`. |
-| `access.dmPolicy` | `pairing` | `pairing`, `allowlist`, `open`, `disabled`. |
+| `access.dmPolicy` | `pairing` | `pairing`, `allowlist`, `open`, `disabled`, `directory` (whom access control lets in; nobody while it is off). |
 | `access.dmScope` | `per-peer` | `main`, `per-peer`, `per-channel-peer`, `per-account-channel-peer`. With `main` all DM senders share one session, and a late answer or an approval goes to whoever wrote last: only for people who may read all of it. |
 | `access.allowFrom` | `[]` | Ids allowed in DMs (see above). |
 | `access.allowBots` | `mentions` | Strings, matched exactly: `"mentions"`, `"true"`, `"false"`. A JSON boolean is not read — `true` arrives as `"1"` and refuses all bots. |
@@ -439,13 +457,14 @@ group, grepping only the core misses `ttlMinutes`.
 | `approvals.approvers` | `[]` | Who may answer approvals and pairings. Empty: anyone may answer approve-once or deny; `always` needs a named approver; nobody can approve a pairing. |
 | `approvals.ttlMinutes` | `30` | Clamped to the core's ask expiry. |
 | `approvals.sessionFilter` / `agentFilter` | empty | Regex doors on which asks are presented. |
+| `authorization` | off | Access control: `enabled`, `authorizer`, `identity`, `cacheSeconds`, `onRefused`, `rooms`, `profiles`, `defaultProfile`, `assign`. See [Access control for chat users](https://github.com/detain/sugarcraft/blob/master/sugar-plugins/docs/AUTHORIZATION.md). An error in it keeps the channel from starting, also while `enabled` is `false`. |
 | `queue.mode` | `steer` | `steer`, `interrupt`, `collect`, `queue`. |
 | `queue.debounceMs` / `queue.maxPending` | `500` / `20` | For `collect`. |
 | `transport.webhookPath` | `/api/messages` | Under `/channels/msteams`. |
 | `transport.authBaseUrl` | `https://login.microsoftonline.com` | Override needs https, or loopback with the opt-in below. |
 | `transport.jwksUrl` | `https://login.botframework.com/v1/.well-known/keys` | Override needs https, loopback with the opt-in, or `file:///`. |
 | `transport.insecureLoopbackProxy` | `false` | Allows `http://` for a loopback host only. |
-| `accounts.<name>` | none | Per-account overrides, written flat: `dmPolicy`, `allowFrom`, `groupPolicy`, `groups` (the rows themselves), `ambient`, … The approvers can't differ by account: `approvals.approvers` is one list for the whole channel. |
+| `accounts.<name>` | none | Per-account overrides, written flat: `dmPolicy`, `allowFrom`, `groupPolicy`, `groups` (the rows themselves), `ambient`, … The approvers can't differ by account: `approvals.approvers` is one list for the whole channel. `authorization` in an account keeps the channel from starting. |
 
 A key nothing reads, at the top or inside a section or an account, is named once
 at start as `channels.msteams.unknown_setting` in the channel log, without its value.

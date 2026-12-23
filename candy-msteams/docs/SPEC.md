@@ -154,6 +154,33 @@ A settings key nothing reads, at the top, in a section or in an account's row,
 is named once at start in the log (`channels.msteams.unknown_setting`), without
 its value.
 
+## §7.12 — Access control
+
+With `authorization.enabled`, who may do what comes from the operator's own directory
+(`SugarCraft\Plugins\Authorization`). The rules:
+
+- **One way in.** Every inbound activity of a person passes `AccessDoor` before anything of it is stored,
+  claimed, shown or sent: messages, commands, card answers in both shapes Teams may send them in. The
+  greeting on install is the one exception, and says nothing.
+- **One way out.** The router reaches the host only through `PeopleServeClient`, which makes a call for a
+  named speaker with a current allowed decision, or not at all. A host call added later that names nobody
+  is refused.
+- **Order.** Messages of a conversation are handled in the order they arrived, however long a lookup
+  takes. Card answers don't wait in that line. At most 20 messages wait for one conversation.
+- **Identity.** A person is the Entra object id of a signed activity plus what Teams answers about that
+  member. Missing fields, another object id or tenant, anonymous members and guests (unless allowed) are
+  refused. A display name decides nothing.
+- **No is the default.** Unknown, unclear, late and failed all refuse. The chat gets one sentence without a
+  reason, at most one per person, conversation and hour; the reason goes to the log.
+- **Rights end.** While a session works, everybody with rights in it is checked again every `cacheSeconds`.
+  Somebody refused, changed or not confirmed loses what runs for them, and the chat is told.
+- **No start without it.** Wrong settings, an unusable authorizer, a ties file that others can write, a host that can't hold a session to a
+  person's rights, or `dmScope: main` keep the channel from starting.
+- The approver roster (`approvals.approvers`) and `access.allowBots` have no say then. Quoted chat (§6.4)
+  carries only people with a current allowed answer, under the name the directory has for them.
+
+With it off, none of this runs.
+
 ## §8 — The Teams transport
 
 The `sugarcraft/candy-msteams` channel root: Microsoft Teams dialogs over Bot

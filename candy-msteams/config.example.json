@@ -28,6 +28,9 @@
         "enabled": true,
         "approvers": []
     },
+    "authorization": {
+        "enabled": false
+    },
     "queue": {
         "mode": "steer",
         "debounceMs": 500,
