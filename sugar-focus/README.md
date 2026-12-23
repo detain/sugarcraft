@@ -98,9 +98,10 @@ $style = $ring->isFocused('sidebar') && $ring->isEnabled('sidebar')
 The `isEnabled()` conjunct matters: focus can legally park on a disabled
 region, so `isFocused()` alone can paint an accent border on a dimmed panel —
 `if ($ring->isParked())` names that whole-ring state in one call.
-The same parked state must stay inert in key routing: a consumer dispatching
-shortcuts off `current()` checks `isEnabled()` there too, not only at paint
-time.
+The same parked state must stay inert in key routing: dispatch shortcuts with
+`FocusKeymap::actionForRing()` (see *Keymaps per region* below), which checks
+the wall for you, rather than hand-feeding `current()` to `actionFor()` and
+remembering `isEnabled()` at each call site.
 
 Pair the paint with a non-color cue. An accent border is invisible to users
 who cannot distinguish the hue, so `examples/focus-ring.php` prints a text
