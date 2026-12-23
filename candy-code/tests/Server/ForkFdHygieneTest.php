@@ -187,7 +187,8 @@ final class ForkFdHygieneTest extends TestCase
     /**
      * Storing takes a lock the parent waits for without a limit, and a child
      * can be stopped or killed at any moment of it. In a PHP of its own,
-     * which has OPcache on whatever this one has.
+     * which has OPcache on whatever this one has; its JIT is off, since PHP
+     * prints a warning for it beside a coverage driver.
      */
     public function testAForkedChildStoresNothingInTheOpcacheItShares(): void
     {
@@ -213,7 +214,7 @@ final class ForkFdHygieneTest extends TestCase
             foreach (["raw", "ours", "task"] as $name) { echo $name, opcache_is_script_cached("$dir/$name.php") ? " shared\n" : " alone\n"; }
             echo "parent ", ini_get("opcache.enable"), "\n";
         ');
-        \exec(HostProc::sh('timeout -s KILL 30 ' . \escapeshellarg(\PHP_BINARY) . ' -d opcache.enable=1 -d opcache.enable_cli=1 -d opcache.file_cache_only=0 -d opcache.restrict_api= ' . \escapeshellarg($dir . '/main.php') . ' 2>&1'), $lines);
+        \exec(HostProc::sh('timeout -s KILL 30 ' . \escapeshellarg(\PHP_BINARY) . ' -d opcache.enable=1 -d opcache.enable_cli=1 -d opcache.file_cache_only=0 -d opcache.restrict_api= -d opcache.jit_buffer_size=0 ' . \escapeshellarg($dir . '/main.php') . ' 2>&1'), $lines);
         ProtocolFixture::removeTree($dir);
 
         self::assertSame(['raw shared', 'ours alone', 'task alone', 'parent 1'], $lines);
