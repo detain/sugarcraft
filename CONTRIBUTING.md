@@ -133,7 +133,7 @@ from the lock and silently ignore the injection — it only warns.
 - Scripted-input event tests for runtime models — feed a sequence of
   `Msg`s, assert on `view()` output.
 - New features need new tests; new bug fixes need a regression test.
-- **candy-code-web (Node side)**: `cd candy-code-web && npm ci && npm run lint && npm run typecheck && npm test`, and run `npm audit --omit=dev --audit-level=critical` before pushing — that is the leg `.github/workflows/web.yml` enforces (its comment records why the threshold is not `high` today).
+- **candy-code-web (Node side)**: `cd candy-code-web && npm ci && npm run lint && npm run typecheck && npm test`, and run both audit legs `.github/workflows/web.yml` enforces before pushing — `npm audit --omit=dev --audit-level=high` on the production tree and `npm audit --audit-level=critical` on the full tree, dev chain included, since it executes during the build that produces the committed `dist/` (the workflow comment records why the two scopes carry different thresholds).
 
 ## Pull requests
 
