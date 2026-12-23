@@ -470,6 +470,28 @@ final class ConversationRouterCoreTest extends TestCase
         $this->assertSame(1, $this->timesTold());
     }
 
+    /** An open roster lets everybody answer, but somebody has to be there; a blank entry names nobody. */
+    public function testAnAnswerWithoutAPersonIsNobodysOnAnyRoster(): void
+    {
+        foreach ([[], ['u1'], ['', 'text-fallback']] as $approvers) {
+            $this->build(1000, ['approvals' => ['approvers' => $approvers]]);
+            $this->bindWithPrompt();
+            $this->emitDurable('permission.requested', 2, ['askId' => 'a1']);
+            $nonce = $this->face->approvals[0]['nonce'];
+
+            foreach (['once', 'always', 'reject'] as $verdict) {
+                foreach ([[], ['userId' => ''], ['name' => 'Jane']] as $actor) {
+                    $this->router->answerApproval('s1', 'a1', $verdict, $actor, $nonce, self::KEY, 'button', self::REF);
+                    $this->router->answerByAskId('a1', $verdict, $actor, $nonce, self::KEY, 'button', self::REF);
+                }
+                $this->router->runCommand('fake', self::KEY, self::REF, ['name' => 'approve', 'args' => ['a1', $verdict]]);
+            }
+
+            $this->assertSame([], $this->serve->permissionAnswers, \implode(',', $approvers));
+            $this->assertSame(1, $this->timesTold());
+        }
+    }
+
     private function timesTold(): int
     {
         return \count(\array_keys($this->face->delivered, '[approval.not_yours]', true));

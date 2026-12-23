@@ -726,6 +726,25 @@ final class ChannelBridgeWitnessTest extends TestCase
         self::assertSame(['channel-bridge: not connected (permission.respond)'], $this->warnedEvents('approval_answer_failed'), 'the approver can still answer');
     }
 
+    /** An open roster lets everybody answer, but somebody has to be there; a blank entry names nobody. */
+    public function testAnAnswerWithoutAPersonIsNobodysOnAnyRoster(): void
+    {
+        $there = ['channelId' => 'c-2'];
+        $dropped = 0;
+        foreach ([[], ['u-1'], ['', 'text-fallback']] as $approvers) {
+            [$bridge, $channel] = $this->witnessApproverBridge(approvers: $approvers);
+
+            $bridge->answerApproval('s-1', 'ask-1', 'once', [], 'witness', $there);
+            $bridge->answerByAskId('ask-1', 'reject', ['userId' => '', 'name' => 'Jane'], 'witness', $there);
+            $bridge->runCommand('witness', 'witness:default:c-2', $there, ['name' => 'approve', 'args' => ['ask-1', 'once']]);
+
+            self::assertCount($dropped += 3, $this->warnedEvents('approval_by_non_approver'), \implode(',', $approvers));
+            self::assertSame([[$there, self::NOT_YOURS]], $channel->delivered);
+        }
+        self::assertSame([], $this->warnedEvents('approval_answer_failed'), 'the serve hears of none of it');
+        self::assertSame([], $this->warnedEvents('approval_refuse_failed'));
+    }
+
     public function testAPersonWhoIsNoApproverIsToldWhereTheAskStandsWhenTheirOwnPlaceIsUnknown(): void
     {
         [$bridge, $channel] = $this->witnessApproverBridge();
@@ -859,17 +878,18 @@ final class ChannelBridgeWitnessTest extends TestCase
     private const NOT_YOURS = '⛔ This approval is not yours to answer. It stays open for an approver.';
 
     /**
-     * The close-seam bridge with u-1 as its approver and one open ask.
+     * The close-seam bridge with its approvers and one open ask.
      *
      * @param list<string> $platforms names the channel answers to
+     * @param list<string> $approvers
      *
      * @return array{0: Bridge, 1: BridgeLifecycleWitnessChannel}
      */
-    private function witnessApproverBridge(array $platforms = ['witness']): array
+    private function witnessApproverBridge(array $platforms = ['witness'], array $approvers = ['u-1']): array
     {
         [$bridge, $channel] = $this->witnessLifecycleBridge();
         (new \ReflectionProperty(Bridge::class, 'channels'))->setValue($bridge, \array_fill_keys($platforms, $channel));
-        (new \ReflectionProperty(Bridge::class, 'policy'))->setValue($bridge, ['approvers' => ['u-1']]);
+        (new \ReflectionProperty(Bridge::class, 'policy'))->setValue($bridge, ['approvers' => $approvers]);
         $this->seedRouting($bridge, 's-1', 'ask-1');
 
         return [$bridge, $channel];

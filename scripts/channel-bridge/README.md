@@ -110,7 +110,8 @@ tunnel. Discord needs no inbound port at all (outbound WSS only).
   `CANDY_CODE_SERVER_TOKEN`; treat both as root-equivalent. Set
   `policy.approvers` to bind who may answer approval asks over channels. With
   approvers named, an answer from anyone else is ignored: the ask stays open,
-  and that person is told once that it is not theirs.
+  and that person is told once that it is not theirs. An answer that carries no
+  user id is ignored the same way, with or without approvers named.
 
 ## What the bridge does with your words
 

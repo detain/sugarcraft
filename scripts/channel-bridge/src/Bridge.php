@@ -176,7 +176,7 @@ final class Bridge
 
                     return;
                 }
-                $this->answerApproval($sessionId, $askId, $verdict, $ref['__actor'] ?? ['userId' => 'text-fallback'], $platform, $ref);
+                $this->answerApproval($sessionId, $askId, $verdict, (array) ($ref['__actor'] ?? []), $platform, $ref);
                 break;
             case 'queue':
                 $text = \implode(' ', $args);
@@ -435,7 +435,8 @@ final class Bridge
     }
 
     /**
-     * Whether this answer comes from outside the configured approvers and is dropped.
+     * Whether this answer comes from outside the configured approvers, or from a person without
+     * an id, and is dropped.
      *
      * It must not reach the serve as a refusal: that would let anybody in the channel end the turn
      * an approver is about to allow. The person is told once per ask, where they answered.
@@ -447,7 +448,8 @@ final class Bridge
     {
         $approvers = \array_map('strval', (array) ($this->policy['approvers'] ?? []));
         $userId = (string) ($actor['userId'] ?? '');
-        if ($approvers === [] || \in_array($userId, $approvers, true)) {
+        // Somebody the platform did not name is nobody's approver, on an open roster either.
+        if ($userId !== '' && ($approvers === [] || \in_array($userId, $approvers, true))) {
             return false;
         }
         $this->log->warn('approval_by_non_approver', ['ask' => $askId]);

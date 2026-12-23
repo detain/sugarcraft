@@ -242,7 +242,8 @@ permission prompts and to approve pairing codes.
   configured approver"). This too announces itself once at boot.
 - **Configured roster**: only the listed users can answer. An answer by anyone
   else is ignored: the request stays open for an approver, and the person is
-  told once that it is not theirs to answer.
+  told once that it is not theirs to answer. An answer without a user id is
+  ignored the same way, in every posture.
 
 Every answer, from a button or from a text command, must carry the per-ask
 nonce minted at presentation and must arrive in the conversation the ask was
