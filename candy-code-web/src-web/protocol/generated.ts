@@ -2302,7 +2302,7 @@ export interface Methods {
       status: "draft" | "pending" | "running" | "paused" | "orphaned" | "resuming" | "completed" | "failed" | "cancelled" | "skipped"
     }
   }
-  /** Resume a paused workflow run in a session. */
+  /** Go on with a workflow run of a session that was stopped or failed. */
   "workflow.resume": {
     params: {
       sessionId: SessionId
@@ -2358,6 +2358,8 @@ export interface Methods {
         bgId?: string
         /** Whether `workflow.pause` can reach it now. */
         pausable?: boolean
+        /** Whether `workflow.resume` can go on with it: it was stopped or failed, and left a record; absent otherwise. */
+        resumable?: boolean
         /** How many optional stages a completed run went on without; absent when none failed. */
         optionalFailed?: number
         report?: string
