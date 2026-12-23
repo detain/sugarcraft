@@ -250,6 +250,16 @@ final class DescriptorSinkArgumentCensusTest extends TestCase
             'CORRECT. claim()\'s `int $fd` parameter, handed straight to TIOCSCTTY.',
         ],
 
+        // Rostered 2026-12-23 via rl78: sugar-pty-STEP-01's cure (3a7e839583)
+        // added the TIOCGPGRP foreground-process-group probe. The census walks
+        // every library's src/, so the new site needs its own judgement.
+        'sugar-pty/src/TerminationPolicy.php::->ioctl($fd)' => [
+            DescriptorSinkScanner::VARIABLE,
+            'CORRECT. The session master fd handed to the libc ioctl as the TIOCGPGRP '
+            . 'query target — a genuine descriptor, the same $fd the surrounding gone-probe '
+            . 'path already uses for reads. Rostered with the STEP-01 landing.',
+        ],
+
         // sugar-pty/PosixMasterPty. `$this->fd` is the promoted `int $fd`
         // constructor parameter; `$this->anchorSlaveFd` is set only by
         // attachAnchorSlaveFd(int $fd) and initialised to the -1 sentinel.
