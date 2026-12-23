@@ -160,15 +160,21 @@ abstract class ConversationRouterCore
      * dispatching anything that is not idempotent (commands), since inbound()
      * only claims prompts.
      */
-    public function claimInbound(string $platform, string $inboundId): bool
+    public function claimInbound(string $platform, string $account, string $inboundId): bool
     {
-        return $this->map->claimInbound($platform, $inboundId);
+        return $this->map->claimInbound($platform, self::claimId($account, $inboundId));
     }
 
     /** Release the crash window: the claimed inbound reached its dispatch stage (043). */
-    public function confirmInbound(string $platform, string $inboundId): void
+    public function confirmInbound(string $platform, string $account, string $inboundId): void
     {
-        $this->map->confirmInbound($platform, $inboundId);
+        $this->map->confirmInbound($platform, self::claimId($account, $inboundId));
+    }
+
+    /** Two accounts in one room each get the message, under the same id, and each answers for itself. */
+    private static function claimId(string $account, string $inboundId): string
+    {
+        return $account . ':' . $inboundId;
     }
 
     /** (042) an archived thread releases its binding so the sidecar stops growing monotonically. */
@@ -188,7 +194,8 @@ abstract class ConversationRouterCore
      */
     public function inbound(string $platform, string $key, array $ref, string $text, bool $isMention, ?string $inboundId = null, array $images = [], array $documents = [], array $actor = [], array $quotedAuthors = []): void
     {
-        if ($inboundId !== null && !$this->map->claimInbound($platform, $inboundId)) {
+        $account = ConversationKey::parse($key)['account'];
+        if ($inboundId !== null && !$this->claimInbound($platform, $account, $inboundId)) {
             $this->log->debug('inbound_duplicate', ['platform' => $platform]);
 
             return;
@@ -205,10 +212,10 @@ abstract class ConversationRouterCore
             ...\array_map(fn (string $author): ApprovalRight => $this->approvalRight($author), $quotedAuthors),
         );
 
-        $this->sessionFor($key, $ref)->then(function (string $sessionId) use ($platform, $key, $ref, $text, $isMention, $channel, $images, $documents, $inboundId, $approval): void {
+        $this->sessionFor($key, $ref)->then(function (string $sessionId) use ($platform, $account, $key, $ref, $text, $isMention, $channel, $images, $documents, $inboundId, $approval): void {
             $confirmFirst = $this->confirmsInboundFirst();
             if ($confirmFirst && $inboundId !== null) {
-                $this->map->confirmInbound($platform, $inboundId);
+                $this->confirmInbound($platform, $account, $inboundId);
             }
             $this->map->rememberConversation($sessionId, $key, $ref);
             $this->dispatch($channel, $ref, $sessionId, $key, $text, $isMention, $images, $documents, $approval);
@@ -216,7 +223,7 @@ abstract class ConversationRouterCore
             // dispatch synchronously reached the queue/prompt stage, so a
             // later redelivery must suppress even across restarts.
             if (!$confirmFirst && $inboundId !== null) {
-                $this->map->confirmInbound($platform, $inboundId);
+                $this->confirmInbound($platform, $account, $inboundId);
             }
         }, fn (\Throwable $e) => $this->failWith($channel, $ref, $this->t('session.could_not_open', ['error' => $this->failureReason($e)])));
     }

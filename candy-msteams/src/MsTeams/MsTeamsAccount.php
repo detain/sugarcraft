@@ -359,7 +359,7 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
 
             return;
         }
-        if (!$this->router->claimInbound('msteams', $inboundId)) {
+        if (!$this->router->claimInbound('msteams', $this->account, $inboundId)) {
             $this->log->debug('msteams_activity_duplicate', ['type' => $type]);
 
             return;

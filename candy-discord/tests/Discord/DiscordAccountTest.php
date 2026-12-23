@@ -460,6 +460,29 @@ final class DiscordAccountTest extends TestCase
         self::assertCount(1, $answers, 'the replayed /stop must not answer twice');
     }
 
+    /** Two bots in one channel get the message under the same id, and each serves its own account. */
+    public function testEachAccountOnTheRouterAnswersTheSameMessageOnce(): void
+    {
+        $this->buildFace(['dmPolicy' => 'open']);
+        $read = fn (string $name): mixed => (new \ReflectionProperty(DiscordAccount::class, $name))->getValue($this->face);
+        $router = $read('router');
+        $first = $this->face;
+        $second = new DiscordAccount('second', $read('rest'), $this->faceGateway, $router, ['dmPolicy' => 'open'], Log::silent(), $this->pairing, new TextSafety(), $this->loop);
+        $router->addChannel($second, 'second');
+
+        foreach (['/stop' => 'Nothing is running here.', 'hello' => 'Could not open a session'] as $text => $answer) {
+            foreach ([$first, $second, $first, $second] as $this->face) {
+                $this->intake(self::dmMessage('u1', $text));
+            }
+            $answers = fn (): int => \count(\array_filter($this->api->calls, static fn (array $c): bool => \str_contains((string) ($c['body']['content'] ?? ''), $answer)));
+            $this->settled(1000, static fn (): bool => $answers() >= 2);
+            $this->settle(100);
+            self::assertSame(2, $answers(), $text);
+        }
+        $second->cancelAllTimers();
+        $this->face = $first;
+    }
+
     /** The names are what the sender typed, and Discord refuses a message over 2000 characters. */
     public function testTheNoticeAboutSkippedFilesIsLiteralAndFits(): void
     {
@@ -669,7 +692,7 @@ final class DiscordAccountTest extends TestCase
         self::assertStringContainsString('Something went wrong while preparing the attachments', (string) $reply['body']['content']);
         self::assertSame(1, $this->api->callsTo('/messages'), 'the error reply is the only message — no half-built media prompt was dispatched');
         $ledger = new \PDO('sqlite:' . $this->tempDir . '/sessions.db');
-        $state = $ledger->query("SELECT state FROM seen_inbound WHERE platform = 'discord' AND inbound_id = 'm1'")->fetchColumn();
+        $state = $ledger->query("SELECT state FROM seen_inbound WHERE platform = 'discord' AND inbound_id = 'default:m1'")->fetchColumn();
         self::assertSame('confirmed', (string) $state, 'the claim must not strand pending once the failure has been answered');
     }
 

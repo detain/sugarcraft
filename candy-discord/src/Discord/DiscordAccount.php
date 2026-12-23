@@ -397,21 +397,21 @@ final class DiscordAccount implements PlatformFace
         if ($command !== null) {
             // A RESUME replays MESSAGE_CREATE and a command is not idempotent
             // (/new mints a session). Prompts are deduped by the router's inbound().
-            if ($inboundId !== '' && !$this->router->claimInbound('discord', $inboundId)) {
+            if ($inboundId !== '' && !$this->router->claimInbound('discord', $this->account, $inboundId)) {
                 $this->log->debug('discord_command_duplicate');
 
                 return;
             }
             if ($command['name'] === 'pair') {
                 $this->handlePairCommand($ref, (array) $command['args'], $authorId, $isDm, null);
-                $this->router->confirmInbound('discord', $inboundId);
+                $this->router->confirmInbound('discord', $this->account, $inboundId);
 
                 return;
             }
             $this->router->runCommand('discord', $key, $ref + ['__actor' => $actor], $command);
             // (043) the command reached its handler — the enqueue-equivalent
             // moment — so the claim confirms and a replay must not re-run it.
-            $this->router->confirmInbound('discord', $inboundId);
+            $this->router->confirmInbound('discord', $this->account, $inboundId);
 
             return;
         }
@@ -664,7 +664,7 @@ final class DiscordAccount implements PlatformFace
                     // The claim (if one landed) must not strand pending:
                     // the user is being answered below, so confirm once
                     // and a RESUME replay is honestly suppressed.
-                    $this->router->confirmInbound('discord', $inboundId);
+                    $this->router->confirmInbound('discord', $this->account, $inboundId);
                 } catch (\Throwable $inner) {
                     $this->log->warn('discord_media_confirm_failed', ['error' => $inner->getMessage()]);
                 }

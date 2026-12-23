@@ -782,6 +782,23 @@ final class MsTeamsAccountTest extends TestCase
         $router->addChannel($this->face, 'default');
     }
 
+    /** Two bots in one conversation get the activity under the same id, and each serves its own account. */
+    public function testEachAccountOnTheRouterAnswersTheSameActivityOnce(): void
+    {
+        $this->buildFace(['dmPolicy' => 'open']);
+        $read = fn (string $name): mixed => (new \ReflectionProperty(MsTeamsAccount::class, $name))->getValue($this->face);
+        $router = $read('router');
+        $second = new MsTeamsAccount('second', self::APP_ID, $read('rest'), $router, ['dmPolicy' => 'open'], Log::silent(), $this->pairing, $this->safety, $this->loop);
+        $router->addChannel($second, 'second');
+
+        foreach ([$this->face, $second, $this->face, $second] as $face) {
+            $face->handleActivity($this->activity('u1', '/stop'));
+        }
+        $this->settle();
+
+        self::assertSame(['Nothing is running here.', 'Nothing is running here.'], $this->postedTexts());
+    }
+
     /** A face wired to a real FakeServe bridge, with u1 paired. */
     private function serveFace(array $cfg = ['dmPolicy' => 'pairing']): void
     {

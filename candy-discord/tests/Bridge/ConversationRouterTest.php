@@ -703,7 +703,7 @@ final class ConversationRouterTest extends TestCase
         $before = $this->serve->sendSeen;
         $this->inboundDm('crash-window hello', false, 'm-cf-1');
         self::assertSame($before + 1, $this->serve->sendSeen, 'the prompt was enqueued');
-        self::assertSame('confirmed', $this->map->inboundState('discord', 'm-cf-1'));
+        self::assertSame('confirmed', $this->map->inboundState('discord', 'default:m-cf-1'));
     }
 
     public function testALiveDuplicateOfTheSameMessageIdIsSuppressedAndLogged(): void

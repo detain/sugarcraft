@@ -733,9 +733,10 @@ final class ConversationRouterCoreTest extends TestCase
     {
         $this->build();
 
-        $this->assertTrue($this->router->claimInbound('fake', 'm1'));
-        $this->assertFalse($this->router->claimInbound('fake', 'm1'));
-        $this->assertTrue($this->router->claimInbound('fake', 'm2'));
+        $this->assertTrue($this->router->claimInbound('fake', 'acc', 'm1'));
+        $this->assertFalse($this->router->claimInbound('fake', 'acc', 'm1'));
+        $this->assertTrue($this->router->claimInbound('fake', 'acc', 'm2'));
+        $this->assertTrue($this->router->claimInbound('fake', 'other', 'm1'), 'another account in the same room answers for itself');
     }
 
     public function testConfirmInboundForwardsToTheStore(): void
@@ -743,7 +744,7 @@ final class ConversationRouterCoreTest extends TestCase
         $this->build();
         $this->store->ops = [];
 
-        $this->router->confirmInbound('fake', 'm1');
+        $this->router->confirmInbound('fake', 'acc', 'm1');
 
         $this->assertSame(['confirm'], $this->store->ops);
     }
