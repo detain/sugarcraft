@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Host;
 
+use SugarCraft\Code\Context\PromptFence;
 use SugarCraft\Plugins\Authorization\Principal;
 
 /**
@@ -45,9 +46,9 @@ final class SenderLine
         return preg_replace(self::LINE, '', $content) ?? $content;
     }
 
-    /** Nothing in a name closes the brackets it stands in, or passes for the account behind it. */
-    private static function plain(string $name): string
+    /** Nothing in a name closes the brackets it stands in, passes for the account behind it, or opens a tag the host speaks in. */
+    public static function plain(string $name): string
     {
-        return trim((string) preg_replace('/[\s\p{C}()\[\]［］【】〔〕⟦⟧（）]+/u', ' ', mb_scrub($name, 'UTF-8'))) ?: '?';
+        return PromptFence::escape(trim((string) preg_replace('/[\s\p{C}()\[\]［］【】〔〕⟦⟧（）]+/u', ' ', mb_scrub($name, 'UTF-8'))) ?: '?');
     }
 }

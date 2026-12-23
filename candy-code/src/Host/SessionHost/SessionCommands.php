@@ -8,7 +8,6 @@ use SugarCraft\Code\Config\Settings\SettingsWriter;
 use SugarCraft\Code\Host\ChatApproval;
 use SugarCraft\Code\Host\ChatCommandPolicy;
 use SugarCraft\Code\Host\ChatReply;
-use SugarCraft\Code\Host\ChatRow;
 use SugarCraft\Code\Host\ChatTextJudge;
 use SugarCraft\Code\Host\ChatTextRefused;
 use SugarCraft\Code\Host\CompactionService;
@@ -447,7 +446,7 @@ trait SessionCommands
             }
         }
 
-        $rows = array_map(fn (Message $row): Message => $this->saidRow(ChatRow::kept($row, $approval), $authorizationId), $result->rows);
+        $rows = array_map(fn (Message $row): Message => $this->keptRow($row, $approval, $authorizationId), $result->rows);
         $this->history = [...$this->history, ...$rows];
         if (GoalState::activeIn($result->rows) !== null) {
             $this->access->pursueFor($authorizationId);

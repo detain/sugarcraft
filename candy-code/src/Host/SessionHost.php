@@ -1475,7 +1475,7 @@ final class SessionHost
             if (!$msg instanceof BangShellResultMsg || $generation !== $this->generation) {
                 return;
             }
-            $this->history[] = $this->saidRow(ChatRow::kept($msg->message, $options->approval), $options->authorizationId);
+            $this->history[] = $this->keptRow($msg->message, $options->approval, $options->authorizationId);
             $this->turn = null;
             $this->save();
             // Without the line for the model: the chat shows this to everybody.

@@ -14,6 +14,7 @@ use SugarCraft\Code\Commands\BangShell;
 use SugarCraft\Code\Context\HarnessRow;
 use SugarCraft\Code\Host\AccessRefusal;
 use SugarCraft\Code\Host\ChatApproval;
+use SugarCraft\Code\Host\ChatRow;
 use SugarCraft\Code\Host\QueuedSubmission;
 use SugarCraft\Code\Host\SenderLine;
 use SugarCraft\Code\Host\SessionAccess;
@@ -60,7 +61,7 @@ trait SessionPeople
             $this->appendNotice(Lang::t('host.access.taken_over'));
         } elseif ($before !== null && $now->differsFrom($before) && $this->access->runsFor($this->turn, $before)) {
             $this->cancel();
-            $this->appendNotice(Lang::t('host.access.changed', ['name' => $principal->label]));
+            $this->appendNotice(Lang::t('host.access.changed', ['name' => SenderLine::plain($principal->label)]));
             $this->releaseQueue();
         }
 
@@ -80,6 +81,16 @@ trait SessionPeople
         $person = $this->access->person($authorizationId);
 
         return $person === null ? $text : SenderLine::over($person->principal, $text);
+    }
+
+    /**
+     * A row the host makes of what somebody sent, as the history keeps it:
+     * escaped where it came from a chat, as all does in a guarded session,
+     * whatever $approval was given with it.
+     */
+    private function keptRow(Message $row, ?ChatApproval $approval, ?string $authorizationId): Message
+    {
+        return $this->saidRow(ChatRow::kept($row, $approval ?? ($this->access->isGuarded() ? ChatApproval::None : null)), $authorizationId);
     }
 
     /** {@see said()} for a row, unless it is not a person's or the model never reads it. */

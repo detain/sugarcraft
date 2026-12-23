@@ -378,6 +378,7 @@ candy-code/tests/Sessions/BackgroundWorkflowRunnerTest.php	3.000	11
 candy-code/tests/Server/HostRunsMethodsTest.php	3.000	15
 candy-code/tests/Protocol/ClientSightWalkTest.php	3.000	12
 tests/Host/GuardedSessionCommandsTest.php	3.000	27
+tests/Host/SenderLineTest.php	3.000	17
 candy-code/tests/Tools/Script/ScriptRunnerTest.php	2.996	20
 candy-code/tests/Sessions/BackgroundSupervisorTest.php	2.993	35
 candy-code/tests/Channels/MsTeamsBundleWeldTest.php	2.993	3
@@ -511,7 +512,6 @@ candy-code/tests/Agents/AgentWorkerPoolInlineBudgetTest.php	2.007	5
 candy-code/tests/Backend/BackendSignatureNullabilityTest.php	2.003	37
 candy-code/tests/Agents/TaskToolForkContextTest.php	2.000	10
 candy-code/tests/Protocol/ClientSightTest.php	2.000	6
-tests/Host/SenderLineTest.php	2.000	12
 candy-code/tests/Sessions/ForkCarriesHistoryTest.php	1.989	8
 candy-code/tests/Protocol/MediaMethodsTest.php	1.986	17
 candy-code/tests/Support/OneSidedHomeSandboxTest.php	1.986	5
