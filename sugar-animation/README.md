@@ -193,12 +193,18 @@ use SugarCraft\Animation\GifEncoder;
 use SugarCraft\Animation\GifFrame;
 
 $gif = GifEncoder::new()
-    ->withLoops(0)                                  // 0 = forever, 1 = play once (omits NETSCAPE), n = n plays
+    ->withLoops(0)                                  // 0 = forever, 1 = play once (omits NETSCAPE), n = n plays (n <= 65535)
     ->encode([
         GifFrame::fromGdImage($canvas0, delayMs: 90), // bulk BMP raster read
         GifFrame::new(6, 4, $rowMajorRgb24, 90),      // or feed flat pixels, no GD needed
     ]);
 ```
+
+The encoder's numeric doors sit inside the format's 16-bit fields:
+`GifEncoder::withLoops()` refuses a count above 65535 (65536 used to wrap to
+0 — the INFINITE spelling, silently inverting a finite request), and
+`GifFrame::new()` refuses a side above 65535 px; both fail loud at the door
+instead of shipping a corrupt-but-decodable file.
 
 Per-frame transparency is intentionally not emitted (every GCE says
 "opaque"), mirroring the lineage; alpha is stripped at the frame door.
@@ -234,8 +240,8 @@ The caps — 256 frames, a 2,000,000-pixel logical screen, a 100,000-cell output
 | `ArtLibrary`      | Catalog of a directory of depth/skinny/animated `logo-*.ansi` variants; `pick($slug, $depth)` resolves a slug at a depth tag through the kind/depth cascade described under Terminal support, `pickFitting($slug, $depth, $maxW, $maxH)` walks that same cascade keeping only rungs that paint inside the box, and `withManifest($jsonlPath)` attaches `logos.jsonl` enrichment to a copy (`mergeManifest()` is its `@deprecated` in-place alias). A null out of any of them means the slug/catalog is missing, never the depth — the cascade is total; see Miss polarity under ANSI art playback. |
 | `LibraryEntry`    | One catalogued variant as `entries()` hands it out: `slug`, `path`, `depth`, `animated`, `skinny` and the file name's own `width`/`height`, with `fits($maxW, $maxH)` — inclusive on both axes — the door `pickFitting()` consults. Read-only record of a directory listing, so it carries no withers. |
 | `ArtLoop`         | Pure pacing math — no timers: `frameAt($elapsedSeconds)` maps a wall-clock offset to a frame index (0.1 s/frame plus a 2.5 s closing hold). |
-| `GifEncoder`      | Pure-PHP GIF89a writer (`SA-P3-2`): `GifEncoder::new()->withLoops($n)->encode($frames)` returns the complete byte stream — header without GCT, per-frame GCE + descriptor + 256-entry LCT + 8-bit LZW. Dirty-rect differencing ships only the changed bounding box per frame (zero-change frames keep a 1×1 rect so delays survive); `withDifferencing(false)` is the full-frame reference mode. Palette quantization is count DESC / RGB ASC with nearest-neighbor snapping (ties lowest index) — host-invariant, golden-pinned. |
-| `GifFrame`        | Value object for one encoder input: row-major 0xRRGGBB pixels + `delayMs`. `fromGdImage()` reads the whole raster in one bulk pass; `new()` takes flat pixels so encoding works without ext-gd. |
+| `GifEncoder`      | Pure-PHP GIF89a writer (`SA-P3-2`): `GifEncoder::new()->withLoops($n)->encode($frames)` returns the complete byte stream — header without GCT, per-frame GCE + descriptor + 256-entry LCT + 8-bit LZW. Dirty-rect differencing ships only the changed bounding box per frame (zero-change frames keep a 1×1 rect so delays survive); `withDifferencing(false)` is the full-frame reference mode. Palette quantization is count DESC / RGB ASC with nearest-neighbor snapping (ties lowest index) — host-invariant, golden-pinned. `withLoops()` refuses counts above 65535: the NETSCAPE loop field is 16-bit. |
+| `GifFrame`        | Value object for one encoder input: row-major 0xRRGGBB pixels + `delayMs`. `fromGdImage()` reads the whole raster in one bulk pass; `new()` takes flat pixels so encoding works without ext-gd, and refuses sides above 65535 px — the GIF size fields are 16-bit. |
 | `PixelRows`       | `@internal` bulk raster reader via `imagebmp()` (bottom-up + stride undone) — truecolor images come back as 24-bit rows matching the masked `imagecolorat()` value byte-for-byte, and palette images come back as one index byte per pixel, the same integer `imagecolorat()` returns for them; color-table resolution is lazy via `imagecolorsforindex()` inside `colors()`, which is what the color-hungry paths need, while index-keyed paths consume `indexRows()` directly; alpha-carrying canvas paths keep their per-pixel loops on purpose. |
 
 ### Public helpers
