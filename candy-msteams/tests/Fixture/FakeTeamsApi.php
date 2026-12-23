@@ -44,6 +44,15 @@ final class FakeTeamsApi
 
     public string $mediaBytes = 'FAKEPNGBYTES';
 
+    /** @var array<string, array{int, string}> what a member lookup answers, by the Teams id asked about */
+    private array $members = [];
+
+    /** While true, member lookups wait until {@see answerMembers()}. */
+    public bool $holdMembers = false;
+
+    /** @var list<array{ConnectionInterface, string}> the lookups that wait, with the id each asks about */
+    private array $heldMembers = [];
+
     private ?SocketServer $server = null;
 
     public function __construct(
@@ -96,6 +105,33 @@ final class FakeTeamsApi
         $this->failBody = $body;
     }
 
+    /** @param array<string, mixed> $body the member as Teams shows it, or an error's body */
+    public function setMember(string $teamsId, array $body, int $status = 200): void
+    {
+        $this->members[$teamsId] = [$status, (string) \json_encode($body)];
+    }
+
+    /** Answers the member lookups that wait, all of them or one person's. Returns how many. */
+    public function answerMembers(?string $teamsId = null): int
+    {
+        $answered = 0;
+        foreach ($this->heldMembers as $i => [$conn, $id]) {
+            if ($teamsId === null || $id === $teamsId) {
+                unset($this->heldMembers[$i]);
+                $this->answerMember($conn, $id);
+                $answered++;
+            }
+        }
+
+        return $answered;
+    }
+
+    private function answerMember(ConnectionInterface $conn, string $teamsId): void
+    {
+        [$status, $body] = $this->members[$teamsId] ?? [404, '{"error":{"code":"MemberNotFoundInConversation"}}'];
+        $conn->end($this->frame($status, $body));
+    }
+
     private function answer(ConnectionInterface $conn, string $method, string $path, string $body): void
     {
         if ($this->failBudget > 0 && $method === 'POST' && \str_contains($path, '/activities')) {
@@ -118,6 +154,16 @@ final class FakeTeamsApi
                 'expires_in' => 3600,
                 'access_token' => 'bot-tok-' . $this->tokensMinted,
             ])));
+
+            return;
+        }
+        if ($method === 'GET' && \preg_match('~^/v3/conversations/[^/]+/members/([^/]+)$~', $path, $m) === 1) {
+            $id = \rawurldecode($m[1]);
+            if ($this->holdMembers) {
+                $this->heldMembers[] = [$conn, $id];
+            } else {
+                $this->answerMember($conn, $id);
+            }
 
             return;
         }

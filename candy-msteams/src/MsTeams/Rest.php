@@ -173,6 +173,25 @@ final class Rest
     }
 
     /**
+     * What Teams knows about one member of a conversation or team. Read with the bot's
+     * own token, so it needs no Graph permission. Somebody waits for the answer, hence
+     * the single retry.
+     *
+     * @return PromiseInterface<array<mixed>>
+     */
+    public function conversationMember(string $serviceUrl, string $conversationId, string $userId): PromiseInterface
+    {
+        $path = '/v3/conversations/' . \rawurlencode($conversationId) . '/members/' . \rawurlencode($userId);
+        try {
+            $target = $this->authorized($serviceUrl, $path);
+        } catch (RestException $e) {
+            return \React\Promise\reject($e);
+        }
+
+        return $this->ledger(fn (): PromiseInterface => $this->request('GET', $target, [], 1));
+    }
+
+    /**
      * Wait (bounded) for in-flight wire arms to settle; whatever is still open
      * at the deadline is cancelled, and every armed retry timer is swept on
      * EVERY exit — a disposed Rest never leaves a timer live (candy-msteams-004).
