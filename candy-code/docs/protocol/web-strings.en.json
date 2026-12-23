@@ -130,7 +130,7 @@
     "web.approvals.recommended": " (recommended)",
     "web.approvals.reject": "Reject",
     "web.approvals.reject_stop": "Reject & stop",
-    "web.approvals.relayed": "Asked by a background run, which takes an answer for this one call only.",
+    "web.approvals.relayed": "Asked by a background run.",
     "web.approvals.save_confirm": "Press again to allow {detail} always. The rule is saved in your config, so later sessions allow it too.",
     "web.approvals.scope_allow": "Allow this (this session)",
     "web.approvals.scope_hint": "* stands for any arguments. Make it narrower than what was offered; it has to cover this call.",
