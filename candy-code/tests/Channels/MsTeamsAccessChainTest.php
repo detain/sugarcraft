@@ -53,6 +53,9 @@ final class MsTeamsAccessChainTest extends TestCase
 
     private ?TeamsChain $chain = null;
 
+    /** @var list<string> */
+    private array $readerCommands = [];
+
     /** @var array<string, null|list<string>> */
     private array $directory = [
         'alice@example.com' => ['role:admin'],
@@ -102,7 +105,7 @@ final class MsTeamsAccessChainTest extends TestCase
                 'cacheSeconds' => $cacheSeconds,
                 'profiles' => [
                     'admin' => ['tools' => ['Bash', 'Read', 'Write'], 'commands' => ['new', 'model', 'permissions'], 'approve' => 'any'],
-                    'reader' => ['tools' => ['Read'], 'approve' => 'own'],
+                    'reader' => ['tools' => ['Read'], 'commands' => $this->readerCommands, 'approve' => 'own'],
                 ],
                 'assign' => [
                     ['grant' => 'role:admin', 'profile' => 'admin'],
@@ -192,6 +195,41 @@ final class MsTeamsAccessChainTest extends TestCase
         self::assertStringEqualsFile($chain->path('ran'), 'x');
     }
 
+    #[TestWith([['queue'], false])]
+    #[TestWith([['stop'], true])]
+    public function testOnlyWhoeverIsAllowedToStopsSomebodyElse(array $commands, bool $may): void
+    {
+        $this->readerCommands = $commands;
+        $chain = $this->open();
+        $chain->hold();
+        $chain->say('alice', 'hold the line');
+        $chain->untilATurnRuns();
+        $chain->say('bob', '/stop');
+        $chain->hear($may ? 'Turn cancelled' : 'somebody who may use /stop');
+        $chain->release();
+        if (!$may) {
+            $chain->hear('hold the line');
+        }
+        $chain->untilNothingRuns();
+        self::assertSame(!$may, str_contains(implode("\n", $chain->texts()), 'hold the line'));
+    }
+
+    public function testEverybodyMayStopTheirOwnTurn(): void
+    {
+        $chain = $this->open();
+        $chain->hold();
+        $chain->say('bob', 'hold the line');
+        $chain->untilATurnRuns();
+        $chain->say('bob', '/stop');
+        $chain->hear('Turn cancelled');
+        $chain->release();
+        $chain->untilNothingRuns();
+        $chain->say('bob', '/whoami');
+        $chain->hear('You are Bob');
+
+        self::assertStringNotContainsString('hold the line', implode("\n", $chain->texts()));
+    }
+
     public function testSomebodyRemovedDuringTheirTurnIsStopped(): void
     {
         $this->removeAliceDuringATurn($this->open(cacheSeconds: 1));
@@ -214,7 +252,7 @@ final class MsTeamsAccessChainTest extends TestCase
 
         self::assertFileDoesNotExist($chain->path('waited'));
         self::assertFileDoesNotExist($chain->path('afterwards'));
-        self::assertStringNotContainsString('You said: hold the line', implode("\n", $chain->texts()));
+        self::assertStringNotContainsString('hold the line', implode("\n", $chain->texts()));
     }
 
     /** The hub closes a session nobody has used for a while, and the chat goes on in it all the same. */

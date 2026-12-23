@@ -64,7 +64,7 @@ In `~/.candy-code/config.json` of the user the bot runs as:
         },
         "admin": {
           "tools": ["Bash", "Edit(/srv/work/**)"],
-          "commands": ["new", "model", "queue", "permissions"],
+          "commands": ["new", "model", "queue", "permissions", "stop"],
           "modeCeiling": "accept-edits",
           "approve": "any"
         }
@@ -98,7 +98,7 @@ In a direct message:
   tools: Read(/srv/work/**), mcp__tickets__get_*, mcp__tickets__*
   deny: mcp__tickets__delete_*
   modeCeiling: default
-  commands: help, whoami, status, stop, new
+  commands: help, whoami, status, new
   approve: own
 
 In a room:
@@ -106,7 +106,7 @@ In a room:
   tools: Read(/srv/work/**), mcp__tickets__get_*, mcp__tickets__*
   deny: mcp__tickets__delete_*
   modeCeiling: default
-  commands: help, whoami, status, stop, new
+  commands: help, whoami, status, new
   approve: own
 
 Result: allowed
@@ -125,7 +125,8 @@ The exit status is 0 for allowed, 1 for refused and 2 if the directory gave no a
 Set `authorization.enabled` to `true` and restart `candy-code serve`. If something in the settings is wrong, the
 channel doesn't start and the log says what. It never starts without the check instead.
 
-Then write `/whoami` to the bot. It answers with your account and what you may do in that place.
+Then write `/whoami` to the bot in a direct message. It answers with your account and what you may do there. In a
+room, where others read along, it names only your profiles.
 
 ### 5. Try it in Teams
 
@@ -157,7 +158,7 @@ Do this with people you know before you open it to everybody:
 
 - `/pair` needs `pair` in `commands` and `approve: "any"`. With `dmPolicy: "directory"` there is nothing to pair, and it
   is off.
-- Everybody who is let in may use `/stop`, also on somebody else's answer.
+- Everybody can `/stop` an answer to themselves. To stop somebody else's, a person needs `stop` in `commands`.
 - While the bot works, it checks its sender again every `cacheSeconds`. If their rights changed, or can't be
   confirmed, it stops and says so in the chat.
 - A person's conversations from before you switched it on aren't notified (`notifyConversation`) until the person

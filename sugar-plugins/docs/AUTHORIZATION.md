@@ -81,9 +81,12 @@ A person gets every profile that one of their grants is assigned to.
 | `tools` | nothing | All of them. Patterns are those of `permissionRules`; MCP tools are `mcp__server__tool`. |
 | `deny` | nothing | All of them, and a deny always wins |
 | `modeCeiling` | `default` | The most permissive of `plan`, `default`, `accept-edits`, `auto`, but in rooms at most `rooms.modeCeiling` |
-| `commands` | `help`, `whoami`, `status`, `stop` | All of them, on top of the defaults. Exact names in lower case without the leading slash, such as `model`, `deploy/staging` or `reviewkit:review`. |
+| `commands` | `help`, `whoami`, `status` | All of them, on top of the defaults. Exact names in lower case without the leading slash, such as `model`, `deploy/staging` or `reviewkit:review`. |
 | `approve` | `none` | The highest of `none`, `own` (requests of their own turns) and `any` |
 | `dmOnly` | `false` | Not combined. The profile doesn't count in rooms. |
+
+Everybody may stop what runs for themselves. With `stop` in `commands`, a person may also stop what runs for
+somebody else.
 
 Whoever has a shell can do everything the bot's system user can, including reading its passwords and changing
 these settings. Give `Bash`, `PtyRun`, `ShellSend` and `Script` only to people who could log in to that machine

@@ -56,7 +56,7 @@ final class ProfileMapTest extends TestCase
             'tools' => ['Read(/srv/work/**)', 'mcp__tickets__get_*'],
             'deny' => [],
             'modeCeiling' => 'default',
-            'commands' => ['help', 'whoami', 'status', 'stop'],
+            'commands' => ['help', 'whoami', 'status'],
             'approve' => 'none',
         ], $this->map()->policy(['role:staff'], Place::Dm)?->toArray());
     }
@@ -70,7 +70,7 @@ final class ProfileMapTest extends TestCase
             'tools' => ['Read(/srv/work/**)', 'mcp__tickets__get_*', 'mcp__tickets__*', 'Bash'],
             'deny' => ['mcp__tickets__delete_*', 'Read(/etc/**)'],
             'modeCeiling' => 'auto',
-            'commands' => ['help', 'whoami', 'status', 'stop', 'new', 'model', 'permissions'],
+            'commands' => ['help', 'whoami', 'status', 'new', 'model', 'permissions'],
             'approve' => 'any',
         ], $this->map()->policy($grants, Place::Dm)?->toArray());
     }

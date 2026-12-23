@@ -14,8 +14,8 @@ namespace SugarCraft\Plugins\Authorization;
  */
 final class ProfileMap
 {
-    /** What everybody who is allowed in may type. */
-    public const DEFAULT_COMMANDS = ['help', 'whoami', 'status', 'stop'];
+    /** What everybody who is allowed in may type. Not `stop`: listed, it means stopping what runs for others; the host lets everybody stop their own. */
+    public const DEFAULT_COMMANDS = ['help', 'whoami', 'status'];
 
     /**
      * @param array<array-key, Profile> $profiles                by name

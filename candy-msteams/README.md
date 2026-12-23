@@ -347,8 +347,9 @@ Typed as messages (a leading `@bot` mention is stripped first).
 In a group, commands follow the same door as prompts: the conversation must be
 served, and `requireMention` applies.
 
-With access control, everybody who is let in may use `/help`, `/whoami`, `/status` and `/stop`. The others need to
-be listed in one of the person's profiles.
+With access control, everybody who is let in may use `/help`, `/whoami` and `/status`, and `/stop` for an answer to
+themselves. The others need to be listed in one of the person's profiles, and so does `stop` for stopping what runs
+for somebody else.
 
 ## Streaming replies
 
