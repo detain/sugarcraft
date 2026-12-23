@@ -8,6 +8,7 @@ use SugarCraft\Code\Attachment;
 use SugarCraft\Code\Attachments\FileMentions;
 use SugarCraft\Code\AttachmentType;
 use SugarCraft\Code\Backend\QueueMode;
+use SugarCraft\Code\Host\AccessRefusal;
 use SugarCraft\Code\Host\ChatApproval;
 use SugarCraft\Code\Host\ChatRow;
 use SugarCraft\Code\Host\CutShort;
@@ -174,11 +175,11 @@ final class TurnMethods
 
         // What a chat sends is a person's words: a notice would hide who said
         // them, and leave its mentions unjudged.
-        $approval = ChatApproval::ofCall($call->client, $params);
+        $approval = AuthorizationMethods::approval($call, $host, $params, $authorizationId);
         $notice = $params->bool('notice') && $approval === null;
         $attachments = ChatRow::attachments($attachments, $approval);
 
-        return self::admit($call, $host, $text, $delivery, $key, !$notice, $attachments, $notice, $approval);
+        return self::admit($call, $host, $text, $delivery, $key, !$notice, $attachments, $notice, $approval, $authorizationId);
     }
 
     /**
@@ -320,9 +321,9 @@ final class TurnMethods
      *
      * @throws RpcError busy past the concurrent-turn cap; conflict / refused
      */
-    public static function admit(CallContext $call, SessionHost $host, string $text, QueueMode $delivery, ?string $key = null, bool $resolveMentions = true, array $attachments = [], bool $notice = false, ?ChatApproval $approval = null): array
+    public static function admit(CallContext $call, SessionHost $host, string $text, QueueMode $delivery, ?string $key = null, bool $resolveMentions = true, array $attachments = [], bool $notice = false, ?ChatApproval $approval = null, ?string $authorizationId = null): array
     {
-        return self::admitOn($call->server, $host, $text, $delivery, $key, $resolveMentions, $attachments, $notice, $approval);
+        return self::admitOn($call->server, $host, $text, $delivery, $key, $resolveMentions, $attachments, $notice, $approval, $authorizationId);
     }
 
     /**
@@ -336,7 +337,7 @@ final class TurnMethods
      *
      * @throws RpcError busy past the concurrent-turn cap; conflict / refused
      */
-    public static function admitOn(ServerContext $server, SessionHost $host, string $text, QueueMode $delivery, ?string $key = null, bool $resolveMentions = true, array $attachments = [], bool $notice = false, ?ChatApproval $approval = null): array
+    public static function admitOn(ServerContext $server, SessionHost $host, string $text, QueueMode $delivery, ?string $key = null, bool $resolveMentions = true, array $attachments = [], bool $notice = false, ?ChatApproval $approval = null, ?string $authorizationId = null): array
     {
         $limit = $server->config()->maxConcurrentTurns;
         if (!$host->isBusy() && $server->turnsRunning() >= $limit) {
@@ -348,7 +349,7 @@ final class TurnMethods
         // them (ccweb-parity-002), so a client that sent through this door and
         // a user who typed it in the terminal are indistinguishable on the
         // wire. All that is left here is to hand the ids back to the caller.
-        $ticket = $host->submit($text, SubmitOptions::new()->withDelivery($delivery)->withIdempotencyKey($key)->withResolveMentions($resolveMentions)->withAttachments($attachments)->withNotice($notice)->withApproval($approval));
+        $ticket = $host->submit($text, SubmitOptions::new()->withDelivery($delivery)->withIdempotencyKey($key)->withResolveMentions($resolveMentions)->withAttachments($attachments)->withNotice($notice)->withApproval($approval)->withAuthorization($authorizationId));
 
         return match ($ticket->admitted) {
             TurnTicket::STARTED => \array_filter([
@@ -392,18 +393,15 @@ final class TurnMethods
         $authorizationId = AuthorizationMethods::check($call, $host, $params);
         $turnId = $params->optionalString('turnId', 64);
         $mode = $params->enum('mode', ['hard', 'soft'], 'hard');
-        $cleared = $params->bool('clearQueue') ? $host->clearQueue() : 0;
-
-        if ($turnId !== null && $turnId !== $host->turnId()) {
-            $cancelled = false;
-        } else {
-            $cancelled = $mode === 'soft' ? $host->cancelSoft() : $host->cancel($turnId);
+        $stopped = $host->stopFor($authorizationId, $turnId, $mode === 'soft', $params->bool('clearQueue'));
+        if ($stopped instanceof AccessRefusal) {
+            throw AuthorizationMethods::error($stopped);
         }
-        if ($cleared > 0) {
+        if ($stopped['cleared'] > 0) {
             $call->feed($host)->reconcileQueue('removed');
         }
 
-        return ['cancelled' => $cancelled, 'mode' => $mode, 'cleared' => $cleared];
+        return ['cancelled' => $stopped['cancelled'], 'mode' => $mode, 'cleared' => $stopped['cleared']];
     }
 
     /** @return array<string, mixed> */

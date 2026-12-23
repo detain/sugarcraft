@@ -116,19 +116,19 @@ final class CommandMethods
         $name = \ltrim($params->string('name', 128), '/');
         $args = \trim((string) ($params->optionalString('args', 65_536) ?? ''));
 
-        $approval = ChatApproval::ofCall($call->client, $params);
+        $approval = AuthorizationMethods::approval($call, $host, $params, $authorizationId);
 
         $row = $host->customCommands()[$name] ?? null;
         if ($row === null) {
             $command = BuiltInCommands::forSpelling($name);
             if ($command !== null) {
-                return self::runBuiltIn($call, $host, $command, $name, $args, $approval);
+                return self::runBuiltIn($call, $host, $command, $name, $args, $approval, $authorizationId);
             }
 
             throw RpcError::notFound(\sprintf('no command /%s', $name), 'command_not_found');
         }
 
-        $ticket = TurnMethods::admit($call, $host, '/' . $name . ($args === '' ? '' : ' ' . $args), QueueMode::Followup, $params->optionalString('idempotencyKey', 64), approval: $approval);
+        $ticket = TurnMethods::admit($call, $host, '/' . $name . ($args === '' ? '' : ' ' . $args), QueueMode::Followup, $params->optionalString('idempotencyKey', 64), approval: $approval, authorizationId: $authorizationId);
 
         return ['rows' => [], 'effects' => [], ...$ticket];
     }
@@ -145,7 +145,7 @@ final class CommandMethods
      *
      * @return array<string, mixed>
      */
-    private static function runBuiltIn(CallContext $call, SessionHost $host, BuiltInCommand $command, string $name, string $args, ?ChatApproval $approval): array
+    private static function runBuiltIn(CallContext $call, SessionHost $host, BuiltInCommand $command, string $name, string $args, ?ChatApproval $approval, ?string $authorizationId): array
     {
         if (TurnController::isSlashProse(\trim('/' . $name . ' ' . $args))) {
             throw RpcError::of(ErrorCode::Conflict, \sprintf('/%s does not take these words; send the line as a prompt', $name), 'not_a_command', ['command' => $command->name()]);
@@ -154,7 +154,7 @@ final class CommandMethods
             // Nothing of the session is touched, so a running turn is no reason to refuse.
             throw self::uiOnly($command);
         }
-        $result = $host->runCommand($name, $args, $approval);
+        $result = $host->runCommand($name, $args, $approval, $authorizationId);
         if ($result->isQueued()) {
             // The host held the command, minted its queue id and announced
             // `turn.queued` with it; the answer carries that id, so this door

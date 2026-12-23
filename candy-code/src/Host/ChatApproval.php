@@ -63,6 +63,14 @@ enum ChatApproval: string
         };
     }
 
+    /** The one of the two that lets the sender answer less. */
+    public function lower(self $other): self
+    {
+        $order = [self::None, self::Open, self::Named];
+
+        return array_search($other, $order, true) < array_search($this, $order, true) ? $other : $this;
+    }
+
     /** Whether the sender may answer the question a call of theirs would raise. */
     public function answersAsk(): bool
     {

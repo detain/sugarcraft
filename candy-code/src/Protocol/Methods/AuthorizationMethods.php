@@ -64,12 +64,30 @@ final class AuthorizationMethods
         return $id;
     }
 
+    /**
+     * Whose text a call carries: what it says itself, or, for a person that
+     * was {@see check()}ed, what their policy lets them answer.
+     *
+     * @throws RpcError as {@see ChatApproval::ofCall()} does
+     */
+    public static function approval(CallContext $call, SessionHost $host, Params $params, ?string $authorizationId): ?ChatApproval
+    {
+        $said = ChatApproval::ofCall($call->client, $params);
+
+        return $host->access()->person($authorizationId)?->approval() ?? $said;
+    }
+
     /** @throws RpcError when there is a $refusal */
     public static function refuse(?AccessRefusal $refusal): void
     {
         if ($refusal !== null) {
-            throw RpcError::of(ErrorCode::Forbidden, $refusal->message, $refusal->kind);
+            throw self::error($refusal);
         }
+    }
+
+    public static function error(AccessRefusal $refusal): RpcError
+    {
+        return RpcError::of(ErrorCode::Forbidden, $refusal->message, $refusal->kind);
     }
 
     /** @return array{authorizationId: string} */

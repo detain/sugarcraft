@@ -28,46 +28,50 @@ trait SessionChatText
     private ?CancellationSource $chatShell = null;
 
     /** Who judges the shortcuts of a chat's text, or null when the text is no chat's. */
-    private function chatJudge(?ChatApproval $approval, ?PermissionMode $modeCeiling = null): ?ChatTextJudge
+    private function chatJudge(?ChatApproval $approval, ?PermissionMode $modeCeiling = null, ?string $authorizationId = null): ?ChatTextJudge
     {
-        return $approval === null ? null : ChatTextJudge::new($this->callForecaster($modeCeiling), $approval, $this->root());
+        $approval = $this->access->approval($approval, $authorizationId);
+
+        return $approval === null ? null : ChatTextJudge::new($this->callForecaster($modeCeiling, $authorizationId), $approval, $this->root());
     }
 
     /**
      * What a turn of this session would be answered for a call: its mode under
-     * $modeCeiling, its chat channel's limits, its primary agent, its
-     * remembered answers and its hooks.
+     * $modeCeiling, the limits of its chat channel and of the person it is
+     * for, its primary agent, the remembered answers and its hooks.
      *
      * @return \Closure(ToolCall): CallForecast
      */
-    private function callForecaster(?PermissionMode $modeCeiling): \Closure
+    private function callForecaster(?PermissionMode $modeCeiling, ?string $authorizationId): \Closure
     {
         $root = $this->root();
+        $grants = $this->grantsOf($authorizationId);
+        $policyGrants = $this->policyGrantsOf($authorizationId);
         if ($this->primaryAgentProblem() !== null) {
             // No turn would start here either ({@see lostPrimaryAgent()}).
             return static fn (ToolCall $call): CallForecast => CallForecast::of($call, $root, [], null, null);
         }
 
         $backend = ($this->sessionBackend ?? $this->workspace->backend) === null ? null : TurnRunner::backendForTurn(
-            $this->backend($modeCeiling),
+            $this->backend($modeCeiling, $authorizationId),
             null,
             0.0,
             null,
             $this->sessionId,
-            $this->grants,
-            policyGrants: $this->policyGrants,
+            $grants,
+            policyGrants: $policyGrants,
         );
         if ($backend instanceof EngineBackend) {
             return static fn (ToolCall $call): CallForecast => $backend->foresee($call, $root);
         }
 
-        $gate = $this->sessionGate($this->basePermissionGate(), $modeCeiling);
-        if ($gate !== null && $this->grants->patterns() !== []) {
-            $gate = $gate->withSessionRules($this->grants->rules());
+        $gate = $this->sessionGate($this->basePermissionGate(), $modeCeiling, $authorizationId);
+        if ($gate !== null && $grants->patterns() !== []) {
+            $gate = $gate->withSessionRules($grants->rules());
         }
         $hooks = $this->workspace->hooks;
 
-        return fn (ToolCall $call): CallForecast => CallForecast::of($call, $root, null, $gate, $hooks, policyGrants: $this->policyGrants, sessionId: $this->sessionId);
+        return fn (ToolCall $call): CallForecast => CallForecast::of($call, $root, null, $gate, $hooks, policyGrants: $policyGrants, sessionId: $this->sessionId);
     }
 
     /** The `Bash` tool a turn of this session has, for the jail it runs its commands in. */

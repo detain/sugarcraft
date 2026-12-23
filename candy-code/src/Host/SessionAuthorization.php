@@ -47,6 +47,12 @@ final class SessionAuthorization
         return new self($this->id, $this->principal, $this->policy, $grants, $policyGrants);
     }
 
+    /** Whether this person's work would be judged differently now than as $before described them. */
+    public function differsFrom(self $before): bool
+    {
+        return $this->principal->account !== $before->principal->account || !$this->policy->equals($before->policy);
+    }
+
     /** What the person may answer, in the words the shortcuts of a chat's text are judged by. */
     public function approval(): ChatApproval
     {

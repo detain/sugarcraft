@@ -64,6 +64,8 @@ final class SubmitOptions
         public readonly ?PermissionMode $modeCeiling = null,
         public readonly bool $notice = false,
         public readonly ?ChatApproval $approval = null,
+        /** For whom the text is submitted in a guarded session ({@see SessionAccess}); their policy is looked up at every use. */
+        public readonly ?string $authorizationId = null,
     ) {
     }
 
@@ -132,6 +134,12 @@ final class SubmitOptions
         return $this->mutate(['approval' => $approval]);
     }
 
+    /** A copy submitted for the person $authorizationId stands for; null names nobody. */
+    public function withAuthorization(?string $authorizationId): self
+    {
+        return $this->mutate(['authorizationId' => $authorizationId]);
+    }
+
     /**
      * The delivery this submission gets while a turn is running: the one it
      * asked for, else {@see QueueMode::onEnter()}.
@@ -154,6 +162,7 @@ final class SubmitOptions
             'modeCeiling' => $this->modeCeiling,
             'notice' => $this->notice,
             'approval' => $this->approval,
+            'authorizationId' => $this->authorizationId,
         ], $changes));
     }
 }

@@ -141,8 +141,12 @@ trait SessionCommands
      * $approval is set for a command from a chat, whose sender then has to be
      * allowed it ({@see ChatCommandPolicy}).
      */
-    public function runCommand(string $name, string $args = '', ?ChatApproval $approval = null): CommandResult
+    public function runCommand(string $name, string $args = '', ?ChatApproval $approval = null, ?string $authorizationId = null): CommandResult
     {
+        $unnamed = $this->unnamed($authorizationId, $approval);
+        if ($unnamed !== null) {
+            return CommandResult::refused($unnamed);
+        }
         $name = ltrim(trim($name), '/');
         $text = trim('/' . $name . ' ' . trim($args));
 
@@ -154,7 +158,7 @@ trait SessionCommands
                 // The same admission the keyboard and `session.send` go
                 // through, so this door reports the id the host minted and the
                 // `turn.queued` frame it issued — never a second pair.
-                $queueId = $this->admitToQueue(QueuedSubmission::of($text, SubmitOptions::new()->withApproval($approval)));
+                $queueId = $this->admitToQueue(QueuedSubmission::of($text, SubmitOptions::new()->withApproval($approval)->withAuthorization($authorizationId)));
 
                 return CommandResult::queued(\count($this->queue), $queueId);
             }
@@ -166,10 +170,10 @@ trait SessionCommands
             }
         }
 
-        $result = $this->dispatchCommand($text, $approval)
+        $result = $this->dispatchCommand($text, $approval, $authorizationId)
             ?? CommandResult::refused($this->unknownCommand($text)?->notSentNotice() ?? Lang::t('host.command.unknown', ['name' => $name]));
         if (!$result->isRefused()) {
-            return $this->applyCommandResult($result, trim($name), $approval, told: true);
+            return $this->applyCommandResult($result, trim($name), $approval, told: true, authorizationId: $authorizationId);
         }
 
         return $result;
@@ -185,9 +189,9 @@ trait SessionCommands
      * Run $text when it is a built-in command and say how it was taken, or
      * null when it is not one (prose, or a `/word` no built-in answers to).
      */
-    private function command(string $text, ?ChatApproval $approval = null): ?TurnTicket
+    private function command(string $text, ?ChatApproval $approval = null, ?string $authorizationId = null): ?TurnTicket
     {
-        $result = $this->dispatchCommand($text, $approval);
+        $result = $this->dispatchCommand($text, $approval, $authorizationId);
         if ($result === null) {
             return null;
         }
@@ -204,7 +208,7 @@ trait SessionCommands
         // {@see self::CONTEXT_CHANGING_COMMANDS}); the parser's own name is
         // what dispatchCommand matched, including the bare-MCP-auth shape.
         $parsed = (new CommandParser())->parse($text);
-        $this->applyCommandResult($result, $parsed?->name ?? ltrim(CommandText::tokens($text)[0] ?? '', '/'), $approval);
+        $this->applyCommandResult($result, $parsed?->name ?? ltrim(CommandText::tokens($text)[0] ?? '', '/'), $approval, authorizationId: $authorizationId);
 
         return TurnTicket::handled();
     }
@@ -220,7 +224,7 @@ trait SessionCommands
      * sender is held to {@see ChatCommandPolicy}, and the command to what it
      * finds only on its way ({@see CommandContext::$chat}).
      */
-    private function dispatchCommand(string $text, ?ChatApproval $approval = null): ?CommandResult
+    private function dispatchCommand(string $text, ?ChatApproval $approval = null, ?string $authorizationId = null): ?CommandResult
     {
         if (TurnController::isBareMcpAuthCommand($text)) {
             $spec = BuiltInCommands::forSpelling('mcp');
@@ -243,16 +247,20 @@ trait SessionCommands
             return CommandResult::clientOnly($spec->name());
         }
 
-        $judge = $this->chatJudge($approval);
+        $judge = $this->chatJudge($approval, authorizationId: $authorizationId);
         $refused = $judge === null ? null : ChatCommandPolicy::refusal($spec->name(), $text, $judge);
         if ($refused !== null) {
             return CommandResult::refused($this->turns()->bangRefusedNotice($text, $refused));
         }
 
+        $loops = $this->loops();
         try {
-            $result = $command->run($this->commandContext($judge), $text);
+            $result = $command->run($this->commandContext($judge, $authorizationId), $text);
         } catch (ChatTextRefused $late) {
             return CommandResult::refused($this->turns()->bangRefusedNotice($text, $late->reason));
+        }
+        foreach (array_diff($this->loops(), $loops) as $loop) {
+            $this->access->repeatFor($loop, $authorizationId);
         }
         $mode = $result->effect(CommandEffectKind::SetPermissionMode)?->permissionMode();
         $refusal = $this->permissionModeRefusal($mode);
@@ -311,7 +319,7 @@ trait SessionCommands
      *
      * Answers $result with what became of the prompt it submitted, if any.
      */
-    private function applyCommandResult(CommandResult $result, string $commandName = '', ?ChatApproval $approval = null, bool $told = false): CommandResult
+    private function applyCommandResult(CommandResult $result, string $commandName = '', ?ChatApproval $approval = null, bool $told = false, ?string $authorizationId = null): CommandResult
     {
         $facts = $told ? [] : ChatReply::CommandOutput->facts($approval);
         // WEB-2: a prompt an init-style command queued is submitted only AFTER
@@ -339,7 +347,7 @@ trait SessionCommands
                     break;
 
                 case CommandEffectKind::RestoreCheckpoint:
-                    $this->history = $approval === null || $approval->isNamed() ? $effect->messages() : BranchGoal::ended($effect->messages());
+                    $this->history = !$this->access->isGuarded() && ($approval === null || $approval->isNamed()) ? $effect->messages() : BranchGoal::ended($effect->messages());
                     $rewrite = SessionEvent::REWRITE_REWIND;
                     break;
 
@@ -348,10 +356,14 @@ trait SessionCommands
                     break;
 
                 case CommandEffectKind::OccupyTurn:
-                    $this->occupy($effect, ChatReply::CommandOutput->facts($approval));
+                    $this->occupy($effect, ChatReply::CommandOutput->facts($approval), $authorizationId);
                     break;
 
                 case CommandEffectKind::SetPermissionGrants:
+                    if ($this->access->isGuarded()) {
+                        $this->keepFor($authorizationId, $effect->grants() ?? SessionPermissionMemo::new(), $this->policyGrantsOf($authorizationId));
+                        break;
+                    }
                     $this->grants = $effect->grants() ?? SessionPermissionMemo::new();
                     if (!$this->ephemeral) {
                         $this->transcripts->savePermissionGrants($this->sessionId, $this->grants->grants());
@@ -361,6 +373,10 @@ trait SessionCommands
                 case CommandEffectKind::SetPolicyGrants:
                     // Session grants over paths: never the store — there is
                     // nothing to save, and a revoke must not look like one.
+                    if ($this->access->isGuarded()) {
+                        $this->keepFor($authorizationId, $this->grantsOf($authorizationId), $effect->policyGrants() ?? PolicyPathGrants::new());
+                        break;
+                    }
                     $this->policyGrants = $effect->policyGrants() ?? PolicyPathGrants::new();
                     break;
 
@@ -426,6 +442,9 @@ trait SessionCommands
         }
 
         $this->history = [...$this->history, ...array_map(static fn (Message $row): Message => ChatRow::kept($row, $approval), $result->rows)];
+        if (GoalState::activeIn($result->rows) !== null) {
+            $this->access->pursueFor($authorizationId);
+        }
         $this->save();
         foreach ($result->rows as $row) {
             $this->announceTranscriptRow($row, $row->role === Role::User ? [] : $facts);
@@ -464,7 +483,7 @@ trait SessionCommands
         }
 
         if ($queuedPrompt !== '') {
-            $ticket = $this->submit($queuedPrompt, SubmitOptions::new()->withApproval($approval));
+            $ticket = $this->submit($queuedPrompt, SubmitOptions::new()->withApproval($approval)->withAuthorization($authorizationId));
             if (!$ticket->isAdmitted()) {
                 // The turn never went out (cap, blocking tier, a refusing
                 // hook): the reason lands where the user just watched the
@@ -582,10 +601,10 @@ trait SessionCommands
     }
 
     /** @param array<string, mixed> $facts what a client needs to know of the report's row */
-    private function occupy(CommandEffect $effect, array $facts = []): void
+    private function occupy(CommandEffect $effect, array $facts = [], ?string $authorizationId = null): void
     {
         $cancellation = $effect->cancellation() ?? CancellationSource::new();
-        $this->turn = $cancellation;
+        $this->hold($cancellation, $authorizationId);
         $this->workflowTurn = $effect->isWorkflow();
         $generation = ++$this->generation;
         $this->announceSessionStatus('busy');
@@ -683,22 +702,27 @@ trait SessionCommands
 
     /**
      * The workspace's gate in the mode this session runs in, with the tool
-     * limits of its chat channel if it has any. A command that
+     * limits of its chat channel and of the person the command is for, if it
+     * has any. A command that
      * read the workspace's own would report that mode as current, and call
      * the way back to it "unchanged". {@see PermissionGate::withMode()} keeps
      * the launch mode, which decides whether `dont-ask` may be picked.
      */
-    private function commandGate(): ?PermissionGate
+    private function commandGate(?string $authorizationId = null): ?PermissionGate
     {
         $gate = $this->workspace->permissionGate;
+        $access = $this->access->scope($authorizationId);
+        if ($gate === null && $access !== null) {
+            return $this->sessionGate(null, null, $authorizationId);
+        }
 
-        return $this->channelScoped($gate === null || $this->permissionMode === null || $gate->mode() === $this->permissionMode
+        return $this->limited($gate === null || $this->permissionMode === null || $gate->mode() === $this->permissionMode
             ? $gate
-            : $gate->withMode($this->permissionMode, 'session'));
+            : $gate->withMode($this->permissionMode, 'session'), $access);
     }
 
     /** The session as a host command reads it ({@see CommandContext}). */
-    private function commandContext(?ChatTextJudge $chat = null): CommandContext
+    private function commandContext(?ChatTextJudge $chat = null, ?string $authorizationId = null): CommandContext
     {
         // The session's own view of its backend: an override this host's
         // `/model` stored must be what the bodies measure and switch from
@@ -710,7 +734,7 @@ trait SessionCommands
             sessionId: $this->sessionId,
             transcriptEpoch: $this->transcriptEpoch,
             root: $this->workspace->root,
-            permissionGate: $this->commandGate(),
+            permissionGate: $this->commandGate($authorizationId),
             backend: $backend,
             titleBackend: $this->workspace->titleBackend,
             agentManager: $this->workspace->agentManager,
@@ -725,15 +749,15 @@ trait SessionCommands
             contextTokens: ($occupancy = $this->occupancy($this->history))->tokens,
             contextMeasured: $occupancy->measured,
             workspace: $this->workspace,
-            grants: $this->grants,
-            policyGrants: $this->policyGrants,
+            grants: $this->grantsOf($authorizationId),
+            policyGrants: $this->policyGrantsOf($authorizationId),
             scheduleRegistry: $this->workspace->service(\SugarCraft\Code\Background\ScheduleRegistry::class),
             spendTracker: $this->spend,
             spendCap: $this->workspace->maxCostUsd,
             // An agent that is gone leaves nothing to run on, not a session without it.
             runBackend: match (true) {
                 $backend === null => null,
-                $this->primaryAgentProblem() === null => $this->backend(),
+                $this->primaryAgentProblem() === null => $this->backend(authorizationId: $authorizationId),
                 default => new \SugarCraft\Code\Backend\EchoBackend(),
             },
             onQuestion: $this->hearRunQuestion(...),

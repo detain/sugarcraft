@@ -14,17 +14,24 @@ use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Config\Settings\UiSettings;
 use SugarCraft\Code\Host\SessionEvent;
 use SugarCraft\Code\Host\SessionHost;
+use SugarCraft\Code\Host\SubmitOptions;
 use SugarCraft\Code\Host\TurnTicket;
 use SugarCraft\Code\Host\WorkspaceContext;
 use SugarCraft\Code\Memory\AutoMemoryConsolidator;
 use SugarCraft\Code\Memory\MemoryStore;
 use SugarCraft\Code\Message;
+use SugarCraft\Code\Permissions\PermissionGate;
+use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Role;
 use SugarCraft\Code\Tests\Support\CheckpointedRepoTrait;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
 use SugarCraft\Code\Usage;
+use SugarCraft\Plugins\Authorization\AccessPolicy;
+use SugarCraft\Plugins\Authorization\ApproveLevel;
+use SugarCraft\Plugins\Authorization\ModeCeiling;
+use SugarCraft\Plugins\Authorization\Principal;
 
 /**
  * C-CTX-2.d: a settled turn in a SERVED session runs the next-prompt
@@ -146,6 +153,30 @@ final class ServedPromptSuggestionTest extends TestCase
         self::assertEqualsWithDelta(0.002, $byModel['title-model']['costUsd'], 1e-9);
         self::assertEqualsWithDelta(0.001, $byModel['m']['costUsd'], 1e-9);
         self::assertEqualsWithDelta(0.003, $host->spentUsd(), 1e-9, 'turn plus side-call ride the session spend total');
+    }
+
+    /** What a session does on its own after a turn would be nobody's work in one whose people are told apart. */
+    public function testAGuardedSessionDoesNothingOfItsOwnAfterATurn(): void
+    {
+        $title = $this->heldTitle();
+        $host = $this->host(
+            WorkspaceContext::new(
+                userConfig: [],
+                sessionStore: $this->store,
+                backend: $this->engine(['done'])->withPermissionGate(new PermissionGate(PermissionMode::Default)),
+                titleBackend: $title,
+            ),
+            $this->seedConversation(),
+        );
+        $jane = $host->authorize(new Principal('example', '1', 'jane', 'Jane'), new AccessPolicy(['Read'], [], ModeCeiling::Default, [], ApproveLevel::None));
+        self::assertNotNull($jane);
+
+        self::assertSame(TurnTicket::STARTED, $host->submit('ship it', SubmitOptions::new()->withAuthorization($jane))->admitted);
+        $this->drainWork($host);
+        $this->spin(0.2);
+
+        self::assertSame('done', $host->history()[\count($host->history()) - 1]->content);
+        self::assertSame(0, $title->asked);
     }
 
     public function testASuggestionThatLandsLateIsBilledAndNotAnnounced(): void

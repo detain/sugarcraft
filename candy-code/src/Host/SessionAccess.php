@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Host;
 
+use SugarCraft\Async\CancellationSource;
+use SugarCraft\Code\Lang;
+use SugarCraft\Code\Permissions\AccessScope;
 use SugarCraft\Code\Session\EnhancedSessionStore;
 use SugarCraft\Code\Session\SessionStore;
 use SugarCraft\Plugins\Authorization\AccessPolicy;
@@ -30,6 +33,20 @@ final class SessionAccess
 
     private readonly SessionAuthorizations $people;
 
+    /**
+     * For whom each turn holds the session, by its cancellation token. A token
+     * that is not here belongs to nobody, and nobody's turn is anybody's own.
+     *
+     * @var \WeakMap<CancellationSource, string>
+     */
+    private \WeakMap $turns;
+
+    /** For whom the live goal is pursued. Not stored: after a restart nobody pursues it. */
+    private ?string $goalOwner = null;
+
+    /** @var array<string, string> for whom each `/loop` row fires, by its name; not stored, as the rows are not */
+    private array $loopOwners = [];
+
     /** @param bool $ephemeral the session has no stored row, so its flag lives here alone */
     private function __construct(
         private readonly string $sessionId,
@@ -37,6 +54,7 @@ final class SessionAccess
         private readonly bool $ephemeral,
     ) {
         $this->people = new SessionAuthorizations();
+        $this->turns = new \WeakMap();
     }
 
     public static function of(string $sessionId, SessionStore|EnhancedSessionStore|null $store, bool $ephemeral): self
@@ -114,6 +132,118 @@ final class SessionAccess
         }
 
         return $this->isGuarded() || ($fromChat && $this->state() === self::UNREADABLE) ? AccessRefusal::required() : null;
+    }
+
+    /** What the work of $authorizationId is held to, or null where no person counts. */
+    public function scope(?string $authorizationId): ?AccessScope
+    {
+        $person = $this->person($authorizationId);
+
+        return match (true) {
+            $person !== null => AccessScope::of($person->policy),
+            $this->isGuarded() => AccessScope::nobody(),
+            default => null,
+        };
+    }
+
+    /**
+     * How far the sender of a chat's text may answer the questions it raises:
+     * $said by whoever sent it, and in a guarded session no more than the
+     * person's policy says now. Null for text that is no chat's.
+     */
+    public function approval(?ChatApproval $said, ?string $authorizationId): ?ChatApproval
+    {
+        if (!$this->isGuarded()) {
+            return $said;
+        }
+
+        return ($said ?? ChatApproval::None)->lower($this->person($authorizationId)?->approval() ?? ChatApproval::None);
+    }
+
+    /** $turn does the work of $authorizationId. */
+    public function hold(CancellationSource $turn, ?string $authorizationId): void
+    {
+        if ($authorizationId !== null) {
+            $this->turns[$turn] = $authorizationId;
+        }
+    }
+
+    /** The person $turn runs for, or null when nobody can tell. */
+    public function ownerOf(?CancellationSource $turn): ?SessionAuthorization
+    {
+        return $turn === null ? null : $this->person($this->turns[$turn] ?? null);
+    }
+
+    /** Whether $turn was started for $person, also when they are nobody any more. */
+    public function runsFor(?CancellationSource $turn, SessionAuthorization $person): bool
+    {
+        return $turn !== null && ($this->turns[$turn] ?? null) === $person->id;
+    }
+
+    /**
+     * Why $authorizationId may not stop $turn, or null: it is another
+     * person's, and their policy does not list `/stop`.
+     */
+    public function stopRefusal(?CancellationSource $turn, ?string $authorizationId): ?AccessRefusal
+    {
+        if ($turn === null || $this->mayJoin($turn, $authorizationId)
+            || $this->person($authorizationId)?->allowsCommand('stop') === true) {
+            return null;
+        }
+
+        return AccessRefusal::denied(Lang::t('host.access.stop'));
+    }
+
+    /**
+     * Whether text of $authorizationId may go into $turn while it runs. It
+     * would be acted on with the permissions of the turn, so in a guarded
+     * session these have to be the person's own.
+     */
+    public function mayJoin(?CancellationSource $turn, ?string $authorizationId): bool
+    {
+        return !$this->isGuarded() || ($authorizationId !== null && $this->ownerOf($turn)?->id === $authorizationId);
+    }
+
+    /** For whom the live goal is pursued. */
+    public function goalOwner(): ?string
+    {
+        return $this->goalOwner;
+    }
+
+    public function pursueFor(?string $authorizationId): void
+    {
+        $this->goalOwner = $authorizationId;
+    }
+
+    /** Whether a goal that $command (`/goal`, `/grind`) set may be pursued on: who set it is known and may still set one. */
+    public function mayPursue(string $command): bool
+    {
+        return $this->mayGoOn($this->goalOwner, $command);
+    }
+
+    /** For whom the `/loop` row $name fires. */
+    public function loopOwner(string $name): ?string
+    {
+        return $this->loopOwners[$name] ?? null;
+    }
+
+    public function repeatFor(string $name, ?string $authorizationId): void
+    {
+        unset($this->loopOwners[$name]);
+        if ($authorizationId !== null) {
+            $this->loopOwners[$name] = $authorizationId;
+        }
+    }
+
+    /** {@see mayPursue()} for the `/loop` row $name. */
+    public function mayRepeat(string $name): bool
+    {
+        return $this->mayGoOn($this->loopOwner($name), 'loop');
+    }
+
+    private function mayGoOn(?string $authorizationId, string $command): bool
+    {
+        return !$this->isGuarded() || $this->person($authorizationId)?->allowsCommand(ltrim($command, '/')) === true;
     }
 
     private function state(): bool|string

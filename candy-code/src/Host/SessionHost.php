@@ -64,6 +64,7 @@ use SugarCraft\Code\Host\SessionHost\SessionIdleCompaction;
 use SugarCraft\Code\Host\SessionHost\SessionCommands;
 use SugarCraft\Code\Host\SessionHost\SessionAdmission;
 use SugarCraft\Code\Host\SessionHost\SessionChatText;
+use SugarCraft\Code\Host\SessionHost\SessionPeople;
 use SugarCraft\Code\Host\Commands\CommandContext;
 use SugarCraft\Code\Host\Commands\CommandEffect;
 use SugarCraft\Code\Host\Commands\CommandEffectKind;
@@ -78,6 +79,7 @@ use SugarCraft\Code\Memory\AutoMemoryConsolidator;
 use SugarCraft\Code\Memory\DreamPass;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Role;
+use SugarCraft\Code\Permissions\AccessScope;
 use SugarCraft\Code\Permissions\AskOrigin;
 use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionMode;
@@ -155,6 +157,7 @@ final class SessionHost
     use SessionCommands;
     use SessionAdmission;
     use SessionChatText;
+    use SessionPeople;
 
     /** @var list<Message> */
     private array $history;
@@ -384,9 +387,6 @@ final class SessionHost
      */
     private readonly NoticeSink $notices;
 
-    /** Whose permissions work in this session runs under, when a chat plugin authorizes its people. */
-    private readonly SessionAccess $access;
-
     /** Whose channel tool limits bind this session; {@see channelScoped()} looks it up. */
     private ?string $channelIdentity = null;
 
@@ -597,12 +597,6 @@ final class SessionHost
         return $this->customCommands;
     }
 
-    /** Whose permissions work in this session runs under. */
-    public function access(): SessionAccess
-    {
-        return $this->access;
-    }
-
     /** The session's todo list (roadmap 3.C), as its `Todo` tool last wrote it. */
     public function todos(): \SugarCraft\Code\Todo\TodoList
     {
@@ -796,7 +790,7 @@ final class SessionHost
      */
     public function permissionMode(): ?PermissionMode
     {
-        return $this->permissionGate()?->mode();
+        return $this->permissionMode ?? $this->basePermissionGate()?->mode();
     }
 
     /**
@@ -829,30 +823,6 @@ final class SessionHost
     private function permissionModeRefusal(?PermissionMode $mode): ?string
     {
         return $mode === null || $this->modeRefusal === null ? null : ($this->modeRefusal)($mode);
-    }
-
-    /**
-     * Let $principal act in this session under $policy from now on, and guard
-     * the session. Answers the authorization id everything they ask for has to
-     * carry, or null when the guard could not be written down.
-     *
-     * A turn that was started under what no longer holds is cancelled: the
-     * person's own when their policy or account changed, and, when the session
-     * was not guarded until now, whatever is running and waiting.
-     */
-    public function authorize(Principal $principal, AccessPolicy $policy): ?string
-    {
-        $first = !$this->access->isGuarded();
-        if (!$this->access->guard()) {
-            return null;
-        }
-        [$now] = $this->access->authorize($principal, $policy);
-        if ($first && ($this->cancel() || $this->queue !== [])) {
-            $this->clearQueue();
-            $this->appendNotice(Lang::t('host.access.taken_over'));
-        }
-
-        return $now->id;
     }
 
     /**
@@ -1042,6 +1012,10 @@ final class SessionHost
     public function submit(string $text, ?SubmitOptions $options = null): TurnTicket
     {
         $options ??= SubmitOptions::new();
+        $unnamed = $this->unnamed($options->authorizationId, $options->approval);
+        if ($unnamed !== null) {
+            return TurnTicket::refused($unnamed)->withIdempotencyKey($options->idempotencyKey);
+        }
         $text = trim($text);
         if ($text === '') {
             return TurnTicket::refused($this->turns()->emptyPromptNotice())->withIdempotencyKey($options->idempotencyKey);
@@ -1301,10 +1275,15 @@ final class SessionHost
         // finds it waiting behind the running turn.  The frames carry no
         // authority (SessionMailbox::frame states so in the model's own words).
         foreach ($this->drainSessionMail() as [$label, $prompt]) {
-            $notice = Message::notice(Lang::t('host.mail.queued', ['from' => $label]));
+            // Written for nobody of a guarded session, so nobody there would answer for what it asks.
+            $guarded = $this->access->isGuarded();
+            $notice = Message::notice(Lang::t($guarded ? 'host.access.mail_refused' : 'host.mail.queued', ['from' => $label]));
             $this->history[] = $notice;
             $this->save();
             $this->announceTranscriptRow($notice);
+            if ($guarded) {
+                continue;
+            }
             // Another session's words: its `@path` tokens attach nothing here.
             $this->submit($prompt, SubmitOptions::new()->withDelivery(QueueMode::Followup)->withResolveMentions(false)->withNotice(true));
             $fired++;
@@ -1316,6 +1295,11 @@ final class SessionHost
         }
 
         foreach ($registry->dueEphemeralFor($this->sessionId, $now) as $row) {
+            if (!$this->access->mayRepeat($row->name)) {
+                $registry->remove($row->name);
+                $this->appendNotice(Lang::t('host.access.loop_ended', ['name' => $row->name]));
+                continue;
+            }
             $registry->noteNextDue($row->name, $row->nextDueAfter($now));
             $notice = Message::notice(Lang::t('host.loop.queued', ['name' => $row->name]));
             $this->history[] = $notice;
@@ -1324,7 +1308,8 @@ final class SessionHost
             // A chat's loop stays a chat's text, and nobody is there to answer
             // for it when it fires.
             $fromChat = $row->createdBy === \SugarCraft\Code\Background\Schedule::CREATED_IN_CHAT;
-            $options = SubmitOptions::new()->withDelivery(QueueMode::Followup)->withApproval($fromChat ? ChatApproval::None : null);
+            $options = SubmitOptions::new()->withDelivery(QueueMode::Followup)->withApproval($fromChat ? ChatApproval::None : null)
+                ->withAuthorization($this->access->loopOwner($row->name));
             $this->noteLateRefusal($this->submit($row->prompt, $options), $options->approval);
             $fired++;
         }
@@ -1441,7 +1426,7 @@ final class SessionHost
     {
         $turns = $this->turns();
         $root = $this->root();
-        $judge = $this->chatJudge($options->approval, $options->modeCeiling);
+        $judge = $this->chatJudge($options->approval, $options->modeCeiling, $options->authorizationId);
         $refused = $judge === null
             ? BangShell::refusal($bang, $this->workspace->permissionGate, $root)
             : $judge->shell($bang);
@@ -1463,7 +1448,7 @@ final class SessionHost
         $this->history[] = $running;
         $this->sends->arrived();
         $cancellation = CancellationSource::new();
-        $this->turn = $cancellation;
+        $this->hold($cancellation, $options->authorizationId);
         $this->chatShell = $judge === null ? null : $cancellation;
         $generation = ++$this->generation;
         $this->save();
@@ -1602,6 +1587,7 @@ final class SessionHost
         ?string $commandModelNotice = null,
         bool $notice = false,
         ?ChatApproval $approval = null,
+        ?string $authorizationId = null,
     ): TurnTicket {
         // Again here: a forked hook chain or expansion ran in between.
         $lost = $this->lostPrimaryAgent();
@@ -1625,7 +1611,7 @@ final class SessionHost
             extraAttachments: $attachments,
             agentRoster: $agentManager === null ? null : static fn (string $name): bool => $agentManager->get($name) !== null,
             notice: $notice,
-            judge: $this->chatJudge($approval, $modeCeiling),
+            judge: $this->chatJudge($approval, $modeCeiling, $authorizationId),
         );
         $newTurnMessages = [...$reports, ...$notes, ...$attachmentNotes, $userTurn];
         if ($commandModelNotice !== null) {
@@ -1715,7 +1701,7 @@ final class SessionHost
         $this->lastStepUsage = null;
         $this->stepped = false;
         $cancellation = CancellationSource::new();
-        $this->turn = $cancellation;
+        $this->hold($cancellation, $authorizationId);
         $generation = ++$this->generation;
 
         $capture = $turns->saveCheckpoint(
@@ -1744,7 +1730,7 @@ final class SessionHost
         // withModel() clone handed to the runner, never stored on the session,
         // so the next dispatch reads $this->backend() at the session's model
         // by construction. Same rule as Chat::scheduleBackendCompletion().
-        $turnBackend = $this->backend($modeCeiling);
+        $turnBackend = $this->backend($modeCeiling, $authorizationId);
         if ($oneTurnModel !== null && $turnBackend instanceof EngineBackend) {
             $turnBackend = $turnBackend->withModel($oneTurnModel);
         }
@@ -1756,10 +1742,10 @@ final class SessionHost
                 $this->spentUsd(),
                 $this->compactor->config(),
                 $this->sessionId,
-                $this->grants,
+                $this->grantsOf($authorizationId),
                 $this->clientTools,
                 $this->clientCallSink(),
-                $this->policyGrants,
+                $this->policyGrantsOf($authorizationId),
             ),
             history: $this->history,
             inbox: $this->inbox,
@@ -1907,6 +1893,11 @@ final class SessionHost
         // suggestion. Each carries a durable side (memory files, git); the
         // session's turns answer live and die with the process.
         if ($this->ephemeral) {
+            return;
+        }
+        // Nor does a guarded one: they would be nobody's work, and an
+        // auto-commit runs git past what everybody there may do.
+        if ($this->access->isGuarded()) {
             return;
         }
 
@@ -2265,15 +2256,17 @@ final class SessionHost
      *        is additionally held at or below it; the next independent
      *        submission, and every out-of-turn surface
      *        ({@see permissionGate()}), read the session mode alone.
+     * @param ?string $authorizationId the person the turn is for; with nobody
+     *        named, a guarded session gets a backend whose every tool is refused
      */
-    private function backend(?PermissionMode $ceiling = null): Backend
+    private function backend(?PermissionMode $ceiling = null, ?string $authorizationId = null): Backend
     {
         $backend = ($this->sessionBackend ?? $this->workspace->backend) ?? throw new \LogicException('This session has no backend.');
         if (!$backend instanceof EngineBackend) {
             return $backend;
         }
         $base = $backend->permissionGate();
-        $gated = $this->sessionGate($base, $ceiling);
+        $gated = $this->sessionGate($base, $ceiling, $authorizationId);
         if ($gated !== null && $gated !== $base) {
             $backend = $backend->withPermissionGate($gated);
         }
@@ -2376,9 +2369,13 @@ final class SessionHost
      * {@see backend()}). A ceiling never manufactures a gate where none is
      * wired, and a null $ceiling answers exactly as before.
      */
-    private function sessionGate(?PermissionGate $base, ?PermissionMode $ceiling = null): ?PermissionGate
+    private function sessionGate(?PermissionGate $base, ?PermissionMode $ceiling = null, ?string $authorizationId = null): ?PermissionGate
     {
+        $access = $this->access->scope($authorizationId);
         $mode = $this->permissionMode ?? $base?->mode();
+        // A person's limits are no ceiling: with no gate to carry them, their
+        // tools would run unjudged.
+        $mode ??= $access === null ? null : PermissionMode::Default;
         if ($ceiling !== null) {
             if ($mode === null) {
                 return $base;
@@ -2386,15 +2383,24 @@ final class SessionHost
             $mode = $mode->stricterOf($ceiling);
         }
         if ($mode === null || $base?->mode() === $mode) {
-            return $this->channelScoped($base);
+            return $this->limited($base, $access);
         }
 
-        return $this->channelScoped(new PermissionGate(
+        return $this->limited(new PermissionGate(
             $mode,
             $base?->rules() ?? [],
             new SafetyClassifier(),
             'session',
-        ));
+        ), $access);
+    }
+
+    /**
+     * $gate under everything that limits this session: the tools of its chat
+     * channel, and in a guarded session those of the person the work is for.
+     */
+    private function limited(?PermissionGate $gate, ?AccessScope $access): ?PermissionGate
+    {
+        return $this->channelScoped($gate)?->withAccess($access);
     }
 
     /**

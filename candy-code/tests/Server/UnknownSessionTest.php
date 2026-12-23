@@ -21,6 +21,8 @@ final class UnknownSessionTest extends TestCase
         // The id may be a background session's, which has no row; an unknown one
         // is refused all the same.
         'permission.respond' => 'ask_not_found',
+        // No client on the wire is a chat plugin, whatever session it names.
+        'session.authorize' => 'plugin_only',
         // Letting go of what is not there: nothing was closed, nothing is told.
         'session.close' => ['closed' => false],
         'session.unsubscribe' => ['unsubscribed' => false],
@@ -31,7 +33,8 @@ final class UnknownSessionTest extends TestCase
         'action' => 'delete',
         'agentId' => 'a', 'askId' => 'a', 'audioBase64' => 'AAAA', 'bgId' => 'b', 'callId' => 'c', 'content' => 'lost',
         'decision' => 'grant', 'entry' => 'e', 'id' => 'i', 'keys' => ['k'], 'jobId' => '0123456789abcdef', 'messageId' => 'm', 'mime' => 'audio/webm',
-        'name' => 'help', 'path' => 'here.txt', 'permissionMode' => 'default', 'pinned' => true, 'prompt' => 'p', 'query' => 'here', 'queueId' => 'q',
+        'name' => 'help', 'path' => 'here.txt', 'permissionMode' => 'default', 'pinned' => true, 'policy' => ['tools' => [], 'deny' => [], 'modeCeiling' => 'plan', 'commands' => [], 'approve' => 'none'],
+        'principal' => ['platform' => 'p', 'id' => 'i', 'account' => 'a', 'label' => 'Jane'], 'prompt' => 'p', 'query' => 'here', 'queueId' => 'q',
         'registrationId' => 'r', 'reply' => 'once', 'runId' => 'r', 'scope' => 'session', 'shellId' => 's', 'stepId' => 's', 'task' => 't',
         'text' => 't', 'toolCallId' => 't', 'tools' => [], 'verb' => 'pause', 'workflowId' => 'w',
     ];

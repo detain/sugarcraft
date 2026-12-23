@@ -309,6 +309,9 @@ final class ServerContext
         if ($host === null || $this->draining) {
             return null;
         }
+        if (!$host->takesBackgroundResults()) {
+            return false;
+        }
         $supervisor = $this->hub->workspace()->backgroundSupervisor;
         try {
             \SugarCraft\Code\Protocol\Methods\TurnMethods::admitOn($this, $host, \implode("\n\n", \array_map(

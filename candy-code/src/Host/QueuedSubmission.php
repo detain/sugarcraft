@@ -52,6 +52,8 @@ final class QueuedSubmission
         public readonly ?PermissionMode $modeCeiling = null,
         /** What the sender of a chat's text may answer ({@see SubmitOptions}). */
         public readonly ?ChatApproval $approval = null,
+        /** For whom it waits in a guarded session ({@see SubmitOptions}). */
+        public readonly ?string $authorizationId = null,
     ) {
     }
 
@@ -71,6 +73,7 @@ final class QueuedSubmission
             'sendKey' => $options->idempotencyKey,
             'modeCeiling' => $options->modeCeiling,
             'approval' => $options->approval,
+            'authorizationId' => $options->authorizationId,
         ]);
     }
 
@@ -195,7 +198,8 @@ final class QueuedSubmission
         $options = SubmitOptions::new()
             ->withAttachments($this->attachments)
             ->withModeCeiling($this->modeCeiling)
-            ->withApproval($this->approval);
+            ->withApproval($this->approval)
+            ->withAuthorization($this->authorizationId);
         if ($this->deliveredAtStep() === null) {
             return [$this->text, $options->withResolveMentions($this->resolveMentions)->withNotice($this->notice)->withIdempotencyKey($this->sendKey)];
         }
@@ -224,7 +228,7 @@ final class QueuedSubmission
         foreach ($queue as $entry) {
             // One turn has one ceiling: an entry with its own is sent on its own. One
             // from a chat is somebody's text, whatever it looks like.
-            if ($entry->attachments !== [] || $entry->modeCeiling !== null || $entry->approval !== null || $entry->deliveredAtStep() !== null || !$entry->isAnnouncement()) {
+            if ($entry->attachments !== [] || $entry->modeCeiling !== null || $entry->approval !== null || $entry->authorizationId !== null || $entry->deliveredAtStep() !== null || !$entry->isAnnouncement()) {
                 $kept[] = $entry;
                 continue;
             }
@@ -255,6 +259,7 @@ final class QueuedSubmission
             'sendKey' => $this->sendKey,
             'modeCeiling' => $this->modeCeiling,
             'approval' => $this->approval,
+            'authorizationId' => $this->authorizationId,
             ...$changes,
         ];
 
@@ -270,6 +275,7 @@ final class QueuedSubmission
             $state['sendKey'] === null ? null : (string) $state['sendKey'],
             $state['modeCeiling'],
             $state['approval'],
+            $state['authorizationId'],
         );
     }
 }

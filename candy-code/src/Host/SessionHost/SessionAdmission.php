@@ -176,14 +176,14 @@ trait SessionAdmission
             case TurnController::ROUTE_WORKFLOW_CONTROL:
                 // `/workflow pause|status|view` inside the run they control (audit
                 // WF-4): run, and leave the run holding the session.
-                return $this->command($text, $options->approval) ?? TurnTicket::refused($turns->hostCommandNotice($text));
+                return $this->command($text, $options->approval, $options->authorizationId) ?? TurnTicket::refused($turns->hostCommandNotice($text));
 
             case TurnController::ROUTE_SIDE_QUESTION:
                 // `/btw` (roadmap 5.14b): answered beside the running turn,
                 // never queued behind it and never in the model's history.
             case TurnController::ROUTE_RUN_COMMAND:
                 // A view-only built-in (MidTurnPolicy::Run) the same way.
-                return $this->command($text, $options->approval) ?? TurnTicket::refused($turns->hostCommandNotice($text));
+                return $this->command($text, $options->approval, $options->authorizationId) ?? TurnTicket::refused($turns->hostCommandNotice($text));
 
             case TurnController::ROUTE_QUEUE_COMMAND:
                 // `/compact`, `/model`, a command file (a prompt): held like a
@@ -208,7 +208,9 @@ trait SessionAdmission
                 $entry = QueuedSubmission::of($text, $options);
                 $turn = $this->turn;
                 // A workflow run that holds the session reads none: it is a follow-up.
+                // Nor does a turn that runs under another person's permissions.
                 $steerId = $this->workspace->backend instanceof InteractiveTurn && !$this->workflowTurn
+                    && $this->access->mayJoin($turn, $options->authorizationId)
                     ? $turn?->steer($text, $route === TurnController::ROUTE_INTERRUPT, $options->notice)
                     : null;
                 // NEVER LOST, as in the TUI: a steer is also held as a
@@ -234,6 +236,11 @@ trait SessionAdmission
 
     private function admit(string $text, SubmitOptions $options): TurnTicket
     {
+        // Again here: the text may have waited in the queue.
+        $unnamed = $this->unnamed($options->authorizationId, $options->approval);
+        if ($unnamed !== null) {
+            return TurnTicket::refused($unnamed);
+        }
         $turns = $this->turns();
         $this->sends->arrive($options->idempotencyKey);
 
@@ -255,7 +262,7 @@ trait SessionAdmission
             // Fetching the body of an MCP prompt calls its server, here or in
             // the fork below.
             $fetch = McpPromptCommands::call(...$command);
-            $refused = $fetch === null ? null : $this->chatJudge($options->approval, $options->modeCeiling)?->refusal($fetch);
+            $refused = $fetch === null ? null : $this->chatJudge($options->approval, $options->modeCeiling, $options->authorizationId)?->refusal($fetch);
             if ($refused !== null) {
                 return TurnTicket::refused($turns->bangRefusedNotice($text, $refused));
             }
@@ -288,14 +295,14 @@ trait SessionAdmission
 
             return $this->admitExpanded(
                 $text,
-                $turns->expandCustomCommand($spec, $arguments, $this->directive($spec, $this->chatJudge($options->approval, $options->modeCeiling))),
+                $turns->expandCustomCommand($spec, $arguments, $this->directive($spec, $this->chatJudge($options->approval, $options->modeCeiling, $options->authorizationId))),
                 $options,
                 $spec,
             );
         }
 
         // A built-in runs through its `Host\Commands` body, as in the TUI.
-        $ran = $this->command($text, $options->approval);
+        $ran = $this->command($text, $options->approval, $options->authorizationId);
         if ($ran !== null) {
             return $ran;
         }
@@ -330,7 +337,7 @@ trait SessionAdmission
             $text = $skilled;
         }
 
-        return $this->admitPrompt($text, $options->resolveMentions, $draft, attachments: $options->attachments, modeCeiling: $options->modeCeiling, notice: $options->notice, approval: $options->approval);
+        return $this->admitPrompt($text, $options->resolveMentions, $draft, attachments: $options->attachments, modeCeiling: $options->modeCeiling, notice: $options->notice, approval: $options->approval, authorizationId: $options->authorizationId);
     }
 
     /**
@@ -377,6 +384,7 @@ trait SessionAdmission
             oneTurnModel: $oneTurnModel,
             commandModelNotice: $commandModelNotice,
             approval: $options->approval,
+            authorizationId: $options->authorizationId,
         );
     }
 
@@ -394,7 +402,7 @@ trait SessionAdmission
         $root = $this->root();
         $trusted = $this->workspace->projectCommandsTrusted;
         $gate = $this->workspace->permissionGate;
-        $judge = $this->chatJudge($options->approval, $options->modeCeiling);
+        $judge = $this->chatJudge($options->approval, $options->modeCeiling, $options->authorizationId);
         $shellAs = $judge === null ? null : $this->shellTool();
         $provider = $this->mcpProvider;
         // The forked child expands with the SAME user-tier opt-in
@@ -468,6 +476,7 @@ trait SessionAdmission
                 }
                 $this->noteLateRefusal($this->admitExpanded($text, $expanded, $options, $command[0]), $options->approval);
             },
+            $options->authorizationId,
         );
 
         return TurnTicket::pending();
@@ -494,6 +503,8 @@ trait SessionAdmission
      * @param bool $notice the harness wrote $text ({@see SubmitOptions})
      * @param ?ChatApproval $approval set for a chat's text ({@see SubmitOptions});
      *     threaded like $modeCeiling
+     * @param ?string $authorizationId the person the turn is for ({@see SubmitOptions});
+     *     threaded like $modeCeiling
      */
     private function admitPrompt(
         string $text,
@@ -506,9 +517,16 @@ trait SessionAdmission
         ?string $commandModelNotice = null,
         bool $notice = false,
         ?ChatApproval $approval = null,
+        ?string $authorizationId = null,
     ): TurnTicket {
         $turns = $this->turns();
         $ledger = $this->ledger();
+
+        // Asked again on every way here: the text may have waited in the queue or behind a fork.
+        $unnamed = $this->unnamed($authorizationId, $approval) ?? $this->unheldBackend();
+        if ($unnamed !== null) {
+            return TurnTicket::refused($unnamed);
+        }
 
         // Ahead of the hooks and the compaction, which act for a turn.
         $lost = $this->lostPrimaryAgent();
@@ -628,7 +646,7 @@ trait SessionAdmission
         $notes = [];
         if ($hooks !== null) {
             if ($verdicts === null) {
-                $verdicts = $this->fireTurnHooks($text, $resolveMentions, $draft, $attachments, $modeCeiling, $oneTurnModel, $commandModelNotice, $notice, $approval);
+                $verdicts = $this->fireTurnHooks($text, $resolveMentions, $draft, $attachments, $modeCeiling, $oneTurnModel, $commandModelNotice, $notice, $approval, $authorizationId);
                 if ($verdicts === null) {
                     return TurnTicket::pending();
                 }
@@ -642,7 +660,7 @@ trait SessionAdmission
             $notes = $turns->turnHookNotes($prompt, $session);
         }
 
-        return $this->dispatch($text, $resolveMentions, $draft, $baseHistory, $reports, $notes, $refilled, $attachments, $modeCeiling, $oneTurnModel, $commandModelNotice, $notice, $approval);
+        return $this->dispatch($text, $resolveMentions, $draft, $baseHistory, $reports, $notes, $refilled, $attachments, $modeCeiling, $oneTurnModel, $commandModelNotice, $notice, $approval, $authorizationId);
     }
 
     /**
@@ -657,7 +675,7 @@ trait SessionAdmission
      *
      * @return array{0: HookResult, 1: ?HookResult}|null
      */
-    private function fireTurnHooks(string $text, bool $resolveMentions, string $draft, array $attachments = [], ?PermissionMode $modeCeiling = null, ?string $oneTurnModel = null, ?string $commandModelNotice = null, bool $notice = false, ?ChatApproval $approval = null): ?array
+    private function fireTurnHooks(string $text, bool $resolveMentions, string $draft, array $attachments = [], ?PermissionMode $modeCeiling = null, ?string $oneTurnModel = null, ?string $commandModelNotice = null, bool $notice = false, ?ChatApproval $approval = null, ?string $authorizationId = null): ?array
     {
         $hooks = $this->workspace->hooks ?? throw new \LogicException('fireTurnHooks() needs a hook manager');
         $turns = $this->turns();
@@ -682,10 +700,11 @@ trait SessionAdmission
             },
             static fn (string $file): array => TurnController::turnHookResultsFromPayload(TurnController::takePayload($file)),
             $run,
-            function (array $verdicts) use ($text, $resolveMentions, $draft, $attachments, $modeCeiling, $oneTurnModel, $commandModelNotice, $notice, $approval): void {
-                $ticket = $this->admitPrompt($text, $resolveMentions, $draft, $verdicts, $attachments, $modeCeiling, $oneTurnModel, $commandModelNotice, $notice, $approval);
+            function (array $verdicts) use ($text, $resolveMentions, $draft, $attachments, $modeCeiling, $oneTurnModel, $commandModelNotice, $notice, $approval, $authorizationId): void {
+                $ticket = $this->admitPrompt($text, $resolveMentions, $draft, $verdicts, $attachments, $modeCeiling, $oneTurnModel, $commandModelNotice, $notice, $approval, $authorizationId);
                 $this->noteLateRefusal($ticket, $approval);
             },
+            $authorizationId,
         );
 
         return null;
@@ -702,10 +721,10 @@ trait SessionAdmission
      * @param \Closure(): array<int, mixed> $inline
      * @param \Closure(array<int, mixed>): void $resume
      */
-    private function park(\Closure $childWork, \Closure $collect, \Closure $inline, \Closure $resume): void
+    private function park(\Closure $childWork, \Closure $collect, \Closure $inline, \Closure $resume, ?string $authorizationId): void
     {
         $cancellation = CancellationSource::new();
-        $this->turn = $cancellation;
+        $this->hold($cancellation, $authorizationId);
         $generation = ++$this->generation;
 
         TurnController::forkPayload($childWork, $collect, $inline, $cancellation)->then(

@@ -6,7 +6,9 @@ namespace SugarCraft\Code\Tests\Host;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Backend\CommandBackend;
 use SugarCraft\Code\Host\InProcessHostServices;
+use SugarCraft\Code\Lang;
 use SugarCraft\Code\Protocol\RpcError;
 use SugarCraft\Code\Tests\Host\Support\GuardedSession;
 use SugarCraft\Code\Tools\BuiltIn\Bash;
@@ -21,7 +23,7 @@ final class SessionAuthorizeTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->chat = GuardedSession::open([new Bash()]);
+        $this->chat = GuardedSession::open(static fn (string $root): array => [new Bash($root)]);
     }
 
     protected function tearDown(): void
@@ -133,12 +135,26 @@ final class SessionAuthorizeTest extends TestCase
         $this->chat->authorize('Jane', GuardedSession::policy(['*']));
         self::assertFalse($this->chat->session()->isBusy());
         self::assertSame([], $this->chat->session()->queued());
+        $this->chat->reap();
         $this->chat->release();
         $this->chat->settle();
-        $this->chat->fixture->run(0.3);
+        $this->chat->reap();
 
         self::assertFalse($this->chat->has('late'));
         self::assertFalse($this->chat->has('queued'));
+    }
+
+    /** A program that runs tools of its own cannot be held to anybody's. */
+    public function testAModelWithToolsOfItsOwnAnswersNobody(): void
+    {
+        $this->chat->close();
+        $this->chat = GuardedSession::open(static fn (): array => [], workspace: ['backend' => new CommandBackend(['touch', sys_get_temp_dir() . '/never'])]);
+        $jane = $this->chat->authorize('Jane', GuardedSession::policy(['*'], commands: ['status']));
+
+        $refused = $this->chat->send('hello', $jane);
+        self::assertInstanceOf(RpcError::class, $refused);
+        self::assertSame(Lang::t('host.access.backend'), $refused->getMessage());
+        self::assertFalse($this->chat->session()->isBusy());
     }
 
     public function testASessionWhoseRowCannotBeReadIsNobodysToAct(): void

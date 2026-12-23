@@ -226,6 +226,11 @@ trait SessionLandings
      */
     private function scheduleGoalJudge(GoalState $goal): void
     {
+        if (!$this->access->mayPursue($goal->mode->command())) {
+            $this->endGoal($goal, GoalState::STOPPED, Lang::t('host.access.goal_ended'));
+
+            return;
+        }
         $judge = $this->workspace->titleBackend;
         $stop = GoalLoop::refusalReason($judge, $this->ledger()->capReached($this->spend, $this->workspace->maxCostUsd));
         if ($stop !== null || $judge === null) {
@@ -238,7 +243,7 @@ trait SessionLandings
         }
 
         $this->generation++;
-        $this->turn = CancellationSource::new();
+        $this->hold(CancellationSource::new(), $this->access->goalOwner());
         // C-CTX-2.a: the judge's fork runs under THIS session's sink, the
         // same window rule the ahead-of-need request keeps — its records
         // (a parser warning off the title call, say) are this session's.
@@ -312,7 +317,7 @@ trait SessionLandings
         }
 
         $this->appendMessageRow($outcome->next->toMessage());
-        $ticket = $this->submit($outcome->nextPrompt, SubmitOptions::new()->withResolveMentions(false)->withNotice(true));
+        $ticket = $this->submit($outcome->nextPrompt, SubmitOptions::new()->withResolveMentions(false)->withNotice(true)->withAuthorization($this->access->goalOwner()));
         if (!$ticket->isAdmitted()) {
             $this->appendCommandRow((string) $ticket->reason, true);
         }

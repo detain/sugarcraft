@@ -1,0 +1,173 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SugarCraft\Code\Host\SessionHost;
+
+use SugarCraft\Async\CancellationSource;
+use SugarCraft\Code\Backend\EchoBackend;
+use SugarCraft\Code\Backend\EngineBackend;
+use SugarCraft\Code\Background\Schedule;
+use SugarCraft\Code\Background\ScheduleRegistry;
+use SugarCraft\Code\Host\AccessRefusal;
+use SugarCraft\Code\Host\ChatApproval;
+use SugarCraft\Code\Host\QueuedSubmission;
+use SugarCraft\Code\Host\SessionAccess;
+use SugarCraft\Code\Lang;
+use SugarCraft\Code\Permissions\PolicyPathGrants;
+use SugarCraft\Code\Permissions\SessionPermissionMemo;
+use SugarCraft\Plugins\Authorization\AccessPolicy;
+use SugarCraft\Plugins\Authorization\Principal;
+
+/**
+ * For whom the work of a guarded session is done ({@see SessionAccess}, which
+ * decides; this is what the session does about it). In a session that nobody
+ * was ever authorized in, none of it changes anything.
+ */
+trait SessionPeople
+{
+    private readonly SessionAccess $access;
+
+    /** Whether the session is guarded, and for whom work in it may be done. */
+    public function access(): SessionAccess
+    {
+        return $this->access;
+    }
+
+    /**
+     * Let $principal act in this session under $policy, and guard the session
+     * from now on. Null when the guard cannot be stored.
+     *
+     * What runs or waits at that moment was started by nobody in particular
+     * and under no policy, so it ends. So does a turn of $principal's own that
+     * runs under what was true of them before: a turn keeps its gate to the end.
+     */
+    public function authorize(Principal $principal, AccessPolicy $policy): ?string
+    {
+        $first = !$this->access->isGuarded();
+        if (!$this->access->guard()) {
+            return null;
+        }
+        [$now, $before] = $this->access->authorize($principal, $policy);
+        if ($first && ($this->cancel() || $this->queue !== [])) {
+            $this->clearQueue();
+            $this->appendNotice(Lang::t('host.access.taken_over'));
+        } elseif ($before !== null && $now->differsFrom($before) && $this->access->runsFor($this->turn, $before)) {
+            $this->cancel();
+            $this->appendNotice(Lang::t('host.access.changed', ['name' => $principal->label]));
+            $this->releaseQueue();
+        }
+
+        return $now->id;
+    }
+
+    /** Give the session to $turn, which does the work of $authorizationId. Nothing else may take it. */
+    private function hold(CancellationSource $turn, ?string $authorizationId): void
+    {
+        $this->turn = $turn;
+        $this->access->hold($turn, $authorizationId);
+    }
+
+    /** Why nothing may be done for $authorizationId, in words for whoever asked, or null. */
+    private function unnamed(?string $authorizationId, ?ChatApproval $approval): ?string
+    {
+        return $this->access->refusal($authorizationId, $approval !== null)?->message;
+    }
+
+    /**
+     * Stop what the session does, if $authorizationId may, and with
+     * $clearQueue take out what waits for them; in a session nobody guards,
+     * everything that waits.
+     *
+     * @return array{cancelled: bool, cleared: int}|AccessRefusal
+     */
+    public function stopFor(?string $authorizationId, ?string $turnId, bool $soft, bool $clearQueue): array|AccessRefusal
+    {
+        $refusal = $this->access->refusal($authorizationId, false) ?? $this->access->stopRefusal($this->turn, $authorizationId);
+        if ($refusal !== null) {
+            return $refusal;
+        }
+
+        $cleared = 0;
+        if ($clearQueue && !$this->access->isGuarded()) {
+            $cleared = $this->clearQueue();
+        } elseif ($clearQueue) {
+            $waiting = \count($this->queue);
+            $this->queue = array_values(array_filter(
+                $this->queue,
+                static fn (QueuedSubmission $entry): bool => $entry->authorizationId !== $authorizationId,
+            ));
+            $cleared = $waiting - \count($this->queue);
+        }
+        $cancelled = match (true) {
+            $turnId !== null && $turnId !== $this->turnId() => false,
+            $soft => $this->cancelSoft(),
+            default => $this->cancel($turnId),
+        };
+
+        return ['cancelled' => $cancelled, 'cleared' => $cleared];
+    }
+
+    /**
+     * Whether the results of background work may be handed to the agent. They
+     * come in for nobody in particular, so a guarded session leaves them out
+     * and says so.
+     */
+    public function takesBackgroundResults(): bool
+    {
+        if (!$this->access->isGuarded()) {
+            return true;
+        }
+        $this->appendNotice(Lang::t('host.access.background_refused'));
+
+        return false;
+    }
+
+    /** @return list<string> the names of this session's `/loop` rows */
+    private function loops(): array
+    {
+        $registry = $this->workspace->service(ScheduleRegistry::class);
+
+        return !$registry instanceof ScheduleRegistry ? [] : array_values(array_map(
+            static fn (Schedule $row): string => $row->name,
+            array_filter($registry->all(), fn (Schedule $row): bool => !$row->persisted && $row->sessionId === $this->sessionId),
+        ));
+    }
+
+    /** The remembered "always" answers that count for the work of $authorizationId. */
+    private function grantsOf(?string $authorizationId): SessionPermissionMemo
+    {
+        return $this->access->isGuarded()
+            ? $this->access->person($authorizationId)->grants ?? SessionPermissionMemo::new()
+            : $this->grants;
+    }
+
+    private function policyGrantsOf(?string $authorizationId): PolicyPathGrants
+    {
+        return $this->access->isGuarded()
+            ? $this->access->person($authorizationId)->policyGrants ?? PolicyPathGrants::new()
+            : $this->policyGrants;
+    }
+
+    /** Keep what a person's own "always" answers cover now; there is nothing to store it in, on purpose. */
+    private function keepFor(?string $authorizationId, SessionPermissionMemo $grants, PolicyPathGrants $policyGrants): void
+    {
+        $person = $this->access->person($authorizationId);
+        if ($person !== null) {
+            $this->access->keep($person->withGrants($grants, $policyGrants));
+        }
+    }
+
+    /**
+     * Why a guarded session runs no turn on its backend, or null: a program
+     * that runs tools of its own cannot be held to anybody's.
+     */
+    private function unheldBackend(): ?string
+    {
+        $backend = $this->sessionBackend ?? $this->workspace->backend;
+
+        return $backend === null || $backend instanceof EngineBackend || $backend instanceof EchoBackend || !$this->access->isGuarded()
+            ? null
+            : Lang::t('host.access.backend');
+    }
+}

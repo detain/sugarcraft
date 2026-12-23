@@ -9,10 +9,13 @@ use React\Promise\PromiseInterface;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Background\ScheduleRegistry;
 use SugarCraft\Code\Commands\CommandLoader;
+use SugarCraft\Code\Context\TurnContextBlock;
 use SugarCraft\Code\Host\InProcessHostServices;
 use SugarCraft\Code\Host\SessionEvent;
 use SugarCraft\Code\Host\SessionHost;
 use SugarCraft\Code\Message;
+use SugarCraft\Code\Messages\AssistantMessage;
+use SugarCraft\Code\Messages\UserMessage;
 use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Permissions\PermissionRule;
@@ -20,6 +23,7 @@ use SugarCraft\Code\Permissions\SafetyClassifier;
 use SugarCraft\Code\Protocol\RpcError;
 use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Providers\CompleteResponse;
+use SugarCraft\Code\Server\ServerConfig;
 use SugarCraft\Code\Skills\Skill;
 use SugarCraft\Code\Skills\SkillRegistry;
 use SugarCraft\Code\Tests\Server\Support\EngineFixture;
@@ -52,12 +56,12 @@ final class GuardedSession
     private readonly string $dir;
 
     /**
-     * @param list<Tool> $tools
+     * @param \Closure(string, SkillRegistry): list<Tool> $tools given the project's directory and its skills
      * @param list<PermissionRule> $rules
      * @param array<string, string> $files put into the project first
      * @param array<string, mixed> $workspace more named arguments of the workspace
      */
-    private function __construct(PermissionMode $mode, array $tools, array $rules, array $files, array $workspace, ?ScheduleRegistry $schedules, ?string $name, ?\Closure $configure)
+    private function __construct(PermissionMode $mode, \Closure $tools, array $rules, array $files, array $workspace, ?ScheduleRegistry $schedules, ?string $name, ?\Closure $configure)
     {
         $this->dir = sys_get_temp_dir() . '/guarded' . bin2hex(random_bytes(4));
         mkdir($this->dir, 0o700);
@@ -69,10 +73,9 @@ final class GuardedSession
         $this->lock = $lock;
 
         $engine = EngineBackend::new(new ScriptedProvider([static fn (CompleteRequest $request): CompleteResponse => self::answer($request, $path)]), 'm')
-            ->withPermissionGate(new PermissionGate($mode, $rules, new SafetyClassifier()))
-            ->withTools($tools);
+            ->withPermissionGate(new PermissionGate($mode, $rules, new SafetyClassifier()));
         $skills = new SkillRegistry();
-        $this->fixture = ProtocolFixture::new(arrange: static function ($context, string $root) use ($engine, $files, $skills, $workspace, $schedules, $configure) {
+        $this->fixture = ProtocolFixture::new(ServerConfig::new($this->dir)->withPermissionMode($mode)->withAllowBypass(true), arrange: static function ($context, string $root) use ($engine, $tools, $files, $skills, $workspace, $schedules, $configure) {
             foreach ($files as $file => $content) {
                 if (!is_dir(\dirname($root . '/' . $file))) {
                     mkdir(\dirname($root . '/' . $file), 0o700, true);
@@ -82,6 +85,7 @@ final class GuardedSession
                     $skills->register([Skill::fromFile($root . '/' . $file)]);
                 }
             }
+            $engine = $engine->withTools($tools($root, $skills));
             $arranged = EngineFixture::arrange($configure === null ? $engine : $configure($engine, $root), [
                 'skills' => $skills,
                 'commandLoader' => new CommandLoader(),
@@ -97,13 +101,13 @@ final class GuardedSession
     }
 
     /**
-     * @param list<Tool> $tools
+     * @param \Closure(string, SkillRegistry): list<Tool> $tools given the project's directory and its skills
      * @param list<PermissionRule> $rules
      * @param array<string, string> $files
      * @param array<string, mixed> $workspace
      * @param (\Closure(EngineBackend, string): EngineBackend)|null $configure
      */
-    public static function open(array $tools, PermissionMode $mode = PermissionMode::BypassPermissions, array $rules = [], array $files = [], array $workspace = [], ?ScheduleRegistry $schedules = null, ?string $name = null, ?\Closure $configure = null): self
+    public static function open(\Closure $tools, PermissionMode $mode = PermissionMode::BypassPermissions, array $rules = [], array $files = [], array $workspace = [], ?ScheduleRegistry $schedules = null, ?string $name = null, ?\Closure $configure = null): self
     {
         return new self($mode, $tools, $rules, $files, $workspace, $schedules, $name, $configure);
     }
@@ -203,6 +207,15 @@ final class GuardedSession
         flock($this->lock, \LOCK_UN);
     }
 
+    /**
+     * Let a cancelled turn's process be ended, which a timer of the loop does,
+     * before {@see release()} would let it go on.
+     */
+    public function reap(): void
+    {
+        $this->fixture->run(0.5);
+    }
+
     /** Let the session finish everything it has to do. */
     public function settle(): void
     {
@@ -255,12 +268,10 @@ final class GuardedSession
         $prompt = '';
         $made = 0;
         foreach ($request->messages as $message) {
-            $row = json_decode((string) json_encode($message), true);
-            $role = \is_array($row) ? $row['role'] ?? '' : '';
-            if ($role === 'user' && \is_string($row['content'] ?? null)) {
-                $prompt = $row['content'];
+            if ($message instanceof UserMessage && !TurnContextBlock::isTurnContext($message)) {
+                $prompt = $message->content();
                 $made = 0;
-            } elseif ($role === 'assistant' && ($row['toolCalls'] ?? $row['tool_calls'] ?? []) !== []) {
+            } elseif ($message instanceof AssistantMessage && ($message->toolCalls() ?? []) !== []) {
                 $made++;
             }
         }
