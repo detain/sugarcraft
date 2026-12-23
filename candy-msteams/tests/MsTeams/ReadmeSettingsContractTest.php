@@ -101,6 +101,63 @@ final class ReadmeSettingsContractTest extends TestCase
         self::assertStringContainsString('AskExpiry::ASK_EXPIRY_SECONDS', $readme, 'the note must say the core contributes only the clamp ceiling, never a read of the key');
     }
 
+    public function testTheRosterTroubleshootingEntryNamesTheDeferredDialEventTheChannelLogs(): void
+    {
+        $bullet = $this->bulletCarrying('jwks_roster_unavailable');
+        $source = (string) \file_get_contents(\dirname(__DIR__, 2) . '/src/MsTeamsChannel.php');
+
+        self::assertStringContainsString("'channels.msteams.jwks_roster_fetch_failed'", $source, 'the deferred dial must still log the event this entry advertises');
+        self::assertStringContainsString('deferred to the event loop', $source, 'a cold roster must still fail closed on the request path');
+        self::assertStringContainsString('channels.msteams.jwks_roster_fetch_failed', $bullet, 'candy-msteams-STEP-12 audit: an operator greps for the fetch failure, so the troubleshooting entry must name it');
+        self::assertMatchesRegularExpression('/cold[^.]*refus/', $bullet, 'the entry must state that activities arriving on a cold roster are refused while it warms');
+        self::assertSame(60, Jwt::ROSTER_FAILURE_SECONDS, 'the 60-second negative cache this entry advertises is this constant; move the prose with it');
+        self::assertSame(300, Jwt::ROSTER_REFRESH_SECONDS, 'the 5-minute refresh this entry advertises is this constant; move the prose with it');
+    }
+
+    /** The one README bullet block that carries `$needle` (continuation lines included). */
+    private function bulletCarrying(string $needle): string
+    {
+        $current = null;
+
+        foreach (\explode("\n", $this->readme()) as $line) {
+            if (\str_starts_with($line, '- ')) {
+                if ($current !== null && \str_contains($current, $needle)) {
+                    return $current;
+                }
+                $current = $line;
+
+                continue;
+            }
+
+            if ($line === '' || \str_starts_with($line, '#')) {
+                if ($current !== null && \str_contains($current, $needle)) {
+                    return $current;
+                }
+                $current = null;
+
+                continue;
+            }
+
+            if ($current !== null) {
+                $current .= "\n" . $line;
+            }
+        }
+
+        self::fail(\sprintf('README troubleshooting must carry a bullet mentioning %s', $needle));
+    }
+
+    /** @return list<string> literals the reader compares for allowBots, in source order, deduplicated */
+    private function comparedBotModes(): array
+    {
+        $line = $this->sourceLine("\$allowBots = \$botsMode ===");
+        self::assertGreaterThanOrEqual(1, \preg_match_all("/\\\$botsMode === '([^']*)'/", $line, $matches), 'the allowBots comparison must expose at least one literal for this guard');
+
+        $literals = \array_values(\array_unique($matches[1]));
+        \sort($literals);
+
+        return $literals;
+    }
+
     private function tableRow(string $key): string
     {
         foreach (\explode("\n", $this->readme()) as $line) {

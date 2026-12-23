@@ -458,8 +458,17 @@ with `why` set to `no bearer` or `token refused`). For a refused token, check:
 - Token expiry applies, with a 60-second clock leeway.
 - If the signing keys cannot be fetched, the log says
   `channels.msteams.jwks_roster_unavailable`. That is a network problem on
-  the serve host, not a forged token. The bundle keeps a 60-second negative
-  cache after a failed fetch and refreshes known keys every 5 minutes.
+  the serve host, not a forged token. A cold `https://` roster is never
+  fetched on the request path: every activity that arrives while the roster
+  is cold is refused, one background dial is armed on the loop's next tick,
+  and later asks see the populated roster — so a run of refusals at boot is
+  the expected shape of a warming bundle, not a forged token. When that dial
+  fails it logs `channels.msteams.jwks_roster_fetch_failed`; grep for that
+  name for the fetch itself, while `jwks_roster_unavailable` names the 401
+  it caused. The bundle keeps a 60-second negative cache after a failed
+  fetch (`Jwt::ROSTER_FAILURE_SECONDS`) and refreshes known keys every
+  5 minutes (`Jwt::ROSTER_REFRESH_SECONDS`). A `file:///` roster is a local
+  read that stays inline, so it never refuses on a cold start.
 
 **The bot receives messages but never replies.** Check, in order:
 
