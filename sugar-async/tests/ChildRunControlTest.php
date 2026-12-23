@@ -12,6 +12,7 @@ use React\EventLoop\LoopInterface;
 use React\EventLoop\StreamSelectLoop;
 use React\Promise\PromiseInterface;
 use SugarCraft\Async\CancellationSource;
+use SugarCraft\Async\ChildPump;
 use SugarCraft\Async\ChildResult;
 use SugarCraft\Async\ChildRun;
 use SugarCraft\Async\WindowsPipes;
@@ -497,6 +498,67 @@ final class ChildRunControlTest extends TestCase
         $this->assertSame(3, $r->exitCode);
         $this->assertSame('done', $r->stdout);
         $this->assertSame('note', $r->stderr);
+    }
+
+    /**
+     * Regression: a child killed by the caller, who cancels right after, was
+     * reported as one that had ended by itself.
+     */
+    public function testLaunchCancelAfterASignalEndedTheChildReportsCancelled(): void
+    {
+        $this->requirePosixPipes();
+        if (!is_readable('/proc/self/stat') || !function_exists('posix_kill')) {
+            $this->markTestSkipped('needs procfs and ext-posix');
+        }
+        $loop = new StreamSelectLoop();
+        $source = CancellationSource::new();
+        $pid = 0;
+        $promise = ChildRun::new($this->php('sleep(30);'))
+            ->withCancellation($source->token())
+            ->withOnSpawn(static function (int $spawned) use (&$pid): void {
+                $pid = $spawned;
+            })
+            ->launch($loop);
+        posix_kill($pid, 9);
+        $this->assertTrue(BoundedShutdown::waitBounded(
+            static fn (): bool => preg_match('/\) Z /', (string) @file_get_contents("/proc/{$pid}/stat")) === 1,
+            10.0,
+        ), 'the child must have ended');
+        $source->cancel();
+
+        $this->assertSame(ChildResult::CANCELLED, $this->settle($loop, $promise)->status);
+    }
+
+    /** A cancel out of the callback answers what was read: the rest is not pushed into that callback. */
+    public function testLaunchCancelInsideOnChunkDoesNotReadOnInsideIt(): void
+    {
+        $this->requirePosixPipes();
+        if (!is_readable('/proc/self/stat')) {
+            $this->markTestSkipped('needs procfs');
+        }
+        $loop = new StreamSelectLoop();
+        $source = CancellationSource::new();
+        $pid = $depth = $deepest = 0;
+        $promise = ChildRun::new($this->php('fwrite(STDOUT, str_repeat("x", ' . (3 * ChildPump::READ_BYTES) . '));'))
+            ->withCancellation($source->token())
+            ->withOnSpawn(static function (int $spawned) use (&$pid): void {
+                $pid = $spawned;
+            })
+            ->withOnChunk(static function () use ($source, &$depth, &$deepest): void {
+                $deepest = max($deepest, ++$depth);
+                $source->cancel();
+                $depth--;
+            })
+            ->launch($loop);
+        $this->assertTrue(BoundedShutdown::waitBounded(
+            static fn (): bool => preg_match('/\) Z /', (string) @file_get_contents("/proc/{$pid}/stat")) === 1,
+            10.0,
+        ), 'the child must have ended');
+
+        $r = $this->settle($loop, $promise);
+
+        $this->assertSame(ChildResult::CANCELLED, $r->status);
+        $this->assertSame(1, $deepest);
     }
 
     public function testLaunchIdleDeadlineKillsASilentChild(): void

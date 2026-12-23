@@ -542,11 +542,14 @@ final class ChildRunLaunch
      * Only with nothing left to stop or to read: its group empty and both pipes
      * at their end. Not from inside the onChunk callback, whose cancel is an
      * answer to the output and whose chunks must stay in order, and not on
-     * Windows, where a pipe does not report its end.
+     * Windows, where a pipe does not report its end. Nor when a signal ended it,
+     * or nobody knows what did: somebody may have killed it on the way to this
+     * cancel, and that is no end of its own.
      */
     private function endedUnseen(): bool
     {
-        if ($this->killing || $this->offering || $this->windows || !$this->probeGone() || !$this->groupGone()) {
+        if ($this->killing || $this->offering || $this->windows || !$this->probeGone() || !$this->groupGone()
+            || $this->signal !== null || ($this->exitCode ?? -1) < 0) {
             return false;
         }
         foreach (array_keys($this->open) as $slot) {
