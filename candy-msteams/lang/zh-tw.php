@@ -23,6 +23,7 @@ return [
     'channels.msteams.approve.resolved_once' => '✅ 已單次允許{who}',
     'channels.msteams.approve.usage' => '用法：`/approve <askId> [once|always|deny]`（詢問 ID 在審批訊息中）。',
     'channels.msteams.attach.none' => '此處尚未關聯任何內容，請先傳送一則訊息。',
+    'channels.msteams.command.queued' => '⏳ 命令會等待目前回合結束。',
     'channels.msteams.card.allow_always' => '永久允許',
     'channels.msteams.card.allow_once' => '單次允許',
     'channels.msteams.card.approvers' => '核准者：{roster}',

@@ -38,8 +38,9 @@ named approver, a `!` line a rule denies) reaches the chat as that sentence.
 Any other failure gets a general line, and its text stays in the log.
 A refusal or an error quotes what somebody typed, so nothing in it may turn into
 a link, a mention or formatting: it is sent in Teams' `plain` format, with addresses broken so that no client links them.
-It is one message, shortened to fit. The answer of a command keeps its
-formatting, the same at once and late.
+It is one message, shortened to fit. The answer of a command such as `/model` or
+`/rename` is literal too, at once and late, since it repeats what was typed; it
+may take several messages. A command that has to wait for the running turn says so.
 
 Some answers come after the message was taken: the output of a `!` line, the
 answer of a command that waited in the queue, a refusal of something queued.

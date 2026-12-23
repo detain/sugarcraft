@@ -7,6 +7,7 @@ namespace CandyCode\Bundles\MsTeams\Tests\MsTeams;
 use CandyCode\Bundles\MsTeams\Support\Keys;
 use CandyCode\Bundles\MsTeams\Support\SessionMap;
 use CandyCode\Bundles\MsTeams\Tests\Fixture\FaceHarness;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -63,17 +64,25 @@ final class StreamRepliesTest extends TestCase
         self::assertSame(['working…'], $this->sentTexts('POST'));
     }
 
-    /** A refusal quotes what somebody typed; the formats next to it stay as they were. */
-    public function testARefusalIsSentPlainAsAnEditAndAsAPost(): void
+    /** @return iterable<string, array{string}> */
+    public static function answersThatQuoteWhatWasTyped(): iterable
+    {
+        yield 'a refusal' => ['refused'];
+        yield 'the answer of a command' => ['command_output'];
+    }
+
+    /** The formats next to it stay as they were. */
+    #[DataProvider('answersThatQuoteWhatWasTyped')]
+    public function testAnAnswerThatQuotesIsSentPlainAsAnEditAndAsAPost(string $kind): void
     {
         $this->startServe();
         $this->serveFace(['dmPolicy' => 'pairing', 'streamReplies' => true], $this->frozenClock());
         $this->face->handleActivity($this->activity('u1', '!x'));
         $this->awaitPostText('working…');
 
-        $refusal = ['chatReply' => 'refused', 'content' => 'Did not run `x` [Approve](https://example.com) `y`.'];
+        $answer = ['chatReply' => $kind, 'content' => 'Did not run `x` [Approve](https://example.com) `y`.'];
         foreach ([12, 13] as $seq) {
-            $this->served->pushEvent(['sessionId' => 'sess_fixture_1', 'type' => 'message.created', 'seq' => $seq, 'durable' => true, 'data' => $refusal]);
+            $this->served->pushEvent(['sessionId' => 'sess_fixture_1', 'type' => 'message.created', 'seq' => $seq, 'durable' => true, 'data' => $answer]);
         }
         $this->served->pushEvent(['sessionId' => 'sess_fixture_1', 'type' => 'assistant.completed', 'seq' => 14, 'durable' => true, 'data' => ['content' => '**ANSWER**']]);
         $this->awaitPostText('**ANSWER**');

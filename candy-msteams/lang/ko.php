@@ -23,6 +23,7 @@ return [
     'channels.msteams.approve.resolved_once' => '✅ 한 번 승인됨{who}',
     'channels.msteams.approve.usage' => '사용법: `/approve <askId> [once|always|deny]` (질문 ID는 승인 메시지에 있습니다).',
     'channels.msteams.attach.none' => '여기에는 아직 연결된 것이 없습니다. 먼저 메시지를 보내세요.',
+    'channels.msteams.command.queued' => '⏳ 명령은 실행 중인 턴이 끝날 때까지 대기합니다.',
     'channels.msteams.card.allow_always' => '항상 허용',
     'channels.msteams.card.allow_once' => '한 번 허용',
     'channels.msteams.card.approvers' => '승인자: {roster}',

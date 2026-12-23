@@ -179,11 +179,6 @@ final class SenderApprovalRightTest extends TestCase
             {
                 return \array_values($this->channels);
             }
-
-            protected function commandResultText(array $result): string
-            {
-                return '';
-            }
         };
         $router->addChannel(new FakeFace('fake'), 'acc');
         $this->serve->sendOutcomes = [new \RuntimeException('bad image')];

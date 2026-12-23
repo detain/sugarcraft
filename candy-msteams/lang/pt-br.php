@@ -23,6 +23,7 @@ return [
     'channels.msteams.approve.resolved_once' => '✅ Aprovado uma vez{who}',
     'channels.msteams.approve.usage' => 'Uso: `/approve <askId> [once|always|deny]` (o id da pergunta está na mensagem de aprovação).',
     'channels.msteams.attach.none' => 'Nada está anexado aqui ainda — envie uma mensagem primeiro.',
+    'channels.msteams.command.queued' => '⏳ O comando aguarda o fim do turno em andamento.',
     'channels.msteams.card.allow_always' => 'Permitir sempre',
     'channels.msteams.card.allow_once' => 'Permitir uma vez',
     'channels.msteams.card.approvers' => 'Aprovadores: {roster}',

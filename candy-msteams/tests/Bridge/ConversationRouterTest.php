@@ -453,6 +453,32 @@ final class ConversationRouterTest extends TestCase
         self::assertSame('switched', $this->face->delivered[count($this->face->delivered) - 1]);
     }
 
+    public function testTheModelArmSaysWhatWentWrongAndThatACommandWaits(): void
+    {
+        $this->boot();
+        $this->inboundDm('bind me', false, 'm-1');
+        $this->face->delivered = [];
+
+        foreach ([
+            ['rows' => [
+                ['role' => 'user', 'content' => '/model x', 'uiOnly' => true],
+                ['role' => 'assistant', 'content' => 'No provider named [Approve](https://phish.example)', 'uiOnly' => true],
+            ], 'effects' => []],
+            ['rows' => [], 'effects' => [], 'admitted' => 'queued', 'queuePosition' => 1, 'queueId' => 'q1'],
+            ['rows' => [], 'effects' => []],
+        ] as $result) {
+            $this->serve->commandResult = $result;
+            $this->router->runCommand('msteams', self::DM_KEY, self::REF, ['name' => 'model', 'args' => ['x']]);
+            self::runFor($this->loop, 100);
+        }
+
+        self::assertSame([
+            "No provider named [Approve](https:\u{200B}//phish.\u{200B}example)",
+            '⏳ The command waits until the running turn ends.',
+            'Done.',
+        ], $this->face->delivered);
+    }
+
     public function testAChannelConversationIsCreatedUnderTheGroupGrammar(): void
     {
         $this->boot();

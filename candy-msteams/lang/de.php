@@ -23,6 +23,7 @@ return [
     'channels.msteams.approve.resolved_once' => '✅ Einmal genehmigt{who}',
     'channels.msteams.approve.usage' => 'Verwendung: `/approve <askId> [once|always|deny]` (die Frage-ID steht in der Freigabe-Nachricht).',
     'channels.msteams.attach.none' => 'Hier ist noch nichts angehängt — sende zuerst eine Nachricht.',
+    'channels.msteams.command.queued' => '⏳ Der Befehl wartet, bis der laufende Durchgang beendet ist.',
     'channels.msteams.card.allow_always' => 'Immer erlauben',
     'channels.msteams.card.allow_once' => 'Einmal erlauben',
     'channels.msteams.card.approvers' => 'Freigebende: {roster}',

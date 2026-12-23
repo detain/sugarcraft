@@ -23,6 +23,7 @@ return [
     'channels.msteams.approve.resolved_once' => '✅ Одобрено один раз{who}',
     'channels.msteams.approve.usage' => 'Использование: `/approve <askId> [once|always|deny]` (идентификатор запроса указан в сообщении об утверждении).',
     'channels.msteams.attach.none' => 'Здесь пока ничего не прикреплено — сначала отправьте сообщение.',
+    'channels.msteams.command.queued' => '⏳ Команда ждёт завершения текущего хода.',
     'channels.msteams.card.allow_always' => 'Всегда разрешать',
     'channels.msteams.card.allow_once' => 'Разрешить один раз',
     'channels.msteams.card.approvers' => 'Утверждающие: {roster}',

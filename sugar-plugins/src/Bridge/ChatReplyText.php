@@ -40,9 +40,6 @@ final class ChatReplyText
         if (!$isCut) {
             return $body;
         }
-        if ($kind !== ChatReply::ShellOutput && \preg_match_all('/^ {0,3}```/m', $shown) % 2 === 1) {
-            $body .= "\n```"; // the cut fell inside a block, which would swallow the note
-        }
 
         return $body . "\n" . $cutNote(\mb_strlen($shown), \mb_strlen($text));
     }

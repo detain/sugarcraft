@@ -290,7 +290,7 @@ final class ConversationRouterTest extends TestCase
 
         self::assertSame([
             "```\nExit code: 0\n`\u{200B}``\n@everyone <at>Jane</at>\n```",
-            'Context cleared.',
+            'Context cleared\.',
             'Did not run \\`touch marker\\`\\.',
         ], $this->face->delivered);
     }
@@ -334,6 +334,32 @@ final class ConversationRouterTest extends TestCase
 
         self::assertSame(1, $this->serve->execSeen);
         self::assertSame('switched', $this->face->delivered[count($this->face->delivered) - 1]);
+    }
+
+    public function testTheModelArmSaysWhatWentWrongAndThatACommandWaits(): void
+    {
+        $this->boot();
+        $this->inboundDm('bind me', false, 'm-1');
+        $this->face->delivered = [];
+
+        foreach ([
+            ['rows' => [
+                ['role' => 'user', 'content' => '/model x', 'uiOnly' => true],
+                ['role' => 'assistant', 'content' => 'No provider named [Approve](https://phish.example)', 'uiOnly' => true],
+            ], 'effects' => []],
+            ['rows' => [], 'effects' => [], 'admitted' => 'queued', 'queuePosition' => 1, 'queueId' => 'q1'],
+            ['rows' => [], 'effects' => []],
+        ] as $result) {
+            $this->serve->commandResult = $result;
+            $this->router->runCommand('discord', self::DM_KEY, ['channelId' => 'chan-9'], ['name' => 'model', 'args' => ['x']]);
+            self::runFor($this->loop, 100);
+        }
+
+        self::assertSame([
+            'No provider named \\[Approve\\]\\(https\\://phish\\.example\\)',
+            '⏳ The command waits until the running turn ends\.',
+            'Done\.',
+        ], $this->face->delivered);
     }
 
     public function testAMediaRefusalRetriesOnceWithoutAttachments(): void

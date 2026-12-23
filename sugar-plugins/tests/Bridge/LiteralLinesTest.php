@@ -134,7 +134,7 @@ final class LiteralLinesTest extends TestCase
 
         $sent = $this->face->delivered;
         self::assertCount(6, $sent);
-        self::assertSame("- `one`\n- **two**", $sent[0]);
+        self::assertSame('- \\`one\\`' . "\n" . '- \\*\\*two\\*\\*', $sent[0]);
         self::assertStringEndsWith("\n40\nreply.cut", $sent[2]);
         self::assertSame('ab', $sent[4]);
         self::assertSame([$sent[0], $sent[2], $sent[4]], [$sent[1], $sent[3], $sent[5]]);

@@ -69,6 +69,9 @@ final class FakeServe implements HostServices
     /** @var list<array{name: string, args: string, approval: string}> every command.exec, in order */
     public array $execs = [];
 
+    /** @var array<string,mixed>|null what command.exec answers with, while set */
+    public ?array $commandResult = null;
+
     /** What every session.send and command.exec is refused with, while set. */
     public ?\Throwable $refuseWith = null;
 
@@ -278,7 +281,11 @@ final class FakeServe implements HostServices
             return reject($this->refuseWith);
         }
 
-        return resolve(['rows' => [['role' => 'system', 'content' => 'switched', 'uiOnly' => false]], 'effects' => []]);
+        // Both rows of the host's ordinary answer are `uiOnly`.
+        return resolve($this->commandResult ?? ['rows' => [
+            ['role' => 'user', 'content' => \trim('/' . $name . ' ' . $args), 'uiOnly' => true],
+            ['role' => 'assistant', 'content' => 'switched', 'uiOnly' => true],
+        ], 'effects' => []]);
     }
 
     public function pendingPermissions(): PromiseInterface

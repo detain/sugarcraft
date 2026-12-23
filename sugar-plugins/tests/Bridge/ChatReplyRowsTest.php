@@ -73,12 +73,12 @@ final class ChatReplyRowsTest extends TestCase
         $this->assertSame(\str_replace(["\x01", "\x02"], '', $output), \str_replace("\u{200B}", '', $inside), 'nothing of the output is lost');
     }
 
-    public function testACommandAnswerKeepsItsFormattingAndARefusalLosesIt(): void
+    public function testACommandAnswerAndARefusalAreLiteral(): void
     {
         $this->row(['chatReply' => 'command_output', 'content' => "Context cleared.\n\n- `one`"]);
         $this->row(['chatReply' => 'refused', 'content' => 'Did not run `touch marker`: a rule denies it.', 'kind' => 'notice', 'uiOnly' => true]);
 
-        $this->assertSame(["Context cleared.\n\n- `one`", 'Did not run \\`touch marker\\`: a rule denies it.'], $this->face->delivered);
+        $this->assertSame(["Context cleared.\n\n- \\`one\\`", 'Did not run \\`touch marker\\`: a rule denies it.'], $this->face->delivered);
     }
 
     public function testLongOutputIsCutWithANoteOutsideTheBlock(): void
@@ -95,15 +95,7 @@ final class ChatReplyRowsTest extends TestCase
     {
         $this->row(['chatReply' => 'command_output', 'content' => \str_repeat('é', 50000)]);
 
-        $this->assertSame([\str_repeat('é', ChatReplyText::MAX_CHARS) . "\n" . '[reply.cut {"shown":"4000","total":"50000"}]'], $this->face->delivered);
-    }
-
-    public function testANoteUnderACommandAnswerIsNotSwallowedByAnOpenBlock(): void
-    {
-        $this->row(['chatReply' => 'command_output', 'content' => "```\n" . \str_repeat("row\n", 100) . '```']);
-
-        $this->assertCount(1, $this->face->delivered);
-        $this->assertStringContainsString("row\n```\n[reply.cut ", $this->face->delivered[0]);
+        $this->assertSame([\str_repeat('é', ChatReplyText::MAX_CHARS) . "\n" . '\\[reply.cut {"shown":"4000","total":"50000"}\\]'], $this->face->delivered);
     }
 
     public function testASecretIsGoneEvenWhereTheCutOrAControlCharacterWouldSplitIt(): void

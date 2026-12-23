@@ -41,14 +41,12 @@ use SugarCraft\Plugins\Host\HostRefusal;
  *
  * EXTENSION. A bundle extends this class and supplies its platform code
  * through the protected hooks: {@see failureReason()} for error text,
- * {@see sessionName()} for the session grammar, {@see deliver()} and
- * {@see deliverReply()} for the reply path, {@see sendPrompt()} for the prompt
+ * {@see sessionName()} for the session grammar, {@see deliverChunks()} for
+ * the reply path, {@see sendPrompt()} for the prompt
  * door, and the event and command hooks. The hooks default to the shared
  * behavior, so a bundle overrides only where its platform differs.
- * {@see channelFaces()}, {@see commandResultText()} and {@see asLiteral()} have
- * no shared default: each bundle supplies its own, so the user-facing fallback
- * text ('Done.') rides that bundle's catalog review and never lives in this
- * package, and no platform goes without its own way to show text as typed.
+ * {@see channelFaces()} and {@see asLiteral()} have no shared default: no
+ * platform goes without its own way to show text as typed.
  *
  * MUTABLE ON PURPOSE: it mirrors live session state.
  */
@@ -390,12 +388,7 @@ abstract class ConversationRouterCore
                     $params['args'] = $argText;
                 }
                 $this->serve->call('command.exec', $params)->then(
-                    function (array $result) use ($channel, $ref): void {
-                        $text = $this->chatReplyText(ChatReply::CommandOutput, $this->commandResultText($result));
-                        if ($text !== '') {
-                            $this->deliver($channel, $ref, $text);
-                        }
-                    },
+                    fn (array $result) => $this->sayAnswer($channel, $ref, ChatReply::CommandOutput, $this->commandAnswer($result)),
                     function (\Throwable $e) use ($channel, $ref): void {
                         if (!$this->saysWhatTheHostSaid($channel, $ref, $e)) {
                             $this->failWith($channel, $ref, $this->t('model.failed', ['error' => $this->failureReason($e)]));
@@ -525,16 +518,60 @@ abstract class ConversationRouterCore
 
             return;
         }
-        $text = $this->chatReplyText($kind, $row['content']);
-        if ($text !== '') {
-            $this->deliverReply($channel, $ref, $text);
-        }
+        $this->sayAnswer($channel, $ref, $kind, $row['content'], true);
     }
 
-    /** What the host answered, now or late, as the chat gets it. */
-    private function chatReplyText(ChatReply $kind, string $content): string
+    /**
+     * What the host answered, now or late. The output of a command is a code block; the answer of
+     * a host command is literal, since it repeats what was typed (the title of a `/rename`).
+     *
+     * @param array<string,mixed> $ref
+     * @param bool $asReply whether it takes over an open progress line, as a turn's reply does
+     */
+    private function sayAnswer(PlatformFace $channel, array $ref, ChatReply $kind, string $content, bool $asReply = false): void
     {
-        return ChatReplyText::of($kind, $content, $this->safety, fn (int $shown, int $total): string => $this->t('reply.cut', ['shown' => (string) $shown, 'total' => (string) $total]));
+        $text = ChatReplyText::of($kind, $content, $this->safety, fn (int $shown, int $total): string => $this->t('reply.cut', ['shown' => (string) $shown, 'total' => (string) $total]));
+        if ($text === '') {
+            return;
+        }
+        $limit = $channel->textChunkLimit();
+        if ($kind === ChatReply::ShellOutput) {
+            $this->deliverChunks($channel, $ref, $this->chunker->chunk($text, $limit, $channel->maxLinesPerMessage()), $asReply);
+
+            return;
+        }
+        [$to, $literal] = $this->asLiteral($ref, $text);
+        $chunks = $this->chunker->chunk($literal, $limit, $channel->maxLinesPerMessage());
+        if (\count($chunks) > 1) {
+            // Cut before the escape, so that none is cut from its character; one at most doubles the text.
+            $chunks = \array_map(
+                fn (string $chunk): string => $this->asLiteral($ref, $chunk)[1],
+                $this->chunker->chunk($text, \max(1, \intdiv($limit, 2) - 16), $channel->maxLinesPerMessage()),
+            );
+        }
+        $this->deliverChunks($channel, $to, $chunks, $asReply);
+    }
+
+    /**
+     * The answer in a `command.exec` result, `{rows: [{role, content, uiOnly}], effects: []}`. The
+     * row of the user only repeats the command. `uiOnly` says that the model is not shown a row,
+     * and nearly every answer has it.
+     *
+     * @param array<string,mixed> $result
+     */
+    private function commandAnswer(array $result): string
+    {
+        $parts = [];
+        foreach ((array) ($result['rows'] ?? []) as $row) {
+            if (\is_array($row) && ($row['role'] ?? '') !== 'user' && \trim((string) ($row['content'] ?? '')) !== '') {
+                $parts[] = \trim((string) $row['content']);
+            }
+        }
+        if ($parts !== []) {
+            return \implode("\n\n", $parts);
+        }
+
+        return ($result['admitted'] ?? '') === 'queued' ? $this->t('command.queued') : $this->t('turn.done');
     }
 
     private function resolvedLine(string $verdict, array $data): string
@@ -1054,11 +1091,14 @@ abstract class ConversationRouterCore
      * naming the truncation (chunk k of N), and nothing is sent after it.
      *
      * A bundle whose platform needs a different chain (per-conversation tails,
-     * for example) overrides this method.
+     * for example) or has a progress line a reply takes over overrides this method.
+     *
+     * @param array<string,mixed> $ref
+     * @param list<string> $chunks already redacted
+     * @param bool $asReply whether they take over an open progress line
      */
-    protected function deliver(PlatformFace $channel, array $ref, string $text): void
+    protected function deliverChunks(PlatformFace $channel, array $ref, array $chunks, bool $asReply = false): void
     {
-        $chunks = \array_values($this->chunker->chunk($this->safety->outbound($text), $channel->textChunkLimit(), $channel->maxLinesPerMessage()));
         $sequence = \React\Promise\resolve(null);
         $failed = false;
         foreach ($chunks as $index => $chunk) {
@@ -1080,13 +1120,16 @@ abstract class ConversationRouterCore
         }
     }
 
-    /**
-     * The final reply of a turn. The shared behavior is the plain chunk chain;
-     * a bundle with a progressive reply placeholder overrides this.
-     */
+    /** Say $text, in as many messages as it takes. */
+    protected function deliver(PlatformFace $channel, array $ref, string $text): void
+    {
+        $this->deliverChunks($channel, $ref, $this->chunker->chunk($this->safety->outbound($text), $channel->textChunkLimit(), $channel->maxLinesPerMessage()));
+    }
+
+    /** {@see deliver()} for the final reply of a turn. */
     protected function deliverReply(PlatformFace $channel, array $ref, string $text): void
     {
-        $this->deliver($channel, $ref, $text);
+        $this->deliverChunks($channel, $ref, $this->chunker->chunk($this->safety->outbound($text), $channel->textChunkLimit(), $channel->maxLinesPerMessage()), true);
     }
 
     /**
@@ -1305,16 +1348,6 @@ abstract class ConversationRouterCore
         $this->log->warn('prompt_refused', ['session' => $sessionId, 'kind' => $this->refusalKind($error)]);
         $this->failWith($channel, $ref, $this->t('prompt.failed', ['error' => $this->failureReason($error)]));
     }
-
-    /**
-     * command.exec returns {rows: [{role, content, uiOnly}], effects: []}
-     * (CommandResult::toArray). uiOnly rows are transcript chrome for the
-     * TUI — the channel gets the human text, joined. A bundle supplies the
-     * empty-result fallback in its own catalog.
-     *
-     * @param array<string,mixed> $result
-     */
-    abstract protected function commandResultText(array $result): string;
 
     /**
      * Operator-written regex doors. A pattern that fails to compile is a

@@ -178,30 +178,6 @@ final class ConversationRouter extends ConversationRouterCore
         return \array_values($seen);
     }
 
-    /**
-     * command.exec returns {rows: [{role, content, uiOnly}], effects: []}
-     * (CommandResult::toArray). uiOnly rows are transcript chrome for the
-     * TUI — the channel gets the human text, joined.
-     *
-     * @param array<string,mixed> $result
-     */
-    protected function commandResultText(array $result): string
-    {
-        $parts = [];
-        foreach ((array) ($result['rows'] ?? []) as $row) {
-            if (!\is_array($row) || (bool) ($row['uiOnly'] ?? false)) {
-                continue;
-            }
-            $content = \trim((string) ($row['content'] ?? ''));
-            if ($content !== '') {
-                $parts[] = $content;
-            }
-        }
-        $text = \implode("\n\n", $parts);
-
-        return $text === '' ? 'Done.' : $text;
-    }
-
     protected function asLiteral(array $ref, string $text): array
     {
         return [$ref, LiteralText::of($text)];
@@ -230,6 +206,8 @@ final class ConversationRouter extends ConversationRouterCore
             'queue.usage' => 'channels.discord.queue.usage',
             'turn.error' => 'channels.discord.turn.error',
             'turn.error_unknown' => 'channels.discord.turn.error_unknown',
+            'turn.done' => 'channels.discord.turn.done',
+            'command.queued' => 'channels.discord.command.queued',
             'turn.spend_cap' => 'channels.discord.turn.spend_cap',
             'approve.resolved_once' => 'channels.discord.approve.resolved_once',
             'approve.resolved_always' => 'channels.discord.approve.resolved_always',

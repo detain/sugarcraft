@@ -248,38 +248,23 @@ final class ConversationRouter extends ConversationRouterCore
      * before it to settle (a 429 retry included), so an out-of-order platform
      * completion can never reorder the answer. Chains are per conversation,
      * so unrelated conversations never queue behind each other.
+     *
+     * A face with an open progressive placeholder takes a reply through
+     * finishReply(), whose first chunk replaces the placeholder.
      */
-    protected function deliver(\SugarCraft\Plugins\Bridge\PlatformFace $channel, array $ref, string $text): void
+    protected function deliverChunks(\SugarCraft\Plugins\Bridge\PlatformFace $channel, array $ref, array $chunks, bool $asReply = false): void
     {
         $chain = $channel->name() . '|' . (string) ($ref['conversationId'] ?? '');
         $tail = $this->deliveryTails[$chain] ?? \React\Promise\resolve(null);
-        foreach ($this->chunker->chunk($this->safety->outbound($text), $channel->textChunkLimit(), $channel->maxLinesPerMessage()) as $chunk) {
+        $sends = $asReply && $channel instanceof StreamingFace && $channel->hasOpenReply($ref)
+            ? [static fn () => $channel->finishReply($ref, $chunks)]
+            : \array_map(static fn (string $chunk): \Closure => static fn () => $channel->deliver($ref, $chunk), $chunks);
+        foreach ($sends as $send) {
             $tail = $tail
-                ->then(static fn () => $channel->deliver($ref, $chunk))
+                ->then($send)
                 ->then(null, fn (\Throwable $e) => $this->log->warn('deliver_failed', ['error' => $e->getMessage()]));
         }
         $this->deliveryTails[$chain] = $tail;
-    }
-
-    /**
-     * The final reply of a turn. A face with an open progressive placeholder
-     * takes the chunks through finishReply() (first chunk replaces the
-     * placeholder); everything else rides the plain chunk chain, exactly as
-     * {@see deliver()} always has.
-     */
-    protected function deliverReply(\SugarCraft\Plugins\Bridge\PlatformFace $channel, array $ref, string $text): void
-    {
-        if (!$channel instanceof StreamingFace || !$channel->hasOpenReply($ref)) {
-            $this->deliver($channel, $ref, $text);
-
-            return;
-        }
-        $chain = $channel->name() . '|' . (string) ($ref['conversationId'] ?? '');
-        $tail = $this->deliveryTails[$chain] ?? \React\Promise\resolve(null);
-        $chunks = $this->chunker->chunk($this->safety->outbound($text), $channel->textChunkLimit(), $channel->maxLinesPerMessage());
-        $this->deliveryTails[$chain] = $tail
-            ->then(static fn () => $channel->finishReply($ref, $chunks))
-            ->then(null, fn (\Throwable $e) => $this->log->warn('deliver_failed', ['error' => $e->getMessage()]));
     }
 
     /**
@@ -367,30 +352,6 @@ final class ConversationRouter extends ConversationRouterCore
         }
 
         return \array_values($seen);
-    }
-
-    /**
-     * command.exec returns {rows: [{role, content, uiOnly}], effects: []}
-     * (CommandResult::toArray). uiOnly rows are transcript chrome for the
-     * TUI — the channel gets the human text, joined.
-     *
-     * @param array<string,mixed> $result
-     */
-    protected function commandResultText(array $result): string
-    {
-        $parts = [];
-        foreach ((array) ($result['rows'] ?? []) as $row) {
-            if (!\is_array($row) || (bool) ($row['uiOnly'] ?? false)) {
-                continue;
-            }
-            $content = \trim((string) ($row['content'] ?? ''));
-            if ($content !== '') {
-                $parts[] = $content;
-            }
-        }
-        $text = \implode("\n\n", $parts);
-
-        return $text === '' ? Lang::t('channels.msteams.turn.done') : $text;
     }
 
     /**
@@ -513,6 +474,8 @@ final class ConversationRouter extends ConversationRouterCore
             'queue.usage' => 'channels.msteams.queue.usage',
             'turn.error' => 'channels.msteams.turn.error',
             'turn.error_unknown' => 'channels.msteams.turn.error_unknown',
+            'turn.done' => 'channels.msteams.turn.done',
+            'command.queued' => 'channels.msteams.command.queued',
             'turn.spend_cap' => 'channels.msteams.turn.spend_cap',
             'approve.resolved_once' => 'channels.msteams.approve.resolved_once',
             'approve.resolved_always' => 'channels.msteams.approve.resolved_always',

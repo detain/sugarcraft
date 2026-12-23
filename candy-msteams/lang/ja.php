@@ -23,6 +23,7 @@ return [
     'channels.msteams.approve.resolved_once' => '✅ 今回のみ承認{who}',
     'channels.msteams.approve.usage' => '使い方: `/approve <askId> [once|always|deny]`（質問 ID は承認メッセージにあります）。',
     'channels.msteams.attach.none' => 'ここにはまだ何も紐づいていません。先にメッセージを送ってください。',
+    'channels.msteams.command.queued' => '⏳ コマンドは実行中のターンが終わるまで待機します。',
     'channels.msteams.card.allow_always' => '常に許可',
     'channels.msteams.card.allow_once' => '今回のみ許可',
     'channels.msteams.card.approvers' => '承認者: {roster}',
