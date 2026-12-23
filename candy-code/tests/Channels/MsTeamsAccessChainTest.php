@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tests\Channels;
 
-use PHPUnit\Framework\Attributes\RequiresOperatingSystemFamily;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Permissions\PermissionAction;
 use SugarCraft\Code\Permissions\PermissionGate;
@@ -23,7 +22,6 @@ use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
  * directory. The directory breaks down when it is asked about Dave, and Teams when it is asked
  * about Erin.
  */
-#[RequiresOperatingSystemFamily('Linux')]
 final class MsTeamsAccessChainTest extends TestCase
 {
     use HomeSandboxTrait;

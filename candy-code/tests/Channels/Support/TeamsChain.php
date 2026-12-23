@@ -84,7 +84,7 @@ final class TeamsChain extends ChatChain
     }
 
     /**
-     * Change `channels.msteams` as an operator does. It counts from the next {@see restart()}.
+     * Change `channels.msteams` as an operator does. It counts from the next {@see ChatChain::restart()}.
      *
      * @param array<string, mixed> $settings each in the place of the one there
      */
