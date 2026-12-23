@@ -1387,7 +1387,7 @@
                 },
                 "stopping": {
                     "type": "boolean",
-                    "description": "Mid-turn only: true once the running turn was asked to stop at its next step boundary. Absent means false."
+                    "description": "Mid-turn only: true once the running turn or workflow run was asked to stop at its next step boundary. Absent means false."
                 },
                 "live": {
                     "type": "object",
@@ -10361,19 +10361,17 @@
             }
         },
         "turn.stopping": {
-            "description": "The running turn was asked to stop at its next step boundary (session.cancel with mode soft); turn.completed says when it has.",
+            "description": "The running turn, or the workflow run that holds the session (then without a turnId), was asked to stop at its next step boundary (session.cancel with mode soft); turn.completed, or for a run session.status idle, says when it has.",
             "durable": true,
             "scope": "session",
             "data": {
                 "type": "object",
                 "properties": {
                     "turnId": {
-                        "type": "string"
+                        "type": "string",
+                        "description": "Absent when a workflow run holds the session."
                     }
-                },
-                "required": [
-                    "turnId"
-                ]
+                }
             }
         },
         "usage.updated": {

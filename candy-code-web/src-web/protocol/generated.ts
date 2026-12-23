@@ -367,7 +367,7 @@ export interface SessionSnapshot {
   maxSteps?: number
   /** Mid-turn only: when the running turn started, in epoch milliseconds. */
   turnStartedAt?: number
-  /** Mid-turn only: true once the running turn was asked to stop at its next step boundary. Absent means false. */
+  /** Mid-turn only: true once the running turn or workflow run was asked to stop at its next step boundary. Absent means false. */
   stopping?: boolean
   /** Mid-turn only: the reply streamed since the last row, and the byte offset in its part where that text starts. The next assistant.delta continues it. `truncated` when its start was too long to carry. */
   live?: {
@@ -3078,9 +3078,10 @@ export interface Events {
     maxSteps: number
     context?: Record<string, unknown> | null
   }
-  /** The running turn was asked to stop at its next step boundary (session.cancel with mode soft); turn.completed says when it has. */
+  /** The running turn, or the workflow run that holds the session (then without a turnId), was asked to stop at its next step boundary (session.cancel with mode soft); turn.completed, or for a run session.status idle, says when it has. */
   "turn.stopping": {
-    turnId: string
+    /** Absent when a workflow run holds the session. */
+    turnId?: string
   }
   /** Token and cost usage changed. */
   "usage.updated": {
