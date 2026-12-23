@@ -866,7 +866,7 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
             );
         };
 
-        $put = static function (array $data) use (&$asks, &$frames, $settleAsk, $onEvent): void {
+        $put = static function (array $data) use ($run, $cancellation, &$asks, &$frames, $settleAsk, $onEvent): void {
             $ask = PendingAsk::fromFrame([...$data, 'suggestions' => $data['options'] ?? []], $settleAsk);
             if ($ask === null) {
                 return;
@@ -875,6 +875,13 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
             $asks[$ask->askId] = $ask->keepOnServer();
             if ($onEvent === null) {
                 $ask->reply(PermissionReply::Reject, 'no approver is attached to this terminal');
+
+                return;
+            }
+            if ($run !== null && $cancellation?->isCancelled() === true) {
+                // The window is free again, and a closing stage still asks: refused
+                // at once, as a run of this process is, or the session would wait.
+                $ask->reply(PermissionReply::Reject, 'the turn this question belonged to was abandoned');
 
                 return;
             }
@@ -1168,7 +1175,6 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
                 $cancelRequested = true;
                 $withdraw();
                 if ($run !== null) {
-                    $run->cancel();
                     foreach ($asks as $ask) {
                         if (!$ask->isSettled()) {
                             $ask->cancel('the run was cancelled');

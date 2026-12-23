@@ -170,6 +170,25 @@ final class AttachWorkflowRunTest extends TestCase
         self::assertSame([], $this->touched());
     }
 
+    /** Nobody sits before a run that was cancelled, so its closing stages are refused what they ask, as those of a run in this process. */
+    public function testAfterACancelAClosingStageDoesNotHoldTheSession(): void
+    {
+        $this->attach();
+        $this->stages("  - {name: build, prompt: ask build}\n  - {name: end, always: true, prompt: ask log}\n");
+        $this->type('/workflow run --wait ship');
+        $this->until(fn (): bool => $this->chat->pendingPermission() !== null);
+        $this->press(new KeyMsg(KeyType::Char, 'c', ctrl: true));
+        $this->until(fn (): bool => \str_contains($this->rows(), "Workflow 'ship' cancelled"));
+        self::assertNull($this->chat->pendingPermission());
+        self::assertSame([], $this->touched());
+
+        $this->type('ask next');
+        $this->until(fn (): bool => $this->chat->pendingPermission()?->toolCall->arguments['path'] === 'next');
+        $this->press(new KeyMsg(KeyType::Char, 'y'));
+        $this->until(fn (): bool => !$this->chat->inFlight);
+        self::assertSame(['next'], $this->touched());
+    }
+
     public function testARunQueuedBehindItIsNotTakenForIt(): void
     {
         $this->attach();

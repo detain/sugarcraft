@@ -26,8 +26,6 @@ final class FollowedRun
 
     private bool $error = false;
 
-    private bool $cancelled = false;
-
     /**
      * Whether the run is over and its report here. Cancelled, it frees the
      * session first and reports then.
@@ -51,16 +49,10 @@ final class FollowedRun
         return $this->over && $this->rows !== [];
     }
 
-    /** Cancelled here: the window waits for its report only. */
-    public function cancel(): void
-    {
-        $this->cancelled = true;
-    }
-
     /** Whether the window it holds has to do with an event of $type: its questions only, its steps are the server's. */
     public function isAbout(string $type): bool
     {
-        return !$this->cancelled && \in_array($type, [SessionEvent::PERMISSION_REQUESTED, SessionEvent::PERMISSION_RESOLVED], true);
+        return \in_array($type, [SessionEvent::PERMISSION_REQUESTED, SessionEvent::PERMISSION_RESOLVED], true);
     }
 
     /**

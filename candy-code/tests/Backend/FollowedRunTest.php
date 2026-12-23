@@ -60,8 +60,6 @@ final class FollowedRunTest extends TestCase
         self::assertTrue($run->isAbout('permission.requested'));
         self::assertTrue($run->isAbout('permission.resolved'));
         self::assertFalse($run->isAbout('tool.started'));
-        $run->cancel();
-        self::assertFalse($run->isAbout('permission.requested'));
     }
 
     public function testAfterACutTheTranscriptHasTheReport(): void

@@ -160,7 +160,7 @@ candy-code/tests/Tools/PtyRunToolTest.php	6.271	15
 candy-code/tests/Cli/SessionImportSubcommandTest.php	6.228	11
 candy-code/tests/Server/DirBrowseTest.php	6.100	8
 candy-code/tests/RendererTest.php	6.001	137
-candy-code/tests/Server/AttachWorkflowRunTest.php	6.000	7
+candy-code/tests/Server/AttachWorkflowRunTest.php	6.000	8
 candy-code/tests/Cli/NonInteractiveProviderFailureTest.php	5.972	21
 candy-code/tests/Server/MultiSessionAttentionTest.php	5.893	8
 candy-code/tests/Agents/AgentTest.php	5.877	42
