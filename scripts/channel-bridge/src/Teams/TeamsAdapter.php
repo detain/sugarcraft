@@ -122,12 +122,15 @@ final class TeamsAdapter implements ChannelInterface
     /**
      * Teams documents no way to escape a character in markdown, so this goes out in the `plain`
      * format. A client may still link an address by itself; a zero-width space keeps it from that.
+     * A command in backticks is there to be copied, so only what is surely an address is broken in it.
      */
     public function literal(array $ref, string $text): array
     {
+        $text = (string) \preg_replace(['~:(?=//)~', '/\bwww\.(?=\S)/i'], [":\u{200B}", "\$0\u{200B}"], $text);
+
         return [
             ['textFormat' => 'plain'] + $ref,
-            (string) \preg_replace(['~:(?=//)~', '/(?<=[\p{L}\p{N}])\.(?=\p{L}{2})/u'], [":\u{200B}", ".\u{200B}"], $text),
+            (string) \preg_replace('/`[^`]*`(*SKIP)(*FAIL)|(?<=[\p{L}\p{N}])\.(?=\p{L}{2})/u', ".\u{200B}", $text),
         ];
     }
 

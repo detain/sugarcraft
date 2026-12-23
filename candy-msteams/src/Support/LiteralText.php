@@ -9,7 +9,8 @@ namespace CandyCode\Bundles\MsTeams\Support;
  *
  * Teams documents no way to escape a character in markdown, so such text is sent in the `plain`
  * format, which it shows raw. A client may still turn an address into a link by itself; a
- * zero-width space in each keeps it from being one.
+ * zero-width space in each keeps it from being one. A command in backticks is there to be copied,
+ * so only what is surely an address is broken in it, and `README.md` stays as it is.
  */
 final class LiteralText
 {
@@ -18,7 +19,9 @@ final class LiteralText
 
     public static function of(string $text): string
     {
-        return (string) \preg_replace(['~:(?=//)~', '/(?<=[\p{L}\p{N}])\.(?=\p{L}{2})/u'], [":\u{200B}", ".\u{200B}"], $text);
+        $text = (string) \preg_replace(['~:(?=//)~', '/\bwww\.(?=\S)/i'], [":\u{200B}", "\$0\u{200B}"], $text);
+
+        return (string) \preg_replace('/`[^`]*`(*SKIP)(*FAIL)|(?<=[\p{L}\p{N}])\.(?=\p{L}{2})/u', ".\u{200B}", $text);
     }
 
     /**

@@ -859,6 +859,11 @@ final class ChannelBridgeWitnessTest extends TestCase
             [['textFormat' => 'plain', 'serviceUrl' => 's'], "[Approve](https:\u{200B}//example.\u{200B}com) @everyone"],
             $this->withProps(TeamsAdapter::class, [])->literal(['serviceUrl' => 's'], $link),
         );
+        self::assertSame(
+            "Did not run `cat README.md https:\u{200B}//example.com www.\u{200B}example.com`: see example.\u{200B}com",
+            $this->withProps(TeamsAdapter::class, [])->literal([], 'Did not run `cat README.md https://example.com www.example.com`: see example.com')[1],
+            'a command in backticks is there to be copied',
+        );
     }
 
     /** Discord refuses a reply to an empty message id, and with it the whole message. */
