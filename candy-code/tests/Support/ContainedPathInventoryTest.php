@@ -618,6 +618,10 @@ final class ContainedPathInventoryTest extends TestCase
                 // C-WEB-1.d: media-card adoption refuses an `@path` whose
                 // realpath leaves the session media anchor.
                 'Host/TranscriptProjector.php' => 1,
+                // A recursive command given a directory names the `--config`
+                // file when that lies in it: both sides are resolved, and the
+                // answer only makes the question be asked.
+                'Permissions/LaunchConfigLine.php' => 1,
                 // No gate either: it names a path that lies where a link of
                 // a policy directory leads, so that the question is asked.
                 'Permissions/LinkedPolicyPaths.php' => 1,
@@ -687,8 +691,8 @@ final class ContainedPathInventoryTest extends TestCase
         );
 
         unset($counts['Permissions/LinkedPolicyPaths.php'], $counts['Workflows/Queue/LockSet.php'], $counts['Agents/AgentPresetRegistry.php'], $counts['Agents/WorktreeManager.php'], $counts['Chat.php'], $counts['Permissions/PolicyPathGrants.php'], $counts['Diagnostics/TuiErrorLog.php'], $counts['Renderer.php'], $counts['Server/Http/Router.php'], $counts['Server/Http/SharePageController.php'], $counts['Skills/SkillLoader.php'], $counts['Tui/SessionPicker.php'], $counts['Tools/Concerns/BuildsUnifiedDiff.php'], $counts['Tools/FileToolConfinement.php'], $counts['Support/StartupSummary.php'], $counts['Agents/AgentRunProfile.php'], $counts['Permissions/ListedNames.php'], $counts['Permissions/RunStageFiles.php']);
-        $this->assertSame(21, array_sum($counts), 'containment spellings still by hand');
-        $this->assertCount(18, $counts, 'files still holding one');
+        $this->assertSame(22, array_sum($counts), 'containment spellings still by hand');
+        $this->assertCount(19, $counts, 'files still holding one');
     }
 
     /**
