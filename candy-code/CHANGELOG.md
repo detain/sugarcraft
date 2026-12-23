@@ -56,7 +56,9 @@ start to what they may do. It is off until `channels.msteams.authorization` is s
     instructions of the host (`0e6937c9ee`, `00327d8182`).
 - **Fixed for every channel and client**: whoever follows a session goes on hearing it
   after the server closed it for being idle. Before, a chat got no more replies from such
-  a session (`6232aa733c`).
+  a session (`6232aa733c`). A session is also shown as idle once its goal has ended, its
+  waiting prompt was refused by a script, or it was closed by force
+  (`f5243e49f2`, `4ea9735050`).
 
 ## Added and fixed — chat channels, 2026-12-23
 
