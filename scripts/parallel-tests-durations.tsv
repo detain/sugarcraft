@@ -1829,7 +1829,7 @@ candy-code/tests/Tui/PickerParityPinsTest.php	0.010	12
 candy-code/tests/Tui/MenuKeyboardOwnershipTest.php	0.010	5
 candy-code/tests/Tui/AgentOutputPaneTest.php	0.010	14
 candy-code/tests/Config/InertFrontmatterDocumentationDriftTest.php	0.010	7
-candy-code/tests/Context/ExchangeSummaryTest.php	0.010	23
+candy-code/tests/Context/ExchangeSummaryTest.php	0.010	24
 candy-code/tests/Support/EnumSpellingTest.php	0.010	18
 candy-code/tests/App/AppTest.php	0.010	37
 candy-code/tests/Permissions/WebFetchPermissionTest.php	0.010	29
