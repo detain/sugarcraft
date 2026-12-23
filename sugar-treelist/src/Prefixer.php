@@ -51,9 +51,12 @@ interface Prefixer
      * The returned reservation must cover the widest cell count any
      * prefix() emission can carry; measure it with Width::string()
      * (\SugarCraft\Core\Util\Width — the same oracle the Model uses) when
-     * the gutter carries East-Asian-Ambiguous glyphs (• ★ ✦ ◉): they are
-     * 1 or 2 cells depending on host config, and a hand-typed constant
-     * desyncs from the renderer on ambiguous-wide hosts.
+     * the gutter carries East-Asian-Ambiguous glyphs (• ★, and the stock
+     * tree gutters ╭ ├ ╰ │): they are 1 or 2 cells depending on host
+     * config, and a hand-typed constant desyncs from the renderer on
+     * ambiguous-wide hosts. ✦ and ◉ are NOT ambiguous (EAW=Neutral, 1 cell
+     * under this measure), but neutrality is no width-proof either — the
+     * neutral ☰ costs 2 cells here. Measure anything you are not certain of.
      *
      * @param \Stringable $value          The current item's value (raw, unsanitized — sanitize before echoing/logging)
      * @param int         $currentIndex   Index of the current item in the list
