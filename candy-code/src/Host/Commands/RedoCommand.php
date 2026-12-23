@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Host\Commands;
 
+use SugarCraft\Code\Host\ChatTextRefused;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Workspace\WorkspaceCheckpointer;
 
@@ -61,6 +62,7 @@ final class RedoCommand implements HostCommand
                 if (!WorkspaceCheckpointer::isCaptured($to['workspace']) || !\is_array($to['workspace'])) {
                     $filesNote = Lang::t('host.checkpoint.files_left', ['reason' => Checkpoints::noSnapshotReason($to['workspace'])]);
                 } else {
+                    Checkpoints::holdFiles($context, $to['workspace']);
                     $result = $store->workspaceCheckpointer($context->projectRoot())
                         ->restore($to['workspace'], $from['workspace'], [...array_column($stack, 'workspace'), ...$store->checkpointWorkspaces($sessionId)]);
                     if ($result['status'] === WorkspaceCheckpointer::STATUS_FAILED) {
@@ -90,6 +92,8 @@ final class RedoCommand implements HostCommand
                     . Lang::t('host.redo.again');
 
             return Checkpoints::restored($messages, $draft, $cursor, $text, $response, $chips, $chipCount);
+        } catch (ChatTextRefused $refused) {
+            throw $refused;
         } catch (\Throwable $e) {
             return CommandResult::errorReply($text, Lang::t('host.redo.error', ['error' => $e->getMessage()]));
         }
@@ -104,6 +108,7 @@ final class RedoCommand implements HostCommand
     private static function putFilesBack(CommandContext $context, array $kept, bool $further): ?string
     {
         $store = Checkpoints::store($context);
+        Checkpoints::holdFiles($context, $kept['workspace']);
         $result = $store->workspaceCheckpointer($context->projectRoot())->restore($kept['workspace'], $kept['restoredTo']);
         if (!\in_array($result['status'], ['restored', 'unchanged'], true)) {
             return match (true) {

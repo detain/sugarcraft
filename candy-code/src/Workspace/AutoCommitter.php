@@ -603,9 +603,11 @@ final class AutoCommitter
      * or is one git was told not to watch, a file it changed did not exist
      * before it, or it is already on a remote.
      *
+     * @param (\Closure(string): mixed)|null $before called with the absolute path of every file that will be put
+     *        back, before the first is; what it throws leaves everything as it is
      * @return array{ok: bool, refusal: ?string, reason: string, sha: ?string, subject: string, kind: string, files: list<string>}
      */
-    public function undo(): array
+    public function undo(?\Closure $before = null): array
     {
         $top = $this->topLevel();
         if ($top === null) {
@@ -673,6 +675,9 @@ final class AutoCommitter
             $reset = $git->run('reset', '--soft', 'HEAD~1');
             $ok = $reset['ok'] && $git->run('reset', '-q', '--', ...$files)['ok'];
         } else {
+            foreach ($before === null ? [] : $files as $file) {
+                $before($top . '/' . $file);
+            }
             $checkout = $git->run('checkout', 'HEAD~1', '--', ...$files);
             $ok = $checkout['ok'] && $git->run('reset', '--soft', 'HEAD~1')['ok'];
         }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Host\Commands;
 
 use SugarCraft\Code\Chat;
+use SugarCraft\Code\Host\ChatTextRefused;
 use SugarCraft\Code\Host\CheckpointPrompts;
 use SugarCraft\Code\Host\CompactionService;
 use SugarCraft\Code\Host\TurnController;
@@ -149,6 +150,8 @@ final class Checkpoints
                 . Lang::t('host.checkpoint.redo_hint');
 
             return self::restored($messages, $draft, $cursor, $text, $response, $chips, $chipCount);
+        } catch (ChatTextRefused $refused) {
+            throw $refused;
         } catch (\Throwable $e) {
             return CommandResult::errorReply($text, Lang::t('host.checkpoint.error', ['error' => $e->getMessage()]));
         }
@@ -194,6 +197,8 @@ final class Checkpoints
             };
 
             return CommandResult::reply($text, $response);
+        } catch (ChatTextRefused $refused) {
+            throw $refused;
         } catch (\Throwable $e) {
             return CommandResult::errorReply($text, Lang::t('host.checkpoint.error', ['error' => $e->getMessage()]));
         }
@@ -219,6 +224,7 @@ final class Checkpoints
         if (!\is_array($changes) || $changes === []) {
             return [['status' => \is_string($changes) ? WorkspaceCheckpointer::STATUS_REFUSED : 'unchanged', 'written' => 0, 'deleted' => 0, 'reason' => \is_string($changes) ? $changes : ''], null];
         }
+        self::holdFiles($context, $workspace, $changes);
         if ($heldBy !== null && $checkpointer->holdsTheFiles($heldBy, $workspace)) {
             return [$checkpointer->restore($workspace, $heldBy), null];
         }
@@ -237,6 +243,25 @@ final class Checkpoints
         }
 
         return [$result, $kept];
+    }
+
+    /**
+     * Hold a chat's sender to every file a restore of $workspace rewrites or
+     * deletes, before the first one is touched.
+     *
+     * @param array<string, mixed> $workspace
+     * @param list<array{0: string, 1: string}>|null $changes {@see WorkspaceCheckpointer::changes()}, when it was asked already
+     * @throws ChatTextRefused
+     */
+    public static function holdFiles(CommandContext $context, array $workspace, ?array $changes = null): void
+    {
+        if ($context->chat === null) {
+            return;
+        }
+        $changes ??= self::store($context)->workspaceCheckpointer($context->projectRoot())->changes($workspace);
+        foreach (\is_array($changes) ? $changes : [] as [, $path]) {
+            $context->fileToWrite($workspace['workTree'] . '/' . $path);
+        }
     }
 
     /**

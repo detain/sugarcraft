@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Host\Commands;
 
+use SugarCraft\Code\Host\ChatTextRefused;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Workspace\AutoCommitter;
@@ -33,7 +34,7 @@ final class UndoCommand implements HostCommand
             ? null
             : AutoCommitter::new($context->root)->withSessionId($context->sessionId);
         if ($committer !== null && $committer->hasCommits()) {
-            return self::undoAutoCommit($committer);
+            return self::undoAutoCommit($committer, $context->chat === null ? null : $context->fileToWrite(...));
         }
 
         return Checkpoints::refusal($context, $text)
@@ -45,12 +46,16 @@ final class UndoCommand implements HostCommand
      * stopped it. On success one row the MODEL sees (Aider's `send_undo_reply`
      * wording) rides after the command's reply, so the next turn knows its
      * change is gone.
+     *
+     * @param (\Closure(string): mixed)|null $before {@see AutoCommitter::undo()}
      */
-    public static function undoAutoCommit(AutoCommitter $committer): CommandResult
+    public static function undoAutoCommit(AutoCommitter $committer, ?\Closure $before = null): CommandResult
     {
         $text = '/undo';
         try {
-            $outcome = $committer->undo();
+            $outcome = $committer->undo($before);
+        } catch (ChatTextRefused $refused) {
+            throw $refused;
         } catch (\Throwable $e) {
             return CommandResult::errorReply($text, Lang::t('host.undo.error', ['error' => $e->getMessage()]));
         }

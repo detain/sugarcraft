@@ -534,6 +534,7 @@ candy-code/tests/Tools/BuiltIn/ScriptToolTest.php	1.802	24
 candy-code/tests/Chat/SessionChangeResetsTest.php	1.800	4
 candy-code/tests/App/AnimationRepaintTest.php	1.800	10
 candy-code/tests/Workflows/SoftCancelTest.php	1.800	18
+candy-code/tests/Host/ChatRestoredFilesTest.php	1.800	6
 candy-code/tests/Workflows/MultiTaskStageTest.php	1.789	19
 candy-code/tests/Tools/ToolCapSettingsTest.php	1.787	31
 candy-code/tests/LangParityTest.php	1.784	30

@@ -1866,7 +1866,8 @@ A command that takes a file (`/export`, `/share`, `/context --raw`,
 sent it: after `~`, a default name and an added extension are worked out and
 links are followed. `~/.candy-code/exports` is outside too, so `/export` without
 a name is refused. The file it comes to is judged as `Read` or `Write`, and that
-very file is used.
+very file is used. `/undo`, `/redo` and `/rewind --files` are judged as `Write` for
+each file they would put back, before the first one is.
 
 Of the work in the background, a sender who is no named approver sees and stops
 only what the chat's own session started: `/tasks`, `/bg stop`, `/schedules` and
