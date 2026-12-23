@@ -65,6 +65,18 @@ final class ExamplesPtyTest extends TestCase
      */
     private function drive(string $script, string $marker, array $steps): array
     {
+        return $this->driveCommand([PHP_BINARY, $this->examplePath($script)], $marker, $steps);
+    }
+
+    /**
+     * {@see drive()} for any command.
+     *
+     * @param list<string> $command
+     * @param list<array{wait:?string,send:string}> $steps
+     * @return array{int, string, bool}
+     */
+    private function driveCommand(array $command, string $marker, array $steps): array
+    {
         $system = $this->requirePty();
         $pair   = $system->open();
         $master = $pair->master();
@@ -75,16 +87,16 @@ final class ExamplesPtyTest extends TestCase
         }
 
         $process = proc_open(
-            [PHP_BINARY, $this->examplePath($script)],
+            $command,
             [0 => $slave, 1 => $slave, 2 => $slave],
             $pipes,
             \dirname(__DIR__, 3),
             ['TERM' => 'xterm-256color', 'PATH' => getenv('PATH') ?: '/usr/bin:/bin'],
         );
-        $this->assertIsResource($process, "could not start examples/$script.php");
+        $this->assertIsResource($process, 'could not start ' . implode(' ', $command));
 
         // slave fds in the PARENT are no longer needed; only the child holds
-        // the session now, so master EOF means the example exited.
+        // the session now, so master EOF means the example is on its way out.
         fclose($slave);
 
         $output   = '';
@@ -113,7 +125,12 @@ final class ExamplesPtyTest extends TestCase
             }
         }
 
-        $status = proc_get_status($process);
+        // On its way out, not gone: a process closes its files before it can be
+        // waited for, so right after the EOF it may still count as running.
+        // Killing it there reported a clean quit as a hang now and then.
+        while (($status = proc_get_status($process))['running'] && microtime(true) < $deadline) {
+            usleep(1000);
+        }
         if ($status['running']) {
             proc_terminate($process, 9);
         }
@@ -186,6 +203,30 @@ final class ExamplesPtyTest extends TestCase
         );
         self::assertStringNotContainsString('Undefined property', $output);
         self::assertStringNotContainsString('@ (0, 0)', $output, 'a shredded decode must not masquerade as a hit');
+    }
+
+    /**
+     * The driver itself: a program that has let go of the terminal and ends a
+     * little later quit on its own, and its own exit code is the answer.
+     */
+    public function testAProgramThatEndsAfterItsTerminalClosedIsNotReportedAsKilled(): void
+    {
+        // Every descriptor, not only 0 to 2: the child also inherits the one this
+        // process opened the terminal with, and only the last one closed is the EOF.
+        $program = <<<'PHP'
+            $libc = FFI::cdef('int close(int fd);');
+            echo "ready\n";
+            fgets(STDIN);
+            for ($fd = 0; $fd < 1024; $fd++) {
+                $libc->close($fd);
+            }
+            usleep(300000);
+            exit(3);
+            PHP;
+        [$rc, , $driven] = $this->driveCommand([PHP_BINARY, '-r', $program], 'ready', [['wait' => null, 'send' => "\n"]]);
+
+        self::assertTrue($driven, 'the program never got its key');
+        self::assertSame(3, $rc);
     }
 
     // ─── finding 078: the shared terminal guard, three shapes ────────────────
