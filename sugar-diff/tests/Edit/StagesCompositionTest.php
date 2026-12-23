@@ -11,7 +11,7 @@ use SugarCraft\Diff\Edit\MatchCandidate;
 use SugarCraft\Diff\Edit\MatchStage;
 
 /**
- * sugar-diff-015/031: {@see EditMatcher::withStages()} — a caller-supplied
+ * sugar-diff-015: {@see EditMatcher::withStages()} — a caller-supplied
  * chain runs under the chain's own discipline.
  *
  * The door is only safe if the rule that makes the shipped chain trustworthy —
@@ -96,7 +96,7 @@ final class StagesCompositionTest extends TestCase
     }
 
     /**
-     * sugar-diff-031: an empty chain is refused at the wiring site. A matcher
+     * sugar-diff-015 (sd-S04's own clause): an empty chain is refused at the wiring site. A matcher
      * with no stages can only answer `null`, and `null` is the lib's "the file
      * has no such text" — the caller's hint machinery would explain an absence
      * the caller itself created.
