@@ -8,16 +8,24 @@ Shared async utilities for SugarCraft — cancellation tokens, subscriptions, di
 
 `sugar-async` provides the foundational async vocabulary used across the SugarCraft TUI ecosystem:
 
-- **Cancellation tokens** — `CancellationSource` / `CancellationToken` / `Cancellable` for coordinated cancellation across async operations
-- **Subscriptions** — `Subscription` handles from `onCancel()` / `debounce()` / `throttle()` and `Subscriptions::compose()` for managing lifecycles in Model–Update–View apps
-- **Suspension** — `Suspended` value-object for commands paused across update cycles
-- **AsyncOps** — static helpers: `withTimeout`, `withDeadline`, `cancellable`, `singleFlight`, `retry`, `retryBounded`, `nap`, `reconnect`, `drain`, `all`, `race`, `pendingNotice`, `boundWait`, `debounce`, `throttle`
+- **Cancellation tokens** — `CancellationSource` / `CancellationToken` /
+  `Cancellable` for coordinated cancellation across async operations
+- **Subscriptions** — `Subscription` handles from `onCancel()` / `debounce()` /
+  `throttle()` and `Subscriptions::compose()` for managing lifecycles in
+  Model–Update–View apps
+- **Suspension** — `Suspended` value-object for commands paused across update
+  cycles
+- **AsyncOps** — static helpers: `withTimeout`, `withDeadline`, `cancellable`,
+  `singleFlight`, `retry`, `retryBounded`, `nap`, `reconnect`, `drain`, `all`,
+  `race`, `pendingNotice`, `boundWait`, `debounce`, `throttle`, `deferred`, and
+  `setLogSink`
 - **File watching** — `Watcher` / `PollingWatcher`: a stat-polling file-change
   primitive with a bounded exponential backoff that resets on change, coalesced
-  bursts, baseline-never-fires polarity, and loop or manual-tick drive modes
+  bursts, a first scan that baselines without firing an event, and loop or
+  manual-tick drive modes
 - **AsyncCache** — loop-free async cache-aside (needs no event loop: arms no
   timers): monotonic TTL, in-flight loader coalescing, optional
-  serve-stale-on-error, optional entry bound with introspection
+  serve-stale-on-error, and an optional entry bound with introspection
 
 Eighteen packages build on this vocabulary today — sugar-dashboard,
 sugar-forms, sugar-image, sugar-mcp-client, sugar-ssh-server, sugar-video,
@@ -32,6 +40,13 @@ superseded call resolves to `null`: a quiet hand-off, not an error. *Slot
 frees on settle* — a coalescing (single-flight) entry is released when its
 promise settles, so the next call may start a fresh flight. *Drain* — run the
 event loop to quiescence; tests assert scheduled state, never wall-clock.
+*Arm* — schedule a timer on the event loop; an armed timer fires once its
+deadline passes. *Seam* — a deliberate injection point where a caller or a test
+substitutes its own behavior, such as a `loop:`, `clock:` or `now:` parameter.
+*Rung* — one step of the kill ladder: signal, bounded wait, escalate, reap.
+*Leg* — one implementation branch of a shared contract, such as a future
+inotify leg beside the polling one. *Abandonable* — of a wait: able to be given
+up by the caller, which ends the wait and leaves the inner operation running.
 
 ### Why async in a terminal app
 
@@ -179,7 +194,7 @@ $dropped->unsubscribe();
 // token; a cancel() on the source rejects the guard with an
 // OperationCancelledException carrying the label.
 $work = (new Deferred())->promise();
-$guarded = AsyncOps::cancellable($work, $token, null, 'checkout');
+$guarded = AsyncOps::cancellable(promise: $work, token: $token, label: 'checkout');
 $guarded->then(null, static function (\Throwable $e) use (&$fired): void {
     $fired[] = $e::class;
 });
@@ -203,7 +218,10 @@ use React\Promise\Deferred;
 
 $source = CancellationSource::new();
 // A genuinely pending operation: the guard stays unsettled until the token fires.
-$guarded = AsyncOps::cancellable((new Deferred())->promise(), $source->token());
+$guarded = AsyncOps::cancellable(
+    promise: (new Deferred())->promise(),
+    token: $source->token(),
+);
 $source->cancel();
 
 $guarded->then(
@@ -270,7 +288,7 @@ collected. An `add()` onto an already-unsubscribed composite disposes the
 incoming member immediately — the tracker never keeps a subscription for a
 disposal that already happened.
 
-### Handles & introspection
+### Handles and introspection
 
 Every stateful surface reports its own lifecycle through bare accessors —
 no state to parse, just ask:
@@ -337,10 +355,11 @@ echo $msg, "\n";
 ## AsyncOps
 
 `withTimeout`, `withDeadline`, `cancellable`, `retry`, `all`, `race`,
-`pendingNotice` and `boundWait` are stateless helpers; `debounce` and `throttle` return **invokable
-`Subscription` handles** that retain timer/cooldown state; `singleFlight` returns
-a stateful coalescing closure. Where a helper takes a `LoopInterface`, passing
-`null` binds the shared `Loop::get()`.
+`pendingNotice`, and `boundWait` are stateless helpers; `debounce` and `throttle`
+return **invokable `Subscription` handles** that retain timer/cooldown state;
+`singleFlight` returns a stateful coalescing closure. Where a helper takes a
+`LoopInterface`, its trailing `loop:` is optional: passing `null`, or omitting
+it, binds the shared `Loop::get()`.
 
 Abandonment triage — what each wrapper does to the inner operation when the
 wait ends, and what happens when the caller cancels the wrapper:
@@ -394,7 +413,7 @@ wait ends, and what happens when the caller cancels the wrapper:
   higher-privilege caller's fetch. The shared flight is deliberately
   not caller-abandonable — wrap the returned promise with `AsyncOps::cancellable()`
   to give callers an exit without stranding followers.
-- `retry(operation, attempts: 3, baseBackoffSeconds: 0.1, token:, maxTotalSeconds:, jitter: 0.0, now:, onRetry:, backoff:, ?loop:)`
+- `retry(operation, attempts: 3, baseBackoffSeconds: 0.1, token:, maxTotalSeconds:, jitter: 0.0, now:, onRetry:, backoff:, loop:)`
   — runs the operation up to `attempts` times **in total** with exponential backoff
   (the default schedule doubles per failure; no per-attempt timeout — wrap with
   `withTimeout`). `baseBackoffSeconds:` and `jitter:` are shorthand for that
@@ -429,7 +448,7 @@ wait ends, and what happens when the caller cancels the wrapper:
     `min($backoff->forAttempt($n), MAX_BACKOFF_SECONDS)` off it exactly as
     `Retry::reconnect()` does. Its own `withAttempts()` can shorten the cycle
     below `attempts:`; it cannot lengthen it.
-- `debounce(fn, seconds, ?loop:, source:)` → `Debounced` — only the last call in a
+- `debounce(fn, seconds, loop:, source:)` → `Debounced` — only the last call in a
   burst fires. Each call returns a promise: the scheduled call resolves with the
   result (rejects if the work throws), superseded calls resolve `null`. `flush()`
   returns that PromiseInterface and runs the pending burst immediately — give it
@@ -438,7 +457,7 @@ wait ends, and what happens when the caller cancels the wrapper:
   the discard pile; `unsubscribe()` drops it (its promise
   resolves `null`) and spends the handle — later calls answer `null` without
   arming timers. A `source:` cancels the handle alongside its pending burst.
-- `throttle(fn, seconds, ?loop:, trailing: false)` → `Throttled` — fires at most
+- `throttle(fn, seconds, loop:, trailing: false)` → `Throttled` — fires at most
   once per window. Suppressed calls resolve `null` (they are visible in the
   promise chain, not silently ignored). With `trailing: true` the LAST suppressed
   call fires at window end (earlier suppressed ones stay superseded to `null`),
@@ -477,10 +496,10 @@ for timeouts (with structured `seconds()` / `label()` fields),
 Exception messages are **not sanitized**: a `label:` you pass is woven verbatim
 into the rejection text (`Operation "<label>" timed out …`), and a budget
 exhaustion in `retry` re-quotes the last inner failure's `getMessage()` in full.
-The resulting message is trusted data only — never paint it into a frame,
-terminal title, or log line an attacker-controlled input could reach without
-passing it through your display sanitizer first (`Sanitize::untrusted()` in
-`sugar-core`, or an equivalent for your surface).
+The message is assembled by this library, but its pieces may originate from
+untrusted input — pass it through your display sanitizer (`Sanitize::untrusted()`
+in `sugar-core`, or an equivalent for your surface) before painting it into a
+frame, a terminal title, or a log line an attacker-controlled input could reach.
 
 ### Child processes: `ChildRun` and the `ChildPump` builder
 
@@ -494,7 +513,7 @@ per-stream byte cap, and returns a `ChildResult`:
 
 A child past its deadline is killed (SIGTERM, a grace period, SIGKILL) and reported
 as `TIMED_OUT`. `run()` uses the sugar-core `BoundedShutdown` ladder; `launch()` runs
-the same rungs on loop timers with the same budgets. Defaults: ten seconds, 8 MiB per stream.
+the same rungs on loop timers with the same budgets. Defaults: 10 seconds, 8 MiB per stream.
 
 `withIdleTimeout($seconds)` is an opt-in silence budget. A child that writes nothing to
 either stream for that long is killed through the same ladder and reported as
@@ -561,7 +580,7 @@ result is `TIMED_OUT`.
 you opened: `withDeadline()`, `withCap()`, `withOnChunk()` (live feed),
 `withStdin($pipe, $bytes)`, `withHeartbeat($seconds, $fn)`, `withReap($fn)` (runs once
 after the last read, even on a throw), then `pump()`. The static
-`ChildPump::drain(...)` stays for the callers that predate the builder.
+`ChildPump::drain(...)` remains for callers that predate the builder.
 
 ```php
 use SugarCraft\Async\ChildRun;
@@ -614,7 +633,7 @@ $exit  = Containment::terminateBounded($child, $group);  // TERM -> poll -> KILL
 echo $exit === null ? "not reaped\n" : "ended\n";
 ```
 
-### Backoff, bounded retry, reconnect and pipe draining
+### Backoff, bounded retry, reconnect, and pipe draining
 
 **Unit map: the whole Retry/Backoff family speaks ONE public unit — seconds, as
 a float.** `Backoff::new($baseSeconds, $factor, $capSeconds)`, `ceiling($n)`,
@@ -625,8 +644,13 @@ seconds. Milliseconds and microseconds live only in private internals (the
 converts at its own edge. `Backoff::new(2.0)` waits two seconds — there is no
 ms/µs-shaped public knob left to misread.
 
-`Backoff::new()` is an immutable wait schedule (ceiling,
-optional full jitter via `withJitter()`, `serverHint()`, `withAttempts()`).
+`Backoff::new()` is an immutable wait schedule, and every knob is a setter that
+hands back a new instance: `withJitter()` arms full jitter, optionally over an
+injected draw source; `withoutJitter()` returns the plain ladder, which is the
+state `new()` starts in; `serverHint($seconds)` records the delay the far side
+asked for — a parsed `Retry-After`, say — and while a hint stands,
+`forAttempt()` returns it untouched, un-jittered and uncapped;
+`withAttempts($n)` caps the total tries, `null` (the default) retrying forever.
 The per-attempt readout is `ceiling($n)` — the deterministic ceiling in
 seconds after the n-th failure, 0.0 for n < 1 — and `forAttempt($n)`, the wait
 actually owed, also seconds: the server hint when one is set, else the
@@ -634,8 +658,8 @@ ceiling, drawn down by full jitter when enabled.
 
 **Which law applies where: all of them, everywhere.** Every seat that waits
 arms a delay read from `forAttempt($n)` — `Retry::retry()`,
-`Retry::reconnect()`, `Retry::bounded()` and the `Poll`/`PollingWatcher`
-ladders — so the cap, the server hint and full jitter are live for a provider
+`Retry::reconnect()`, `Retry::bounded()`, and the `Poll`/`PollingWatcher`
+ladders — so the cap, the server hint, and full jitter are live for a provider
 retry exactly as they are for a redial. `retry()`'s `baseBackoffSeconds:` and
 `jitter:` are only a shorthand for `Backoff::new($base, 2.0, MAX_BACKOFF_SECONDS)`
 plus `withJitter()`; pass `backoff:` and that object wins outright. Nothing in
@@ -684,16 +708,16 @@ Bad arguments are refused **synchronously at the call site** with an
 these throws escape a bare `->then()` chain. Guards verified by tests:
 
 - `withTimeout`, `withDeadline`, `pendingNotice`, `boundWait`, `debounce`, and
-  `throttle` refuse
-  a seconds value that is not positive and finite.
-- `retry` refuses `attempts < 1`, a non-positive-finite `baseBackoffSeconds`, a
-  non-positive-finite `maxTotalSeconds` (when set), and a negative or
-  non-finite `jitter:`.
+  `throttle` refuse a seconds value that is not positive and finite.
+- `retry` refuses `attempts < 1`, a `baseBackoffSeconds` that is not positive
+  and finite, a `maxTotalSeconds` that is not positive and finite (when set),
+  and a `jitter:` that is negative or not finite — jitter is the one guard here
+  that admits `0.0`, because `0.0` is its default and means "no jitter".
 - `race` refuses empty input; `singleFlight` refuses a key function that
   returns `''`.
-- `AsyncCache` refuses a non-positive-finite `ttlSeconds` (constructor and
-  `withTtl()`), an empty key passed to `fetch()`, and a `maxEntries` below 1
-  (when set).
+- `AsyncCache` refuses a `ttlSeconds` that is not positive and finite
+  (constructor and `withTtl()`), an empty key passed to `fetch()`, and a
+  `maxEntries` below 1 (when set).
 
 One deliberate exception: a loader that returns a non-promise is NOT a
 synchronous throw — it lands as a rejected `fetch()` promise (the message names
@@ -712,7 +736,7 @@ $promise = AsyncOps::withTimeout(
 $promise->then(static fn (mixed $v): string => (string) $v);
 ```
 
-### Waiting, polling, rate gates and forked tasks
+### Waiting, polling, rate gates, and forked tasks
 
 The loop-side primitives that used to be hand-rolled in each app:
 
@@ -729,11 +753,30 @@ The loop-side primitives that used to be hand-rolled in each app:
 | `LoopDeadline::arm($loop, $seconds, $onFire)` | One-shot deadline on the loop; `fired()` and `disarm()`. |
 | `ForkChannel::pair()` and `ForkedTask::run(...)` | A length-prefixed frame channel over a socket pair, and a forked child whose frames reach the parent loop. Settles with the child's exit status; a token or deadline kills the child with SIGKILL. Needs ext-pcntl and ext-posix. Send-timeout knob: `send($frame, $timeoutSeconds)` puts a wall-clock budget on the whole write — when a reader-less peer wedges the socket buffer the bound closes the channel and throws `TimeoutException` (which carries the bound on `seconds()`); without the argument the write waits on the kernel forever, as it always has. Frame and close handlers that throw are logged and the channel closes, never escaping the loop tick. |
 
-`AsyncOps` keeps its public names, now forwarding to `Timeouts` (`withTimeout`, `withDeadline`), `Pending` (`pendingNotice`, `boundWait`) and `Retry` (`retry`). `AsyncCache` evicts the least-recently-stored entry when `maxEntries` is exceeded and exposes `generation()`, an epoch advanced by `invalidate()` and `clear()`.
+`AsyncOps` keeps its public names, now forwarding to `Timeouts` (`withTimeout`, `withDeadline`), `Pending` (`pendingNotice`, `boundWait`), and `Retry` (`retry`). `AsyncCache` evicts the least-recently-stored entry when `maxEntries` is exceeded and exposes `generation()`, an epoch advanced by `invalidate()` and `clear()`.
 
 ### Framing readers
 
-Two loop-agnostic incremental readers turn raw byte chunks into protocol units; neither touches a loop, a clock or a socket, so they sit under the pumps rather than beside them. `JsonLines\Reader` splits a byte stream on newlines: `feed()` returns the complete lines received so far (a trailing `\r` stays the caller's business), the unfinished tail is retained and never re-scanned, and a byte cap drops over-long lines instead of throwing — on by default at 4 MiB (`Reader::DEFAULT_MAX_LINE_BYTES`), unbounded only via an explicit `null` — `takeOversized()` counts them. `SseReader` frames Server-Sent Events the same incremental way: `feed()` and `end()` return `event`/`data` pairs, blank lines dispatch, comment lines keep connections warm and unknown fields like `id:` are ignored per the port's own contract, a lone `\r` at a chunk edge is held until the next byte decides whether it was half of a CRLF pair, and the same drop-not-throw cap guards the framing lines, on by default at 4 MiB with `null` as the explicit unbounded opt-in. Both moved here or were introduced here in 2026-12; `sugar-mcp-client`'s `JsonLines::reader()` factory now mints the async-home reader.
+Two loop-agnostic incremental readers turn raw byte chunks into protocol units;
+neither touches a loop, a clock or a socket, so they sit under the pumps rather
+than beside them.
+
+- `JsonLines\Reader` splits a byte stream on newlines. `feed()` returns the
+  complete lines received so far — a trailing `\r` stays the caller's business —
+  and retains the unfinished tail, never re-scanning it. A byte cap drops
+  over-long lines instead of throwing: on by default at 4 MiB
+  (`Reader::DEFAULT_MAX_LINE_BYTES`), unbounded only via an explicit `null`, and
+  counted by `takeOversized()`.
+- `SseReader` frames Server-Sent Events the same incremental way. `feed()` and
+  `end()` return `event`/`data` pairs, blank lines dispatch, comment lines keep
+  connections warm, and unknown fields like `id:` are ignored per the port's own
+  contract. A lone `\r` at a chunk edge is held until the next byte decides
+  whether it was half of a CRLF pair. The same drop-not-throw cap guards the
+  framing lines, on by default at 4 MiB with `null` as the explicit unbounded
+  opt-in.
+
+Both moved here or were introduced here in 2026-12; `sugar-mcp-client`'s
+`JsonLines::reader()` factory now mints the async-home reader.
 
 ## AsyncCache
 
@@ -745,9 +788,11 @@ per-load timeout stays the caller's concern (compose with `withDeadline`).
 - `AsyncCache::new(ttlSeconds: 60.0, serveStaleOnError: false, clock: null, maxEntries: null)`
   — entry point; `ttlSeconds` must be a positive finite number; `clock` is a
   monotonic-seconds seam for tests (no sleeping at TTL boundaries); `maxEntries`
-  caps stored values — beyond it, adoption evicts the LEAST-recently-stored entry, in amortized O(1) per eviction.
-  Expired entries are NOT eagerly reaped without a cap: memory follows caller key
-  discipline (`invalidate()`/`clear()`).
+  caps stored values — beyond it, adoption evicts the least-recently-stored entry, in amortized O(1) per eviction.
+  Nothing reaps expired entries on a timer, and with no `maxEntries` cap nothing
+  evicts them at all: an expired entry stays in the store until `invalidate()`,
+  `clear()`, or a later `fetch()` on the same key replaces it, so memory follows
+  caller key discipline.
 - `fetch(string $key, callable $loader)` — fresh hit resolves immediately; a load
   already in flight for the key is joined (ONE loader run serves all concurrent
   callers); otherwise the loader starts a flight whose result is stored and
@@ -828,10 +873,10 @@ $cache->fetch('weather', static fn (): PromiseInterface => resolve('ignored'))->
 ## File watching
 
 `PollingWatcher` (the `Watcher` contract) polls files with `stat()` on a
-schedule that stays quiet-prompt when things change and sleeps away when
-they do not. It is the general home for "tell me when this path changes"
-that host apps previously hand-rolled; candy-code's `SettingsFileWatch`
-predates it and stays where it is.
+schedule that stays snappy while files change and backs off while they do
+not. It is the general home for "tell me when this path changes" that host
+apps previously hand-rolled; candy-code's `SettingsFileWatch` predates it and
+stays where it is.
 
 ```php
 use SugarCraft\Async\PollingWatcher;
@@ -909,7 +954,7 @@ restore development wiring with `php scripts/refresh-deps.php --mode=linked
 The examples under [`examples/`](examples/) are runnable demos of the public
 surface (`php examples/async-operations.php` and friends), not stubs.
 
-## Testing with AsyncOps
+## Testing
 
 The suite runs on `StreamSelectLoop` and never sleeps past a test bound. A
 green run intentionally prints a few `sugar-async: cancellation callback
@@ -920,13 +965,14 @@ tests — assert scheduled state, never wall-clock. Two rules learned the hard
 way:
 
 - **Arm-time clock staleness.** Under ext-uv, deadlines are computed against a
-  clock refreshed once per loop iteration: a timer armed after a long synchronous
-  idle is already overdue. `sugar-testing`'s `LoopPin::pinStableClock()` (called
-  from `tests/bootstrap.php`) keeps that impossible; if you add a `retry`-shaped
-  test that arms its first timer after synchronous setup, keep the idle below
-  the armed bound — or size the guard pin lower than the armed bound by at
-  least the largest delay armed after it, so the stale-clock overshoot cannot
-  reach the pin first.
+  clock refreshed once per loop iteration, so a timer armed after a long
+  synchronous idle is already overdue. `sugar-testing`'s
+  `LoopPin::pinStableClock()` (called from `tests/bootstrap.php`) keeps that
+  impossible. When you add a `retry`-shaped test that arms its first timer after
+  synchronous setup, keep that idle below the armed bound. If it cannot stay
+  below it, size the guard pin lower than the armed bound by at least the
+  largest delay armed after it, so the stale-clock overshoot cannot reach the
+  pin first.
 - **`ProgramSimulator` does not drive timers.** It pumps stdin only; promises
   waiting on `Loop::get()` never settle under it. For async TUI flows, run a real
   loop with a guard stop-timer, or resolve fixtures synchronously:
@@ -961,6 +1007,6 @@ $loop->run();
 
 MIT
 
-## Credits & inspiration
+## Credits and inspiration
 
 Originally inspired by the Go [Charm](https://github.com/charmbracelet) ecosystem; SugarCraft is developed as a native PHP project.
