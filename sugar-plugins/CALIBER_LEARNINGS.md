@@ -23,5 +23,6 @@ Anti-pattern: do not guard a password or token file with `PrivateBytes::refusal(
 
 ### 2026-12-23 — A killed program can leave processes behind
 Pattern: `CommandAuthorizer` starts its program as the leader of its own process group and signals the whole group, also after a normal exit. A child that keeps the output pipe open is an error, because the answer could still change.
-`StartedProgram` ends the programs that still run when PHP exits, and first makes sure that the process id still means the same program and that it isn't running in a fork.
+A process that leaves the group (`setsid`, a daemon) is not reached.
+`StartedProgram` ends the programs that still run when PHP exits by itself, and signals an id only if it still means the same program. A signal without a handler ends PHP without that: `candy-code serve` handles SIGINT and SIGTERM and stops its channels, any other host must call `close()` itself.
 Anti-pattern: do not treat a program's exit as the end of what it started, and do not leave a program in its own session to a Ctrl-C, which doesn't reach it.

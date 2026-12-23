@@ -202,11 +202,14 @@ Or, for a no:
 - `pinnedAccount` is the account this user was tied to earlier, or `null`. You don't have to check it.
 - `account.id` must stay the same for the same person.
 - The program runs without a shell, in `/`, with only `PATH` and `LANG` set. It can't rely on other variables.
-- When time is up, it is killed with everything it started. It can't leave processes running in the background.
-- When the bot stops, running programs are killed too, and their lookups count as errors. The same goes for
-  `authorizer-check` when you end it with Ctrl-C or `SIGTERM`. If the bot is ended by `SIGKILL`, by a signal it
-  doesn't handle or by a crash of PHP, nothing can do that: the program then runs on until it ends by itself,
-  without a time limit. So give the slow parts of your program, such as a database query, a limit of their own.
+- When time is up, it is killed together with the processes it started. Those that leave its process group, with
+  `setsid` or by becoming a daemon, are not reached and run on, so don't start any. On Windows, and with a PHP
+  that lacks `posix` or `pcntl` on a system without `setsid`, only the program itself is killed.
+- When the bot stops in an orderly way, running programs are killed too, and their lookups count as errors. For
+  `candy-code serve` that includes Ctrl-C (`SIGINT`) and `SIGTERM`. A host of another kind that is ended by a signal
+  must handle it and call `AuthorizationGate::close()` itself. `authorizer-check` ends its program on both signals.
+- After `SIGKILL`, a signal that the host doesn't handle or a crash of PHP, the program runs on until it ends by
+  itself, without a time limit. So give its slow parts, such as a database query, a limit of their own.
 - What it writes to standard error is dropped, so keep a log of your own if you need one.
 
 [examples/authorizer.py](examples/authorizer.py) is a complete one in Python.

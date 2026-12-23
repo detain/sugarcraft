@@ -6,7 +6,8 @@ namespace SugarCraft\Plugins\Authorization;
 
 /**
  * Puts a command into a process group of its own, so that killing the group
- * reaches everything the command started.
+ * reaches what the command started, except for a process that leaves the group, with
+ * setsid or by becoming a daemon.
  *
  * Without that, a deadline kills only the program itself: a shell script's
  * `mysql` or `curl` would live on, once per message, for as long as the

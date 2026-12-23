@@ -20,8 +20,10 @@ use function React\Promise\reject;
  *
  * The program is run from an argument list, never through a shell, away from the
  * workspace and with an environment that holds a search path and nothing of the
- * bot's own. It and everything it started are killed at the deadline, by {@see close()},
- * and when this process ends in a way that PHP gets to see.
+ * bot's own. It is killed at the deadline, by {@see close()}, and when PHP ends by
+ * itself. A signal that the host doesn't handle ends PHP without that, so a host has
+ * to call close() then. What the program started is killed with it as far as it stayed
+ * in its process group, see {@see DetachedCommand}.
  */
 final class CommandAuthorizer implements AuthorizerInterface
 {
