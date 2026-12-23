@@ -126,6 +126,31 @@ final class SenderApprovalRightTest extends TestCase
         self::assertSame(['named'], $this->rights());
     }
 
+    /** The note about a file that can't go along would be words of the command. The name is the sender's, so it is not live. */
+    public function testACommandGoesOutWithoutTheNoteAboutAFileThatWasSkipped(): void
+    {
+        $this->face(self::GROUP);
+        $this->safety->addSecret('example-secret');
+        foreach (['!touch it', '/export md out.md'] as $i => $command) {
+            $activity = $this->mentioned('u1', $command);
+            $activity['attachments'] = [['name' => 'https://example-secret.example.com', 'contentType' => 'application/zip', 'contentUrl' => $this->serviceUrl() . '/media/data.zip']];
+            $this->face->handleActivity($activity);
+            $this->sends($i + 1);
+            self::assertSame($command, $this->served->seenText);
+        }
+        for ($tick = 0; $tick < 200 && \count($this->sentTexts()) < 2; $tick++) {
+            $this->settle(10);
+        }
+
+        self::assertSame(
+            \array_fill(0, 2, ['plain', "[skipped: https:\u{200B}//[redacted].example.\u{200B}com: unsupported type application/zip]"]),
+            \array_map(static fn (array $call): array => [\json_decode($call['body'], true)['textFormat'], \json_decode($call['body'], true)['text']], \array_values(\array_filter(
+                $this->callsTo('POST', '/activities'),
+                static fn (array $call): bool => !\str_contains($call['body'], '"type":"typing"'),
+            ))),
+        );
+    }
+
     public function testThreadRepliesOfAGuestInFrontOfTheMessageLowerTheRight(): void
     {
         $threadId = '19:chan@thread.tacv2;messageid=1700000000000';

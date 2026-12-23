@@ -450,8 +450,9 @@ at start as `channels.msteams.unknown_setting` in the channel log, without its v
 A message with other people's words in front of it (`ambient`, `threadContext`)
 carries the lowest right to approve among all of them; the bot's own thread
 replies count as nobody's. What begins like a command (`!…`, `/…`, `mcp auth …`)
-goes to the host alone and as it was typed, and what the others said waits for the
-next message.
+goes to the host alone and as it was typed: what the others said waits for the
+next message, and a file that was skipped is named in the chat instead of in the
+text.
 
 ### Environment overrides
 

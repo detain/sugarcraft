@@ -8,6 +8,7 @@ use CandyCode\Bundles\MsTeams\Bridge\ConversationRouter;
 use SugarCraft\Plugins\Bridge\ApprovalPrompt;
 use SugarCraft\Plugins\Bridge\CommandLine;
 use SugarCraft\Plugins\Host\AskExpiry;
+use SugarCraft\Plugins\Host\HostRefusal;
 use CandyCode\Bundles\MsTeams\Bridge\PlatformFace;
 use CandyCode\Bundles\MsTeams\Bridge\StreamingFace;
 use CandyCode\Bundles\MsTeams\Support\AmbientWindow;
@@ -1073,6 +1074,9 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
     }
 
     /**
+     * What was skipped is told to the model in the message, and to the chat for
+     * a command, whose words are taken literally.
+     *
      * @param list<string> $notes
      * @param array{userId: string, name: string} $actor
      * @param list<string> $quotedAuthors
@@ -1081,7 +1085,13 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
     {
         if ($notes !== []) {
             $disclosed = Lang::t('channels.msteams.media.skipped', ['notes' => \implode('; ', $notes)]);
-            $text = $text === '' ? $disclosed : $text . "\n" . $disclosed;
+            if (CommandLine::is($text)) {
+                // The names are the sender's words in the bot's voice, so they go out literally.
+                $this->deliver(LiteralText::address($ref), LiteralText::of(HostRefusal::plain($this->safety->outbound($disclosed), 900)))
+                    ->then(null, fn (\Throwable $e) => $this->log->debug('media_note_failed', ['error' => $e->getMessage()]));
+            } else {
+                $text = $text === '' ? $disclosed : $text . "\n" . $disclosed;
+            }
             $this->log->info('msteams_media_downselect', ['kept' => \count($images) + \count($documents), 'skipped' => \count($notes)]);
         }
         if ($text === '' && $images === [] && $documents === []) {
