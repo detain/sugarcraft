@@ -71,7 +71,7 @@ $best  = $matcher-&gt;matchAll('py', ['Python', 'PHP', 'Ruby'])[0]; // MatchResu
       <div class="feature"><strong>ActionSpinner</strong><span>Fork-isolated spinner action (<code>ActionSpinner</code>) with a bounded runtime ceiling — the long-running spin primitive folded in from the retired prompt façade.</span></div>
     </div>
 
-    <p style="margin-top: 24px;"><strong>Accessible mode.</strong> <code>Form::withAccessible()</code> flips the form to plain-text rendering — useful when you detect <code>NO_COLOR=1</code> or <code>TERM=dumb</code>. The accessible line is scoped to the focused field only: no group titles, no <code>Step X of Y</code> pagination, no error-summary block.</p>
+    <p style="margin-top: 24px;"><strong>Accessible mode.</strong> <code>Form::withAccessible()</code> flips the form to plain-text rendering — useful when you detect <code>NO_COLOR=1</code> or <code>TERM=dumb</code>. Alongside the focused field's one <code>label: value</code> line (embedded newlines fold into <code> · </code>) it prints the group title and description, <code>Step X of Y</code> context, the field's <code>! error</code> row including settled async verdicts, async notices and the <code>[submitted]</code> / <code>[aborted]</code> run-state line; only the error-summary block stays out.</p>
     <p style="margin-top: 16px;"><strong>Security &amp; trust boundary.</strong> Form content is frequently model- or network-produced, so every display surface runs hostile bytes through <code>RenderSafe::clean()</code>: C0/DEL bytes are stripped (TAB and LF survive) and every ESC-introduced sequence is disarmed except true SGR, so theme color renders while screen clears, cursor moves and OSC payloads become inert text; the sweep is idempotent and UTF-8 safe. The boundary is the display, never the buffer — <code>value()</code> returns pasted bytes verbatim, and dev-authored placeholders render raw.</p>
 
     <h3 style="margin-top: 40px;">Use it for</h3>
@@ -126,7 +126,7 @@ $best  = $matcher-&gt;matchAll('py', ['Python', 'PHP', 'Ruby'])[0]; // MatchResu
     <h3 style="margin-top: 32px;">Configuration</h3>
     <p>Each option is set through a fluent builder method on <code>Form</code>, <code>TextInput</code> or an async-capable field. The defaults are the values the classes ship with.</p>
     <ul>
-      <li><code>Form::withAccessible(bool)</code>: bool, default <code>false</code>. Switches to the single-line plain-text view of the focused field.</li>
+      <li><code>Form::withAccessible(bool)</code>: bool, default <code>false</code>. Switches to the plain-text view: the focused field on one <code>label: value</code> line, alongside the group title/description, <code>Step X of Y</code> context, the field's <code>! error</code> row and the run-state line; the error-summary block stays out.</li>
       <li><code>Form::withShowHelp(bool)</code>: bool, default <code>true</code>. Shows the <code>Step X of Y</code> indicator on multi-group forms. A single-group form renders the same either way, and the form never draws key-help rows (<code>keyBinds()</code> returns them for the host to draw).</li>
       <li><code>Form::withShowErrors(bool)</code>: bool, default <code>true</code>. Paints each field's inline error.</li>
       <li><code>Form::withErrorSummary(bool)</code>: bool, default <code>false</code>. Lists every current validation error at once as soon as a visible field fails, with no submit needed.</li>
@@ -196,7 +196,7 @@ vendor/bin/phpunit</code></pre>
     <p>A fetch that breaches <code>$fetchTimeoutSeconds</code> surfaces as the fetcher failing. Results that arrive after a newer keystroke or after the field loses focus are discarded by design (the generation check from SF-52), so a slow fetch can look like no fetch at all. A zero, negative or non-finite timeout throws <code>\InvalidArgumentException</code> when the field is built, and so does a negative debounce. Leave <code>$workerPool</code> null: it is stored but never consulted.</p>
 
     <h3 style="margin-top: 24px;"><code>NO_COLOR</code> or <code>TERM=dumb</code> still gets colored output</h3>
-    <p>The form does not read the environment itself. Turn accessible mode on from your own check, for example <code>withAccessible(getenv('NO_COLOR') !== false || getenv('TERM') === 'dumb')</code>. Accessible mode is a single-line plain-text view of the focused field, so the group titles and error summary disappear with the colors.</p>
+    <p>The form does not read the environment itself. Turn accessible mode on from your own check, for example <code>withAccessible(getenv('NO_COLOR') !== false || getenv('TERM') === 'dumb')</code>. Accessible mode is a plain-text view — the group title/description, <code>Step X of Y</code> context and the focused field's <code>! error</code> row stay, and only the colors and the error-summary block disappear.</p>
 
     <h3 style="margin-top: 24px;">Values read as empty after the program ends</h3>
     <p><code>Form</code> is immutable, and the <code>run()</code> method of sugar-core's <code>Program</code> drives a copy and returns the final model. The <code>$form</code> you built before the run never holds the submitted values. Capture the return value and read it, and check <code>isSubmitted()</code> first, because an aborted form returns too.</p>
