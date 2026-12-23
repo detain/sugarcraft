@@ -1226,10 +1226,11 @@ the fleet-wide accessor law. External consumers must move to the bare
 names; `tests/AccessorDeprecationTest.php` keeps the 88-pair roster as
 a regression pin so no forwarder can re-grow. Protocol-bound `get*()`
 implementations (contracts that declare the name themselves) remain by
-contract, unchanged. The four non-get `@deprecated` holdovers
-(`BrailleCanvas::copyGrids()`, `Chart::resetPreviousFrame()`,
-`Stopwatch::withElapsed()`, `Timer::withElapsed()`) are scheduled for
-the follow-up removal pass.
+contract, unchanged. The non-get `@deprecated` holdovers are gone
+too: `copyGrids()` and the two `withElapsed()` names retired in the
+P3-12 pass (pinned absent by reflection in that same test), and
+`Chart::resetPreviousFrame()` deleted outright by the 2026-12-10 owner
+ruling. Nothing non-get waits on a follow-up removal pass.
 
 ### What "2.0" means in this README
 
@@ -1246,8 +1247,8 @@ has shipped, so the README's two 2.0 tenses are two halves of one milestone:
   their removal waits on an owner call. Text that says a shim is "scheduled for removal at
   2.0" refers to this wave — it is not a date promise, and it is not already done.
 
-The four non-get `@deprecated` holdovers above sit in the pending half with the alias
-layer. Nothing in this section should be read as "2.0 shipped": the shipped surface is
+The pending half is the alias layer alone. Nothing in this section should be read as
+"2.0 shipped": the shipped surface is
 what `src/` declares today, guarded by `tests/FoundationIdentityFusionTest.php`,
 `tests/Plot/AliasesTest.php` and `tests/AccessorDeprecationTest.php`.
 
@@ -1300,11 +1301,13 @@ what `src/` declares today, guarded by `tests/FoundationIdentityFusionTest.php`,
     either: `Chart\AreaChart`, `Chart\Gauge`, `Chart\Donut`, `Chart\Meter`,
     `Braille\BrailleMatrix` (in `Admin/Dashboard/MultiSeriesCell.php`) and
     `Foundation\Threshold` all arrive as `SugarCraft\Charts\Plot\...` imports, so no live
-    consumer depends on the deprecated shim surface at all. Tree-wide, the only other
-    `SugarCraft\Dashboard` spellings outside this package are the two rostered candy-top
-    test seats above, a sugar-charts resolution probe and README guard (see the next
-    bullet), and one docblock pointer from `sugar-core/src/Util/Width.php` to
-    `Components\Card\Highlight` — prose, not a dependency.
+    consumer depends on the deprecated shim surface at all. In PHP files, the only
+    other `SugarCraft\Dashboard` spellings outside this package are the two rostered
+    candy-top test seats and the candy-top census guard above, a sugar-charts
+    resolution probe and README guard (see the next bullet), and one docblock pointer
+    from `sugar-core/src/Util/Width.php` to `Components\Card\Highlight` — prose, not
+    a dependency. Elsewhere the namespace name lives in prose only: other packages'
+    READMEs, `sugar-charts/CALIBER_LEARNINGS.md` and the `docs/` tree.
   - **sugar-charts consumes none of this package's aliases in `src/`.** It names no
     `SugarCraft\Dashboard` type there, declares `sugarcraft/sugar-dashboard` in `require-dev`
     plus a `suggest` pairing only, and its `tests/ReadmeCanvasBridgeTest.php` fails closed if
