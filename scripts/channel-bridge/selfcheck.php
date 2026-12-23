@@ -502,6 +502,11 @@ check('button custom_id parses to ask+verdict', $parsed === ['askId' => 'a1', 'v
 check('non-button interactions parse to null', Buttons::parseButton(['type' => 2, 'data' => []]) === null);
 check('deny maps to the reject verdict word', Buttons::parseButton(['type' => 3, 'data' => ['custom_id' => 'ap:q9:deny']])['verdict'] === 'reject');
 check('text approval fallback', Buttons::parseTextApprove('/approve a1 always') === ['askId' => 'a1', 'verdict' => 'always'] && Buttons::parseTextApprove('/approve') === null);
+// Owner ruling D-3(b) (candy-discord-STEP-31): the verdict word is required, so
+// an id WITHOUT a verdict is refused too. Without this arm the mirror could
+// drift back to answering a bare `/approve <askId>` as `once` unheard.
+check('bare /approve with an id but no verdict word is refused', Buttons::parseTextApprove('/approve a1') === null);
+check('an unknown verdict word is refused', Buttons::parseTextApprove('/approve a1 maybe') === null);
 
 // Commands: roster + both spellings.
 check('four native slash definitions', count(Commands::definitions()) === 4 && Commands::definitions()[0]['name'] === 'new');

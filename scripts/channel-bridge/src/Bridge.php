@@ -159,10 +159,14 @@ final class Bridge
                 break;
             case 'approve':
                 $askId = (string) ($args[0] ?? '');
-                $verdict = Buttons::VERDICTS[\strtolower((string) ($args[1] ?? 'once'))] ?? null;
+                // Owner ruling D-3(b) (candy-discord-STEP-31): a verdict word is
+                // required. A missing one resolves to no verdict at all, so the
+                // usage arm below answers — a bare `/approve <askId>` never
+                // silently grants `once`.
+                $verdict = Buttons::VERDICTS[\strtolower((string) ($args[1] ?? ''))] ?? null;
                 $sessionId = $this->askSession[$askId] ?? $this->map->sessionIdFor($key);
                 if ($askId === '' || $verdict === null || $sessionId === null) {
-                    $this->deliver($channel, $ref, 'Usage: `/approve <askId> [once|always|deny]` (the ask id is in the approval message).');
+                    $this->deliver($channel, $ref, 'Usage: `/approve <askId> <once|always|deny>` (the ask id is in the approval message).');
 
                     return;
                 }
