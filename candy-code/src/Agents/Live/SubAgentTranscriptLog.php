@@ -30,7 +30,8 @@ use SugarCraft\Code\Support\LineAppends;
  * {@see defaultRoot()} and no run keeps a log. A resumed run keeps writing
  * the SAME file ({@see \SugarCraft\Code\Agents\SuspendedDelegations} carries
  * the path), so the model's `resume` and the stored session continue one
- * conversation.
+ * conversation. Only an incognito session goes on with a copy when the log is
+ * not its own ({@see copyOf()}, {@see UnkeptRuns}).
  *
  * ONE LINE PER ITEM, appended under `flock(LOCK_EX)` in one write, so two
  * writers — parallel members of a batch, or a resume racing a straggler —
@@ -119,6 +120,26 @@ final class SubAgentTranscriptLog
         return new self(
             self::directoryFor($parentSessionId, $root) . '/' . self::segment($agentId) . '.jsonl',
         );
+    }
+
+    /** Begin this log with what the one at $path has so far. Without it, it begins empty. */
+    public function copyOf(string $path): void
+    {
+        $from = is_link($path) || !is_file($path) ? false : @fopen($path, 'rb');
+        if ($from === false) {
+            return;
+        }
+        try {
+            // Not in the middle of a line that is being appended.
+            flock($from, LOCK_SH);
+            $soFar = (string) stream_get_contents($from);
+            flock($from, LOCK_UN);
+        } finally {
+            fclose($from);
+        }
+        if ($soFar !== '') {
+            $this->begun = LineAppends::append($this->path, $soFar) || $this->begun;
+        }
     }
 
     /** The directory under $root the transcripts of one session or run are in. */

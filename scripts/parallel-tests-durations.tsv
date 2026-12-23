@@ -1,5 +1,6 @@
 candy-code/tests/Agents/ProcessExecutorTest.php	51.308	75
 candy-code/tests/Renderer/KeyHelpTest.php	46.363	63
+candy-code/tests/Chat/BackgroundSpawnPollWakeTest.php	43.700	6
 candy-code/tests/Workflows/PlansThatRunStillStartTest.php	38.000	23
 candy-code/tests/Integration/BinCandyCodeDispatchTest.php	36.490	138
 candy-code/tests/Session/UsageRecordsTest.php	34.109	27
@@ -18,7 +19,6 @@ candy-code/tests/Cli/BootstrapLaunchNoticeRoutingTest.php	21.591	23
 candy-code/tests/Renderer/HostedPromptTest.php	21.537	13
 candy-code/tests/Tools/BuiltIn/LsTest.php	20.246	20
 candy-code/tests/LSP/LspConnectionFrameCapTest.php	20.197	7
-candy-code/tests/Chat/BackgroundSpawnPollWakeTest.php	20.047	1
 candy-code/tests/Workflows/CallPlanLimitsTest.php	20.000	69
 candy-code/tests/Agents/TaskListTest.php	19.765	51
 candy-code/tests/Context/MemoryBlockTest.php	19.568	45
@@ -616,6 +616,7 @@ candy-code/tests/Session/SessionQueryTest.php	1.388	15
 candy-code/tests/Backend/CancelSoftStopsAtBoundaryTest.php	1.385	4
 candy-code/tests/Chat/EngineAskModalTest.php	1.384	14
 candy-code/tests/Tui/OverlayVeilTest.php	1.384	33
+candy-code/tests/Tools/TaskToolIncognitoResumeTest.php	1.384	4
 candy-code/tests/Tools/BuiltIn/MemoryToolTest.php	1.380	9
 candy-code/tests/Workflows/StageArgumentScopedGrantTest.php	1.380	6
 candy-code/tests/Chat/IncognitoLaunchTest.php	1.372	5

@@ -20,6 +20,11 @@ use SugarCraft\Code\Workflows\WorkflowRunId;
  * The logs of a workflow's agents are not touched: they belong to the run's
  * record, without which it could not be resumed, and go with it.
  *
+ * Whose a log is says its directory, not who writes in it. An incognito
+ * session can resume a run of a session that is kept: it goes on with a copy
+ * ({@see \SugarCraft\Code\Tools\BuiltIn\TaskTool}), and the log of the kept
+ * session is neither written nor removed.
+ *
  * Mutable, one per agent manager.
  */
 final class UnkeptRuns
@@ -42,15 +47,53 @@ final class UnkeptRuns
     /** @var array<string, true> the background sessions whose end was seen */
     private array $lanesOver = [];
 
+    /**
+     * The incognito sessions this process knows, whoever hosts them, and their
+     * background runs. A forked child has them from the fork, a daemon is told
+     * ({@see inherit()}).
+     *
+     * @var array<string, string|null> session id => the session a background run belongs to, null for a session itself
+     */
+    private static array $known = [];
+
     /** @param (\Closure(): float)|null $clock seconds, for tests */
     public function __construct(private readonly ?\Closure $clock = null)
     {
+    }
+
+    /** This process is the daemon of background session $sessionId, which incognito session $parent started. */
+    public static function inherit(mixed $parent, string $sessionId): void
+    {
+        if (\is_string($parent) && $parent !== '' && $sessionId !== '') {
+            self::$known[$parent] ??= null;
+            self::$known[$sessionId] = $parent;
+        }
+    }
+
+    /** Whether $sessionId is an incognito session, or a background run of one, as far as this process knows. */
+    public static function isUnkept(?string $sessionId): bool
+    {
+        return $sessionId !== null && \array_key_exists($sessionId, self::$known);
+    }
+
+    /** Whether $log is in the directory of such a session or run. */
+    public static function isUnkeptLog(string $log): bool
+    {
+        $directory = \dirname($log);
+        foreach (array_keys(self::$known) as $sessionId) {
+            if (SubAgentTranscriptLog::directoryFor((string) $sessionId, \dirname($directory)) === $directory) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** $sessionId is an incognito session. */
     public function add(string $sessionId): void
     {
         $this->sessions[$sessionId] = true;
+        self::$known[$sessionId] = null;
     }
 
     /** Whether $sessionId is one, or was one of the last that were closed. */
@@ -69,7 +112,9 @@ final class UnkeptRuns
         $this->sessions[$sessionId] = false;
         $closed = array_keys($this->sessions, false, true);
         if (\count($closed) > self::CLOSED_KEPT) {
-            unset($this->sessions[$closed[0]]);
+            $forgotten = (string) $closed[0];
+            unset($this->sessions[$forgotten], self::$known[$forgotten]);
+            self::$known = array_filter(self::$known, static fn (?string $parent): bool => $parent !== $forgotten);
         }
 
         $directory = self::directoryOf($sessionId);
@@ -97,10 +142,10 @@ final class UnkeptRuns
         }
     }
 
-    /** The run of session $sessionId that writes $log is over, whether or not it could say so. */
+    /** The run of session $sessionId that writes $log is over, whether or not it could say so. The log of a session that is kept stays. */
     public function ended(?string $sessionId, ?string $log): void
     {
-        if ($log !== null && $this->covers($sessionId) && self::isRunsLog($log)) {
+        if ($log !== null && $this->covers($sessionId) && self::isRunsLog($log) && self::isUnkeptLog($log)) {
             $this->over[$log] ??= $this->now();
         }
     }
@@ -135,7 +180,11 @@ final class UnkeptRuns
         $this->laneLogs = array_intersect_key($this->laneLogs, $lanes);
         foreach ($lanes as $id => $lane) {
             $id = (string) $id;
-            if (isset($this->lanesOver[$id]) || ($lane->isActive() && !$lane->isSettled()) || !$this->covers($lane->parentSessionId())) {
+            if (!$this->covers($lane->parentSessionId())) {
+                continue;
+            }
+            self::$known[$id] = $lane->parentSessionId();
+            if (isset($this->lanesOver[$id]) || ($lane->isActive() && !$lane->isSettled())) {
                 continue;
             }
             $this->lanesOver[$id] = true;

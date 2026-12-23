@@ -239,6 +239,8 @@ final class ReadPathCensusTest extends TestCase
         ],
         'Agents/Live/SubAgentTranscriptLog.php|fopen' => [
             'SELF_LOCATED — endsWithStatus(): the last line of the log this object writes, to see whether the run already said it ended',
+            'CALLER_SUPPLIED — copyOf(): the log a suspended run names, which TaskTool passes on only after '
+                . 'isLogPath() held it under the transcript root; a link is refused',
         ],
         'Agents/Live/UnkeptRuns.php|scandir' => [
             'NAMES_ONLY — lists the directory of one session or background run under ~/.candy-code/subagents, named by '

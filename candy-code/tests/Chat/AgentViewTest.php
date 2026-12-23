@@ -120,14 +120,16 @@ final class AgentViewTest extends TestCase
     public function testAnOpenViewHasTheEndOfAnIncognitoRunWhoseLogIsRemoved(): void
     {
         $manager = new AgentManager($this->createMock(ProviderInterface::class), new SkillRegistry());
-        $manager->unkeptRuns()->add('incog');
-        $app = $this->app($manager)->openAgentView('run-2');
+        $app = $this->app($manager);
+        $session = basename(\dirname($this->logs[1]));
+        $manager->unkeptRuns()->add($session);
+        $app = $app->openAgentView('run-2');
         foreach (range(1, 60) as $i) {
             SubAgentTranscriptLog::at($this->logs[1])->toolResult('c' . $i, 'Read', true, str_repeat('line ' . $i . "\n", 300));
         }
         SubAgentTranscriptLog::at($this->logs[1])->assistant('And that was all.');
         self::assertGreaterThan(65536, filesize($this->logs[1]), 'more than one read of it');
-        $finished = new SubAgentActivity(SubAgentActivity::OP_FINISHED, 'run-2', 'explore', 'a task', 9, '', parentCallId: 'call_1', outcome: SubAgentActivity::OUTCOME_COMPLETE, transcriptLog: $this->logs[1], parentSessionId: 'incog');
+        $finished = new SubAgentActivity(SubAgentActivity::OP_FINISHED, 'run-2', 'explore', 'a task', 9, '', parentCallId: 'call_1', outcome: SubAgentActivity::OUTCOME_COMPLETE, transcriptLog: $this->logs[1], parentSessionId: $session);
         (new \ReflectionProperty(Chat::class, 'liveToolEvents'))->getValue($app->chat)[] = [1, $finished];
         [$next] = $app->update(new \SugarCraft\Code\App\ToolEventPumpMsg());
 

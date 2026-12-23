@@ -179,6 +179,76 @@ final class UnkeptRunsTest extends TestCase
         self::assertFileDoesNotExist($log->path());
     }
 
+    /** Who goes on with a run does not make its log theirs. */
+    public function testTheLogOfASessionThatIsKeptStaysWhoeverResumesItsRun(): void
+    {
+        $runs = $this->runs('incog');
+        $supervisor = new BackgroundSupervisor(tempRoot: \dirname($this->root));
+        $foreground = $this->log('stored', 'run_1');
+        $background = $this->log('sess_20261223010101_cafe0002', 'run_2');
+        $runs->hear(self::beat(SubAgentActivity::OP_FINISHED, 'incog', $foreground));
+        $runs->laneWrites(self::LANE, $background->path());
+        $supervisor->addSession($this->lane(self::LANE, 'incog', BackgroundSessionStatus::Completed));
+        $runs->lookAtLanes($supervisor);
+        $runs->drop();
+        $runs->closeAll();
+
+        self::assertFileExists($foreground->path());
+        self::assertFileExists($background->path());
+    }
+
+    /** One resumes in the foreground what it had run in the background. */
+    public function testTheLogOfAnEarlierBackgroundRunGoesWithTheOneThatWentOnWithIt(): void
+    {
+        $runs = $this->runs('incog');
+        $supervisor = new BackgroundSupervisor(tempRoot: \dirname($this->root));
+        $log = $this->log(self::LANE, 'run_1');
+        $supervisor->addSession($this->lane(self::LANE, 'incog', BackgroundSessionStatus::Completed));
+        $runs->lookAtLanes($supervisor);
+        $runs->hear(self::beat(SubAgentActivity::OP_STARTED, 'incog', $log));
+        $runs->drop();
+        self::assertFileExists($log->path());
+
+        $runs->hear(self::beat(SubAgentActivity::OP_FINISHED, 'incog', $log));
+        $runs->drop();
+        self::assertFileDoesNotExist($log->path());
+    }
+
+    public function testACopyBeginsWithWhatTheOtherHasAndIsItsOwn(): void
+    {
+        $kept = $this->log('stored', 'run_1');
+        $before = (string) file_get_contents($kept->path());
+        $copy = SubAgentTranscriptLog::forRun('incog', 'run_2');
+        $copy->copyOf($kept->path());
+        self::assertTrue($copy->assistant('more'));
+
+        self::assertSame($before, file_get_contents($kept->path()));
+        self::assertStringStartsWith($before, (string) file_get_contents($copy->path()));
+        self::assertSame(0o600, fileperms($copy->path()) & 0o777);
+
+        $empty = SubAgentTranscriptLog::forRun('incog', 'run_3');
+        $empty->copyOf($this->root . '/stored/gone.jsonl');
+        self::assertFileDoesNotExist($empty->path());
+        self::assertTrue($empty->user('go on'));
+    }
+
+    public function testADaemonIsToldWhoseRunItIs(): void
+    {
+        $id = 'sess_20261223010101_' . bin2hex(random_bytes(4));
+        $parent = 'told-' . bin2hex(random_bytes(4));
+        $code = static fn (): string => (new BackgroundSupervisor())->buildSessionDaemonCode('/x.sock', '/x.buffer', '/x.token', $id, 'task', '/', '', '', null, parentSessionId: $parent);
+        self::assertStringNotContainsString('unkept', $code());
+        $this->runs($parent);
+        self::assertStringContainsString('"unkept":"' . $parent . '"', $code());
+        self::assertFalse(UnkeptRuns::isUnkept($id));
+
+        self::assertSame(1, \SugarCraft\Code\Background\BackgroundSessionRunner::main(['sessionId' => $id, 'unkept' => $parent]), 'too little to start with');
+        self::assertTrue(UnkeptRuns::isUnkept($id));
+        self::assertTrue(UnkeptRuns::isUnkeptLog($this->root . '/' . $id . '/run_1.jsonl'));
+        self::assertTrue(UnkeptRuns::isUnkeptLog($this->root . '/' . $parent . '/run_1.jsonl'));
+        self::assertFalse(UnkeptRuns::isUnkeptLog($this->root . '/stored/run_1.jsonl'));
+    }
+
     public function testTheProjectionTellsWhichLogABackgroundRunWrites(): void
     {
         $runs = $this->runs('incog');

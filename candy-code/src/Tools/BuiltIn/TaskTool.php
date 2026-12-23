@@ -15,6 +15,7 @@ use SugarCraft\Code\Agents\Live\ActivityItem;
 use SugarCraft\Code\Agents\Live\AgentPhaseClock;
 use SugarCraft\Code\Agents\Live\SubAgentActivityBuffer;
 use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
+use SugarCraft\Code\Agents\Live\UnkeptRuns;
 use SugarCraft\Code\Agents\Live\ToolSummary;
 use SugarCraft\Code\Agents\SubAgent;
 use SugarCraft\Code\Agents\SuspendedDelegations;
@@ -2101,15 +2102,25 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
         // child of, so it keeps no log (nor does a process with no owned
         // home to keep one in). A resume continues the log its
         // suspension names, so the stored session follows the conversation.
+        // An incognito session keeps nothing, and changes nothing of a session
+        // that does: the run of one goes on there as a copy, its log and what
+        // a later resume continues.
         $parentSessionId = $engine->sessionId();
         $log = null;
         $logFrom = 0;
+        $savedAs = $suspension['id'] ?? null;
         $logRoot = $this->transcriptRoot ?? SubAgentTranscriptLog::defaultRoot();
         if ($parentSessionId !== null && $logRoot !== null) {
             $savedLog = $suspension['transcriptLog'] ?? null;
-            $log = \is_string($savedLog) && SubAgentTranscriptLog::isLogPath($savedLog, $logRoot)
+            $goesOn = \is_string($savedLog) && SubAgentTranscriptLog::isLogPath($savedLog, $logRoot);
+            $copied = $goesOn && UnkeptRuns::isUnkept($parentSessionId) && !UnkeptRuns::isUnkeptLog($savedLog);
+            $log = $goesOn && !$copied
                 ? SubAgentTranscriptLog::at($savedLog)
                 : SubAgentTranscriptLog::forRun($parentSessionId, $subAgent->id, $logRoot);
+            if ($copied) {
+                $log->copyOf($savedLog);
+                $savedAs = null;
+            }
             clearstatcache(true, $log->path());
             $logFrom = (int) @filesize($log->path());
             foreach ($followupLog as [$type, $fields]) {
@@ -2852,7 +2863,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
                 // cancelled run, then continued by a background session.
                 if ($failure->getPrevious() instanceof \SugarCraft\Code\Support\RunPromotedToBackground) {
                     [$worktreeNote, $keptWorktree] = $this->leaveWorktree($worktree, $agentName, \SugarCraft\Code\Agents\WorktreeRunEnd::Continuing);
-                    $resume = $this->suspend($agentName, $failure->transcript, $resumes, $suspension['id'] ?? null, $resumeId, $logPath, $runLedger, $keptWorktree);
+                    $resume = $this->suspend($agentName, $failure->transcript, $resumes, $savedAs, $resumeId, $logPath, $runLedger, $keptWorktree);
                     // The text not yet written to the log belongs to the step
                     // the run stopped in, which the saved conversation does not
                     // hold: the session writes that step again, so logging it
@@ -2893,7 +2904,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
                     default => sprintf('sub-agent "%s" was cancelled by the user (%s)', $agentName, $control['cancel'] ? 'from the Agent View' : 'Esc'),
                 };
                 [$worktreeNote, $keptWorktree] = $this->leaveWorktree($worktree, $agentName);
-                $resume = $this->suspend($agentName, $failure->transcript, $resumes, $suspension['id'] ?? null, $resumeId, $logPath, $runLedger, $keptWorktree);
+                $resume = $this->suspend($agentName, $failure->transcript, $resumes, $savedAs, $resumeId, $logPath, $runLedger, $keptWorktree);
                 $finish(
                     $cancelled ? SubAgent::STATUS_STOPPED : SubAgent::STATUS_FAILED,
                     '',
@@ -2970,7 +2981,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
         );
         // Roadmap 3.B-5: with the ledger the run ended on — its refs fixed
         // over the transcript saved beside it — so a resume keeps its view.
-        $resume = $this->suspend($agentName, $turn->transcript, $resumes, $suspension['id'] ?? null, $resumeId, $logPath, $runLedger === null ? null : ($reply->contextLedger ?? $runLedger), $keptWorktree);
+        $resume = $this->suspend($agentName, $turn->transcript, $resumes, $savedAs, $resumeId, $logPath, $runLedger === null ? null : ($reply->contextLedger ?? $runLedger), $keptWorktree);
         // P-D1: what the user told the run while it worked, on every return
         // below as on the failure path — the harness's note, so it goes
         // outside the report's fence.

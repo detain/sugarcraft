@@ -1243,7 +1243,8 @@ are added to memory either. That holds for its sub-agents and for what it starts
 the background: none of them becomes a stored session. The files a run works with
 are there while it works. The log a sub-agent is watched by, under
 `~/.candy-code/subagents/`, is removed when the agent ends, also when you stopped it,
-so its view cannot be opened after that. What a crash or a `kill -9` leaves there is
+so its view cannot be opened after that. An agent of a kept session that is resumed
+here goes on in a copy, and the kept one stays as it was. What a crash or a `kill -9` leaves there is
 removed at a later start: after an hour, that of a background run, which may outlive
 the launch, after seven days. A workflow's records under
 `~/.candy-code/workflows/.running/`, without which it could not be resumed, and the

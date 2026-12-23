@@ -334,7 +334,17 @@ final class BackgroundSession
      */
     public function parentSessionId(): ?string
     {
-        foreach ($this->tags as $tag) {
+        return self::parentIn($this->tags);
+    }
+
+    /**
+     * {@see parentSessionId()} of a session with $tags.
+     *
+     * @param array<mixed> $tags
+     */
+    public static function parentIn(array $tags): ?string
+    {
+        foreach ($tags as $tag) {
             if (is_string($tag) && str_starts_with($tag, self::PARENT_TAG_PREFIX) && strlen($tag) > strlen(self::PARENT_TAG_PREFIX)) {
                 return substr($tag, strlen(self::PARENT_TAG_PREFIX));
             }

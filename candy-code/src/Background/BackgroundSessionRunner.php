@@ -417,6 +417,7 @@ final class BackgroundSessionRunner
         OpcacheFlags::hold();
         \SugarCraft\Code\Agents\ScratchSessions::inherit($config['sessions'] ?? null);
         InheritedLaunch::adopt($config['launch'] ?? null);
+        \SugarCraft\Code\Agents\Live\UnkeptRuns::inherit($config['unkept'] ?? null, (string) ($config['sessionId'] ?? ''));
         if ($inboxKey !== null && \preg_match('/^[0-9a-f]{64}$/D', $inboxKey) === 1) {
             AgentInbox::adoptLaunchKey((string) \hex2bin($inboxKey));
         }

@@ -1229,6 +1229,7 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
                 $permissionAskTimeout,
                 permissionAnswerPath: $answerPath,
                 readsInboxKey: true,
+                parentSessionId: BackgroundSession::parentIn($tags ?? []),
             ),
         ];
 
@@ -1726,6 +1727,7 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
         ?float $permissionAskTimeout = null,
         ?string $permissionAnswerPath = null,
         bool $readsInboxKey = false,
+        ?string $parentSessionId = null,
     ): string {
         $config = [
             'sessionId' => $sessionId,
@@ -1742,6 +1744,10 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
         $launch = InheritedLaunch::pack();
         if ($launch !== []) {
             $config['launch'] = $launch;
+        }
+        if (\SugarCraft\Code\Agents\Live\UnkeptRuns::isUnkept($parentSessionId)) {
+            // Beside `launch`: a server is not launched incognito, one of its sessions is.
+            $config['unkept'] = $parentSessionId;
         }
         // Absent is no bound: a background session carries no default
         // timeout, so the daemon arms a deadline only when one was set.
