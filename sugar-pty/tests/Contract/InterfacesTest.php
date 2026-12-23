@@ -394,7 +394,7 @@ final class InterfacesTest extends TestCase
         $this->assertStringContainsString('checkGeometry', $resize);
         $this->assertStringContainsString('32767', $resize);
         $this->assertStringContainsString('65535', $resize);
-        $this->assertStringContainsString('src/SizeIoctl.php:110-129', $resize);
+        $this->assertStringContainsString('src/SizeIoctl.php:122-141', $resize);
     }
 
     /**

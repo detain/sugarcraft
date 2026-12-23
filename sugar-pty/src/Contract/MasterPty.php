@@ -58,7 +58,7 @@ interface MasterPty
      * {@see \SugarCraft\Pty\Windows\Kernel32ConPty::checkGeometry()},
      * POSIX packs 0..65535 into the unsigned shorts of struct winsize
      * ({@see \SugarCraft\Pty\SizeIoctl::pack()},
-     * src/SizeIoctl.php:110-129); both refuse an out-of-window
+     * src/SizeIoctl.php:122-141); both refuse an out-of-window
      * request rather than ship a wrapped value.
      *
      * @see creack/pty.Setsize()
@@ -77,7 +77,7 @@ interface MasterPty
      * resize the console host performed on its own is invisible here,
      * and xpix/ypix are always 0. What a master can report stays
      * inside the same per-platform windows as {@see resize()}: ConPTY
-     * 1..32767, POSIX 0..65535 (src/SizeIoctl.php:110-129).
+     * 1..32767, POSIX 0..65535 (src/SizeIoctl.php:122-141).
      *
      * @return array{rows: int, cols: int, xpix: int, ypix: int}
      * @see creack/pty.GetsizeFull()
