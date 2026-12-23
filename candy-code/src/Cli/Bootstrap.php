@@ -2337,7 +2337,7 @@ final class Bootstrap
             $gate,
             $provider,
             $model,
-            self::toolSetUnder(self::unfilteredTools($root, skills: $skills), self::readUserConfig()),
+            self::withoutCodeTools(self::toolSetUnder(self::unfilteredTools($root, skills: $skills), self::readUserConfig())),
         );
     }
 
@@ -2763,7 +2763,7 @@ final class Bootstrap
                 // sub-agent's `/permissions` must not claim otherwise.
                 Lang::t('cli.launch_source.preset_mode'),
             ),
-            toolRegistry: LaunchContext::withGitGuidance(self::toolSetUnder($toolUniverse, self::readUserConfig())),
+            toolRegistry: LaunchContext::withGitGuidance(self::withoutCodeTools(self::toolSetUnder($toolUniverse, self::readUserConfig()))),
             toolUniverse: $toolUniverse,
             // The root the tools above resolve against, so a sub-agent's path
             // rules judge the file the tool opens, not just its spelling (F-J3).
@@ -2809,13 +2809,16 @@ final class Bootstrap
         // parent process (its projection runs there), into this launch's
         // session database — opened on the first finish, not at launch, and
         // without the launch-time prune, which sessionStore() leaves to chat().
-        $childStore = null;
-        $manager->recordChildSessionsIn(
-            static function () use (&$childStore): EnhancedSessionStore {
-                return $childStore ??= self::sessionStore(false);
-            },
-            \SugarCraft\Code\Agents\Live\SubAgentTranscriptLog::defaultRoot(),
-        );
+        // A launch that keeps nothing keeps no such session either.
+        if (!self::incognito()) {
+            $childStore = null;
+            $manager->recordChildSessionsIn(
+                static function () use (&$childStore): EnhancedSessionStore {
+                    return $childStore ??= self::sessionStore(false);
+                },
+                \SugarCraft\Code\Agents\Live\SubAgentTranscriptLog::defaultRoot(),
+            );
+        }
 
         // Roadmap 4.6-2: teams. The manager is the per-user team store
         // (TeamManager's default base path), the one the `Team` tool opens in the
@@ -9965,12 +9968,7 @@ public static function useMaxCost(?string $maxCost): void
         // config, and a wrong attribution on a security seam is worse than
         // no attribution. The launch notice states the whole roster once,
         // whatever its position in argv.
-        if (self::restricted()) {
-            $kept = array_values(array_filter(
-                $kept,
-                static fn (Tool $tool): bool => !\in_array($tool->name(), self::RESTRICTED_TOOL_NAMES, true),
-            ));
-        }
+        $kept = self::withoutCodeTools($kept);
 
         // NO FLOOR, and there deliberately still is not one. `disabledTools`
         // reducing the set to nothing is a fail-SAFE direction — a model holding
@@ -9994,6 +9992,22 @@ public static function useMaxCost(?string $maxCost): void
         // A narrowing that kept Bash but dropped ShellOutput/ShellStop must
         // not leave Bash advertising background shells nothing can read.
         return \SugarCraft\Code\Tools\BuiltIn\Bash::fitToRoster($kept);
+    }
+
+    /**
+     * $tools without the ones that run code when the launch is `--restricted`,
+     * all of them otherwise. Every set an agent is given goes through here: the
+     * session's, `Task` included, and those of its sub-agents and of a
+     * workflow's stages.
+     *
+     * @param list<Tool> $tools
+     * @return list<Tool>
+     */
+    public static function withoutCodeTools(array $tools): array
+    {
+        return self::restricted()
+            ? array_values(array_filter($tools, static fn (Tool $tool): bool => !\in_array($tool->name(), self::RESTRICTED_TOOL_NAMES, true)))
+            : $tools;
     }
 
     /**

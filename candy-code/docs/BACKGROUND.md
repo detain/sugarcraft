@@ -169,7 +169,7 @@ separate line when the process is up.
 - A background session, a `/bg` task as well as a workflow run or a background `Task`,
   reads the settings of the launch that started it: the file `--config` named (its
   provider, permission mode and rules, not those of `~/.candy-code/config.json`), and
-  `--restricted` and `--safe-mode` when they were given. A file that is gone by then
+  `--restricted`, `--safe-mode` and `--incognito` when they were given. A file that is gone by then
   ends the session before anything runs. Work handed over by the session, a workflow
   run, its resume or a `Task`, starts in the mode the session is in at that moment,
   however it was launched; on a server, never in a wider one than the server admitted

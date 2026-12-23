@@ -9,7 +9,8 @@ use SugarCraft\Code\Cli\LaunchContext;
 /**
  * What a background session takes over from the command line of the launch
  * that starts it: the file `--config` names, with the permission mode and
- * rules in it, and the two locks `--restricted` and `--safe-mode`.
+ * rules in it, the two locks `--restricted` and `--safe-mode`, and
+ * `--incognito`, under which no session is stored.
  *
  * A daemon inherits the environment and reads the settings files by itself,
  * but not the flags. Without these it judged by `~/.candy-code/config.json`
@@ -28,7 +29,7 @@ final class InheritedLaunch
     {
     }
 
-    /** @return array{config?: string, restricted?: true, safeMode?: true} this launch's, for the daemon's start */
+    /** @return array{config?: string, restricted?: true, safeMode?: true, incognito?: true} this launch's, for the daemon's start */
     public static function pack(): array
     {
         $config = LaunchContext::configPathOverride();
@@ -40,6 +41,7 @@ final class InheritedLaunch
             ...($config === null ? [] : ['config' => $config]),
             ...(LaunchContext::restricted() ? ['restricted' => true] : []),
             ...(LaunchContext::safeMode() ? ['safeMode' => true] : []),
+            ...(LaunchContext::incognito() ? ['incognito' => true] : []),
         ];
     }
 
@@ -57,6 +59,9 @@ final class InheritedLaunch
         }
         if (($launch['safeMode'] ?? null) === true) {
             LaunchContext::useSafeMode(true);
+        }
+        if (($launch['incognito'] ?? null) === true) {
+            LaunchContext::useIncognito(true);
         }
     }
 

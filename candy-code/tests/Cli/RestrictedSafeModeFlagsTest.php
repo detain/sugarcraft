@@ -8,9 +8,12 @@ use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
 use SugarCraft\Code\Cli\ArgvParser;
 use SugarCraft\Code\Cli\Bootstrap;
+use SugarCraft\Code\Cli\LaunchContext;
 use SugarCraft\Code\Cli\LaunchNotices;
 use SugarCraft\Code\Config\LayeredSettings;
 use SugarCraft\Code\Lang;
+use SugarCraft\Code\Permissions\PermissionGate;
+use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Permissions\ShellSubjectTools;
 use SugarCraft\Code\Skills\SkillLoader;
 use SugarCraft\Code\Skills\SkillManager;
@@ -18,6 +21,7 @@ use SugarCraft\Code\Skills\SkillRegistry;
 use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Tools\ToolResult;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Workflows\WorkflowStatus;
 
 /**
  * C-SEC-7.b: the two launch-narrowing switches.
@@ -167,6 +171,46 @@ final class RestrictedSafeModeFlagsTest extends TestCase
         $kept = array_map(static fn (Tool $tool): string => $tool->name(), Bootstrap::filterToolSet($tools));
 
         self::assertSame(['Read', 'Edit'], $kept, '--restricted must take every code-running tool and nothing else');
+    }
+
+    /** The session's own tools with Task among them, and those of every agent it starts. */
+    public function testNoAgentOfARestrictedLaunchIsGivenACodeRunningTool(): void
+    {
+        $held = function (): array {
+            $manager = Bootstrap::agentManager($this->projectRoot);
+            $sets = ['the session' => LaunchContext::tools($this->projectRoot, taskManager: $manager)];
+            foreach ($manager->all() as $agent) {
+                $sets[$agent->name] = $manager->grantedToolsFor($manager->createSubAgent($agent->name, 'go')) ?? [];
+            }
+
+            return array_filter(array_map(
+                static fn (array $tools): array => array_values(array_intersect(array_map(static fn (Tool $tool): string => $tool->name(), $tools), Bootstrap::RESTRICTED_TOOL_NAMES)),
+                $sets,
+            ));
+        };
+        $unarmed = $held();
+        self::assertContains('Task', $unarmed['the session'] ?? []);
+        self::assertContains('Bash', $unarmed['coder'] ?? [], implode(', ', array_keys($unarmed)));
+
+        Bootstrap::useRestricted(true);
+
+        self::assertSame([], $held());
+    }
+
+    /** The user's own workflow runs its commands, as `!` does; no agent of it gets a shell. */
+    public function testAStageAgentOfARestrictedLaunchHasNoShellAndACommandStageRuns(): void
+    {
+        mkdir($this->configDir() . '/workflows', 0700);
+        file_put_contents($this->configDir() . '/workflows/mark.yaml', "name: mark\nstages:\n  - {name: mark, type: command, command: [touch, marked]}\n");
+        file_put_contents($this->configDir() . '/workflows/ask.yaml', "name: ask\nstages:\n  - {name: ask, prompt: go, tools: [Bash]}\n");
+        Bootstrap::useRestricted(true);
+        $engine = Bootstrap::workflowEngine($this->projectRoot, new PermissionGate(PermissionMode::BypassPermissions));
+
+        self::assertSame(WorkflowStatus::Completed, $engine->run('mark')->status);
+        self::assertFileExists($this->projectRoot . '/marked');
+        $result = $engine->run('ask');
+        self::assertSame(WorkflowStatus::Failed, $result->status);
+        self::assertStringContainsString('declares tool "Bash", which this session\'s tool registry does not contain', $result->remark());
     }
 
     public function testTheDropIsOrderedBeforeTheEmptySetWarning(): void

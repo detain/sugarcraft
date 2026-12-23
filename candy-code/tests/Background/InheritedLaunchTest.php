@@ -62,6 +62,7 @@ final class InheritedLaunchTest extends TestCase
         LaunchContext::usePermissionMode(null);
         LaunchContext::useRestricted(false);
         LaunchContext::useSafeMode(false);
+        LaunchContext::useIncognito(false);
         if ($this->fixtureHome !== '') {
             $this->tearDownDaemonFixture();
         }
@@ -190,6 +191,32 @@ final class InheritedLaunchTest extends TestCase
 
         self::assertNotContains('Bash', $names());
         self::assertTrue(LaunchContext::safeMode());
+    }
+
+    /** What `--incognito` promises holds for the sub-agents, in the session and in its daemon. */
+    public function testAnIncognitoLaunchStoresNoSessionOfItsAgents(): void
+    {
+        $this->configure([], [], null);
+        self::assertNotNull(Bootstrap::agentManager($this->project)->boundSessionStore());
+        LaunchContext::useIncognito(true);
+        $packed = InheritedLaunch::pack();
+        LaunchContext::useIncognito(false);
+
+        InheritedLaunch::adopt($packed);
+
+        self::assertTrue(LaunchContext::incognito());
+        self::assertNull(Bootstrap::agentManager($this->project)->boundSessionStore());
+    }
+
+    /** The daemon of a restricted launch runs the commands of the user's workflow and gives its agents no shell. */
+    public function testARestrictedLaunchHoldsForTheStagesOfItsRun(): void
+    {
+        $this->configure(['permissionMode' => 'bypass-permissions'], ['permissionMode' => 'bypass-permissions'], null);
+        LaunchContext::useRestricted(true);
+
+        self::assertStringContainsString('[session:task:complete]', $this->drive($this->claim("name: marks\nstages:\n  - {name: first, type: command, command: [touch, first]}\n")));
+        self::assertFileExists($this->project . '/first');
+        self::assertStringContainsString('declares tool "Bash", which this session\'s tool registry does not contain', $this->drive($this->claim("name: asks\nstages:\n  - {name: a, prompt: go, tools: [Bash]}\n")));
     }
 
     /** What is told of a mode names where the mode is from. */

@@ -1664,7 +1664,7 @@ final class LaunchContext
         // the model is told to stamp on every commit.
         $tools = self::withGitGuidance($tools);
 
-        // THE TASK FEED (E675). Appended AFTER the filter, on purpose: the
+        // THE TASK FEED (E675). Appended AFTER the settings' filter, on purpose: the
         // gate on this tool is not a config key but the CALLER holding an
         // AgentManager at all — a feed built without one (a bare unit-test
         // harness, an embedder with no agents configured) ships no Task, and
@@ -1713,7 +1713,8 @@ final class LaunchContext
                 ->withWorktreeManager($worktrees);
         }
 
-        return $tools;
+        // Again, for the Task just added.
+        return Bootstrap::withoutCodeTools($tools);
     }
 
     /**

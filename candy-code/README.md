@@ -1233,7 +1233,11 @@ candy-code --incognito      # a new session that keeps nothing once the process 
 against the same provider and tools, but keeps nothing once the process exits —
 no session row appears in `session list`, no transcript is written, and the
 turn-end memory passes (consolidation, the dream pass) are skipped, so no notes
-are added to memory either. What was stored *earlier* stays fully readable:
+are added to memory either. That holds for its sub-agents and for what it starts in
+the background: none of them becomes a stored session. The files a run works with
+stay until they are cleaned up like any other run's: a workflow's records under
+`~/.candy-code/workflows/.running/`, without which it could not be resumed, and the
+transcripts its agents are watched by under `~/.candy-code/subagents/`. What was stored *earlier* stays fully readable:
 saved memory still reaches the system prompt the way any fresh session reads
 it, and the status bar carries an `incognito` segment the whole launch, because
 a kept-looking session that keeps nothing is the one misunderstanding worth
@@ -2099,9 +2103,11 @@ session.
 
 `--restricted` (also `--restricted=true|false`) drops the code-running tools
 from every model-facing set for the whole launch: `Bash`, `PtyRun`, `Task`,
-`Workflow`, `Script`, `ShellStop` and `mcp_call` are removed at the one tool-set funnel
-(`Bootstrap::filterToolSet()`) after the config's allow/deny lists have had
-their say. File tools stay, confined by the existing `WritePathScope`;
+`Workflow`, `Script`, `ShellStop` and `mcp_call` are removed after the config's
+allow/deny lists have had their say, from the session's tools and from those of
+every sub-agent, workflow stage and background run. A `!command` you type and the
+command stages of a workflow you start still run, for they are yours. File tools
+stay, confined by the existing `WritePathScope`;
 `/permissions` cannot put the dropped tools back, because the drop is
 launch-latched, not a mode — the same reason a `false` value is carried as the
 raw `--restricted=false` token across a `/new` relaunch, so a wrapper or alias

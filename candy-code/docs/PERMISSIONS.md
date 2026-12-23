@@ -1692,10 +1692,16 @@ flags decide what it can even hold, and neither can be reopened from inside
 the session:
 
 `--restricted` removes the code-running tools — `Bash`, `PtyRun`, `Task`,
-`Workflow`, `Script`, `ShellStop` and `mcp_call` — from the tool set at
-`Bootstrap::filterToolSet()`, after the config's allow/deny lists have had
-their say, so every backend build (main chat, sub-agents, `-p`) answers on the
-shrunken set. File tools stay, confined by the existing `WritePathScope`.
+`Workflow`, `Script`, `ShellStop` and `mcp_call` — from every set an agent is
+given (`Bootstrap::withoutCodeTools()`), after the config's allow/deny lists have
+had their say: the session's own, those of its sub-agents and of the agents of a
+workflow's stages, `-p`, and all of them in a background session. An agent
+preset that names one of them works without it; a workflow stage that names one
+is refused before anything runs. File tools stay, confined by the existing
+`WritePathScope`. What you start yourself is not the model's: a `!command` you
+type runs, and so do the `type: command` stages of a workflow you start with
+`/workflow run` or `candy-code workflow run`, in the background as well. The model
+has no tool that starts a workflow.
 `/permissions` switches modes, and a mode only ever gates calls to tools that
 survived the drop — there is nothing in the modal that puts a removed tool
 back.
