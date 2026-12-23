@@ -189,7 +189,7 @@ final class Renderer
      * sugar-animation-002/-005 (2026-12-17): the public route is
      * {@see self::new()}->withSize(); this receiver-less static wore the
      * `with*` setter vocabulary and was the ONLY way to a fixed size while
-     * labelled "do not build on this from outside" — a mislabelled public
+     * labeled "do not build on this from outside" — a mislabeled public
      * API. It survives as this @internal alias for the stragglers still
      * outside the rename's locks (this lib's Player-test band and
      * candy-image's CLI); candy-gifview already migrated to withSize(). New

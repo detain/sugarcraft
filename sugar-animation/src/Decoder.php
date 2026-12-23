@@ -348,7 +348,7 @@ final class Decoder
      * via {@see Player::playOnce()}.
      *
      * Multiple loop extensions: LAST wins, matching libnsgif's overwrite on
-     * every recognised block. Structural corruption ends the walk where it
+     * every recognized block. Structural corruption ends the walk where it
      * is and reports what was captured (null when nothing was) — this is an
      * inspection over possibly-unvalidated bytes, so it never warns and
      * never throws on truncation; only a bad signature raises (same gate as
@@ -357,7 +357,7 @@ final class Decoder
      * Kept public for standalone inspection (sugar-animation-070) even
      * though the canonical decodes no longer pay this second walk: the
      * loop count is captured as a byproduct of {@see self::parseHeader()}
-     * on the walk that builds the frame list. Both walks recognise blocks
+     * on the walk that builds the frame list. Both walks recognize blocks
      * through the one {@see self::matchLoopBlock()} seam, so the answers
      * cannot drift — pinned by DecoderLoopCountTest.
      */

@@ -997,7 +997,7 @@ final class Player implements Model
      * The table still dies with its Player chain — the value object owns
      * it and the two doors that move (frames, fixedFps) drop it — so
      * nothing pins a superseded schedule past its lifetime, the -059
-     * law the WeakMap was chosen to honour. sa-S09 (sugar-animation-018)
+     * law the WeakMap was chosen to honor. sa-S09 (sugar-animation-018)
      * moved the table itself into the public {@see AnimationSchedule} VO;
      * this property is that VO.
      */

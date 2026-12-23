@@ -19,7 +19,7 @@ namespace SugarCraft\Animation;
  *   very header walk that built the frames (sugar-animation-070),
  *   normalized to total playthroughs: `null` = loop forever (no NETSCAPE
  *   extension or raw 0), `N` = N playthroughs. Same reading as
- *   `Decoder::loopCount()`, recognised through the same seam. Feed to
+ *   `Decoder::loopCount()`, recognized through the same seam. Feed to
  *   {@see Player::withLoops()} directly.
  * - `truncated()` — whether the frame list may be hiding frames.
  * - `stopReason()` — `null` when the walk ran to the file's own end;

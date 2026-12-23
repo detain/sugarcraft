@@ -38,7 +38,7 @@ final class ArtLibrary
      * unchanged), so a request that cannot be met exactly should drift one
      * rung away, not jump two — a 16-color terminal handed raw tc art prints
      * wrong, while the curated 256 downgrade still lands. From the middle rung
-     * either neighbour is one step away; the richer 256→tc leg goes first
+     * either neighbor is one step away; the richer 256→tc leg goes first
      * because up-grading never breaks a terminal that already speaks 256.
      */
     private const DEPTH_CASCADE = [

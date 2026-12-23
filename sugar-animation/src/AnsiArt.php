@@ -32,7 +32,7 @@ use RuntimeException;
  * Anything the corpus never emits (unknown CSI sequences, well-formed OSC
  * strings such as hyperlinks, stray `\r` inside a row body) is dropped
  * conservatively: art is replayed cell-wise, so a positioning sequence we
- * cannot honour must not leak into the model as a phantom glyph. Unknown CSI
+ * cannot honor must not leak into the model as a phantom glyph. Unknown CSI
  * sequences are dropped across the FULL ECMA-48 final-byte range (0x40-0x7E)
  * except SGR `m` — including finals like `[ \ ] ^ _ ` { | } ~ that older
  * narrow classes let through as glyph cells. SA-A1 (-031) closed the
@@ -208,7 +208,7 @@ final class AnsiArt
             // redraw overpaints EITHER bound — its own declared H, or frame 0's
             // row count, which is what height() reports. In the corpus the two
             // are the same number, so this only ever bites hostile input; a
-            // shorter (partial) repaint stays honoured, exactly as the corpus's
+            // shorter (partial) repaint stays honored, exactly as the corpus's
             // own partial repaints.
             if ($declared !== null) {
                 $limit = $frames === [] ? $declared : min($declared, count($frames[0]));
@@ -501,7 +501,7 @@ final class AnsiArt
             // must not follow a host-switched mb_internal_encoding.
             foreach (mb_str_split($run, 1, 'UTF-8') as $glyph) {
                 if ($glyph === "\r") {
-                    continue; // stray CR inside a body row: no cell position to honour
+                    continue; // stray CR inside a body row: no cell position to honor
                 }
                 // SA-A1 (-014): count the cell as it is emitted — the walk
                 // refuses the moment the document would spend its budget,
@@ -541,7 +541,7 @@ final class AnsiArt
      * Apply one `ESC[<params>m` run to the cumulative state (ECMA-48 SGR
      * subset: the codes the corpus uses plus the standard on/off and color
      * family). Semicolon and colon sub-parameter forms of 38/48 are both
-     * honoured. Unknown, out-of-range, or truncated parameters are ignored
+     * honored. Unknown, out-of-range, or truncated parameters are ignored
      * gracefully — the state is never corrupted, matching terminal behavior.
      * A run carrying an ECMA-48 private-parameter byte (0x3C-0x3F: `< = > ?`)
      * is a private sequence a terminal ignores, so the WHOLE run is dropped
@@ -572,7 +572,7 @@ final class AnsiArt
                 if ($ord >= 0x3c) {
                     return $state;
                 }
-                // Keep only the bytes a terminal honours as parameters: digits,
+                // Keep only the bytes a terminal honors as parameters: digits,
                 // ':' and ';' (0x30-0x3B). Intermediates below 0x30 stay dropped.
                 if ($ord >= 0x30) {
                     $codes .= $params[$i];
@@ -702,7 +702,7 @@ final class AnsiArt
      */
     private static function applyExtendedColor(array $state, int $code, array $spec, bool $colon = false): array
     {
-        $target = $code === 38 ? 'fg' : ($code === 48 ? 'bg' : null); // 58: underline color — consumed, not modelled
+        $target = $code === 38 ? 'fg' : ($code === 48 ? 'bg' : null); // 58: underline color — consumed, not modeled
         $kind = $spec[1] ?? null;
 
         if ($kind === 5 && isset($spec[2])) {
