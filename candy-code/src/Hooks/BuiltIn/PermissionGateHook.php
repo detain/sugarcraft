@@ -143,19 +143,24 @@ final readonly class PermissionGateHook implements HookInterface
         // asked for (roadmap 5.11-2); the reason it leaves says why a call was
         // asked about or refused, so the person is not answering blind.
         $decision = $this->gate->evaluate($call, $root, $context->sessionId === '' ? null : $context->sessionId);
-        // A channel scope refusal names the operator's policy, not the mode:
-        // the two accessors are never both set for one call (the scope arm
-        // runs before anything that writes the auto reason, and it only ever
-        // denies, so an Ask can never carry a channel reason).
+        // A channel scope refusal names the operator's policy, and an access
+        // refusal the person's, not the mode: no two accessors are ever set for
+        // one call (both arms run before anything that writes the auto reason,
+        // and they only ever deny, so an Ask can never carry such a reason).
         $channelReason = $this->gate->lastChannelReason();
-        $reason = $channelReason ?? $this->gate->lastAutoReason();
+        $accessReason = $this->gate->lastAccessReason();
+        $reason = $channelReason ?? $accessReason ?? $this->gate->lastAutoReason();
         $why = $reason === null ? '' : " — {$reason}";
         if ($reason === null && $decision === PermissionDecision::Ask) {
             // The mode alone would not say why it asks what it otherwise runs.
             $rule = $this->gate->explainRule($call, $root);
             $why = $rule?->action === PermissionAction::Ask ? " — the rule {$rule->pattern} asks" : '';
         }
-        $speaker = $channelReason === null ? "Permission mode '{$mode}'" : 'Channel tool policy';
+        $speaker = match (true) {
+            $channelReason !== null => 'Channel tool policy',
+            $accessReason !== null => 'Access policy',
+            default => "Permission mode '{$mode}'",
+        };
 
         return match ($decision) {
             PermissionDecision::Allow => HookResult::allow(),

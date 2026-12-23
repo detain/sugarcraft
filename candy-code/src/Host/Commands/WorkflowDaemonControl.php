@@ -202,7 +202,7 @@ final class WorkflowDaemonControl
     /** Whether a chat channel limits the session's tools, which the daemon would not be held to. */
     private static function isLimited(CommandContext $context): bool
     {
-        return $context->permissionGate?->channelScope() !== null;
+        return $context->permissionGate?->isLimited() === true;
     }
 
     /** The `workflow.background` setting; on when it is unset, as for the `Workflow` tool. */

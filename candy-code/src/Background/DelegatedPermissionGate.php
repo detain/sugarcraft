@@ -56,7 +56,7 @@ final class DelegatedPermissionGate
                 $gate->rules(),
                 null,
                 'bypass-permissions inherited from the session that started ' . $starter,
-            ))->withChannelScope($gate->channelScope()));
+            ))->withLimitsOf($gate));
         }
 
         if ($asked === $gate->mode() || $asked->isStricterThan($gate->mode())) {

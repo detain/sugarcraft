@@ -74,7 +74,7 @@ final class BackgroundCommand implements HostCommand
             ));
         }
 
-        if ($context->permissionGate?->channelScope() !== null) {
+        if ($context->permissionGate?->isLimited() === true) {
             return CommandResult::errorReply($text, Lang::t('host.bg.limited'));
         }
 

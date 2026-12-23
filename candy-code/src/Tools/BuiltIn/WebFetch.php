@@ -205,13 +205,27 @@ final readonly class WebFetch implements Tool, ParallelSafe, BuildsFromCatalog
     }
 
     /**
+     * This tool held to the limits of $gate on the way as well: the call was
+     * judged by the address it names, and a redirect leads to another one.
+     */
+    public function withinLimitsOf(PermissionGate $gate): self
+    {
+        $before = $this->redirectRulePolicy;
+
+        return $this->mutate(redirectRulePolicy: static fn (string $url): ?string => $before($url)
+            ?? ($gate->limitRefusal(new ToolCall('WebFetch', ['url' => $url])) === null
+                ? null
+                : 'Error: redirect blocked: this conversation may not fetch the redirect target'));
+    }
+
+    /**
      * The ONE place this tool's seven constructor inputs are carried over
      * (S-X06): the constructor takes callables and stores closures, so the
      * generic `get_object_vars` splat of {@see \SugarCraft\Core\Concerns\Mutable}
      * does not apply; a new `with*()` overrides by name here instead of
      * re-listing the carry.
      */
-    private function mutate(?int $timeoutSeconds = null, ?int $maxWireBytes = null): self
+    private function mutate(?int $timeoutSeconds = null, ?int $maxWireBytes = null, ?\Closure $redirectRulePolicy = null): self
     {
         return new self(
             $this->resolveAddresses,
@@ -220,7 +234,7 @@ final readonly class WebFetch implements Tool, ParallelSafe, BuildsFromCatalog
             saveOverflow: $this->saveOverflow,
             timeoutSeconds: $timeoutSeconds ?? $this->timeoutSeconds,
             maxWireBytes: $maxWireBytes ?? $this->maxWireBytes,
-            redirectRulePolicy: $this->redirectRulePolicy,
+            redirectRulePolicy: $redirectRulePolicy ?? $this->redirectRulePolicy,
         );
     }
 

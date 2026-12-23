@@ -98,7 +98,7 @@ final class BgMethods
         // opened here, so a spawn names no conversation that cannot be told.
         $parent = $params->has('sessionId') ? $call->host(SessionMethods::sessionId($params))->sessionId() : null;
         ClientSight::of($call->client)->assertCovers($parent);
-        if ($parent !== null && $call->host($parent)->permissionGate()?->channelScope() !== null) {
+        if ($parent !== null && $call->host($parent)->permissionGate()?->isLimited() === true) {
             throw RpcError::of(ErrorCode::Forbidden, 'this session has the tool limits of a chat channel, which a background session would not keep', 'channel_limited');
         }
         $events = self::events($call);

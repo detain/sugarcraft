@@ -86,7 +86,7 @@ final class SchedulesCommand implements HostCommand
                 return $verb === 'delete' ? self::delete($text, $registry, $words) : self::flip($text, $registry, $words, false);
             }
         }
-        if (!self::isReadOnlyVerb($verb) && $context->permissionGate?->channelScope() !== null) {
+        if (!self::isReadOnlyVerb($verb) && $context->permissionGate?->isLimited() === true) {
             return CommandResult::errorReply($text, Lang::t('host.bg.limited'));
         }
 

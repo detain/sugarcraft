@@ -418,7 +418,7 @@ final readonly class SendMessageTool implements Tool, BuildsFromCatalog, Delegat
             'description' => $description === '' ? 'follow-up' : $description,
         ];
         $gate = $engine->permissionGate();
-        if ($gate?->channelScope() !== null) {
+        if ($gate?->isLimited() === true) {
             // This tool has no `background` to correct, and a limited session
             // may only continue a run in the foreground.
             $args['background'] = false;

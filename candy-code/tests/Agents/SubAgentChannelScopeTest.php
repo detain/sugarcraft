@@ -52,7 +52,7 @@ final class SubAgentChannelScopeTest extends TestCase
         // everything. Pre-fix this scope evaporated at createSubAgent().
         $scope = ChannelToolScope::refusingAll('discord group guild-9', 'group', 'tools.deny was not a list');
 
-        $subAgent = $manager->createSubAgent('scope-riding-agent', 'do the thing', null, null, $scope);
+        $subAgent = $manager->createSubAgent('scope-riding-agent', 'do the thing', null, null, (new PermissionGate(PermissionMode::Default))->withChannelScope($scope));
 
         self::assertSame($scope, $subAgent->permissionGate->channelScope());
         self::assertSame(
@@ -83,7 +83,7 @@ final class SubAgentChannelScopeTest extends TestCase
         ));
 
         $scope = ChannelToolScope::of('telegram group chat-3', 'group', [], [], ['WebFetch']);
-        $subAgent = $manager->createSubAgent('deny-riding-agent', 'fetch it', null, null, $scope);
+        $subAgent = $manager->createSubAgent('deny-riding-agent', 'fetch it', null, null, (new PermissionGate(PermissionMode::Default))->withChannelScope($scope));
 
         self::assertSame($scope, $subAgent->permissionGate->channelScope());
         self::assertSame(PermissionDecision::Deny, $subAgent->permissionGate->evaluate(new ToolCall('WebFetch', ['url' => 'https://example.com'])));
@@ -121,7 +121,7 @@ final class SubAgentChannelScopeTest extends TestCase
 
     /**
      * The wiring seam itself: both TaskTool delegations (the execute path and
-     * the forked-skill path) must hand the session gate's channel scope down
+     * the forked-skill path) must hand the session gate, which carries the channel scope, down
      * as the fifth createSubAgent() argument. Source-shape pin — house idiom
      * for a call-site that no behavioural test here can reach without a live
      * engine.
@@ -134,12 +134,12 @@ final class SubAgentChannelScopeTest extends TestCase
 
         self::assertSame(
             1,
-            substr_count($source, '$this->engine?->permissionGate()?->channelScope(),'),
+            substr_count($source, '$this->engine?->permissionGate(),'),
             'the execute-path delegation must thread the nullable-engine channel scope',
         );
         self::assertSame(
             1,
-            substr_count($source, '$this->engine->permissionGate()?->channelScope(),'),
+            substr_count($source, '$this->engine->permissionGate(),'),
             'the forked-skill delegation must thread the channel scope',
         );
     }

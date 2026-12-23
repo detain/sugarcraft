@@ -12,6 +12,7 @@ use SugarCraft\Code\Tools\Catalog\ToolCatalog;
 use SugarCraft\Code\Tools\Edit\PatchParser;
 use SugarCraft\Code\Tools\Catalog\ToolPermissionClass;
 use SugarCraft\Code\Tools\McpToolBridge;
+use SugarCraft\Plugins\Authorization\AccessPolicy;
 
 /**
  * PermissionGate evaluates every ToolCall against the active PermissionMode
@@ -280,6 +281,25 @@ final class PermissionGate
     private ?ChannelToolScope $channelScope = null;
 
     /**
+     * The tools of the one person this gate's work is done for, pinned by
+     * {@see withAccess()}; null in a conversation everybody shares the rights
+     * of. Set on a CLONE and carried like {@see $channelScope}.
+     */
+    private ?AccessScope $access = null;
+
+    /**
+     * This gate without the ceiling of {@see $access}, when that ceiling is
+     * what {@see $mode} is. It has a say beside this one, because a ceiling
+     * may not allow what the session's own mode would have asked about, and
+     * the strictness of modes is only an order for choosing: `plan` lets a
+     * plan file be written that `default` asks about.
+     */
+    private ?self $uncapped = null;
+
+    /** Why the latest {@see evaluate()} was refused by {@see $access}, or null; as {@see $lastChannelReason}. */
+    private ?string $lastAccessReason = null;
+
+    /**
      * The read-only auto-allow, pinned by {@see withReadOnlyAutoAllow()}; null
      * reads the setting on use ({@see readOnlyAutoAllow()}).
      */
@@ -315,6 +335,12 @@ final class PermissionGate
         private readonly ?ExecReviewer $reviewer = null,
     ) {}
 
+    public function __clone()
+    {
+        // It counts strikes of its own, which a copy may not share.
+        $this->uncapped = $this->uncapped === null ? null : clone $this->uncapped;
+    }
+
     /** The `auto` exec reviewer this gate consults, or null. */
     public function reviewer(): ?ExecReviewer
     {
@@ -339,6 +365,12 @@ final class PermissionGate
     public function lastChannelReason(): ?string
     {
         return $this->lastChannelReason;
+    }
+
+    /** Why the latest {@see evaluate()} was refused by what one person may use ({@see withAccess()}), or null. */
+    public function lastAccessReason(): ?string
+    {
+        return $this->lastAccessReason;
     }
 
     /**
@@ -385,11 +417,10 @@ final class PermissionGate
         $gate->sessionRules = $this->sessionRules;
         $gate->turnAllowRules = $this->turnAllowRules;
         $gate->turnDenyRules = $this->turnDenyRules;
-        $gate->channelScope = $this->channelScope;
-        $gate->toggledFrom = $this->mode;
+        $gate->toggledFrom = ($this->uncapped ?? $this)->mode;
         $gate->launchMode = $this->launchMode();
 
-        return $gate;
+        return $gate->withLimitsOf($this);
     }
 
     /**
@@ -400,7 +431,7 @@ final class PermissionGate
      */
     public function relaunchedIn(PermissionMode $mode, ?string $source = null): self
     {
-        return (new self($mode, $this->rules, $this->classifier, $source ?? $this->modeSource, $this->reviewer))->withChannelScope($this->channelScope);
+        return (new self($mode, $this->rules, $this->classifier, $source ?? $this->modeSource, $this->reviewer))->withLimitsOf($this);
     }
 
     /**
@@ -477,6 +508,7 @@ final class PermissionGate
 
         $copy = clone $this;
         $copy->sessionRules = array_values($rules);
+        $copy->uncapped = $copy->uncapped?->withSessionRules($rules);
 
         return $copy;
     }
@@ -515,6 +547,7 @@ final class PermissionGate
 
         $copy = clone $this;
         $copy->channelScope = $scope;
+        $copy->uncapped = $copy->uncapped?->withChannelScope($scope);
 
         return $copy;
     }
@@ -526,6 +559,89 @@ final class PermissionGate
     public function channelScope(): ?ChannelToolScope
     {
         return $this->channelScope;
+    }
+
+    /**
+     * This gate for the work of one person: only the tools their policy lists,
+     * in no more permissive a mode than its ceiling. Rules and questions stay
+     * as they are, so the policy only ever takes something away.
+     */
+    public function withAccessPolicy(AccessPolicy $policy): self
+    {
+        return $this->withAccess(AccessScope::of($policy));
+    }
+
+    /**
+     * {@see withAccessPolicy()} with a scope somebody has already; null, which
+     * every conversation has that nobody was authorized in, returns this gate
+     * itself. A scope replaces the one before: a turn runs for one person.
+     */
+    public function withAccess(?AccessScope $access): self
+    {
+        if ($access === null) {
+            return $this;
+        }
+
+        $own = clone ($this->uncapped ?? $this);
+        $own->access = null;
+        $own->uncapped = null;
+        $mode = $own->mode->stricterOf($access->ceiling());
+        if ($mode === $own->mode) {
+            $own->access = $access;
+
+            return $own;
+        }
+
+        $capped = new self($mode, $own->rules, $own->classifier, $own->modeSource, $own->reviewer);
+        $capped->sessionRules = $own->sessionRules;
+        $capped->turnAllowRules = $own->turnAllowRules;
+        $capped->turnDenyRules = $own->turnDenyRules;
+        $capped->readOnlyAutoAllow = $own->readOnlyAutoAllow;
+        $capped->channelScope = $own->channelScope;
+        $capped->toggledFrom = $own->toggledFrom;
+        $capped->launchMode = $own->launchMode();
+        $capped->access = $access;
+        $capped->uncapped = $own;
+
+        return $capped;
+    }
+
+    /** Whose tools this gate judges by, or null when it does not look at the person. */
+    public function access(): ?AccessScope
+    {
+        return $this->access;
+    }
+
+    /**
+     * Whether something other than rules and mode limits this gate: a chat
+     * channel's tools, or one person's. Such limits live in this process only,
+     * so work that leaves it has to be refused, and a gate built beside this
+     * one takes them over with {@see withLimitsOf()}.
+     */
+    public function isLimited(): bool
+    {
+        return $this->channelScope !== null || $this->access !== null;
+    }
+
+    /**
+     * This gate under the limits of $other ({@see isLimited()}). The one way
+     * they pass from a gate to another, so that neither is forgotten: every
+     * place that builds a gate for work of a session it does not own ends in
+     * this call.
+     */
+    public function withLimitsOf(?self $other): self
+    {
+        return $other === null ? $this : $this->withChannelScope($other->channelScope)->withAccess($other->access);
+    }
+
+    /**
+     * Why the limits of this gate alone refuse $call, or null. For something
+     * done on the way to a call that was judged already, such as the address a
+     * page fetch is sent on to.
+     */
+    public function limitRefusal(ToolCall $call, ?string $projectRoot = null): ?string
+    {
+        return $this->channelScope?->verdictForCall($call) ?? $this->access?->refusal($call, $projectRoot);
     }
 
     /**
@@ -579,6 +695,7 @@ final class PermissionGate
         $copy = clone $this;
         $copy->turnAllowRules = array_values($allow);
         $copy->turnDenyRules = array_values($deny);
+        $copy->uncapped = $copy->uncapped?->withTurnGrants($allow, $deny);
 
         return $copy;
     }
@@ -697,7 +814,19 @@ final class PermissionGate
      */
     public function evaluate(ToolCall $call, ?string $projectRoot = null, ?string $sessionId = null): PermissionDecision
     {
-        return $this->decide($call, commitAutoStrikes: true, argumentsKnown: true, projectRoot: $projectRoot, sessionId: $sessionId);
+        $decision = $this->decide($call, commitAutoStrikes: true, argumentsKnown: true, projectRoot: $projectRoot, sessionId: $sessionId);
+        if ($this->uncapped === null || $decision === PermissionDecision::Deny) {
+            return $decision;
+        }
+
+        $own = $this->uncapped->evaluate($call, $projectRoot, $sessionId);
+        if ($own === PermissionDecision::Allow) {
+            return $decision;
+        }
+        $this->forcedAsk = $own === PermissionDecision::Ask && ($this->forcedAsk || $this->uncapped->forcedAsk);
+        $this->lastAutoReason = $this->uncapped->lastAutoReason ?? $this->lastAutoReason;
+
+        return $own;
     }
 
     /**
@@ -708,13 +837,29 @@ final class PermissionGate
      */
     public function foresee(ToolCall $call, ?string $projectRoot = null): ?PermissionDecision
     {
+        $decision = $this->foreseeInMode($call, $projectRoot);
+        if ($this->uncapped === null || $decision === PermissionDecision::Deny) {
+            return $decision;
+        }
+        $own = $this->uncapped->foreseeInMode($call, $projectRoot);
+
+        return match (true) {
+            $own === PermissionDecision::Deny => $own,
+            $own === null || $decision === null => null,
+            default => $own === PermissionDecision::Allow ? $decision : $own,
+        };
+    }
+
+    /** {@see foresee()} by the mode of this gate alone. */
+    private function foreseeInMode(ToolCall $call, ?string $projectRoot): ?PermissionDecision
+    {
         if ($this->mode === PermissionMode::Auto && $this->reviewer !== null
             && $this->evaluateRules($call, argumentsKnown: true, projectRoot: $projectRoot) === null
             && !$this->isReadOnlyTool($call) && !$this->isAutoAllowedReadOnlyBash($call, $projectRoot)) {
             return null;
         }
 
-        return (clone $this)->evaluate($call, $projectRoot);
+        return (clone $this)->decide($call, commitAutoStrikes: true, argumentsKnown: true, projectRoot: $projectRoot);
     }
 
     /**
@@ -784,7 +929,7 @@ final class PermissionGate
             $declaration->asNamedCallForGateOnly(),
             commitAutoStrikes: false,
             argumentsKnown: false,
-        ) === PermissionDecision::Deny;
+        ) === PermissionDecision::Deny || $this->uncapped?->refuses($declaration) === true;
     }
 
     /**
@@ -822,7 +967,7 @@ final class PermissionGate
      *
      * - `bypass-permissions`: nothing asks. An Ask rule falls through to the
      *   mode there, and the mode allows.
-     * - The channel scope, or a skill's turn deny that covers the whole
+     * - The channel scope, what the person may use, or a skill's turn deny that covers the whole
      *   declaration: every call is refused, so none is asked.
      * - Configured rules, first match wins. A rule that covers the WHOLE
      *   declaration settles it (a name-only rule, or one whose argument
@@ -861,6 +1006,12 @@ final class PermissionGate
      */
     public function askReason(ToolDeclaration $declaration): ?string
     {
+        return $this->askReasonInMode($declaration) ?? $this->uncapped?->askReason($declaration);
+    }
+
+    /** {@see askReason()} by the mode of this gate alone. */
+    private function askReasonInMode(ToolDeclaration $declaration): ?string
+    {
         if ($this->mode->isBypass()) {
             return null;
         }
@@ -878,7 +1029,7 @@ final class PermissionGate
             return sprintf('"%s" is a name pattern, and a tool it names may ask', $name);
         }
 
-        if ($this->channelScope !== null && $this->channelScope->refusesEveryCallTo($name)) {
+        if ($this->channelScope?->refusesEveryCallTo($name) === true || $this->access?->refusesEveryCallTo($name) === true) {
             return null;
         }
         if (self::declarationCoveredBy($this->turnDenyRules, $name, $scope)) {
@@ -1026,6 +1177,7 @@ final class PermissionGate
         if ($commitAutoStrikes) {
             $this->lastAutoReason = null;
             $this->lastChannelReason = null;
+            $this->lastAccessReason = null;
             $this->forcedAsk = false;
         }
 
@@ -1051,6 +1203,20 @@ final class PermissionGate
             }
 
             return PermissionDecision::Deny;
+        }
+
+        // 0.6 What the person this is done for may use, on the same footing. A
+        // declaration is refused only when no call of the tool could be theirs;
+        // the calls come back here with their arguments.
+        if ($this->access !== null) {
+            $accessWhy = $argumentsKnown ? $this->access->refusal($call, $projectRoot) : null;
+            if ($accessWhy !== null || (!$argumentsKnown && $this->access->refusesEveryCallTo($call->name))) {
+                if ($commitAutoStrikes) {
+                    $this->lastAccessReason = $accessWhy;
+                }
+
+                return PermissionDecision::Deny;
+            }
         }
 
         // A call that types keystrokes into a live terminal (PtyRun steps,
@@ -2049,6 +2215,7 @@ final class PermissionGate
     {
         $clone = clone $this;
         $clone->readOnlyAutoAllow = $enabled;
+        $clone->uncapped = $clone->uncapped?->withReadOnlyAutoAllow($enabled);
 
         return $clone;
     }

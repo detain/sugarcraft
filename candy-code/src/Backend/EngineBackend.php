@@ -1183,7 +1183,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
     {
         // Such a provider hands the turn to a program that runs tools of its
         // own. It takes a permission mode, but not a channel's tool limits.
-        if ($this->provider instanceof HonoursHostPermissionMode && $this->permissionGate?->channelScope() !== null) {
+        if ($this->provider instanceof HonoursHostPermissionMode && $this->permissionGate?->isLimited() === true) {
             throw new \SugarCraft\Code\Providers\ProviderException(sprintf(
                 'this conversation has the tool limits of a chat channel, and the "%s" provider runs tools of its own that they do not reach; pick another provider for it',
                 $this->provider->name(),
@@ -4095,6 +4095,9 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
         $tools = [];
         foreach ($this->tools as $tool) {
             $tool = $limits->applyTo($tool);
+            if ($tool instanceof \SugarCraft\Code\Tools\BuiltIn\WebFetch && $this->permissionGate?->isLimited() === true) {
+                $tool = $tool->withinLimitsOf($this->permissionGate);
+            }
             if ($tool instanceof \SugarCraft\Code\Tools\BuiltIn\WebSearch && !$tool->isServedBy($this->primaryProvider())) {
                 continue;
             }

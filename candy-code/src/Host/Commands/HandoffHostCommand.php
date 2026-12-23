@@ -116,7 +116,7 @@ final class HandoffHostCommand implements HostCommand
         // every refusal below happens BEFORE a socket opens.
         $words = CommandText::words($text);
         if (($words[0] ?? '') === '--remote') {
-            if ($context->permissionGate?->channelScope() !== null) {
+            if ($context->permissionGate?->isLimited() === true) {
                 return CommandResult::errorReply($text, Lang::t('host.bg.limited'));
             }
 

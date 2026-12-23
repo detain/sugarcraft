@@ -465,7 +465,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
     /** Whether the session's chat channel limits its tools, which a background session would not be held to. */
     private function isLimited(): bool
     {
-        return $this->engine?->permissionGate()?->channelScope() !== null;
+        return $this->engine?->permissionGate()?->isLimited() === true;
     }
 
     /** What a background run is spawned through, or null when none is bound. */
@@ -1189,14 +1189,14 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
 
         try {
             // 4.1-2: the agent's own mode, narrowed to the session's — and
-            // D6: the session's channel scope, so a per-group/channel policy
-            // binds the delegation too. AgentManager::createSubAgent().
+            // the session's gate, whose limits (a channel's tools, one person's)
+            // bind the delegation too. AgentManager::createSubAgent().
             $subAgent = $this->agentManager->createSubAgent(
                 $agentName,
                 $prompt,
                 $registered->declaredMode(),
                 $this->engine?->permissionGate()?->mode(),
-                $this->engine?->permissionGate()?->channelScope(),
+                $this->engine?->permissionGate(),
             );
         } catch (\RuntimeException|\LogicException $refusal) {
             return $this->refusal($toolCallId, $refusal->getMessage());
@@ -1672,7 +1672,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
                 $task,
                 $preset->declaredMode(),
                 $this->engine->permissionGate()?->mode(),
-                $this->engine->permissionGate()?->channelScope(),
+                $this->engine->permissionGate(),
             );
         } catch (\RuntimeException | \LogicException $e) {
             return $this->refusal($toolCallId, $e->getMessage());

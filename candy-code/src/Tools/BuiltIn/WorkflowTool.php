@@ -589,7 +589,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
         }
         $wantBackground = ($background ?? $this->backgroundDefault) && $this->backgroundSupervisor !== null;
         $foregroundNote = '';
-        if ($wantBackground && $engine->permissionGate()?->channelScope() !== null) {
+        if ($wantBackground && $engine->permissionGate()?->isLimited() === true) {
             return new ToolResult($toolCallId, 'Error: ' . \SugarCraft\Code\Permissions\DetachedWork::backgroundRefusal() . '.', true);
         }
         if ($wantBackground) {
