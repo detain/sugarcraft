@@ -235,11 +235,14 @@ final class McpLoginServedTest extends TestCase
         self::assertTrue($armed);
         ServedMcpLogins::register('w4cpump2', 'no-such-session');
 
-        for ($i = 0; $i < 40; ++$i) {
+        // Until the child's last beat retired the watch; on a busy host its start alone can take a second.
+        $watched = new \ReflectionProperty(ServedMcpLogins::class, 'watched');
+        for ($i = 0; $i < 1000 && $watched->getValue() !== []; ++$i) {
             $server->pump();
             usleep(20_000);
         }
 
+        self::assertSame([], $watched->getValue(), 'the child ended, and nobody watches it any more');
         self::assertSame([], ServedMcpLogins::pollDue(), 'a vanished host drops the rows; the child final beat retires the watch anyway');
     }
 

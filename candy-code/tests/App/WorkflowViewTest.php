@@ -67,7 +67,8 @@ final class WorkflowViewTest extends TestCase
 
         self::assertStringContainsString('main ▸ release', $frame);
         self::assertStringContainsString('✓ plan', $frame);
-        self::assertStringContainsString('▸ ⠋ build · login', $frame);
+        // Any frame of the spinner: it goes by the clock, and a busy host may be past the first.
+        self::assertMatchesRegularExpression('/▸ [⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] build · login/u', $frame);
         self::assertStringContainsString('Working on the login.', $frame);
         self::assertStringNotContainsString('The plan is ready.', $frame);
         self::assertStringContainsString('step 2 of 2 · following the run', $frame);
@@ -330,7 +331,7 @@ final class WorkflowViewTest extends TestCase
         self::plain($app->withStatus('another frame'));
 
         self::assertSame($reads, $app->workflowView?->feed()->reads());
-        self::assertSame(WorkflowStepPane::MAX_LINES - 1, substr_count($frame, '⠋ build · item '));
+        self::assertSame(WorkflowStepPane::MAX_LINES - 1, preg_match_all('/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] build · item /u', $frame));
         self::assertStringContainsString('↑ 293 more', $frame);
     }
 

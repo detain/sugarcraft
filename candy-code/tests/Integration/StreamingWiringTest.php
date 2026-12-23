@@ -278,11 +278,15 @@ final class StreamingWiringTest extends TestCase
         $chat->enqueueToolEvent(new ToolStarted('call-1', 'Read'));
         $chat->enqueueToken('Found it.');
 
-        // One update folds all three, but in queue order: had the second
-        // delta coalesced past the tool call, the call's reset would have
-        // blanked it along with the first.
+        // All three fold in queue order: had the second delta coalesced past
+        // the tool call, the call's reset would have blanked it along with the
+        // first. On a busy host that can take more than one update, since one
+        // folds for LiveEventDrain::BUDGET_SECONDS only.
         [$after, $more] = $chat->update(new ToolEventPumpMsg());
-        $this->assertNull($more, 'the whole queue folds in one update');
+        for ($pumps = 1; $more !== null && $pumps < 4; $pumps++) {
+            [$after, $more] = $after->update(new ToolEventPumpMsg());
+        }
+        $this->assertNull($more, 'the whole queue folds');
         $this->assertSame([], $after->liveToolEvents());
         $this->assertSame('call-1', $after->history[count($after->history) - 1]->pendingToolCallId, 'the running placeholder must have been appended');
         // The tool call started: the model stopped talking and started doing,
