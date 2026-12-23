@@ -11,6 +11,7 @@ use SugarCraft\Code\Channels\BundleChannelLoader;
 use SugarCraft\Code\Channels\ChannelContext;
 use SugarCraft\Plugins\Channel\ChannelInterface;
 use SugarCraft\Code\Channels\ChannelsStore;
+use SugarCraft\Code\Tests\Channels\Support\InstalledBundle;
 use SugarCraft\Code\Tests\Skills\TemporaryDirectoryTrait;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 
@@ -18,6 +19,7 @@ use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
  * Consumer window for the `@candy/discord` bundle (code-chat P2).
  *
  * The repo's real bundle directory is copied into a temporary install root
+ * ({@see InstalledBundle})
  * and driven through the shipped P1 trust door exactly as a marketplace
  * install would be: first sight quarantines, second launch loads, and the
  * loaded class satisfies the core contract. No network is dialled and no
@@ -56,14 +58,14 @@ final class DiscordBundleWeldTest extends TestCase
 
     public function testTheRepoBundleParsesAndNamesItself(): void
     {
-        $bundle = Bundle::fromDir($this->installBundle(), 'user');
+        $bundle = Bundle::fromDir(InstalledBundle::dir('candy-discord'), 'user');
         self::assertNotNull($bundle, 'the repo bundle carries a readable manifest');
         self::assertSame('candy-discord', $bundle->name);
     }
 
     public function testAnUntrustedNameOpensNothingAtAll(): void
     {
-        $bundle = Bundle::fromDir($this->installBundle(), 'user');
+        $bundle = Bundle::fromDir(InstalledBundle::dir('candy-discord'), 'user');
         self::assertNotNull($bundle);
         $buckets = BundleChannelLoader::load([$bundle], [], $this->store());
         self::assertSame([], $buckets['loaded']);
@@ -80,7 +82,7 @@ final class DiscordBundleWeldTest extends TestCase
      */
     public function testTheTrustDoorLoadsTheRealBundleOnSecondLaunchAndTheDarkChannelTouchesNothing(): void
     {
-        $bundle = Bundle::fromDir($this->installBundle(), 'user');
+        $bundle = Bundle::fromDir(InstalledBundle::dir('candy-discord'), 'user');
         self::assertNotNull($bundle);
         $store = $this->store();
 
@@ -127,38 +129,6 @@ final class DiscordBundleWeldTest extends TestCase
         $channel->dispose();
         $channel->dispose(); // idempotent by contract — a double dispose must not throw
         self::assertSame([], $channel->faceNames());
-    }
-
-    private function installBundle(): string
-    {
-        $source = dirname(__DIR__, 3) . '/candy-discord';
-        self::assertDirectoryExists($source, 'the consumer window tests the bundle this repo ships');
-
-        $target = $this->tempDir . '/bundles/candy-discord';
-        $this->copyDirectory($source, $target);
-
-        return $target;
-    }
-
-    private function copyDirectory(string $source, string $target): void
-    {
-        mkdir($target, 0755, true);
-        chmod($target, 0o755); // mkdir is umask-filtered, but stay explicit under the private-bytes gate
-        foreach (scandir($source) ?: [] as $entry) {
-            // vendor/ is a developer's gitignored install (100+ MB once the
-            // sibling's own deps are resolved), never part of the shipped
-            // bundle bytes this window tests - copying it blew the 60 s guard.
-            if ($entry === '.' || $entry === '..' || $entry === '.phpunit.cache' || $entry === 'vendor') {
-                continue;
-            }
-            $path = $source . '/' . $entry;
-            if (is_dir($path)) {
-                $this->copyDirectory($path, $target . '/' . $entry);
-                continue;
-            }
-            copy($path, $target . '/' . $entry);
-            chmod($target . '/' . $entry, 0o644); // committed bundle bytes are world-readable, never world-WRITABLE
-        }
     }
 
     private function store(): ChannelsStore

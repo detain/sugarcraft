@@ -1,0 +1,77 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SugarCraft\Code\Tests\Channels;
+
+use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Permissions\PermissionAction;
+use SugarCraft\Code\Permissions\PermissionGate;
+use SugarCraft\Code\Permissions\PermissionMode;
+use SugarCraft\Code\Permissions\PermissionRule;
+use SugarCraft\Code\Tests\Channels\Support\DiscordChain;
+use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
+use SugarCraft\Code\Tests\Support\DrainsSharedLoopTrait;
+use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+
+/**
+ * {@see MsTeamsChatChainTest} for Discord, as far as its way to the host is
+ * one of its own. Alice is the approver, Bob is not.
+ */
+final class DiscordChatChainTest extends TestCase
+{
+    use DrainsSharedLoopTrait;
+    use HomeSandboxTrait;
+
+    private string $dir;
+
+    private ?DiscordChain $chain = null;
+
+    protected function setUp(): void
+    {
+        $this->dir = sys_get_temp_dir() . '/candy-code-chain-' . bin2hex(random_bytes(6));
+        $this->useHomeSandbox($this->dir . '/home');
+        $this->chain = DiscordChain::open(new PermissionGate(PermissionMode::Default, [
+            new PermissionRule('Bash(touch *)', PermissionAction::Ask),
+        ]));
+    }
+
+    protected function tearDown(): void
+    {
+        $this->chain?->close();
+        $this->chain = null;
+        $this->restoreHomeSandbox();
+        gc_collect_cycles();
+        ProtocolFixture::removeTree($this->dir);
+    }
+
+    public function testAShellLineHasTheRightOfItsSender(): void
+    {
+        $this->chain->say('alice', '!touch by-alice');
+        $this->chain->say('bob', '!touch by-bob');
+        $this->chain->settle(DiscordChain::ROOM);
+
+        self::assertFileExists($this->chain->path('by-alice'));
+        self::assertFileDoesNotExist($this->chain->path('by-bob'));
+        $texts = $this->chain->texts();
+        self::assertCount(3, $texts);
+        self::assertStringStartsWith('```', $texts[0]);
+        self::assertStringContainsString('needs an approval', str_replace('\\', '', $texts[1]));
+    }
+
+    public function testOnlyTheApproverAnswersAnApproval(): void
+    {
+        $this->chain->say('bob', 'please run: touch ran');
+        $button = $this->chain->button('once');
+        self::assertStringContainsString('touch ran', $this->chain->approvals());
+
+        $this->chain->click('bob', $button);
+        $this->chain->say('bob', '/queue');
+        $this->chain->hear('Usage', DiscordChain::ROOM);
+        self::assertFileDoesNotExist($this->chain->path('ran'));
+
+        $this->chain->click('alice', $button);
+        $this->chain->hear('The command answered', DiscordChain::ROOM);
+        self::assertFileExists($this->chain->path('ran'));
+    }
+}

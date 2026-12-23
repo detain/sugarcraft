@@ -19,6 +19,7 @@ use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Plugins\Channel\ChannelInterface;
 use SugarCraft\Code\Channels\ChannelRegistry;
 use SugarCraft\Code\Channels\ChannelsStore;
+use SugarCraft\Code\Tests\Channels\Support\InstalledBundle;
 use SugarCraft\Code\Tests\Skills\TemporaryDirectoryTrait;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 
@@ -71,7 +72,7 @@ final class MsTeamsBundleWeldTest extends TestCase
 
     public function testTheRepoBundleParsesAndNamesItself(): void
     {
-        $bundle = Bundle::fromDir($this->installBundle(), 'user');
+        $bundle = Bundle::fromDir(InstalledBundle::dir('candy-msteams'), 'user');
         self::assertNotNull($bundle, 'the repo bundle carries a readable manifest');
         self::assertSame('candy-msteams', $bundle->name);
 
@@ -90,7 +91,7 @@ final class MsTeamsBundleWeldTest extends TestCase
 
     public function testAnUntrustedNameOpensNothingAtAll(): void
     {
-        $bundle = Bundle::fromDir($this->installBundle(), 'user');
+        $bundle = Bundle::fromDir(InstalledBundle::dir('candy-msteams'), 'user');
         self::assertNotNull($bundle);
         $buckets = BundleChannelLoader::load([$bundle], [], $this->store());
         self::assertSame([], $buckets['loaded']);
@@ -107,7 +108,7 @@ final class MsTeamsBundleWeldTest extends TestCase
      */
     public function testTheTrustDoorLoadsTheRealBundleAndTheWebhookDoorKeepsItsLaw(): void
     {
-        $bundle = Bundle::fromDir($this->installBundle(), 'user');
+        $bundle = Bundle::fromDir(InstalledBundle::dir('candy-msteams'), 'user');
         self::assertNotNull($bundle);
         $store = $this->store();
 
@@ -154,7 +155,7 @@ final class MsTeamsBundleWeldTest extends TestCase
         self::assertSame([], $instance->faceNames());
 
         // ── enabled walk behind the REAL P1 mount ──
-        require_once \dirname(__DIR__, 3) . '/candy-msteams/tests/Fixture/FakeTeamsApi.php';
+        require_once InstalledBundle::dir('candy-msteams') . '/tests/Fixture/FakeTeamsApi.php';
         require_once \dirname(__DIR__, 3) . '/candy-msteams/tests/Fixture/FakeRefusal.php';
         require_once \dirname(__DIR__, 3) . '/candy-msteams/tests/Fixture/FakeServe.php';
         $loop = Loop::get();
@@ -339,38 +340,6 @@ final class MsTeamsBundleWeldTest extends TestCase
             // A failed assertion above must not leave the listener or the channel armed on the shared loop.
             $channel?->dispose();
             $api->stop();
-        }
-    }
-
-    private function installBundle(): string
-    {
-        $source = dirname(__DIR__, 3) . '/candy-msteams';
-        self::assertDirectoryExists($source, 'the consumer window tests the bundle this repo ships');
-
-        $target = $this->tempDir . '/bundles/candy-msteams';
-        $this->copyDirectory($source, $target);
-
-        return $target;
-    }
-
-    private function copyDirectory(string $source, string $target): void
-    {
-        mkdir($target, 0755, true);
-        chmod($target, 0o755); // mkdir is umask-filtered, but stay explicit under the private-bytes gate
-        foreach (scandir($source) ?: [] as $entry) {
-            // vendor/ is a developer's gitignored install (100+ MB once the
-            // sibling's own deps are resolved), never part of the shipped
-            // bundle bytes this window tests - copying it blew the 60 s guard.
-            if ($entry === '.' || $entry === '..' || $entry === '.phpunit.cache' || $entry === 'vendor') {
-                continue;
-            }
-            $path = $source . '/' . $entry;
-            if (is_dir($path)) {
-                $this->copyDirectory($path, $target . '/' . $entry);
-                continue;
-            }
-            copy($path, $target . '/' . $entry);
-            chmod($target . '/' . $entry, 0o644); // committed bundle bytes are world-readable, never world-WRITABLE
         }
     }
 
