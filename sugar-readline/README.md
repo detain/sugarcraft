@@ -351,7 +351,7 @@ one platform branch — the remediation *copy* in `rawRemediation()` — and
 `tests/ReadlineInteractiveTest.php` pins that the mechanism stays
 `PHP_OS_FAMILY`-free, so capability is read from the environment the console
 host set rather than from the OS the process happens to run on. The
-behavioural arms of all of this are pinned on a real pts in
+behavioral arms of all of this are pinned on a real pts in
 `tests/ReadlineDumbTerminalTest.php`.
 
 ### Untrusted content

@@ -1293,7 +1293,7 @@ final class Readline
      * escape-consuming family, cannot be trusted to act on CSIs - the
      * pump skips mode pushes and paints plain line frames there instead
      * of filling the screen with noise. An unset TERM is that same
-     * judgement, *after* the Windows console hosts in
+     * judgment, *after* the Windows console hosts in
      * {@see self::CAPABLE_ENV_SIGNALS} get their chance (finding 020:
      * bracketed paste off is a multi-line-paste-fires-submit footgun, not
      * a cosmetic loss, and modern Windows consoles are fully VT-capable).
