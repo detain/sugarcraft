@@ -1022,8 +1022,23 @@ jobs:
       # socket path may have 103, four less than on Linux. These start real
       # background sessions below such a directory and stop them over their
       # sockets: without /proc that is the only way to stop one on this system.
-      - name: Background sessions — sockets below a long TMPDIR
-        run: cd candy-code && vendor/bin/phpunit -c phpunit.xml --fail-on-empty-test-suite --filter '(BackgroundSessionLongTempDirTest|UnixSocketPathTest)::'
+      # The egress proxy and the workspace hosts have sockets there as well.
+      # Files by name, one PHPUnit each (it takes one path): a renamed one is an
+      # error then, and --filter would load the whole suite first.
+      - name: Sockets below a long TMPDIR — background sessions, egress proxy, workspace hosts
+        run: |
+          cd candy-code
+          failed=0
+          for file in \
+            tests/Support/UnixSocketPathTest.php \
+            tests/Support/TempDirTest.php \
+            tests/Sessions/BackgroundSessionLongTempDirTest.php \
+            tests/Tools/Sandbox/EgressProxyProcessTest.php \
+            tests/Server/WorkspaceHostTest.php
+          do
+            vendor/bin/phpunit -c phpunit.xml "$file" || failed=1
+          done
+          exit "$failed"
 
   # C-TUI-6.d Windows smoke · candy-code — the interactive layer's FIRST
   # real-OS measurement: `--version` must boot (a load-time fatal on any
