@@ -87,6 +87,18 @@ final class AuthorizationConfig
         );
     }
 
+    /** Why this person is refused before the directory is asked, or null. */
+    public function identityRefusal(PersonIdentity $person): ?AccessReason
+    {
+        return match (true) {
+            $person->guest && !$this->allowGuests => AccessReason::Guest,
+            $person->email === null => AccessReason::NoEmail,
+            $this->emailDomains !== []
+                && !\in_array(EmailAddress::domain($person->email), $this->emailDomains, true) => AccessReason::EmailDomain,
+            default => null,
+        };
+    }
+
     private static function profileMap(StrictReader $in, ModeCeiling $roomCeiling, bool $enabled): ProfileMap
     {
         $profiles = [];

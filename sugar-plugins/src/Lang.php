@@ -43,7 +43,7 @@ abstract class Lang extends BaseLang
         'cellbuffer', 'code', 'codeshot', 'codetime', 'colorprofile', 'core',
         'datepicker', 'files', 'flappy', 'flexbox', 'forms', 'gallery', 'gifview',
         'git', 'gitserver', 'image', 'input', 'kv', 'log', 'mail', 'markdown',
-        'mdview', 'metrics', 'minesweeper', 'mouse', 'navstack', 'pty', 'quickpick',
+        'mdview', 'metrics', 'minesweeper', 'mouse', 'navstack', 'plugins', 'pty', 'quickpick',
         'readline', 'releases', 'scriptui', 'spring', 'sql', 'sshlauncher',
         'sshserver', 'starter', 'style', 'table', 'testing', 'tetris', 'toast',
         'top', 'treelist', 'vcr', 'video', 'widgets',

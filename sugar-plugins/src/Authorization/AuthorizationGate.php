@@ -117,7 +117,7 @@ final class AuthorizationGate
     private function access(PersonIdentity $person): PromiseInterface
     {
         $key = $person->key();
-        $refusal = $this->identityRefusal($person);
+        $refusal = $this->config->identityRefusal($person);
         if ($refusal !== null) {
             // Costs nothing to work out again, and must also end an older "yes".
             return resolve($this->conclude($person, PersonAccess::everywhere(AccessDecision::refuse($refusal)), 0.0));
@@ -178,17 +178,6 @@ final class AuthorizationGate
             );
 
         return $promise;
-    }
-
-    private function identityRefusal(PersonIdentity $person): ?AccessReason
-    {
-        return match (true) {
-            $person->guest && !$this->config->allowGuests => AccessReason::Guest,
-            $person->email === null => AccessReason::NoEmail,
-            $this->config->emailDomains !== []
-                && !\in_array(EmailAddress::domain($person->email), $this->config->emailDomains, true) => AccessReason::EmailDomain,
-            default => null,
-        };
     }
 
     private function judge(PersonIdentity $person, AuthorizerAnswer $answer): PersonAccess

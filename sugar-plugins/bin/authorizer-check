@@ -1,0 +1,26 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+// PHP's own messages quote values.
+ini_set('display_errors', '0');
+ini_set('log_errors', '0');
+
+(static function (): void {
+    // Composer's launcher in vendor/bin names its autoloader. Otherwise this is a
+    // checkout with its own vendor directory, or an installed package run directly.
+    foreach ([$GLOBALS['_composer_autoload_path'] ?? '', __DIR__ . '/../vendor/autoload.php', __DIR__ . '/../../../autoload.php'] as $path) {
+        if ($path !== '' && is_file($path)) {
+            require $path;
+
+            return;
+        }
+    }
+    fwrite(STDERR, "authorizer-check: cannot find Composer's autoload.php\n");
+    exit(1);
+})();
+
+SugarCraft\Core\I18n\T::setLocale(SugarCraft\Core\I18n\T::detect());
+
+exit((new SugarCraft\Plugins\Authorization\Cli\AuthorizerCheckProgram(STDOUT, STDERR))->run(array_slice($argv, 1)));
