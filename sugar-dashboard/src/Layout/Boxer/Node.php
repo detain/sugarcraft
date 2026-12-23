@@ -296,6 +296,7 @@ final class Node implements Item
         // Even split if no sizeFunc
         if ($node->sizeFunc === null) {
             $newChildren = [];
+            $changed = false;
 
             if ($node->verticalStacked) {
                 $baseHeight = intdiv($totalHeight, $childCount);
@@ -304,6 +305,7 @@ final class Node implements Item
                 for ($i = 0; $i < $childCount; $i++) {
                     $childH = $baseHeight + ($i < $remainder ? 1 : 0);
                     $newChildren[$i] = $children[$i]->updateSizeRecursive($totalWidth, $childH);
+                    $changed = $changed || $newChildren[$i] !== $children[$i];
                 }
             } else {
                 $baseWidth = intdiv($totalWidth, $childCount);
@@ -312,10 +314,15 @@ final class Node implements Item
                 for ($i = 0; $i < $childCount; $i++) {
                     $childW = $baseWidth + ($i < $remainder ? 1 : 0);
                     $newChildren[$i] = $children[$i]->updateSizeRecursive($childW, $totalHeight);
+                    $changed = $changed || $newChildren[$i] !== $children[$i];
                 }
             }
 
-            return $node->withChildren($newChildren);
+            // Finding sugar-dashboard-222: setSize() answers by identity when
+            // a node keeps its dimensions, so a branch whose children ALL
+            // came back identical holds the same layout — rebuilding it (and
+            // every ancestor above it) with withChildren() was pure churn.
+            return $changed ? $node->withChildren($newChildren) : $node;
         }
 
         // Custom sizeFunc
@@ -330,6 +337,7 @@ final class Node implements Item
         }
 
         $newChildren = [];
+        $changed = false;
         for ($i = 0; $i < $childCount; $i++) {
             $s = $sizeList[$i];
             if ($node->verticalStacked) {
@@ -337,9 +345,10 @@ final class Node implements Item
             } else {
                 $newChildren[$i] = $children[$i]->updateSizeRecursive($s, $totalHeight);
             }
+            $changed = $changed || $newChildren[$i] !== $children[$i];
         }
 
-        return $node->withChildren($newChildren);
+        return $changed ? $node->withChildren($newChildren) : $node;
     }
 
     /**
@@ -459,16 +468,27 @@ final class Node implements Item
                 $boxes[] = str_repeat(self::VERTICAL_SEPARATOR, $targetWidth);
             }
 
-            // Pad short lines to target width
+            // Pad short lines to target width. The Width scan stays on
+            // every line — an over-wide child line must still trip the
+            // guard (NodeRenderErrorArmTest pins the arm) — but a line the
+            // leaf pass already padded to width arrives at target and needs
+            // no concatenation (finding sugar-dashboard-090).
             foreach ($lines as $idx => $line) {
                 $lineWidth = Width::string($line);
                 if ($lineWidth > $targetWidth) {
                     return $this->wrapError($idx, true, new \RuntimeError('line too wide'));
                 }
-                $lines[$idx] = $line . str_repeat(self::SPACE, $targetWidth - $lineWidth);
+                if ($lineWidth < $targetWidth) {
+                    $lines[$idx] = $line . str_repeat(self::SPACE, $targetWidth - $lineWidth);
+                }
             }
 
-            $boxes = array_merge($boxes, $lines);
+            // Append per line: array_merge() copied the entire accumulator
+            // once per child, O(k^2 * H) for k children of H lines
+            // (finding sugar-dashboard-090).
+            foreach ($lines as $line) {
+                $boxes[] = $line;
+            }
 
             // Pad to child's height if content is shorter than allocated height
             $paddingNeeded = $child->height - count($lines);
@@ -532,9 +552,12 @@ final class Node implements Item
                     return new SizeError("model has a too wide line: {$line}");
                 }
 
-                // Pad to child's width
-                $padded = $line . str_repeat(self::SPACE, $this->children[$x]->width - $lineWidth);
-                $fullLine[] = $padded;
+                // Pad to child's width — a line that already arrives at the
+                // child's width (the leaf pass padded it) needs no zero-width
+                // concatenation (finding sugar-dashboard-090).
+                $fullLine[] = $lineWidth < $this->children[$x]->width
+                    ? $line . str_repeat(self::SPACE, $this->children[$x]->width - $lineWidth)
+                    : $line;
             }
 
             // Join with border

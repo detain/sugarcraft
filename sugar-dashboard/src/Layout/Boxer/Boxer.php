@@ -31,12 +31,14 @@ final class Boxer implements Item, Sizer
      * @param array<string, Item> $modelMap Map of address string to rendered content
      * @param int $width Current allocated width
      * @param int $height Current allocated height
+     * @param array<string, Node>|null $nodeIndex Address-to-node index of $root, carried by a boxer that has been through setSize(); null on a factory boxer, whose node() falls back to the DFS (finding sugar-dashboard-222).
      */
     public function __construct(
         private readonly Node $root,
         array $modelMap = [],
         private readonly int $width = 0,
         private readonly int $height = 0,
+        private readonly ?array $nodeIndex = null,
     ) {
         // Every leaf address the tree declares must be editable from
         // birth: seed blanks for the ones the host has not supplied yet
@@ -183,7 +185,9 @@ final class Boxer implements Item, Sizer
             // previous pass's node sizes into the zero-sized boxer, so a
             // later re-read saw stale geometry. Collapse the whole subtree
             // through the public update path instead.
-            return new self($this->root->updateSizeRecursive(0, 0), $this->modelMap, 0, 0);
+            $collapsed = $this->root->updateSizeRecursive(0, 0);
+
+            return new self($collapsed, $this->modelMap, 0, 0, $this->indexTree($collapsed));
         }
 
         if ($width === $this->width && $height === $this->height) {
@@ -211,22 +215,49 @@ final class Boxer implements Item, Sizer
             }
         }
 
-        return new self($newRoot, $newModelMap, $width, $height);
+        // The same index answers node() (finding sugar-dashboard-222): the
+        // resize pays for the DFS once, every later lookup is a map read.
+        return new self($newRoot, $newModelMap, $width, $height, $nodeByAddress);
     }
 
     /**
      * Index every node of a tree by address in one DFS pass.
      *
+     * Finding sugar-dashboard-222: the old leg returned a fresh array per
+     * recursion and spliced it into the parent with +=, so a node at depth
+     * d paid for its whole subtree again at every ancestor — O(n * depth)
+     * array copies. One accumulator walked by reference is O(n). First
+     * write wins, which preserves the += precedence the old splice gave a
+     * duplicate address (the shallower node keeps it).
+     *
      * @return array<string, Node>
      */
     private function indexTree(Node $node): array
     {
-        $map = [$node->address() => $node];
-        foreach ($node->children() as $child) {
-            $map += $this->indexTree($child);
-        }
+        $map = [];
+        $this->indexInto($node, $map);
 
         return $map;
+    }
+
+    /**
+     * @param array<string, Node> $map
+     */
+    private function indexInto(Node $node, array &$map): void
+    {
+        // Branch nodes carry the empty string; the old splice kept the
+        // first one it spliced (the walked root) at key '', and no consumer
+        // ever read that key — setSize looks up modelMap leaf addresses and
+        // node('') lands on the root through the DFS fallback in both eras.
+        // Leaving '' out of the map keeps those reads byte-for-byte equal.
+        $address = $node->address();
+        if ($address !== '' && !isset($map[$address])) {
+            $map[$address] = $node;
+        }
+
+        foreach ($node->children() as $child) {
+            $this->indexInto($child, $map);
+        }
     }
 
     /**
@@ -309,9 +340,17 @@ final class Boxer implements Item, Sizer
 
     /**
      * Get the node at a given address.
+     *
+     * Finding sugar-dashboard-222: setSize() already indexes the tree, so on
+     * a sized boxer the answer is a map read; the linear DFS stays as the
+     * fallback for a boxer that never went through setSize().
      */
     public function node(string $address): ?Node
     {
+        if ($this->nodeIndex !== null && isset($this->nodeIndex[$address])) {
+            return $this->nodeIndex[$address];
+        }
+
         return $this->findNode($this->root, $address);
     }
 

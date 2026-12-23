@@ -4444,7 +4444,7 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(private readonly Node $root, array $modelMap = [], private readonly int $width = 0, private readonly int $height = 0)</code></td><td></td></tr>
+<tr><td><code>__construct(private readonly Node $root, array $modelMap = [], private readonly int $width = 0, private readonly int $height = 0, private readonly ?array $nodeIndex = null)</code></td><td></td></tr>
 <tr><td><code>static leaf(string $address, Item $model): self</code></td><td>Create a new Boxer with a single leaf node.</td></tr>
 <tr><td><code>static tree(Node $root, array $modelMap = []): self</code></td><td>Create a new Boxer with a tree structure of nodes.</td></tr>
 <tr><td><code>static horizontal(Node ...$children): self</code></td><td>Create a horizontal layout with children arranged side by side.</td></tr>
