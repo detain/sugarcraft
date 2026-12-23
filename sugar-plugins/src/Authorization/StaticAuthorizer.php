@@ -52,7 +52,7 @@ final class StaticAuthorizer implements AuthorizerInterface
             }
             $grants = $in->strings('grants');
             foreach ($grants as $n => $grant) {
-                Identifier::require($grant, $in->at('grants') . "[{$n}]");
+                Identifier::check($grant, $in->at('grants') . "[{$n}]");
             }
             $label = $in->has('label') ? $in->string('label') : $account;
             if (OneLine::of($label, Principal::MAX_LABEL) === '') {

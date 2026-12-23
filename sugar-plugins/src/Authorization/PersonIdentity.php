@@ -30,9 +30,9 @@ final class PersonIdentity
         string $name = '',
         bool $guest = false,
     ) {
-        Identifier::require($platform, 'platform');
-        Identifier::require($tenantId, 'tenantId');
-        Identifier::require($userId, 'userId');
+        Identifier::check($platform, 'platform');
+        Identifier::check($tenantId, 'tenantId');
+        Identifier::check($userId, 'userId');
         $this->email = $email === null ? null : EmailAddress::normalize($email);
         $this->upn = $upn === null || Identifier::problem($upn) !== null ? null : $upn;
         $this->name = OneLine::of($name, 128);

@@ -29,9 +29,9 @@ final class Principal
         public readonly string $account,
         string $label,
     ) {
-        Identifier::require($platform, 'platform');
-        Identifier::require($id, 'id');
-        Identifier::require($account, 'account');
+        Identifier::check($platform, 'platform');
+        Identifier::check($id, 'id');
+        Identifier::check($account, 'account');
         $this->label = OneLine::of($label, self::MAX_LABEL);
         if ($this->label === '') {
             throw new InvalidShapeException('label', 'must contain visible text');

@@ -36,7 +36,7 @@ final class AuthorizerAnswer
      */
     public static function allow(string $account, string $label, array $grants): self
     {
-        Identifier::require($account, 'account.id');
+        Identifier::check($account, 'account.id');
         $label = OneLine::of($label, Principal::MAX_LABEL);
         if ($label === '') {
             throw new InvalidShapeException('account.label', 'must contain visible text');
@@ -48,7 +48,7 @@ final class AuthorizerAnswer
             if (!\is_string($grant)) {
                 throw new InvalidShapeException("grants[{$i}]", 'must be a non-empty string');
             }
-            Identifier::require($grant, "grants[{$i}]");
+            Identifier::check($grant, "grants[{$i}]");
         }
 
         return new self(true, $account, $label, \array_values(\array_unique($grants)));

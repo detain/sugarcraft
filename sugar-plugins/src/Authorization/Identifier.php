@@ -28,7 +28,7 @@ final class Identifier
     }
 
     /** @throws InvalidShapeException */
-    public static function require(#[\SensitiveParameter] string $value, string $path): string
+    public static function check(#[\SensitiveParameter] string $value, string $path): string
     {
         $problem = self::problem($value);
         if ($problem !== null) {

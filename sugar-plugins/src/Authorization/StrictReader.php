@@ -97,7 +97,7 @@ final class StrictReader
     /** A string that names something: see {@see Identifier}. */
     public function identifier(string $key): string
     {
-        return Identifier::require($this->string($key), $this->at($key));
+        return Identifier::check($this->string($key), $this->at($key));
     }
 
     public function bool(string $key): bool

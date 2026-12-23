@@ -2068,6 +2068,16 @@ final class ReadPathCensusTest extends TestCase
      * @var array<string, list<string>>
      */
     private const SIBLING_READ_PATHS = [
+        'sugar-plugins/src/Authorization/Cli/AuthorizerCheckProgram.php|file_get_contents' => [
+            'CALLER_SUPPLIED — configuration() reads the settings file the operator names on the command line of '
+                . 'authorizer-check, or the bot\'s own; PrivateBytes then refuses one that others could have written, '
+                . 'and the bytes are only ever decoded as a JSON object, never executed',
+        ],
+        'sugar-plugins/src/Authorization/PrivateFile.php|fopen' => [
+            'CALLER_SUPPLIED — read() opens the secret or configuration file the operator\'s settings name; lstat() '
+                . 'first refuses a link, a non-regular file, another owner and any group/world access, and fstat() '
+                . 'repeats that on the open handle; the bytes are data, never executed',
+        ],
         'sugar-plugins/src/Discovery/PluginDiscovery.php|glob' => [
             'NAMES_ONLY — scanContainer() lists one container\'s children; the jail decision rides '
                 . 'guard()\'s per-directory containment in this file, and manifest bytes are read by '
