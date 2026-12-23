@@ -49,20 +49,28 @@ final class StrictReader
     }
 
     /**
-     * Decodes one JSON object. The decoder's own message is not repeated: it is
-     * harmless today, but nothing promises that it never quotes the input.
+     * Decodes one JSON object in which no object repeats a key. The decoder's own
+     * message is not repeated: it is harmless today, but nothing promises that it
+     * never quotes the input.
+     *
+     * @param list<string> $within in a file that others own too, the keys that lead to
+     *                             our part; only there, or on the way, a repeated key counts
      *
      * @return array<string, mixed>
      */
-    public static function decode(#[\SensitiveParameter] string $json, string $path): array
+    public static function decode(#[\SensitiveParameter] string $json, string $path, array $within = []): array
     {
-        $value = \json_decode($json, true, 16);
+        $value = \json_decode($json, true, $within === [] ? 16 : 512);
         if (\json_last_error() !== \JSON_ERROR_NONE) {
             throw new InvalidShapeException($path, 'is not valid JSON');
         }
         // `[]` and `{}` decode alike, so the first character has to tell them apart.
         if (!\is_array($value) || (\ltrim($json)[0] ?? '') !== '{') {
             throw new InvalidShapeException($path, 'must be a JSON object');
+        }
+        $repeated = RepeatedKey::find($json, $within);
+        if ($repeated !== null) {
+            throw new InvalidShapeException($path === '' ? $repeated : "{$path}.{$repeated}", 'is there more than once');
         }
 
         return $value;

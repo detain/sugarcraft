@@ -11,6 +11,28 @@ use SugarCraft\Plugins\Authorization\InvalidShapeException;
 
 final class AuthorizerAnswerTest extends TestCase
 {
+    /** @return iterable<string, array{string, string}> */
+    public static function repeatedKeys(): iterable
+    {
+        // What a program prints that puts a display name into its answer without encoding it.
+        $name = 'x"},"account":{"id":"9","label":"Other';
+        yield 'injected' => ['{"version":1,"allowed":true,"account":{"id":"1","label":"' . $name . '"},"grants":["role:staff"]}', 'answer.account'];
+        yield 'both answers' => ['{"version":1,"allowed":false,"allowed":true,"account":{"id":"1","label":"Other"},"grants":[]}', 'answer.allowed'];
+        yield 'deeper' => ['{"version":1,"allowed":true,"account":{"id":"1","\\u0069d":"2","label":"Other"},"grants":[]}', 'answer.account.id'];
+    }
+
+    #[DataProvider('repeatedKeys')]
+    public function testARepeatedKeyIsNotAnAnswer(string $json, string $path): void
+    {
+        try {
+            AuthorizerAnswer::fromJson($json);
+            self::fail('accepted a repeated key');
+        } catch (InvalidShapeException $e) {
+            self::assertSame($path, $e->path);
+            self::assertStringNotContainsString('Other', $e->getMessage());
+        }
+    }
+
     private const YES = '{"version":1,"allowed":true,"account":{"id":"42","label":"Jane"},"grants":["role:support","perm:deploy"]}';
 
     public function testReadsAYes(): void

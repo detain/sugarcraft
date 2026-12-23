@@ -39,6 +39,22 @@ final class SqlDirectoryConfigTest extends TestCase
         self::assertSame('role:', $config->grants[0]['prefix']);
     }
 
+    public function testALimitThatIsWrittenTwiceIsNotDropped(): void
+    {
+        $json = \str_replace(
+            '"require":{',
+            '"require":{"status":["hunter2"]},"require":{',
+            \json_encode(self::valid(), \JSON_THROW_ON_ERROR),
+        );
+        try {
+            SqlDirectoryConfig::fromJson($json);
+            self::fail('accepted a repeated key');
+        } catch (InvalidShapeException $e) {
+            self::assertSame('account.require', $e->path);
+            self::assertStringNotContainsString('hunter2', $e->getMessage());
+        }
+    }
+
     /** @return iterable<string, array{array<string, mixed>, string}> */
     public static function broken(): iterable
     {
