@@ -949,8 +949,11 @@ final class ChildRunLaunchTest extends TestCase
         $this->assertIsString($marker);
         @unlink($marker);
 
-        // The job traps TERM and writes the marker before it exits; the shell exits at once.
-        $script = '(trap "printf term > ' . $marker . '; exit 0" TERM; sleep 31 & wait) & echo $!; exit 0';
+        // The job traps TERM and writes the marker before it exits; the shell exits as soon as
+        // the trap is set, since a TERM that comes before it ends the job without a marker.
+        $ready = $marker . '.ready';
+        $script = '(trap "printf term > ' . $marker . '; exit 0" TERM; : > ' . $ready . '; sleep 31 & wait) & echo $!; '
+            . 'until [ -e ' . $ready . ' ]; do sleep 0.01; done; exit 0';
         $proc = proc_open(
             ['/usr/bin/setsid', 'sh', '-c', $script],
             [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']],
@@ -1008,8 +1011,13 @@ final class ChildRunLaunchTest extends TestCase
         } finally {
             $loop->cancelTimer($watch);
             $loop->cancelTimer($guard);
+            // The launch settles once the shell is gone, which can be before the job's trap ran.
+            for ($i = 0; $i < 500 && !is_file($marker); $i++) {
+                usleep(10_000);
+            }
             $trapRan = is_file($marker);
             @unlink($marker);
+            @unlink($ready);
             // Reaps whatever a failing run left behind in the shell's group.
             @posix_kill(-$spawnPid, 9);
         }
