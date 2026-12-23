@@ -385,8 +385,9 @@ Y means "up the screen". Terminal renderers usually grow downward —
 flip to `Projectile::gravityYDown()` when you want gravity to pull toward the bottom of the grid
 without manually negating every coordinate.
 
-`Projectile::update()` returns a **new `Projectile`** instance each
-call — `update()` never mutates the receiver. The hazard is discarding
+`Projectile::update()` returns a **new `Projectile`** instance each call
+(or the receiver itself at the accepted dt=0 freeze) — `update()` never
+mutates the receiver. The hazard is discarding
 the result: read state from whatever you last assigned (`$p = $p->update();`),
 not from the pre-update `$p`. The `position` / `velocity` / `acceleration`
 properties and their identically-named accessor methods expose the same
