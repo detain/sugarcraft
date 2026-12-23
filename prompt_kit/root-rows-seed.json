@@ -115,7 +115,7 @@
             },
             "index": {
                 "needles": [
-                    "Terminal escape sequence decoder — legacy keys, Kitty keyboard, SGR/urxvt/X10 mouse, focus, bracketed paste. The missing input layer for PHP TUI."
+                    "Terminal escape sequence decoder — legacy keys, Kitty keyboard, SGR/urxvt/X10 mouse, focus, bracketed paste. One of two input stacks in SugarCraft, beside sugar-core's InputReader."
                 ],
                 "dead": []
             }
