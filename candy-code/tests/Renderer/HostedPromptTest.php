@@ -299,7 +299,7 @@ final class HostedPromptTest extends TestCase
             $tool === AskUserTool::NAME ? PendingAsk::TOOL_SOURCE_PREFIX . $tool : 'gate',
             'default',
             [PermissionReply::Once->value, PermissionReply::Always->value, PermissionReply::Reject->value],
-            ['tool' => $tool],
+            PendingAsk::alwaysScopeOf($tool, $arguments, $this->root),
             static function (): void {
             },
         ))];

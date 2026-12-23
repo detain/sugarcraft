@@ -48,7 +48,7 @@ final class ScheduleFireThroughSupervisorTest extends TestCase
 
     public function testAFiredRowSpawnsADaemonThroughTheLoopAndItsSessionStopsThroughIt(): void
     {
-        \putenv('CANDY_CODE_BACKEND_CMD=cat >/dev/null; exec sleep 30');
+        $workerPidFile = $this->backendWithPidFile();
         $supervisor = new BackgroundSupervisor();
         $registry = $this->registry();
         $registry->add(new Schedule(name: 'nightly', everySeconds: 3_600, prompt: 'run the sweep', nextDue: \time() - 1, root: $this->root));
@@ -69,6 +69,7 @@ final class ScheduleFireThroughSupervisorTest extends TestCase
         self::assertSame($id, $registry->busySession('nightly'));
         self::assertSame(['schedule', 'schedule:nightly'], $supervisor->session($id)?->tags, 'the fired run is tagged like every scheduled run');
 
+        $this->awaitDaemonServing($workerPidFile);
         $outcome = $this->stop($supervisor, $id);
 
         self::assertSame(BackgroundStopOutcome::StoppedViaIpc, $outcome);
@@ -77,11 +78,11 @@ final class ScheduleFireThroughSupervisorTest extends TestCase
 
     public function testAStopOfAnotherSessionWhileAFireIsPendingLeavesTheFireAlone(): void
     {
-        \putenv('CANDY_CODE_BACKEND_CMD=cat >/dev/null; exec sleep 30');
         $supervisor = new BackgroundSupervisor();
         $running = $this->spawnSleepingDaemon($supervisor, 30)['session'];
 
         $registry = $this->registry();
+        $workerPidFile = $this->backendWithPidFile();
         $registry->add(new Schedule(name: 'pending', everySeconds: 3_600, prompt: 'run the sweep', nextDue: \time() - 1, root: $this->root));
         $verdicts = null;
         $registry->fireDue(\time(), ScheduleSpawner::closure($supervisor, null, $this->root))
@@ -106,12 +107,39 @@ final class ScheduleFireThroughSupervisorTest extends TestCase
         $id = (string) $verdicts[0]['sessionId'];
         $this->fixtureDaemons[] = $this->daemonOf($supervisor, $id);
         self::assertSame(\SugarCraft\Code\Background\BackgroundSessionStatus::Running, $supervisor->session($id)?->status);
+        $this->awaitDaemonServing($workerPidFile);
         self::assertSame(BackgroundStopOutcome::StoppedViaIpc, $this->stop($supervisor, $id));
     }
 
     private function registry(): ScheduleRegistry
     {
         return ScheduleRegistry::atPath($this->root . '/.candy-code/schedules.json', $this->root);
+    }
+
+    /** Makes the next daemon's backend write its pid to the returned file, then sleep. */
+    private function backendWithPidFile(): string
+    {
+        $pidFile = $this->fixtureHome . '/backend-' . \bin2hex(\random_bytes(4)) . '.pid';
+        $this->fixturePidFiles[] = $pidFile;
+        \putenv('CANDY_CODE_BACKEND_CMD=echo $$ > ' . \escapeshellarg($pidFile) . '; cat >/dev/null; exec sleep 30');
+
+        return $pidFile;
+    }
+
+    /**
+     * A launch is told as soon as its daemon has authenticated, before that
+     * daemon has bound its own socket: a stop in between finds nobody to ask
+     * and goes on to the signal. The worker starts only after the bind.
+     */
+    private function awaitDaemonServing(string $workerPidFile): void
+    {
+        $deadline = \microtime(true) + 15.0;
+        while (\trim((string) @\file_get_contents($workerPidFile)) === '') {
+            if (\microtime(true) >= $deadline) {
+                self::fail('the background worker never started its backend');
+            }
+            SupervisorPump::pace(0.05);
+        }
     }
 
     /** Drives {@see BackgroundSupervisor::stopSessionAsync()} to its outcome through the loop. */
