@@ -109,7 +109,7 @@ final class FileHistorySwapArmsTest extends TestCase
         self::assertSame(1, \substr_count($src, 'stream_copy_to_stream'), 'the copy rung exists once');
         // The beat between the rename rungs is pinned by VALUE plus a
         // call-site walk in testLockRetryDelayIsNamedAndCalledOnce(): a
-        // respelled digit or a helper extraction is behaviour-neutral and
+        // respelled digit or a helper extraction is behavior-neutral and
         // must not redden this file, a second call site must (finding 076).
         // Every content-bearing chmod routes through the honest wrapper; the
         // only bare chmods left are the wrapper body and the sidecar hygiene.
@@ -151,7 +151,7 @@ final class FileHistorySwapArmsTest extends TestCase
     /**
      * Finding 076: the ladder's beat is a named constant, read here by value
      * and by a token walk of its call sites. Respelling the digit as 50000,
-     * or moving the call behind a helper, is behaviour-neutral and stays
+     * or moving the call behind a helper, is behavior-neutral and stays
      * green; a SECOND usleep call site anywhere in the file reddens it —
      * which is the drift the retired `substr_count($src, 'usleep(50_000)')`
      * digit pin claimed to catch while failing to tolerate either spelling.

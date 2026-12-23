@@ -24,7 +24,7 @@ use SugarCraft\Readline\TextPrompt;
  * host with no TERM at all is capable when its own environment attests to
  * a real terminal, the trusted family list admits the modern emulators and
  * matches `st` by name rather than by substring, and `ansi` is no longer
- * trusted. Every arm here is behavioural - a real pts child, the actual
+ * trusted. Every arm here is behavioral - a real pts child, the actual
  * mode pushes on the transcript - because the classification only exists
  * for a TTY sink.
  *

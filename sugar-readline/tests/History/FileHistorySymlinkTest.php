@@ -122,7 +122,7 @@ final class FileHistorySymlinkTest extends TestCase
      * lock-free reader arms, which refuse visibly (test above).
      */
     /**
-     * Finding 004, behavioural arm of the same law: the destination hold that
+     * Finding 004, behavioral arm of the same law: the destination hold that
      * refuses the rename is exactly the window a directory-writer exploits —
      * it swaps the path for a link onto a victim, and the copy rung used to
      * `fopen(..., 'wb')` straight through it, truncating the victim to the
