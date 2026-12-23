@@ -40,6 +40,7 @@ final class VapidKeysTest extends TestCase
             @unlink($f);
         }
         @rmdir($this->dir);
+        @rmdir(dirname($this->dir));
     }
 
     public function testThePairIsMintedOnceAndReloadedAfterwards(): void

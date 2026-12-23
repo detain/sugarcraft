@@ -50,6 +50,7 @@ final class WebPushSenderTest extends TestCase
             @unlink($f);
         }
         @rmdir($this->dir);
+        @rmdir(dirname($this->dir));
     }
 
     public function testAHostOutsideThePushServiceFamilyIsRefusedAndNeverDialled(): void

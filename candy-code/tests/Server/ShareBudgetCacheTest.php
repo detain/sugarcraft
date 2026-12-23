@@ -27,16 +27,19 @@ use React\Http\Message\ServerRequest;
 #[CoversClass(SharePageController::class)]
 final class ShareBudgetCacheTest extends \PHPUnit\Framework\TestCase
 {
+    private string $reserved;
+
     private string $dbPath;
 
     protected function setUp(): void
     {
-        $this->dbPath = \tempnam(\sys_get_temp_dir(), 'g4d-budget-') . '.db';
+        $this->reserved = (string) \tempnam(\sys_get_temp_dir(), 'g4d-budget-');
+        $this->dbPath = $this->reserved . '.db';
     }
 
     protected function tearDown(): void
     {
-        foreach ([$this->dbPath, $this->dbPath . '-wal', $this->dbPath . '-shm'] as $file) {
+        foreach ([$this->reserved, $this->dbPath, $this->dbPath . '-wal', $this->dbPath . '-shm'] as $file) {
             if (\is_file($file)) {
                 @\unlink($file);
             }

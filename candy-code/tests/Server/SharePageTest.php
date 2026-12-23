@@ -18,6 +18,7 @@ use SugarCraft\Code\Server\Http\StaticFiles;
 use SugarCraft\Code\Server\Server;
 use SugarCraft\Code\Server\ServerConfig;
 use SugarCraft\Code\Share\ShareStore;
+use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 
 /**
  * `/s/{token}` through the real Router (SES-3, COMPARISON §6.5): public by
@@ -41,10 +42,7 @@ final class SharePageTest extends TestCase
 
     protected function tearDown(): void
     {
-        foreach (glob($this->dir . '/*') ?: [] as $file) {
-            @\unlink($file);
-        }
-        @\rmdir($this->dir);
+        ProtocolFixture::removeTree($this->dir);
     }
 
     public function testSharePagesAreNotProtectedByTheAuthMiddleware(): void

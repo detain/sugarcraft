@@ -141,6 +141,9 @@ Loop::set(new StreamSelectLoop());
 // Fail the run (naming the test) when a test leaves timers/streams armed on the shared loop.
 \SugarCraft\Code\Tests\Support\SharedLoopResidueGuard::install();
 
+// Remove a protocol fixture a test left standing; fail the run when the test had passed.
+\SugarCraft\Code\Tests\Server\Support\ProtocolFixtureGuard::install();
+
 /*
  * The suite is hermetic against the terminal it happens to be run from.
  *

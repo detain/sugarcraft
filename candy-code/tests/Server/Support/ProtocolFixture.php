@@ -32,10 +32,14 @@ use SugarCraft\Code\Workflows\WorkflowEngineInterface;
  * {@see Dispatcher} a {@see WireClient} talks to. Built the way
  * `Cli\Serve::protocol()` builds the real one, minus the launch's config
  * reading. {@see tearDown()} stops the dispatcher's timers, releases every
- * session lock and removes the directory.
+ * session lock and removes the directory. {@see ProtocolFixtureGuard} removes
+ * what a test left standing, and names a test that passed and did.
  */
 final class ProtocolFixture
 {
+    /** @var array<string, array{0: int, 1: \WeakReference<self>}> directory => the process that made it, and the fixture */
+    private static array $standing = [];
+
     public readonly string $dir;
 
     /** The project root the workspace serves (a directory inside {@see $dir}). */
@@ -56,6 +60,7 @@ final class ProtocolFixture
         $this->dir = \sys_get_temp_dir() . '/crush-protocol-' . \bin2hex(\random_bytes(6));
         $this->root = $this->dir . '/project';
         \mkdir($this->root, 0o700, true);
+        self::$standing[$this->dir] = [(int) \getmypid(), \WeakReference::create($this)];
         if (!\is_dir(\dirname($this->dir . '/' . $database))) {
             \mkdir(\dirname($this->dir . '/' . $database), 0o700, true);
         }
@@ -190,6 +195,32 @@ final class ProtocolFixture
         // Let the stop's future ticks run, and hand the shared loop back empty.
         $this->run(0.001);
         self::removeTree($this->dir);
+        unset(self::$standing[$this->dir]);
+    }
+
+    /**
+     * Tear down every fixture of this process that still stands. A forked
+     * child inherits the list, but the directories are its parent's.
+     *
+     * @return list<string> the directories that were still there
+     */
+    public static function tearDownStanding(): array
+    {
+        $left = [];
+        foreach (self::$standing as $dir => [$maker, $fixture]) {
+            if ($maker !== \getmypid()) {
+                continue;
+            }
+            $left[] = $dir;
+            try {
+                $fixture->get()?->tearDown();
+            } finally {
+                self::removeTree($dir);
+                unset(self::$standing[$dir]);
+            }
+        }
+
+        return $left;
     }
 
     public static function removeTree(string $path): void

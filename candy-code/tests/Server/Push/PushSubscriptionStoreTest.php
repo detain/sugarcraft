@@ -42,6 +42,7 @@ final class PushSubscriptionStoreTest extends TestCase
             @\unlink($left);
         }
         @\rmdir($this->dir);
+        @\rmdir(\dirname($this->dir));
     }
 
     public function testTheRowsFileIsOwnerOnlyAndKeyedByTheEndpointDigest(): void

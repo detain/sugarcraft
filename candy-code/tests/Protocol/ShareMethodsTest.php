@@ -37,7 +37,9 @@ final class ShareMethodsTest extends TestCase
     protected function tearDown(): void
     {
         $this->fixture->tearDown();
+        $home = (string) \getenv('HOME');
         $this->restoreHomeSandbox();
+        ProtocolFixture::removeTree($home);
     }
 
     public function testSharePublishesASavedSessionsSnapshotAndUnshareRevokesIt(): void

@@ -51,12 +51,12 @@ final class ClientToolMethodsTest extends TestCase
         'timeoutSeconds' => 60,
     ];
 
-    private ?ProtocolFixture $closedDoorFixture = null;
+    private ?ProtocolFixture $fixture = null;
 
     protected function tearDown(): void
     {
-        $this->closedDoorFixture?->tearDown();
-        $this->closedDoorFixture = null;
+        $this->fixture?->tearDown();
+        $this->fixture = null;
     }
 
     public function testTheTwoMethodsAreOnTheRosterWriteScopedAndClaimSideEffects(): void
@@ -74,7 +74,7 @@ final class ClientToolMethodsTest extends TestCase
     {
         // The default ServerConfig has clientTools = false — the shape every
         // un-configured serve launches with.
-        $fixture = $this->closedDoorFixture = ProtocolFixture::new();
+        $fixture = $this->fixture = ProtocolFixture::new();
         $client = $fixture->client('c1');
         $sessionId = $fixture->session($client);
 
@@ -95,7 +95,7 @@ final class ClientToolMethodsTest extends TestCase
 
     public function testRegistrationAnswersProxyNamesAndTakesEffectOnTheNextTurn(): void
     {
-        $fixture = ProtocolFixture::new(self::c6iOpenDoor());
+        $fixture = $this->fixture = ProtocolFixture::new(self::c6iOpenDoor());
         $client = $fixture->client('c1');
         $sessionId = $fixture->session($client);
         $client->call('session.subscribe', ['sessionId' => $sessionId]);
@@ -114,7 +114,7 @@ final class ClientToolMethodsTest extends TestCase
 
     public function testReRegistrationMintsAFreshIdAndAnEmptySetWithdrawsEverything(): void
     {
-        $fixture = ProtocolFixture::new(self::c6iOpenDoor());
+        $fixture = $this->fixture = ProtocolFixture::new(self::c6iOpenDoor());
         $client = $fixture->client('c1');
         $sessionId = $fixture->session($client);
 
@@ -130,7 +130,7 @@ final class ClientToolMethodsTest extends TestCase
 
     public function testMalformedAnnouncementsRefuseAsInvalidParams(): void
     {
-        $fixture = ProtocolFixture::new(self::c6iOpenDoor());
+        $fixture = $this->fixture = ProtocolFixture::new(self::c6iOpenDoor());
         $client = $fixture->client('c1');
         $sessionId = $fixture->session($client);
 
@@ -150,7 +150,7 @@ final class ClientToolMethodsTest extends TestCase
 
     public function testTheCallEventReachesSubscribersOfItsSessionWithItsRegistration(): void
     {
-        $fixture = ProtocolFixture::new(self::c6iOpenDoor());
+        $fixture = $this->fixture = ProtocolFixture::new(self::c6iOpenDoor());
         $owner = $fixture->client('c1');
         $watcher = $fixture->client('c2');
         $other = $fixture->client('c3');
@@ -198,7 +198,7 @@ final class ClientToolMethodsTest extends TestCase
 
     public function testTheFirstWireAnswerWinsAndStaleForeignOrUnknownAnswersReadFalse(): void
     {
-        $fixture = ProtocolFixture::new(self::c6iOpenDoor());
+        $fixture = $this->fixture = ProtocolFixture::new(self::c6iOpenDoor());
         $owner = $fixture->client('c1');
         $sessionId = $fixture->session($owner);
         $owner->call('session.subscribe', ['sessionId' => $sessionId]);
@@ -250,7 +250,7 @@ final class ClientToolMethodsTest extends TestCase
 
     public function testAnOversizedAnswerBodyIsRefusedAsInvalidParams(): void
     {
-        $fixture = ProtocolFixture::new(self::c6iOpenDoor());
+        $fixture = $this->fixture = ProtocolFixture::new(self::c6iOpenDoor());
         $owner = $fixture->client('c1');
         $sessionId = $fixture->session($owner);
         $registrationId = (string) $owner->call('tools.client.register', ['sessionId' => $sessionId, 'tools' => [self::BROWSE_ANNOUNCEMENT]])['registrationId'];
@@ -266,7 +266,7 @@ final class ClientToolMethodsTest extends TestCase
 
     public function testADisconnectedClientFailsItsOpenCallsAtOnce(): void
     {
-        $fixture = ProtocolFixture::new(self::c6iOpenDoor());
+        $fixture = $this->fixture = ProtocolFixture::new(self::c6iOpenDoor());
         $owner = $fixture->client('c1');
         $watcher = $fixture->client('c2');
         $sessionId = $fixture->session($owner);
