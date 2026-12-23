@@ -159,6 +159,71 @@ final class SessionAuthorizeTest extends TestCase
         self::assertFalse($this->chat->has('queued'));
     }
 
+    /** Whoever comes next finds the session guarded, so nothing of nobody's may be left in it by then. */
+    public function testWhatRanForNobodyEndsAlsoWhenThePersonCannotBeTakenIn(): void
+    {
+        $this->chat->hold();
+        $this->chat->send("WAIT\nCALL Bash {\"command\":\"touch late\"}", null);
+        $this->chat->send('!touch queued', null, 'named');
+        $session = $this->chat->session();
+
+        self::assertInstanceOf(\RuntimeException::class, $this->withNoRoomForAFile(static fn (): ?string => $session->authorize(GuardedSession::person('Jane'), GuardedSession::policy(['*']))));
+        self::assertTrue($session->access()->isGuarded());
+        self::assertFalse($session->isBusy());
+        self::assertSame([], $session->queued());
+        $this->chat->reap();
+        $this->chat->release();
+        $this->chat->authorize('Jane', GuardedSession::policy(['*']));
+        $this->chat->settle();
+        $this->chat->reap();
+
+        self::assertFalse($this->chat->has('late'));
+        self::assertFalse($this->chat->has('queued'));
+    }
+
+    /** A person of whom nothing can be said any more has not kept what was said before. */
+    public function testRightsThatCannotBeReplacedAreOver(): void
+    {
+        $session = $this->chat->session();
+        $jane = $this->chat->authorize('Jane', GuardedSession::policy(['Read']));
+        $kept = $session->access()->scope($jane);
+        $read = new ToolCall('Read', ['file_path' => 'a']);
+        self::assertNull($kept?->refusal($read));
+
+        self::assertInstanceOf(\RuntimeException::class, $this->withNoRoomForAFile(static fn (): ?string => $session->authorize(GuardedSession::person('Jane'), GuardedSession::policy())));
+        self::assertNotNull($kept?->refusal($read));
+        self::assertNull($session->access()->person($jane));
+    }
+
+    /**
+     * What $do does while this process may open no more files.
+     *
+     * @param \Closure(): mixed $do
+     */
+    private function withNoRoomForAFile(\Closure $do): mixed
+    {
+        if (!\function_exists('posix_setrlimit')) {
+            self::markTestSkipped('needs posix_setrlimit()');
+        }
+        [$soft, $hard] = array_map(static fn (int|string $limit): int => \is_int($limit) ? $limit : \POSIX_RLIMIT_INFINITY, posix_getrlimit(\POSIX_RLIMIT_NOFILE) ?: self::fail('no limits'));
+        $full = [];
+        self::assertTrue(posix_setrlimit(\POSIX_RLIMIT_NOFILE, 256, $hard));
+        try {
+            while (($one = @fopen('/dev/null', 'r')) !== false) {
+                $full[] = $one;
+            }
+
+            return $do();
+        } catch (\Throwable $e) {
+            return $e;
+        } finally {
+            foreach ($full as $one) {
+                fclose($one);
+            }
+            posix_setrlimit(\POSIX_RLIMIT_NOFILE, $soft, $hard);
+        }
+    }
+
     /** A program that runs tools of its own cannot be held to anybody's. */
     public function testAModelWithToolsOfItsOwnAnswersNobody(): void
     {

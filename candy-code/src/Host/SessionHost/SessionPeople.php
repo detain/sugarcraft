@@ -73,11 +73,13 @@ trait SessionPeople
         if ($first === null) {
             return null;
         }
-        [$now, $before] = $this->access->authorize($principal, $policy);
+        // Before anything else, which might fail: it is never found again as what nobody was named for.
         if ($first && ($this->endTurn() || $this->queue !== [])) {
             $this->drop(static fn (): bool => true);
             $this->appendNotice(Lang::t('host.access.taken_over'));
-        } elseif ($before !== null && $now->differsFrom($before) && $this->access->runsFor($this->turn, $before)) {
+        }
+        [$now, $before] = $this->access->authorize($principal, $policy);
+        if ($before !== null && $now->differsFrom($before) && $this->access->runsFor($this->turn, $before)) {
             $this->endTurn();
             $this->appendNotice(Lang::t('host.access.changed', ['name' => SenderLine::plain($principal->label)]));
             $this->releaseQueue();
