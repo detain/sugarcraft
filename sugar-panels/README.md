@@ -575,11 +575,12 @@ counts the one-cell slot the node measured, so the space goes to an invisible
 box rather than degrading to a visibly truncated rule. Nothing warns: the renderer
 exposes no warning channel, and a host repainting every frame would not want
 one anyway.
-One hazard rides the reflow: a line that already fits passes through verbatim,
-but a line that needed re-wrapping is re-joined with single spaces. Intentional
-runs of whitespace — column alignment in a table, padded key bindings in a
-hint — collapse on wrapped lines, while their unwrapped neighbors keep them. If
-alignment matters, pre-wrap content narrower than the region.
+Reflow keeps spacing: a line that already fits passes through verbatim, and a
+line that needed re-wrapping is re-joined on the whitespace runs it split on.
+Intentional interior runs of whitespace — column alignment in a table, padded
+key bindings in a hint — therefore survive a wrap intact: a re-joined line and
+its verbatim neighbor carry the same spacing. Nothing needs pre-wrapping to
+keep its alignment.
 
 Ask the node first: `totalWidth()` / `totalHeight()` return the footprint a
 node claims **before word-wrap** — the unwrapped rectangle. A TEA host keeps
