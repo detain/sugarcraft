@@ -190,7 +190,7 @@ final class PermissionsCommand implements HostCommand
         $mode = PermissionMode::tryFrom($name);
         if ($mode === null) {
             return CommandResult::reply($text, Lang::t('host.permissions.mode_usage', [
-                'mode' => $gate->mode()->value,
+                'mode' => $gate->sessionMode()->value,
                 'modes' => implode(', ', array_map(static fn (PermissionMode $m): string => $m->value, self::switchableModes($gate))),
             ]));
         }
@@ -200,12 +200,13 @@ final class PermissionsCommand implements HostCommand
                 'launch' => $gate->launchMode()->value,
             ]));
         }
-        if ($mode === $gate->mode()) {
+        // The session's, not what a person's own ceiling makes of it: what is switched is the session.
+        if ($mode === $gate->sessionMode()) {
             return CommandResult::reply($text, Lang::t('host.permissions.mode_unchanged', ['mode' => $mode->value]));
         }
 
         $switched = Lang::t('host.permissions.mode_switched', [
-            'from' => $gate->mode()->value,
+            'from' => $gate->sessionMode()->value,
             'mode' => $mode->value,
         ]);
         if ($mode === PermissionMode::BypassPermissions) {
@@ -519,7 +520,8 @@ final class PermissionsCommand implements HostCommand
             return Lang::t('host.permissions.no_gate');
         }
 
-        $mode = $gate->mode();
+        $mode = $gate->sessionMode();
+        $ceiling = $gate->access()?->ceiling();
 
         $lines = [
             Lang::t('host.permissions.mode', [
@@ -533,6 +535,7 @@ final class PermissionsCommand implements HostCommand
                     : self::reportField($gate->modeSource()),
             ]),
             $mode->description(),
+            ...($ceiling?->isStricterThan($mode) === true ? [Lang::t('host.permissions.ceiling', ['mode' => $ceiling->value])] : []),
             Lang::t('host.permissions.mode_change', [
                 'modes' => implode('|', array_map(static fn (PermissionMode $m): string => $m->value, self::switchableModes($gate))),
             ]),
@@ -650,10 +653,10 @@ final class PermissionsCommand implements HostCommand
     {
         $breaker = $gate->autoBreaker();
 
-        if ($gate->mode() !== PermissionMode::Auto) {
+        if ($gate->sessionMode() !== PermissionMode::Auto) {
             return Lang::t('host.permissions.breaker_idle', [
                 'auto' => PermissionMode::Auto->value,
-                'mode' => $gate->mode()->value,
+                'mode' => $gate->sessionMode()->value,
             ]);
         }
 

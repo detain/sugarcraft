@@ -24,6 +24,7 @@ use SugarCraft\Code\Tests\Host\Support\GuardedSession;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
 use SugarCraft\Code\Tools\BuiltIn\Bash;
 use SugarCraft\Plugins\Authorization\ApproveLevel;
+use SugarCraft\Plugins\Authorization\ModeCeiling;
 
 /** A person uses the commands their policy lists and no other, whatever the command would do. */
 final class GuardedSessionCommandsTest extends TestCase
@@ -39,9 +40,9 @@ final class GuardedSessionCommandsTest extends TestCase
     }
 
     /** @param list<string> $commands */
-    private function open(array $commands, ApproveLevel $approve = ApproveLevel::None): string
+    private function open(array $commands, ApproveLevel $approve = ApproveLevel::None, PermissionMode $mode = PermissionMode::BypassPermissions, ModeCeiling $ceiling = ModeCeiling::Auto): string
     {
-        $this->chat = GuardedSession::open(static fn (string $root): array => [new Bash($root)], services: [
+        $this->chat = GuardedSession::open(static fn (string $root): array => [new Bash($root)], $mode, services: [
             ScheduleRegistry::class => ScheduleRegistry::inMemory(),
             SettingsWriter::class => SettingsWriter::new('/never/config.json', function (array $set, array $unset): string {
                 $this->saved[] = [$set, $unset];
@@ -50,7 +51,7 @@ final class GuardedSessionCommandsTest extends TestCase
             }),
         ]);
 
-        return $this->chat->authorize('Jane', GuardedSession::policy(['*'], commands: $commands, approve: $approve));
+        return $this->chat->authorize('Jane', GuardedSession::policy(['*'], [], $ceiling, $commands, $approve));
     }
 
     private function chat(): GuardedSession
@@ -161,6 +162,31 @@ final class GuardedSessionCommandsTest extends TestCase
         $joan = $this->chat()->authorize('Joan', GuardedSession::policy(['*'], commands: ['effort'], approve: ApproveLevel::Any));
         self::assertIsArray($this->chat()->exec('effort', 'auto', $joan));
         self::assertCount(1, $this->saved);
+    }
+
+    /** A person's own ceiling says nothing about the mode everybody else's work runs in. */
+    #[TestWith([PermissionMode::BypassPermissions])]
+    #[TestWith([PermissionMode::Auto])]
+    public function testThePermissionsCommandSpeaksOfTheSessionsMode(PermissionMode $mode): void
+    {
+        $jane = $this->open(['permissions'], ApproveLevel::Any, $mode, ModeCeiling::Default);
+        $ceiling = Lang::t('host.permissions.ceiling', ['mode' => 'default']);
+
+        self::assertIsArray($this->chat()->exec('permissions', '', $jane));
+        $report = implode("\n", $this->chat()->transcript());
+        self::assertStringContainsString('Permission mode: ' . $mode->value . ' ', $report);
+        self::assertStringContainsString($mode->description() . "\n" . $ceiling, $report);
+        self::assertSame($mode !== PermissionMode::Auto, str_contains($report, Lang::t('host.permissions.breaker_idle', ['auto' => 'auto', 'mode' => $mode->value])));
+
+        self::assertIsArray($this->chat()->exec('permissions', 'mode ?', $jane));
+        self::assertStringContainsString('This session is in `' . $mode->value . '`', implode("\n", $this->chat()->transcript()));
+        self::assertIsArray($this->chat()->exec('permissions', 'mode default', $jane));
+        self::assertSame(PermissionMode::Default, $this->chat()->session()->permissionMode());
+        self::assertStringContainsString(Lang::t('host.permissions.mode_switched', ['from' => $mode->value, 'mode' => 'default']), implode("\n", $this->chat()->transcript()));
+
+        $before = \count($this->chat()->transcript());
+        self::assertIsArray($this->chat()->exec('permissions', '', $jane));
+        self::assertStringNotContainsString($ceiling, implode("\n", \array_slice($this->chat()->transcript(), $before)), 'it is no lower any more');
     }
 
     #[TestWith(['rendermode', 'plain'])]
