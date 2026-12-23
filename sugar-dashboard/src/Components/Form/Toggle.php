@@ -136,7 +136,7 @@ final class Toggle implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withOn(bool $on): self
     {
-        return new self(
+        $next = new self(
             on: $on,
             onLabel: $this->onLabel,
             offLabel: $this->offLabel,
@@ -144,6 +144,9 @@ final class Toggle implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             offColor: $this->offColor,
             trackColor: $this->trackColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -151,7 +154,7 @@ final class Toggle implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withLabels(string $on, string $off): self
     {
-        return new self(
+        $next = new self(
             on: $this->on,
             onLabel: $on,
             offLabel: $off,
@@ -159,6 +162,9 @@ final class Toggle implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             offColor: $this->offColor,
             trackColor: $this->trackColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -166,7 +172,7 @@ final class Toggle implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withOnColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             on: $this->on,
             onLabel: $this->onLabel,
             offLabel: $this->offLabel,
@@ -174,6 +180,9 @@ final class Toggle implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             offColor: $this->offColor,
             trackColor: $this->trackColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -181,7 +190,7 @@ final class Toggle implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withOffColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             on: $this->on,
             onLabel: $this->onLabel,
             offLabel: $this->offLabel,
@@ -189,6 +198,9 @@ final class Toggle implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             offColor: $color,
             trackColor: $this->trackColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -196,7 +208,7 @@ final class Toggle implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTrackColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             on: $this->on,
             onLabel: $this->onLabel,
             offLabel: $this->offLabel,
@@ -204,5 +216,8 @@ final class Toggle implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             offColor: $this->offColor,
             trackColor: $color,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

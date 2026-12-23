@@ -121,11 +121,14 @@ final class Cursor implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withStyle(string $style): self
     {
-        return new self(
+        $next = new self(
             style: $style,
             color: $this->color,
             visible: $this->visible,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -133,11 +136,14 @@ final class Cursor implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             style: $this->style,
             color: $color,
             visible: $this->visible,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -145,10 +151,13 @@ final class Cursor implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withVisible(bool $visible): self
     {
-        return new self(
+        $next = new self(
             style: $this->style,
             color: $this->color,
             visible: $visible,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

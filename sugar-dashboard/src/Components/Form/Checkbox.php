@@ -139,7 +139,7 @@ final class Checkbox implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withSelectedIndex(int $index): self
     {
-        return new self(
+        $next = new self(
             options: $this->options,
             selectedIndex: max(0, min($index, count($this->options) - 1)),
             multiSelect: $this->multiSelect,
@@ -148,6 +148,9 @@ final class Checkbox implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             checkedChar: $this->checkedChar,
             uncheckedChar: $this->uncheckedChar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -171,7 +174,7 @@ final class Checkbox implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             }
         }
 
-        return new self(
+        $next = new self(
             options: $options,
             selectedIndex: $this->selectedIndex,
             multiSelect: $this->multiSelect,
@@ -180,6 +183,9 @@ final class Checkbox implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             checkedChar: $this->checkedChar,
             uncheckedChar: $this->uncheckedChar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -192,7 +198,7 @@ final class Checkbox implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             $this->options
         );
 
-        return new self(
+        $next = new self(
             options: $options,
             selectedIndex: $this->selectedIndex,
             multiSelect: $this->multiSelect,
@@ -201,6 +207,9 @@ final class Checkbox implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             checkedChar: $this->checkedChar,
             uncheckedChar: $this->uncheckedChar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -208,7 +217,7 @@ final class Checkbox implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withMultiSelect(bool $multiSelect): self
     {
-        return new self(
+        $next = new self(
             options: $this->options,
             selectedIndex: $this->selectedIndex,
             multiSelect: $multiSelect,
@@ -217,6 +226,9 @@ final class Checkbox implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             checkedChar: $this->checkedChar,
             uncheckedChar: $this->uncheckedChar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -224,7 +236,7 @@ final class Checkbox implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withCheckedColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             options: $this->options,
             selectedIndex: $this->selectedIndex,
             multiSelect: $this->multiSelect,
@@ -233,6 +245,9 @@ final class Checkbox implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             checkedChar: $this->checkedChar,
             uncheckedChar: $this->uncheckedChar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -240,7 +255,7 @@ final class Checkbox implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withUncheckedColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             options: $this->options,
             selectedIndex: $this->selectedIndex,
             multiSelect: $this->multiSelect,
@@ -249,6 +264,9 @@ final class Checkbox implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             checkedChar: $this->checkedChar,
             uncheckedChar: $this->uncheckedChar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -256,7 +274,7 @@ final class Checkbox implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withChars(string $checked, string $unchecked): self
     {
-        return new self(
+        $next = new self(
             options: $this->options,
             selectedIndex: $this->selectedIndex,
             multiSelect: $this->multiSelect,
@@ -265,5 +283,8 @@ final class Checkbox implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             checkedChar: $checked,
             uncheckedChar: $unchecked,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

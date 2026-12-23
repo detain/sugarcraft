@@ -145,12 +145,15 @@ final class SwitchComponent implements \SugarCraft\Charts\Plot\Foundation\SizedI
      */
     public function withOn(bool $on): self
     {
-        return new self(
+        $next = new self(
             on: $on,
             onColor: $this->onColor,
             offColor: $this->offColor,
             textColor: $this->textColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -158,12 +161,15 @@ final class SwitchComponent implements \SugarCraft\Charts\Plot\Foundation\SizedI
      */
     public function withOnColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             on: $this->on,
             onColor: $color,
             offColor: $this->offColor,
             textColor: $this->textColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -171,12 +177,15 @@ final class SwitchComponent implements \SugarCraft\Charts\Plot\Foundation\SizedI
      */
     public function withOffColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             on: $this->on,
             onColor: $this->onColor,
             offColor: $color,
             textColor: $this->textColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -184,11 +193,14 @@ final class SwitchComponent implements \SugarCraft\Charts\Plot\Foundation\SizedI
      */
     public function withTextColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             on: $this->on,
             onColor: $this->onColor,
             offColor: $this->offColor,
             textColor: $color,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

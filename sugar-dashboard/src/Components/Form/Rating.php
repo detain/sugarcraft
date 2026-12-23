@@ -134,7 +134,7 @@ final class Rating implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withMaxStars(int $maxStars): self
     {
-        return new self(
+        $next = new self(
             maxStars: max(1, $maxStars),
             value: min($this->value, (float) max(1, $maxStars)),
             filledColor: $this->filledColor,
@@ -142,6 +142,9 @@ final class Rating implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             filledChar: $this->filledChar,
             emptyChar: $this->emptyChar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -149,7 +152,7 @@ final class Rating implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withValue(float $value): self
     {
-        return new self(
+        $next = new self(
             maxStars: $this->maxStars,
             value: max(0.0, min($value, (float) $this->maxStars)),
             filledColor: $this->filledColor,
@@ -157,6 +160,9 @@ final class Rating implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             filledChar: $this->filledChar,
             emptyChar: $this->emptyChar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -164,7 +170,7 @@ final class Rating implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withFilledColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             maxStars: $this->maxStars,
             value: $this->value,
             filledColor: $color,
@@ -172,6 +178,9 @@ final class Rating implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             filledChar: $this->filledChar,
             emptyChar: $this->emptyChar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -179,7 +188,7 @@ final class Rating implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withEmptyColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             maxStars: $this->maxStars,
             value: $this->value,
             filledColor: $this->filledColor,
@@ -187,6 +196,9 @@ final class Rating implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             filledChar: $this->filledChar,
             emptyChar: $this->emptyChar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -194,7 +206,7 @@ final class Rating implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withChars(string $filled, string $empty): self
     {
-        return new self(
+        $next = new self(
             maxStars: $this->maxStars,
             value: $this->value,
             filledColor: $this->filledColor,
@@ -202,5 +214,8 @@ final class Rating implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             filledChar: $filled,
             emptyChar: $empty,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }
