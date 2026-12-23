@@ -738,9 +738,10 @@ final class RendererGeometryTest extends TestCase
         self::assertStringContainsString('prev day', $wide);
         self::assertStringContainsString('q/Esc/Ctrl+C  quit', $wide);
 
-        // The compact tier is where the letter aliases live; English at 62
-        // already fits its full row, so the tier itself is pinned from the
-        // catalogue, and a frame at 62 must surface the terminal exit one
+        // The compact tier is where the letter aliases live. STEP-02 grew
+        // the English full row to 80 cells, so a frame at 62 now falls back
+        // to compact on its own; the tier is pinned from the catalogue
+        // directly, and a frame at 62 must surface the terminal exit one
         // way or the other.
         $compact = Lang::t('ui.help_row_compact');
         self::assertStringContainsString('←h', $compact);
