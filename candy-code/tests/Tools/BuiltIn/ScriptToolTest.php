@@ -376,7 +376,9 @@ final class ScriptToolTest extends TestCase
             );
         }
 
-        $dir = $this->makeTempDir('scripttool-jail-');
+        // Short: the ledger below cuts a path at its width, and a temp path grows
+        // with the pid in it.
+        $dir = $this->makeTempDir('sj-');
         $file = $dir . '/target.txt';
         file_put_contents($file, "one\n");
 

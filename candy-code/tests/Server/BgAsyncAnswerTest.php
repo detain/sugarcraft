@@ -201,41 +201,6 @@ final class BgAsyncAnswerTest extends TestCase
         self::assertSame(\SugarCraft\Code\Background\BackgroundSessionStatus::Running, $supervisor->session($pendingId)?->status, 'the refused stop did not touch the launch');
     }
 
-    /**
-     * Arm the hold-still backend so the daemon's worker writes its own pid to a
-     * fresh file once it runs; the trait kills that pid in tearDown. Returns the file.
-     */
-    private function armHoldStillBackend(): string
-    {
-        $pidFile = $this->fixtureHome . '/backend-' . \bin2hex(\random_bytes(4)) . '.pid';
-        $this->fixturePidFiles[] = $pidFile;
-        \putenv('CANDY_CODE_BACKEND_CMD=echo $$ > ' . \escapeshellarg($pidFile) . '; cat >/dev/null; exec sleep 30');
-
-        return $pidFile;
-    }
-
-    /**
-     * Hold a stop back until the daemon serves its own socket. `bg.spawn` answers on
-     * the handshake, and the supervisor then closes its listener, leaving the socket
-     * node in place. Until the daemon forks its worker, unlinks that node and binds
-     * its own, rung 1 cannot connect and the stop goes straight to SIGTERM
-     * (`stopped-signal`), which is the red a loaded full ParaTest run showed. The
-     * worker's pid file is the readiness signal {@see StoppableDaemonFixtureTrait}
-     * already uses. The daemon re-binds right after the fork, while the worker
-     * first builds its backend and starts a shell, so the file appears well after
-     * the re-bind. Nothing here ticks the supervisor or polls the session.
-     */
-    private function awaitDaemonServing(string $workerPidFile): void
-    {
-        $deadline = \microtime(true) + 15.0;
-        while (\trim((string) @\file_get_contents($workerPidFile)) === '') {
-            if (\microtime(true) >= $deadline) {
-                self::fail('the background worker never started its backend, so the daemon never re-bound its socket');
-            }
-            SupervisorPump::pace(0.05);
-        }
-    }
-
     private function serve(BackgroundSupervisor $supervisor): ProtocolFixture
     {
         return $this->fixture = ProtocolFixture::new(supervisor: $supervisor);

@@ -137,6 +137,8 @@ final class ExamplesPtyTest extends TestCase
         $rc = proc_close($process);
         if ($status['running']) {
             $rc = -9; // killed: it never exited on its own — the hang shape
+        } elseif ($status['signaled']) {
+            $rc = -$status['termsig']; // proc_close() says -1 for every signal
         }
         // Hermetic: a leaked master fd lands on the same device+inode as a
         // later fixture's pty and poisons uniqueness census (a full-suite
@@ -213,15 +215,17 @@ final class ExamplesPtyTest extends TestCase
     {
         // Every descriptor, not only 0 to 2: the child also inherits the one this
         // process opened the terminal with, and only the last one closed is the EOF.
+        // _exit() leaves out PHP's own shutdown: with exit() this program died of a
+        // signal on the CI runners, never on a developer's host.
         $program = <<<'PHP'
-            $libc = FFI::cdef('int close(int fd);');
+            $libc = FFI::cdef('int close(int fd); void _exit(int status);');
             echo "ready\n";
             fgets(STDIN);
             for ($fd = 0; $fd < 1024; $fd++) {
                 $libc->close($fd);
             }
             usleep(300000);
-            exit(3);
+            $libc->_exit(3);
             PHP;
         [$rc, , $driven] = $this->driveCommand([PHP_BINARY, '-r', $program], 'ready', [['wait' => null, 'send' => "\n"]]);
 
