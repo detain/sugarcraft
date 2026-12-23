@@ -1288,6 +1288,10 @@ final class SessionHost
         // Followup submit — so an idle session turns it next and a busy one
         // finds it waiting behind the running turn.  The frames carry no
         // authority (SessionMailbox::frame states so in the model's own words).
+        // Mail and loops that a guarded session drops would be lost for a session that is not.
+        if ($this->access->isInDoubt()) {
+            return $fired;
+        }
         foreach ($this->drainSessionMail() as [$label, $prompt]) {
             // Written for nobody of a guarded session, so nobody there would answer for what it asks.
             $guarded = $this->access->isGuarded();
@@ -1377,11 +1381,11 @@ final class SessionHost
         // after this point is billed to the ledger and dropped from the
         // transcript (its landers consult this flag).
         $this->released = true;
+        $this->access->end();
 
         // C-CTX-2.a: the session's notice inbox dies with the session.
         // reset() cancels any armed loop watcher BEFORE closing both socket
         // fds — a watcher left on the loop over a closed stream would be
-        $this->access->end();
         // handed to stream_select() on every later iteration.
         $this->notices->reset();
         $registry = $this->workspace->service(ScheduleRegistry::class);

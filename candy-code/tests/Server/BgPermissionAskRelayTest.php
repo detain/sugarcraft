@@ -416,7 +416,7 @@ final class BgPermissionAskRelayTest extends TestCase
         $chat->hello();
         $answer = ['sessionId' => $id, 'askId' => $askId, 'askToken' => self::token($askId), 'reply' => 'once'];
 
-        self::assertTrue($fixture->hub->open($parent)->access()->guard());
+        self::assertTrue($fixture->hub->open($parent)->access()->guard(), 'it was not guarded before');
         self::assertSame('authorization_required', $chat->request('permission.respond', $answer)['error']['data']['kind'] ?? null);
         $fixture->hub->close($parent, force: true);
         self::assertSame('authorization_required', $chat->request('permission.respond', $answer)['error']['data']['kind'] ?? null, 'nor when it is not open');

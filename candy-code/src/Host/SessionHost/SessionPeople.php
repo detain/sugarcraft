@@ -53,8 +53,8 @@ trait SessionPeople
      */
     public function authorize(Principal $principal, AccessPolicy $policy): ?string
     {
-        $first = !$this->access->isGuarded();
-        if (!$this->access->guard()) {
+        $first = $this->access->guard();
+        if ($first === null) {
             return null;
         }
         [$now, $before] = $this->access->authorize($principal, $policy);

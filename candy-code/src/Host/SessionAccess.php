@@ -81,26 +81,39 @@ final class SessionAccess
     }
 
     /**
-     * Guard the session for good. False when that cannot be written down: the
-     * session would come back unguarded, so nobody may be authorized in it.
+     * Whether nobody can say now if the session is guarded, because its store
+     * does not answer. {@see isGuarded()} says yes to that, which is right for
+     * who asks what they may do; what would be thrown away on that answer has
+     * to wait for a better one.
      */
-    public function guard(): bool
+    public function isInDoubt(): bool
     {
-        if ($this->isGuarded()) {
-            return true;
+        return $this->state() === true && $this->guarded === null;
+    }
+
+    /**
+     * Guard the session for good. True when it was not guarded before, false
+     * when it was, and null when that cannot be written down: the session
+     * would come back unguarded, so nobody may be authorized in it.
+     */
+    public function guard(): ?bool
+    {
+        // Not isGuarded(): that a store does not answer is no guard.
+        $this->state();
+        if ($this->guarded === true) {
+            return false;
         }
         if (!$this->ephemeral && $this->store !== null) {
             try {
                 if (!$this->store->guardSession($this->sessionId)) {
-                    return false;
+                    return null;
                 }
             } catch (\Throwable) {
-                return false;
+                return null;
             }
         }
-        $this->guarded = true;
 
-        return true;
+        return $this->guarded = true;
     }
 
     /**
@@ -123,6 +136,12 @@ final class SessionAccess
         return $this->people->find($authorizationId);
     }
 
+    /** The session is closed: nobody is known in it any more. */
+    public function end(): void
+    {
+        $this->people->end();
+    }
+
     /** Keep what was granted to a person ({@see SessionAuthorization::withGrants()}). */
     public function keep(SessionAuthorization $changed): void
     {
@@ -136,12 +155,6 @@ final class SessionAccess
      *
      * $fromChat says that a chat plugin asks. Where nobody can tell whether the
      * session is guarded, only a chat has to name a person: anybody else who
-    /** The session is closed: nobody is known in it any more. */
-    public function end(): void
-    {
-        $this->people->end();
-    }
-
      * gets this far is the owner of this machine.
      */
     public function refusal(?string $authorizationId, bool $fromChat): ?AccessRefusal

@@ -273,6 +273,26 @@ final class TwoPeopleOneSessionTest extends TestCase
         self::assertFalse($this->chat->has('jane'));
     }
 
+    /** What a guarded session drops is not dropped on a guess: it is looked at again when the store answers. */
+    public function testNothingIsDroppedWhileTheStoreDoesNotAnswer(): void
+    {
+        $this->chat->exec('loop', "60 again\n" . self::touch('jane'), $this->jane);
+        $access = $this->chat->session()->access();
+        (new \ReflectionProperty($access, 'guarded'))->setValue($access, null);
+        SessionMailbox::forSession($this->chat->id)?->take();
+        SessionMailbox::send($this->chat->id, AgentMessage::new('agent:elsewhere', 'hello', MessageMode::Followup));
+        $store = new \PDO('sqlite:' . $this->chat->fixture->store->path());
+        $store->exec('ALTER TABLE sessions RENAME TO away');
+        self::assertTrue($access->isInDoubt());
+        self::assertSame(0, $this->chat->session()->tick(time() + 100));
+        $store->exec('ALTER TABLE away RENAME TO sessions');
+
+        self::assertCount(1, $this->schedules->all());
+        self::assertSame(1, $this->chat->session()->tick(time() + 100));
+        self::assertContains(Lang::t('host.access.mail_refused', ['from' => 'elsewhere']), $this->chat->transcript());
+        $this->onlyJanes();
+    }
+
     public function testAGoalIsPursuedForWhoSetIt(): void
     {
         $this->chat->hold();

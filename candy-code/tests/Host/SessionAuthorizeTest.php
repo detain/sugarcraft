@@ -183,6 +183,39 @@ final class SessionAuthorizeTest extends TestCase
         self::assertSame('session_not_guarded', $this->kind($refused));
     }
 
+    /** That a store does not answer is no sign that the guard is there, or that it is not. */
+    public function testNobodyIsAuthorizedWhileTheStoreDoesNotAnswer(): void
+    {
+        $id = $this->chat->id;
+        $store = new \PDO('sqlite:' . $this->chat->fixture->store->path());
+        $this->chat->forget();
+        $session = $this->chat->session();
+        (new \ReflectionProperty($session->access(), 'guarded'))->setValue($session->access(), null);
+        $store->exec('ALTER TABLE sessions RENAME TO away');
+        self::assertTrue($session->access()->isGuarded(), 'who asks what they may do is told to name a person');
+        $authorized = $session->authorize(GuardedSession::person('Jane'), GuardedSession::policy(['*']));
+        $store->exec('ALTER TABLE away RENAME TO sessions');
+
+        self::assertNull($authorized);
+        self::assertFalse($session->access()->isGuarded());
+        self::assertFalse($this->chat->fixture->store->isGuarded($id));
+
+        self::assertNotNull($session->authorize(GuardedSession::person('Jane'), GuardedSession::policy(['*'])));
+        self::assertTrue($this->chat->fixture->store->isGuarded($id));
+    }
+
+    /** A session that is open keeps its guard even if somebody takes its row away. */
+    public function testTheGuardIsKeptWithoutTheRow(): void
+    {
+        $this->chat->authorize('Jane', GuardedSession::policy());
+        $this->chat->forget();
+        self::assertTrue($this->chat->session()->access()->isGuarded());
+
+        (new \PDO('sqlite:' . $this->chat->fixture->store->path()))->exec('UPDATE sessions SET metadata = NULL');
+
+        self::assertTrue($this->chat->session()->access()->isGuarded());
+    }
+
     public function testAShapeThatIsNotExactIsRefusedAndGuardsNothing(): void
     {
         $dispatch = fn (array $params): mixed => $this->chat->call((new \ReflectionMethod($this->chat->host, 'answer'))->invoke(
