@@ -287,9 +287,9 @@ no state to parse, just ask:
   `flush()` resolves the pending burst immediately and returns its
   `PromiseInterface`.
 - `Throttled`: `isActive()` as above; `isPending()` whether a trailing call
-  is queued for the window edge; `flush()` runs that queued call now and
-  ends the cooldown (`void` — the outcome arrives on the suppressed call's
-  promise).
+  is queued for the window edge; `flush()` runs that queued call now and ends
+  the cooldown, returning the fire's promise (the same one the suppressed call
+  answers on) or null when nothing was pending.
 - `Subscriptions` (the composite): `count()` and `isEmpty()` reflect the
   live members — the composite is `Countable` — while `isActive()` asks
   whether the composite itself is still unsubscribable, and `add()`,
@@ -422,9 +422,11 @@ wait ends, and what happens when the caller cancels the wrapper:
   call fires at window end (earlier suppressed ones stay superseded to `null`),
   and that trailing fire consumes a fresh window — the once-per-window cap holds
   at every edge, not only at the first. `flush()` runs a queued trailing call
-  immediately and ends the cooldown (its outcome arrives on the suppressed
-  call's own promise, so flush itself returns void); `unsubscribe()` drops any
-  queued trailing call — its promise resolves `null`.
+  immediately and ends the cooldown, returning the fire's promise — the same
+  one the suppressed call answers on — or null when nothing was pending, in
+  which case it starts nothing; give it a rejection handler like any promise
+  here. `unsubscribe()` drops any queued trailing call — its promise resolves
+  `null`.
 - `all(promises)` / `race(promises)` — fan-in with keys preserved: `all` resolves
   a keyed list (`[]` resolves immediately) and rejects with the first error;
   `race` settles with the first outcome — on empty input it THROWS
