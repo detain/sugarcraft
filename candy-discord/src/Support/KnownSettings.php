@@ -32,7 +32,6 @@ final class KnownSettings
         'media' => self::MEDIA,
         // Who may answer is one list for the whole channel; it can't differ by account.
         'approvals' => ['ttlMinutes' => true],
-        'approvalRoster' => true,
         'appCommands' => true,
         'slashEphemeral' => true,
     ];

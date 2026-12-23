@@ -434,7 +434,7 @@ group, grepping only the core misses `ttlMinutes`.
 | `transport.authBaseUrl` | `https://login.microsoftonline.com` | Override needs https, or loopback with the opt-in below. |
 | `transport.jwksUrl` | `https://login.botframework.com/v1/.well-known/keys` | Override needs https, loopback with the opt-in, or `file:///`. |
 | `transport.insecureLoopbackProxy` | `false` | Allows `http://` for a loopback host only. |
-| `accounts.<name>` | none | Per-account overrides, written flat: `dmPolicy`, `allowFrom`, `groupPolicy`, `groups` (the rows themselves), `ambient`, … |
+| `accounts.<name>` | none | Per-account overrides, written flat: `dmPolicy`, `allowFrom`, `groupPolicy`, `groups` (the rows themselves), `ambient`, … The approvers can't differ by account: `approvals.approvers` is one list for the whole channel. |
 
 A key nothing reads, at the top or inside a section or an account, is named once
 at start as `channels.msteams.unknown_setting` in the channel log, without its value.

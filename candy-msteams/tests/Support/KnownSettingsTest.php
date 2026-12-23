@@ -34,10 +34,11 @@ final class KnownSettingsTest extends TestCase
     public function testATreeInsideAnAccountIsNamed(): void
     {
         self::assertSame(
-            ['accounts.*.access', 'accounts.*.approvals.approvers'],
+            ['accounts.*.access', 'accounts.*.approvals.approvers', 'accounts.*.approvalRoster'],
             KnownSettings::unknownIn(['accounts' => ['work' => [
                 'access' => ['dmPolicy' => 'disabled'],
-                'approvals' => ['approvers' => ['u1']],
+                'approvals' => ['approvers' => ['u1'], 'ttlMinutes' => 5],
+                'approvalRoster' => ['u1'],
                 'dmPolicy' => 'disabled',
             ]]]),
         );

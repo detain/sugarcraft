@@ -233,7 +233,32 @@ final class MsTeamsChannelTest extends TestCase
         self::assertSame(['enabled' => false], $faces['second']['ambient'], 'an account still has the last word');
         self::assertSame(['enabled' => true], $faces['second']['threadContext']);
         self::assertStringNotContainsString('unknown_setting', $lines);
-        self::assertSame([], KnownSettings::unknownIn(['accounts' => ['work' => $faces['default']]]), 'an account may set all a face is built from');
+        self::assertSame(
+            ['accounts.*.approvals.approvers', 'accounts.*.approvalRoster'],
+            KnownSettings::unknownIn(['accounts' => ['work' => $faces['default']]]),
+            'an account may set all a face is built from but who approves',
+        );
+    }
+
+    /** Read per account, it would admit a person to pairing whom no answer to a tool ask is accepted from. */
+    public function testAnAccountCannotChangeWhoApproves(): void
+    {
+        $row = ['approvalRoster' => ['value-one'], 'approvals' => ['approvers' => ['value-two'], 'enabled' => false, 'ttlMinutes' => 5]];
+        $faces = $this->bootTwoAccounts(['approvals' => ['approvers' => ['jane']], 'accounts' => ['default' => $row, 'second' => $row]], $lines);
+
+        foreach ($faces as $face) {
+            self::assertSame(['jane'], $face['approvalRoster']);
+            self::assertSame(['jane'], $face['approvals']['approvers']);
+            self::assertSame(5, $face['approvals']['ttlMinutes'], 'the rest of the row still counts');
+        }
+        foreach (['approvalRoster', 'approvals.approvers', 'approvals.enabled'] as $name) {
+            self::assertSame(1, \substr_count($lines, '"setting":"accounts.*.' . $name . '"'), $name);
+        }
+        self::assertStringNotContainsString('value-', $lines);
+
+        $faces = $this->bootTwoAccounts(['accounts' => ['second' => $row]], $lines);
+        self::assertSame([], $faces['second']['approvalRoster']);
+        self::assertSame(2, \substr_count($lines, 'channels.msteams.approvals_open_roster'), 'the roster is open for both, whatever the row says');
     }
 
     public function testASettingNothingReadsIsNamedOnceAtStart(): void

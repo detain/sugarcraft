@@ -350,7 +350,7 @@ when a key is absent.
 | `approvals.ttlMinutes` | `30` | How long a presented ask waits. |
 | `slash.deploy` | `true` | Register slash commands on startup. |
 | `slash.ephemeral` | `true` | Make slash replies ephemeral. |
-| `accounts` | `{}` | Per-account overrides, keyed by account name and written flat: `dmPolicy`, `allowFrom`, `groupPolicy`, `guilds` (the rows themselves), … |
+| `accounts` | `{}` | Per-account overrides, keyed by account name and written flat: `dmPolicy`, `allowFrom`, `groupPolicy`, `guilds` (the rows themselves), … The approvers can't differ by account: `approvals.approvers` is one list for the whole channel. |
 
 The full default tree (the shape the bundle sees when settings say nothing —
 see the table above for every key's meaning):

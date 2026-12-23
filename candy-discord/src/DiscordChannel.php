@@ -395,7 +395,7 @@ final class DiscordChannel implements ChannelInterface, WritesCredentials
     /**
      * Flatten the settings tree into the face's config, then lay the
      * account's override rows on top (docs/SPEC.md §7.11: accounts.<id>.* overrides
-     * EVERYTHING else). Unknown/misspelled keys fall through to the
+     * everything but who approves). Unknown/misspelled keys fall through to the
      * face's own defaults — a bad row costs a setting, never a launch,
      * and {@see KnownSettings} names it in the log at start.
      *
@@ -424,7 +424,6 @@ final class DiscordChannel implements ChannelInterface, WritesCredentials
             'outbound' => $outbound,
             'media' => $media,
             'approvals' => $approvals,
-            'approvalRoster' => (array) ($approvals['approvers'] ?? []),
             'appCommands' => (bool) ($slash['deploy'] ?? true),
             'slashEphemeral' => (bool) ($slash['ephemeral'] ?? true),
         ];
@@ -437,6 +436,11 @@ final class DiscordChannel implements ChannelInterface, WritesCredentials
                 $face[$key] = $value;
             }
         }
+
+        // Who approves is one list for the whole channel: the router asks that one, and a pairing
+        // approved by another would admit somebody its approvers never saw.
+        $face['approvalRoster'] = (array) ($approvals['approvers'] ?? []);
+        $face['approvals'] = ['approvers' => $face['approvalRoster']] + (array) $face['approvals'];
 
         return $face;
     }

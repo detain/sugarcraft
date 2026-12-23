@@ -38,8 +38,7 @@ final class KnownSettings
         'outbound' => ['textChunkLimit' => true, 'maxLinesPerMessage' => true],
         'media' => self::MEDIA,
         // Who may answer is one list for the whole channel; it can't differ by account.
-        'approvals' => ['enabled' => true, 'ttlMinutes' => true],
-        'approvalRoster' => true,
+        'approvals' => ['ttlMinutes' => true],
         'streamReplies' => true,
         'ambient' => self::AMBIENT,
         'threadContext' => self::THREAD_CONTEXT,

@@ -133,7 +133,10 @@ final class DiscordChannelTest extends TestCase
                 'enabled' => true,
                 'slach' => ['deploy' => 'value-one'],
                 'access' => ['allowForm' => ['value-two'], 'dmPolicy' => 'pairing'],
-                'accounts' => ['work' => ['guildz' => 'value-three'], 'home' => ['guildz' => 'value-four']],
+                'accounts' => [
+                    'work' => ['guildz' => 'value-three', 'approvalRoster' => ['value-five']],
+                    'home' => ['guildz' => 'value-four', 'approvalRoster' => ['value-six'], 'approvals' => ['approvers' => ['value-seven']]],
+                ],
             ]]),
         );
 
@@ -144,10 +147,10 @@ final class DiscordChannelTest extends TestCase
         }));
         $channel->dispose();
 
-        foreach (['slach', 'access.allowForm', 'accounts.*.guildz'] as $name) {
+        foreach (['slach', 'access.allowForm', 'accounts.*.guildz', 'accounts.*.approvalRoster', 'accounts.*.approvals.approvers'] as $name) {
             self::assertSame(1, \substr_count($lines, '"setting":"' . $name . '"'), $name);
         }
-        self::assertSame(3, \substr_count($lines, 'channels.discord.unknown_setting'));
+        self::assertSame(5, \substr_count($lines, 'channels.discord.unknown_setting'));
         self::assertStringNotContainsString('value-', $lines, 'what it was set to stays out of the log');
     }
 

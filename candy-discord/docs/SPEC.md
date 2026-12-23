@@ -140,7 +140,9 @@ removing a face walks the deployment back.
 
 Accounts are discovered from the store; `accounts.<id>.*` override rows win
 over the shared configuration. The account id rides the conversation key, so
-two accounts on one instance never share a keyspace.
+two accounts on one instance never share a keyspace. The approver roster is one
+for the whole channel: `approvals.approvers` or `approvalRoster` in an account's
+row has no effect and is named at start like a key nothing reads.
 
 A settings key nothing reads, at the top, in a section or in an account's row,
 is named once at start in the log (`channels.discord.unknown_setting`), without

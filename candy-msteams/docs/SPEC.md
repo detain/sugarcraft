@@ -122,7 +122,9 @@ id is ignored the same way, on an empty roster too.
 One face per account under the same platform: conversation keys carry the
 account segment, routing is `<platform>:<account>` with a bare-platform
 fallback for keys whose account lost its face, and `accounts.<id>` config
-rows override everything above per account.
+rows override everything above per account. The approver roster is one for the
+whole channel: `approvals.approvers` or `approvalRoster` in an account's row has
+no effect and is named at start like a key nothing reads.
 
 A settings key nothing reads, at the top, in a section or in an account's row,
 is named once at start in the log (`channels.msteams.unknown_setting`), without

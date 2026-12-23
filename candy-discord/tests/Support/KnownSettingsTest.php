@@ -33,13 +33,32 @@ final class KnownSettingsTest extends TestCase
         }
     }
 
-    /** An account's row overrides what the face is built from, so all of that is known there. */
-    public function testEverythingAFaceIsBuiltFromMayBeSetPerAccount(): void
+    /** An account's row overrides what the face is built from, except who approves. */
+    public function testEverythingAFaceIsBuiltFromButTheApproversMayBeSetPerAccount(): void
     {
         $face = (new \ReflectionMethod(DiscordChannel::class, 'faceConfig'))->invoke(new DiscordChannel(), [], 'default');
 
         self::assertNotSame([], $face);
-        self::assertSame([], KnownSettings::unknownIn(['accounts' => ['work' => $face]]));
+        self::assertSame(
+            ['accounts.*.approvals.approvers', 'accounts.*.approvalRoster'],
+            KnownSettings::unknownIn(['accounts' => ['work' => $face]]),
+        );
         self::assertSame(['accounts.*.slash'], KnownSettings::unknownIn(['accounts' => ['work' => ['slash' => ['deploy' => false]]]]));
+    }
+
+    /** Read per account, it would admit a person to pairing whom no answer to a tool ask is accepted from. */
+    public function testAnAccountCannotChangeWhoApproves(): void
+    {
+        $build = new \ReflectionMethod(DiscordChannel::class, 'faceConfig');
+        $rows = ['work' => ['approvalRoster' => ['guest'], 'approvals' => ['approvers' => ['guest'], 'ttlMinutes' => 5]]];
+        foreach ([['jane'], []] as $approvers) {
+            foreach ([['accounts' => $rows], ['access' => ['accounts' => $rows]]] as $settings) {
+                $face = $build->invoke(new DiscordChannel(), ['approvals' => ['approvers' => $approvers]] + $settings, 'work');
+
+                self::assertSame($approvers, $face['approvalRoster']);
+                self::assertSame($approvers, $face['approvals']['approvers']);
+                self::assertSame(5, $face['approvals']['ttlMinutes'], 'the rest of the row still counts');
+            }
+        }
     }
 }
