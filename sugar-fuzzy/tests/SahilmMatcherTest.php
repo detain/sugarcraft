@@ -339,9 +339,10 @@ final class SahilmMatcherTest extends TestCase
         // lowercase tail of a hump — the inversion of upstream's
         // uppercase-head reward (fuzzy.go:180). Byte-exact witness
         // (live-probed): 'ar' @ 'fooBar' scores 19 with indices [4,5]; the
-        // camel-zero control below (matchScore 1 + firstCharBonus 15 +
-        // 2 x lowerCaseBonus 1 + consecutiveBonus 5 = 9) proves the missing
-        // +10 is exactly the camel grant riding the 'a' at index 4. A
+        // camel-zero control below (2 x matchScore 1 + 2 x lowerCaseBonus 1
+        // + consecutiveBonus 5 = 9; firstCharBonus cannot fire at [4,5])
+        // proves the missing +10 is exactly the camel grant riding the 'a'
+        // at index 4. A
         // future flip of the predicate reddens this pin loudly.
         $result = $this->matcher->match('ar', 'fooBar');
 
