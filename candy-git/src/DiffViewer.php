@@ -22,7 +22,8 @@ use SugarCraft\Diff\Reader\UnifiedScan;
  *
  * S-X06 (2026-12-14): this class's with*() methods hand-carry their constructor inputs
  * (four, so exempt from the mutate() sweep); the ruling and its guard live in
- * candy-code/tests/Support/MutateDriftGuardTest.php. */
+ * candy-code/tests/Support/MutateDriftGuardTest.php.
+ */
 final readonly class DiffViewer
 {
     /**

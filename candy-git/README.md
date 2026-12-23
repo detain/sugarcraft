@@ -523,9 +523,8 @@ what it cannot disarm safely, it detects and discloses:
      git-lfs class of everyday setups without saying anything new. It still
      counts in strict mode.
   4. **Strict mode** — set `CANDY_GIT_STRICT_FILTERS` to `1`, `true`, or
-     `yes` (any case) in the environment, or call `withStrictFilters()`
-     through the API, and every filter-capable command on which the
-     repository defines at least one lane is refused — including the
+     `yes` (any case) in the environment, and every filter-capable command on
+     which the repository defines at least one lane is refused — including the
      identical-value shadow above. Strict refuses repo *definitions*, not
      filters per se: a repo with no filter config whose `.gitattributes`
      still routes paths to your own global git-lfs runs that trusted driver
