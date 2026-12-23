@@ -48,7 +48,11 @@ In the bot's own settings file, `~/.candy-code/config.json`:
 }
 ```
 
-An unknown key, a wrong type or an unknown profile name is an error, and the channel doesn't start.
+An unknown key, a wrong type or an unknown profile name is an error, and the channel doesn't start. The same
+goes for a program that doesn't exist, and for a `--config` file that `authorizer-sql` would refuse. The
+arguments of your own program aren't checked, so try it out with `authorizer-check` first.
+
+The bot can't see a key that is written twice: the last one counts. `authorizer-check` reports it.
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -59,9 +63,11 @@ An unknown key, a wrong type or an unknown profile name is an error, and the cha
 | `cacheSeconds` | `300` | How long a yes is reused, at most a day. Somebody you remove keeps access this long. |
 | `onRefused` | `reply` | `reply` or `silent` |
 | `rooms.modeCeiling` | `default` | The most permissive mode in group chats and channels |
-| `profiles` | none | Named sets of rights |
+| `profiles` | required when enabled | Named sets of rights |
 | `assign` | none | Which grant gives which profile. Grants are compared exactly. |
 | `defaultProfile` | none | The profile of allowed people whose grants match nothing |
+
+When enabled, there must be at least one `assign` entry or a `defaultProfile`.
 
 A no is reused for 60 seconds. An error isn't reused: the next message asks again.
 
@@ -74,7 +80,7 @@ A person gets every profile that one of their grants is assigned to.
 | `tools` | nothing | All of them. Patterns are those of `permissionRules`; MCP tools are `mcp__server__tool`. |
 | `deny` | nothing | All of them, and a deny always wins |
 | `modeCeiling` | `default` | The most permissive of `plan`, `default`, `accept-edits`, `auto`, but in rooms at most `rooms.modeCeiling` |
-| `commands` | `help`, `whoami`, `status`, `stop` | All of them, on top of the defaults |
+| `commands` | `help`, `whoami`, `status`, `stop` | All of them, on top of the defaults. Exact names in lower case without the leading slash, such as `model`, `deploy/staging` or `reviewkit:review`. |
 | `approve` | `none` | The highest of `none`, `own` (requests of their own turns) and `any` |
 | `dmOnly` | `false` | Not combined. The profile doesn't count in rooms. |
 
@@ -84,7 +90,8 @@ anyway. File tools without a path have a similar effect, so give them one: `Read
 
 ## One user, one account
 
-The first time a person is allowed, their chat user id is tied to the account that was found. Later, a user id
+The first time a person is let in, their chat user id is tied to the account that was found. Somebody without any
+profile isn't let in and isn't tied. Later, a user id
 that turns up with another account is refused, and so is an account that turns up with another user id. An
 address that was given to a new employee therefore doesn't bring the old rights along.
 
@@ -94,6 +101,9 @@ After a legitimate change, remove the tie:
 authorizer-check --channel=msteams --forget=<user id>
 ```
 
+The ties are kept in `msteams/account-pins.db` next to the settings file. The bot refuses to start when other
+users can write that file or its directory.
+
 ## Trying it out
 
 ```sh
@@ -102,8 +112,9 @@ authorizer-check --channel=msteams --email=jane@example.com --user-id=<user id>
 
 This runs the configured authorizer the way the bot does and prints the account, the grants, and the rights in
 a direct message and in a room. It warns about tools that make the other limits pointless. It also works while
-`enabled` is `false`, and it changes nothing. It reads `config.json` only, so settings in other files don't
-show. The exit status is 0 for allowed, 1 for refused and 2 if it couldn't be found out.
+`enabled` is `false`, and it never ties or unties anybody. It reads the settings from `config.json` only, so
+settings in other files don't show. The tenant id comes from the bot's `channels.json`; if there is none, give it
+with `--tenant=<id>`, also for `--forget`. The exit status is 0 for allowed, 1 for refused and 2 if it couldn't be found out.
 
 ## Authorizers
 
@@ -111,7 +122,7 @@ show. The exit status is 0 for allowed, 1 for refused and 2 if it couldn't be fo
 |---|---|
 | `command` | `argv`: the program and its arguments; the program needs an absolute path. `timeoutSeconds`: default 5, at most 60. |
 | `http` | `url`: `https`, or `http` on this machine. `tokenFile`: a private file whose content is sent as a bearer token. `timeoutSeconds`. Needs `react/http`. |
-| `static` | `people`: a list of `{"email", "account", "grants"}`, with `userId` and `label` optional. For small teams and tests. |
+| `static` | `people`: a list of entries with `account`, `grants`, and `email` or `userId` or both, which then must both match. `label` is optional. For small teams and tests. |
 
 ### A database: `authorizer-sql`
 
@@ -147,7 +158,8 @@ Then `directory.json` is:
 ```
 
 - Give it a database user that can only read these tables.
-- This file and the password file must belong to the bot's user and have mode `0600`. Links are refused.
+- This file and the password file must belong to the bot's user, and nobody else may read them (mode `0600` or
+  `0400`). Links are refused, and so is a key that is written twice.
 - `:email` is lowercase. If your database compares case-sensitively, write `lower(email) = :email`.
 - Exactly one row must match; two are a no. Don't add `LIMIT 1`, which would hide the second one.
 - The address in the row is compared again, exactly except for upper and lower case, because many databases
@@ -177,8 +189,10 @@ Or, for a no:
 {"version": 1, "allowed": false}
 ```
 
-- Everything else is an error and refuses the person for now: another exit status, other keys, more than
-  64 KiB, or no answer in time.
+- Everything else is an error and refuses the person for now: another exit status, other keys, a key that is
+  there twice, more than 64 KiB, or no answer in time.
+- Build the answer with a JSON encoder, never by joining strings. A display name such as
+  `x"},"account":{"id":"9` would otherwise write a part of your answer.
 - Match on `email`, which is lowercase and plain ASCII, or on `userId`. Never match on `name`; everybody can
   choose their own. `upn` can be `null`.
 - `pinnedAccount` is the account this user was tied to earlier, or `null`. You don't have to check it.

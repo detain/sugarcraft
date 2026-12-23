@@ -38,11 +38,11 @@ final class HttpAuthorizerTest extends TestCase
 
             return match ($request->getUri()->getPath()) {
                 '/yes' => new Response(200, [], self::YES),
-                '/redirect' => new Response(307, ['Location' => '/yes']),
+                '/redirect' => new Response(302, ['Location' => '/yes']),
                 '/long' => new Response(200, [], self::YES . \str_repeat(' ', AuthorizerAnswer::MAX_BYTES)),
                 '/slow' => new Promise(
                     static function (): void {
-                }
+                    }
                 ),
                 default => new Response(500, [], self::YES),
             };
@@ -54,7 +54,7 @@ final class HttpAuthorizerTest extends TestCase
         $this->socket->close();
     }
 
-    private function ask(string $path, float $timeout = 10.0): AuthorizerAnswer|\Throwable
+    private function ask(string $path, float $timeout = 10.0, ?string $tokenFile = null): AuthorizerAnswer|\Throwable
     {
         $url = \str_replace('tcp://', 'http://', (string) $this->socket->getAddress()) . $path;
         $settled = null;
@@ -62,7 +62,7 @@ final class HttpAuthorizerTest extends TestCase
             $settled = $result;
             Loop::stop();
         };
-        (new HttpAuthorizer($url, $timeout, Loop::get()))
+        (new HttpAuthorizer($url, $timeout, Loop::get(), $tokenFile))
             ->authorize(new PersonIdentity('msteams', 't', 'u', 'jane@example.com'), null)
             ->then($keep, $keep);
         $limit = Loop::addTimer(20.0, static fn () => Loop::stop());
@@ -82,6 +82,22 @@ final class HttpAuthorizerTest extends TestCase
         self::assertSame(['role:staff'], $answer->grants);
         self::assertSame('POST', $this->requests[0]->getMethod());
         self::assertSame('jane@example.com', \json_decode((string) $this->requests[0]->getBody(), true)['email']);
+    }
+
+    public function testSendsTheTokenAndDoesNotTakeItToAnotherAddress(): void
+    {
+        $file = (string) \tempnam(\sys_get_temp_dir(), 'token');
+        try {
+            \file_put_contents($file, "hunter2\n");
+            self::assertInstanceOf(AuthorizerAnswer::class, $this->ask('/yes', 10.0, $file));
+            self::assertInstanceOf(AuthorizerException::class, $this->ask('/redirect', 10.0, $file));
+        } finally {
+            \unlink($file);
+        }
+
+        self::assertCount(2, $this->requests);
+        self::assertSame('Bearer hunter2', $this->requests[0]->getHeaderLine('Authorization'));
+        self::assertSame('/redirect', $this->requests[1]->getUri()->getPath());
     }
 
     public function testDoesNotFollowARedirect(): void
