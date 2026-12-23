@@ -155,8 +155,12 @@ final class AccountPinsTest extends TestCase
         \clearstatcache();
         self::assertSame(0600, \fileperms($this->path) & 0777, 'one that others could only read is closed to them');
 
-        \chmod(\dirname($this->path), 0777);
-        $this->assertRefused('changed by other users');
+        foreach ([0777, 0770, 0720, 0702] as $mode) {
+            \chmod(\dirname($this->path), $mode);
+            $this->assertRefused('changed by other users');
+        }
+        \chmod(\dirname($this->path), 0750);
+        AccountPins::open($this->path);
     }
 
     public function testASymlinkIsRefused(): void

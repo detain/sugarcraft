@@ -17,9 +17,9 @@ use SugarCraft\Plugins\Trust\PrivateBytes;
  * refused until an operator removes the pin.
  *
  * The bot and the check tool may have the file open at the same time. It is a
- * plain SQLite file without a write-ahead log, so there are no side files whose
- * mode has to be looked after, and two processes that create it at once wait for
- * each other.
+ * plain SQLite file without a write-ahead log. The only side file is the journal,
+ * which exists during a write and gets the mode of the file itself. Two processes
+ * that create the file at once wait for each other.
  */
 final class AccountPins
 {
@@ -184,7 +184,7 @@ final class AccountPins
      */
     private static function refuseUnsafe(string $path): void
     {
-        \clearstatcache(true, $path);
+        \clearstatcache();
         if (\is_link($path)) {
             throw new \RuntimeException('the account pins are a symbolic link');
         }
@@ -195,6 +195,10 @@ final class AccountPins
             if (FileMode::enforced() && ((int) @\fileperms($path) & 0o022) !== 0) {
                 throw new \RuntimeException('the account pins can be changed by other users');
             }
+        }
+        // Whoever can write the directory can remove the file, and every pin with it.
+        if (FileMode::enforced() && ((int) @\fileperms(\dirname($path)) & 0o022) !== 0) {
+            throw new \RuntimeException('the directory of the account pins can be changed by other users; set its mode to 0700');
         }
         if (PrivateBytes::refusal($path, PrivateFile::processUid()) !== null) {
             throw new \RuntimeException('the account pins, or their directory, belong to or can be changed by other users');
