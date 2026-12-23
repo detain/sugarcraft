@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Host\SessionHost;
 
+use SugarCraft\Code\Host\ChatApproval;
+use SugarCraft\Code\Host\ChatReply;
 use SugarCraft\Code\Host\CompactionService;
 use SugarCraft\Code\Host\QueuedSubmission;
 use SugarCraft\Code\Host\SessionEvent;
@@ -174,19 +176,19 @@ trait SessionAdmission
             case TurnController::ROUTE_WORKFLOW_CONTROL:
                 // `/workflow pause|status|view` inside the run they control (audit
                 // WF-4): run, and leave the run holding the session.
-                return $this->command($text) ?? TurnTicket::refused($turns->hostCommandNotice($text));
+                return $this->command($text, $options->approval) ?? TurnTicket::refused($turns->hostCommandNotice($text));
 
             case TurnController::ROUTE_SIDE_QUESTION:
                 // `/btw` (roadmap 5.14b): answered beside the running turn,
                 // never queued behind it and never in the model's history.
             case TurnController::ROUTE_RUN_COMMAND:
                 // A view-only built-in (MidTurnPolicy::Run) the same way.
-                return $this->command($text) ?? TurnTicket::refused($turns->hostCommandNotice($text));
+                return $this->command($text, $options->approval) ?? TurnTicket::refused($turns->hostCommandNotice($text));
 
             case TurnController::ROUTE_QUEUE_COMMAND:
                 // `/compact`, `/model`, a command file (a prompt): held like a
                 // follow-up and run by the settle's release, at idle.
-                $queueId = $this->admitToQueue(QueuedSubmission::new($text)->withSendKey($options->idempotencyKey));
+                $queueId = $this->admitToQueue(QueuedSubmission::of($text, $options));
 
                 return TurnTicket::queued(\count($this->queue), $queueId);
 
@@ -203,11 +205,7 @@ trait SessionAdmission
                 // cancel the work in flight.
                 // no break
             case TurnController::ROUTE_STEER:
-                $entry = QueuedSubmission::new($text)
-                    ->withAttachments($options->attachments)
-                    ->withResolveMentions($options->resolveMentions)
-                    ->withNotice($options->notice)
-                    ->withSendKey($options->idempotencyKey);
+                $entry = QueuedSubmission::of($text, $options);
                 $turn = $this->turn;
                 // A workflow run that holds the session reads none: it is a follow-up.
                 $steerId = $this->workspace->backend instanceof InteractiveTurn && !$this->workflowTurn
@@ -228,11 +226,7 @@ trait SessionAdmission
                 return TurnTicket::steered($this->turnId(), $steerId, \count($this->queue), $queueId);
 
             default:
-                $queueId = $this->admitToQueue(QueuedSubmission::new($text)
-                    ->withAttachments($options->attachments)
-                    ->withResolveMentions($options->resolveMentions)
-                    ->withNotice($options->notice)
-                    ->withSendKey($options->idempotencyKey));
+                $queueId = $this->admitToQueue(QueuedSubmission::of($text, $options));
 
                 return TurnTicket::queued(\count($this->queue), $queueId);
         }
@@ -247,7 +241,7 @@ trait SessionAdmission
         // TUI runs it. It calls no model, so it needs no backend.
         $bang = BangShell::commandOf($text);
         if ($bang !== null) {
-            return $this->runBang($bang);
+            return $this->runBang($bang, $options);
         }
 
         // FILE-BASED COMMANDS FIRST, ahead of the built-ins: a project
@@ -269,7 +263,7 @@ trait SessionAdmission
                 $this->workspace->trustedBundleCommands,
                 $this->workspace->mcpPromptShell,
             )) {
-                return $this->parkExpansion($text, $command);
+                return $this->parkExpansion($text, $command, $options);
             }
 
             // C-MCP-2.a: the fetched-body leg Chat's expandCustomCommand runs,
@@ -280,20 +274,21 @@ trait SessionAdmission
             if (McpPromptCommands::isMcpPrompt($spec)) {
                 $materialized = McpPromptCommands::materialize($spec, $arguments, $this->mcpProvider);
                 if ($materialized === null) {
-                    return $this->admitExpanded($text, '');
+                    return $this->admitExpanded($text, '', $options);
                 }
                 $spec = $materialized;
             }
 
             return $this->admitExpanded(
                 $text,
-                $turns->expandCustomCommand($spec, $arguments, $this->directive($spec)),
+                $turns->expandCustomCommand($spec, $arguments, $this->directive($spec, $this->chatJudge($options->approval, $options->modeCeiling))),
+                $options,
                 $spec,
             );
         }
 
         // A built-in runs through its `Host\Commands` body, as in the TUI.
-        $ran = $this->command($text);
+        $ran = $this->command($text, $options->approval);
         if ($ran !== null) {
             return $ran;
         }
@@ -328,7 +323,7 @@ trait SessionAdmission
             $text = $skilled;
         }
 
-        return $this->admitPrompt($text, $options->resolveMentions, $draft, attachments: $options->attachments, modeCeiling: $options->modeCeiling, notice: $options->notice);
+        return $this->admitPrompt($text, $options->resolveMentions, $draft, attachments: $options->attachments, modeCeiling: $options->modeCeiling, notice: $options->notice, approval: $options->approval);
     }
 
     /**
@@ -346,9 +341,10 @@ trait SessionAdmission
      * and a `model:` command pins exactly this one turn through
      * {@see TurnController::commandTurnModel()} — the pin is threaded to
      * {@see dispatch()}'s backend, never stored on the session, so the next
-     * turn answers on the session's model by construction.
+     * turn answers on the session's model by construction. $options are the
+     * submission's own: the turn keeps its mode ceiling and whose text it is.
      */
-    private function admitExpanded(string $typed, ?string $expanded, ?CommandSpec $spec = null): TurnTicket
+    private function admitExpanded(string $typed, ?string $expanded, SubmitOptions $options, ?CommandSpec $spec = null): TurnTicket
     {
         $expanded = trim((string) $expanded);
         if ($expanded === '') {
@@ -370,8 +366,10 @@ trait SessionAdmission
             $expanded,
             false,
             $typed,
+            modeCeiling: $options->modeCeiling,
             oneTurnModel: $oneTurnModel,
             commandModelNotice: $commandModelNotice,
+            approval: $options->approval,
         );
     }
 
@@ -382,20 +380,22 @@ trait SessionAdmission
      *
      * @param array{0: CommandSpec, 1: string} $command
      */
-    private function parkExpansion(string $text, array $command): TurnTicket
+    private function parkExpansion(string $text, array $command, SubmitOptions $options): TurnTicket
     {
         [$spec, $arguments] = $command;
         $turns = $this->turns();
         $root = $this->root();
         $trusted = $this->workspace->projectCommandsTrusted;
         $gate = $this->workspace->permissionGate;
+        $judge = $this->chatJudge($options->approval, $options->modeCeiling);
+        $shellAs = $judge === null ? null : $this->shellTool();
         $provider = $this->mcpProvider;
         // The forked child expands with the SAME user-tier opt-in
         // lists the parent's fork decision consulted; thread them through the
         // closure's capture, not the (empty) defaults.
         $bundles = $this->workspace->trustedBundleCommands;
         $mcpShell = $this->workspace->mcpPromptShell;
-        $run = static function () use ($turns, $spec, $arguments, $root, $trusted, $gate, $provider, $bundles, $mcpShell): array {
+        $run = static function () use ($turns, $spec, $arguments, $root, $trusted, $gate, $provider, $bundles, $mcpShell, $judge, $shellAs): array {
             $gated = [];
             // C-MCP-2.a: for an MCP prompt row the network fetch IS the
             // reason this turn is parked (the posture always forks one), so
@@ -417,7 +417,7 @@ trait SessionAdmission
                 $arguments,
                 $turns->commandDirective($spec, $root, $trusted, $gate, static function (string $command) use (&$gated): void {
                     $gated[] = $command;
-                }, $bundles, $mcpShell),
+                }, $bundles, $mcpShell, $judge, $shellAs),
             );
 
             return [$expanded, $gated];
@@ -431,7 +431,7 @@ trait SessionAdmission
             },
             static fn (string $file): array => TurnController::customCommandExpansionFromPayload(TurnController::takePayload($file)),
             $run,
-            function (array $result) use ($text, $command): void {
+            function (array $result) use ($text, $command, $options): void {
                 [$expanded, $gated] = $result;
                 // The child's gate evaluations, replayed against this session's
                 // own gate, so Auto mode's circuit breaker counts what a
@@ -452,11 +452,14 @@ trait SessionAdmission
                 // refusal) keeps its existing silence; this leg is only the
                 // empty-string one admitExpanded refuses.
                 if (trim($expanded) === '') {
-                    $this->appendMessageRow(Message::notice($this->turns()->emptyCustomCommandNotice($text)));
+                    $this->appendMessageRow(
+                        Message::notice($this->turns()->emptyCustomCommandNotice($text)),
+                        ChatReply::Refused->facts($options->approval),
+                    );
 
                     return;
                 }
-                $this->admitExpanded($text, $expanded, $command[0]);
+                $this->noteLateRefusal($this->admitExpanded($text, $expanded, $options, $command[0]), $options->approval);
             },
         );
 
@@ -482,6 +485,8 @@ trait SessionAdmission
      *     the requested model could not be served and the turn rides the
      *     session's model instead; a notice row, never an override
      * @param bool $notice the harness wrote $text ({@see SubmitOptions})
+     * @param ?ChatApproval $approval set for a chat's text ({@see SubmitOptions});
+     *     threaded like $modeCeiling
      */
     private function admitPrompt(
         string $text,
@@ -493,6 +498,7 @@ trait SessionAdmission
         ?string $oneTurnModel = null,
         ?string $commandModelNotice = null,
         bool $notice = false,
+        ?ChatApproval $approval = null,
     ): TurnTicket {
         $turns = $this->turns();
         $ledger = $this->ledger();
@@ -615,7 +621,7 @@ trait SessionAdmission
         $notes = [];
         if ($hooks !== null) {
             if ($verdicts === null) {
-                $verdicts = $this->fireTurnHooks($text, $resolveMentions, $draft, $attachments, $modeCeiling, $oneTurnModel, $commandModelNotice, $notice);
+                $verdicts = $this->fireTurnHooks($text, $resolveMentions, $draft, $attachments, $modeCeiling, $oneTurnModel, $commandModelNotice, $notice, $approval);
                 if ($verdicts === null) {
                     return TurnTicket::pending();
                 }
@@ -629,7 +635,7 @@ trait SessionAdmission
             $notes = $turns->turnHookNotes($prompt, $session);
         }
 
-        return $this->dispatch($text, $resolveMentions, $draft, $baseHistory, $reports, $notes, $refilled, $attachments, $modeCeiling, $oneTurnModel, $commandModelNotice, $notice);
+        return $this->dispatch($text, $resolveMentions, $draft, $baseHistory, $reports, $notes, $refilled, $attachments, $modeCeiling, $oneTurnModel, $commandModelNotice, $notice, $approval);
     }
 
     /**
@@ -644,7 +650,7 @@ trait SessionAdmission
      *
      * @return array{0: HookResult, 1: ?HookResult}|null
      */
-    private function fireTurnHooks(string $text, bool $resolveMentions, string $draft, array $attachments = [], ?PermissionMode $modeCeiling = null, ?string $oneTurnModel = null, ?string $commandModelNotice = null, bool $notice = false): ?array
+    private function fireTurnHooks(string $text, bool $resolveMentions, string $draft, array $attachments = [], ?PermissionMode $modeCeiling = null, ?string $oneTurnModel = null, ?string $commandModelNotice = null, bool $notice = false, ?ChatApproval $approval = null): ?array
     {
         $hooks = $this->workspace->hooks ?? throw new \LogicException('fireTurnHooks() needs a hook manager');
         $turns = $this->turns();
@@ -669,8 +675,9 @@ trait SessionAdmission
             },
             static fn (string $file): array => TurnController::turnHookResultsFromPayload(TurnController::takePayload($file)),
             $run,
-            function (array $verdicts) use ($text, $resolveMentions, $draft, $attachments, $modeCeiling, $oneTurnModel, $commandModelNotice, $notice): void {
-                $this->admitPrompt($text, $resolveMentions, $draft, $verdicts, $attachments, $modeCeiling, $oneTurnModel, $commandModelNotice, $notice);
+            function (array $verdicts) use ($text, $resolveMentions, $draft, $attachments, $modeCeiling, $oneTurnModel, $commandModelNotice, $notice, $approval): void {
+                $ticket = $this->admitPrompt($text, $resolveMentions, $draft, $verdicts, $attachments, $modeCeiling, $oneTurnModel, $commandModelNotice, $notice, $approval);
+                $this->noteLateRefusal($ticket, $approval);
             },
         );
 

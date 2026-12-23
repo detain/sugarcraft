@@ -819,12 +819,12 @@ final class SessionHostCommandsTest extends TestCase
 
         self::assertCount(4, $sites, 'both arms of the async and the occupying failure paths, all flagged');
         foreach ($sites as $line) {
-            self::assertStringContainsString(', true)', $line, trim($line) . ' lands a refusal without the error flag');
+            self::assertMatchesRegularExpression('/\]\), true[,)]/', $line, trim($line) . ' lands a refusal without the error flag');
         }
 
         $text = implode("\n", $lines);
         self::assertSame(1, substr_count($text, '->withUiOnly()->withError($error)'), 'the row builder is the flag single point');
-        self::assertStringContainsString('private function appendCommandRow(string $text, bool $error = false): void', $text, 'the flag stays opt-in for the success arms');
+        self::assertStringContainsString('private function appendCommandRow(string $text, bool $error = false, array $facts = []): void', $text, 'the flag stays opt-in for the success arms');
         self::assertStringContainsString('$land = function (string|Message $report, bool $error = false)', $text, 'and the occupying path forwards its verdict through the landing closure');
     }
 

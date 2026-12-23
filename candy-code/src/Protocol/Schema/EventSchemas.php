@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Protocol\Schema;
 
 use SugarCraft\Code\Host\BackgroundEvents;
+use SugarCraft\Code\Host\ChatReply;
 use SugarCraft\Code\Host\Runs\HostRuns;
 use SugarCraft\Code\Host\SessionEvent as E;
 use SugarCraft\Code\Host\TranscriptProjector;
@@ -93,6 +94,7 @@ final class EventSchemas
                 'error' => Schema::boolean()->describe('True when the row reports a failure. Absent means false.'),
                 'checkpoint' => Schema::boolean()->describe('True on a prompt `/rewind --to <messageId>` can go back to. Absent means false.'),
                 'createdSessionId' => Schema::ref(D::SESSION_ID)->nullable()->describe('On the row that reports a finished `/handoff`: the session it opened, null when it opened none.'),
+                ChatReply::FIELD => Schema::enum(\array_column(ChatReply::cases(), 'value'))->describe('Only on a row that answers text or a command a chat plugin of this server sent, and that its call did not answer: `shell_output` is how a `!` line ended, `command_output` what a host command answered later, `refused` why the host did not do something it had already taken.'),
             ], ['messageId', 'role', 'content']),
             E::SESSION_STATUS => Schema::object([
                 'status' => Schema::enum(['idle', 'busy', 'waiting_permission']),

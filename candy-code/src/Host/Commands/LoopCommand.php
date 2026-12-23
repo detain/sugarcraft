@@ -72,6 +72,7 @@ final class LoopCommand implements HostCommand
                 nextDue: time() + $seconds,
                 persisted: false,
                 sessionId: $context->sessionId,
+                createdBy: $context->fromChat ? Schedule::CREATED_IN_CHAT : null,
             );
             $registry->add($schedule);
         } catch (\InvalidArgumentException $e) {

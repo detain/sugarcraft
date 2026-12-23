@@ -1804,6 +1804,48 @@ and `resume` run in the server's process. The `claude-code` and `codex`
 providers run tools of their own, which the limits do not reach, so a limited
 session does not start a turn on them.
 
+## Text from a chat
+
+A person in a Discord or Teams chat types into a session that is not theirs, so
+a shortcut in their text gets no more than the model would get for them. Each
+one is judged as the tool call it stands for, by the session's channel limits,
+rules, mode and guard hooks (`src/Host/ChatTextJudge.php`):
+
+| Text | Judged as |
+|---|---|
+| `!command`, and a shell line in a command file | `Bash(command)` |
+| `@path` | `Read(path)`; a path outside the project is refused |
+| `@diff`, `@pr:12` | `Bash(git diff)`, `Bash(gh pr diff 12)` |
+| `@https://…` | `WebFetch(…)` |
+| `@mcp:server:…` | `mcp__server__read_resource` |
+| `@session:…` | `Recall`, and only for a named approver: the mention reads any conversation, the tool its own |
+| `$skill`, `/skill` | `Skill(name)` |
+
+What is allowed runs, in the `bashSandbox` jail if there is one. What is refused
+does not run, and the chat is told so; a refused mention or skill attaches
+nothing. What the session would ask about runs for a sender who may answer it:
+anybody when no approver is named, else a named approver. For everybody else it
+is refused, with the advice to ask for it in words, so that the model makes the
+call and an approver gets the question. A session without a gate asks about
+everything, and so does `auto` mode where only its reviewer could tell. Judging
+does not count as a block in `auto` mode. A `PreToolUse` hook of your own that
+would see the call is a program that may not run for a question, so such a
+shortcut is refused too.
+
+Text that waits in the queue, and a `/loop` made in a chat, is judged when it
+runs, by what its sender could answer when it was sent; a loop has nobody to
+answer.
+
+Host commands are sorted in `src/Host/ChatCommandPolicy.php`. One that shows
+something or changes only the conversation is free. One that changes permissions
+or saves settings (`/permissions mode`, `/model name`, `/mcp login`,
+`/schedules add`) needs a named approver. One that does what the model needs a
+tool for (`/commit`, `/export`, `/undo`, `/bg`, `/workflow run`) is judged as
+that tool.
+
+Text you type in the terminal or in the web page is yours and is not judged this
+way.
+
 ## Sandbox
 
 The gate decides *whether* a `Bash` call runs; it cannot bound what the shell

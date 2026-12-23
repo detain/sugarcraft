@@ -793,6 +793,34 @@ the model context on EVERY later turn until the planned document-resend fix,
 so it stays billable for the session; a repository file is better mentioned as
 `@path` (page-capped), and documents larger than the wire budget keep that route.
 
+Text that a chat plugin of this server sends for a person in a chat is held to
+the session's permissions, also where it does not reach the model. Only such a
+plugin can say what that person may answer: the optional `approval` of
+`session.send` and `command.exec` is `none` (also when it is missing), `open`
+(no approver is named, so anybody in the chat may answer one question) or
+`named` (the person is on the approver list). From every other client the field
+changes nothing, and text from the terminal and the web page is not judged. Each
+shortcut is judged as the tool call it stands for
+([PERMISSIONS.md](PERMISSIONS.md#text-from-a-chat)). When the text comes in and
+nothing runs, a refused `!` line is refused `-32009` `refused`, and a refused
+host command `command_refused`.
+
+What the sender could not learn from the answer to the call comes as a
+`message.created` with the field `chatReply`, so the plugin can show it in the
+chat:
+
+- `shell_output`: how a `!` line ended, also when it failed, timed out or was
+  cancelled; the row that says it runs has no `chatReply`;
+- `command_output`: what a host command answered, when it was queued first, when
+  it answers later than its call, or when it was typed as text to
+  `session.send`, which only says `handled`;
+- `refused`: the host did not do something it had already taken: a `!` line or a
+  command that waited in the queue, or a mention or skill of a prompt that went
+  out without it.
+
+A row that answers text of the terminal, the web page or any other wire client
+never has the field.
+
 `session.cancel` stops the running turn: `mode: "hard"` (the default) at once,
 the way Esc Esc does; `mode: "soft"` at the next step boundary, letting the
 tool in flight finish, and of a workflow run that holds the session before its

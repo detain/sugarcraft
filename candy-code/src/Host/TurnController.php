@@ -666,6 +666,12 @@ final class TurnController
      * `` !`cd /tmp && …` `` moved the process must not move the boundary its
      * later `@path` forms are checked against.
      *
+     * With $judge the command came from a chat: its sender stands behind what
+     * the file does, so a shell form runs only where {@see ChatTextJudge} lets
+     * the sender run that line, in the jail of $shellAs, and an include only
+     * where it lets them read the file. $gate is then not asked, because the
+     * judge already answers for it and moves none of its counters.
+     *
      * @param (\Closure(string): void)|null $onGateEvaluated see {@see refuseCommandShell()}
      * @param list<string> $trustedBundleCommands user-tier opt-in, forwarded
      * @param list<string> $mcpPromptShell user-tier opt-in, forwarded
@@ -678,17 +684,35 @@ final class TurnController
         ?\Closure $onGateEvaluated = null,
         array $trustedBundleCommands = [],
         array $mcpPromptShell = [],
+        ?ChatTextJudge $judge = null,
+        ?\SugarCraft\Code\Tools\BuiltIn\Bash $shellAs = null,
     ): \Closure {
         $controller = $this;
 
-        return static function (string $kind, string $payload, float $secondsRemaining) use ($controller, $spec, $root, $projectCommandsTrusted, $gate, $onGateEvaluated, $trustedBundleCommands, $mcpPromptShell): string {
+        return static function (string $kind, string $payload, float $secondsRemaining) use ($controller, $spec, $root, $projectCommandsTrusted, $gate, $onGateEvaluated, $trustedBundleCommands, $mcpPromptShell, $judge, $shellAs): string {
             if ($kind === 'include') {
+                $refused = $judge?->file($payload);
+                if ($refused !== null) {
+                    return '[' . Lang::t('host.chat.mention_refused', ['mention' => '@' . CommandSpec::abbreviateForm($payload), 'reason' => $refused]) . ']';
+                }
+
                 return $spec->includeFile($payload, $root);
             }
 
-            $refusal = $controller->refuseCommandShell($spec, $payload, $projectCommandsTrusted, $gate, $onGateEvaluated, $trustedBundleCommands, $mcpPromptShell);
+            $refusal = $controller->refuseCommandShell($spec, $payload, $projectCommandsTrusted, $judge === null ? $gate : null, $onGateEvaluated, $trustedBundleCommands, $mcpPromptShell);
             if ($refusal !== null) {
                 return $refusal;
+            }
+            $refused = $judge?->shell($payload);
+            if ($refused !== null) {
+                return '[' . $controller->bangRefusedNotice($payload, $refused) . ']';
+            }
+            if ($shellAs?->sandbox() !== null) {
+                if ($secondsRemaining <= 0.0) {
+                    return $spec->runShellSubstitution($payload, $root, 0.0);
+                }
+
+                return rtrim(\SugarCraft\Code\Commands\BangShell::run($payload, $root, null, $shellAs, $secondsRemaining)['output'], "\n");
             }
 
             return $spec->runShellSubstitution($payload, $root, $secondsRemaining);
@@ -1285,9 +1309,13 @@ final class TurnController
      * $notice says the harness wrote the text, so no reader takes the row for
      * something the user asked.
      *
+     * $judge is there when the text came from a chat: a mention or skill it
+     * refuses attaches nothing, and a notice says why. Those notices are also
+     * the third element of the answer, for a host that has to tell the sender.
+     *
      * @param list<\SugarCraft\Code\Attachment> $extraAttachments
      *
-     * @return array{0: Message, 1: list<Message>}
+     * @return array{0: Message, 1: list<Message>, 2: list<Message>}
      */
     public function userTurnMessage(
         string $text,
@@ -1300,6 +1328,7 @@ final class TurnController
         array $extraAttachments = [],
         ?\Closure $agentRoster = null,
         bool $notice = false,
+        ?ChatTextJudge $judge = null,
     ): array {
         // Recorded here, at the one door every submission takes, so no later
         // reader has to guess from the text who wrote the row. Text whose
@@ -1317,16 +1346,25 @@ final class TurnController
             };
         }
         if (!$resolveMentions) {
-            return [$message, []];
+            return [$message, [], []];
         }
 
+        /** @var \ArrayObject<int, string> $refused */
+        $refused = new \ArrayObject();
+        $refuses = $judge === null ? null : static function (string $mention, ?string $reason) use ($refused): ?string {
+            if ($reason === null) {
+                return null;
+            }
+
+            return $refused[] = Lang::t('host.chat.mention_refused', ['mention' => $mention, 'reason' => $reason]);
+        };
         $skilled = $skills !== null && str_contains($text, '$')
-            ? \SugarCraft\Code\Skills\SkillMentions::new($skills)->resolve($text)
+            ? \SugarCraft\Code\Skills\SkillMentions::new($skills)->resolve($text, $refuses === null ? null : static fn (string $name): ?string => $refuses('$' . $name, $judge?->skill($name)))
             : ['attachments' => [], 'notices' => []];
         $resolved = ['attachments' => [], 'notices' => []];
         $context = ['attachments' => [], 'notices' => []];
         if (str_contains($text, '@')) {
-            $resolved = FileMentions::resolve($text, $root);
+            $resolved = FileMentions::resolve($text, $root, $refuses === null ? null : static fn (string $path, string $mention): ?string => $refuses($mention, $judge?->file($path)));
             $context = ContextMentions::new($root)
                 ->withSessionStore(static fn () => $store)
                 ->withUrlPolicy(static fn (string $url): ?string => $gate?->ruleDecision(
@@ -1343,6 +1381,7 @@ final class TurnController
                     return $client->readResource($server, $uri);
                 })
                 ->withAgentRoster($agentRoster)
+                ->withJudge($refuses === null ? null : static fn (string $keyword): ?string => $refuses('@' . CommandSpec::abbreviateForm($keyword), $judge?->keyword($keyword)))
                 ->resolve($text);
         }
         foreach ([...$skilled['attachments'], ...$resolved['attachments'], ...$context['attachments']] as $attachment) {
@@ -1353,10 +1392,15 @@ final class TurnController
             };
         }
 
-        return [$message, array_map(
+        $notices = array_map(
             static fn (string $notice): Message => Message::notice($notice),
             [...$skilled['notices'], ...$resolved['notices'], ...$context['notices']],
-        )];
+        );
+
+        return [$message, $notices, array_values(array_filter(
+            $notices,
+            static fn (Message $notice): bool => \in_array($notice->content, $refused->getArrayCopy(), true),
+        ))];
     }
 
     // ── the inline 85% / 95% tier ──────────────────────────────────────

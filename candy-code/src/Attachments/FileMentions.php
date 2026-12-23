@@ -137,9 +137,16 @@ final class FileMentions
     /**
      * Every mention in $text, resolved and read.
      *
+     * $judge answers the notice for a path that may not be read, or null; it
+     * is given the path and the mention as a notice quotes it, and asked before
+     * anything about the file is told, so that a refusal does not say whether
+     * the file exists.
+     *
+     * @param (\Closure(string, string): ?string)|null $judge
+     *
      * @return array{attachments: list<Attachment>, notices: list<string>}
      */
-    public static function resolve(string $text, string $root): array
+    public static function resolve(string $text, string $root, ?\Closure $judge = null): array
     {
         $attachments = [];
         $notices = [];
@@ -162,6 +169,18 @@ final class FileMentions
             }
 
             $path = self::locate($written, $root, $quoted);
+
+            if ($judge !== null && ($path !== null || self::looksLikeAPath($written))) {
+                // As written too, for a rule that names the short form; `~` means nothing to a rule.
+                $mention = '@' . self::shown($path['written'] ?? $written);
+                $refused = $judge($path['absolute'] ?? $written, $mention)
+                    ?? ($path === null || str_starts_with($path['written'], '~') ? null : $judge($path['written'], $mention));
+                if ($refused !== null) {
+                    $notices[] = $refused;
+
+                    continue;
+                }
+            }
 
             if ($path === null) {
                 if (self::looksLikeAPath($written)) {

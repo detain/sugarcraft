@@ -100,6 +100,8 @@ final class CommandContext
         public readonly ?Backend $runBackend = null,
         /** @var (\Closure(PermissionAsked|PermissionResolved): void)|null where a run that holds the turn puts its permission questions; null when nobody can answer */
         public readonly ?\Closure $onQuestion = null,
+        /** Whether somebody typed the command in a chat ({@see \SugarCraft\Code\Host\ChatApproval}), so that text it keeps for later stays a chat's. */
+        public readonly bool $fromChat = false,
     ) {
     }
 
@@ -138,6 +140,7 @@ final class CommandContext
         ?PolicyPathGrants $policyGrants = null,
         ?Backend $runBackend = null,
         ?\Closure $onQuestion = null,
+        bool $fromChat = false,
     ): self {
         return new self(
             history: array_values($history),
@@ -171,6 +174,7 @@ final class CommandContext
             policyGrants: $policyGrants,
             runBackend: $runBackend ?? $backend,
             onQuestion: $onQuestion,
+            fromChat: $fromChat,
         );
     }
 

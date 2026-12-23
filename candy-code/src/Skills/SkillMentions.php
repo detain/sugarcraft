@@ -196,11 +196,14 @@ final class SkillMentions
 
     /**
      * Every skill `$`-mentioned in $text, snapshotted, plus one notice per
-     * mention that names a skill but could not be attached.
+     * mention that names a skill but could not be attached. $judge answers
+     * the notice for a skill that may not be used, or null.
+     *
+     * @param (\Closure(string): ?string)|null $judge
      *
      * @return array{attachments: list<Attachment>, notices: list<string>}
      */
-    public function resolve(string $text): array
+    public function resolve(string $text, ?\Closure $judge = null): array
     {
         $attachments = [];
         $notices = [];
@@ -217,6 +220,13 @@ final class SkillMentions
                 if ($reason !== null) {
                     $notices[] = sprintf('$%s was not attached: %s.', $name, $reason);
                 }
+
+                continue;
+            }
+
+            $refused = $judge === null ? null : $judge($name);
+            if ($refused !== null) {
+                $notices[] = $refused;
 
                 continue;
             }

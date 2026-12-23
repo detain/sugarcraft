@@ -826,6 +826,8 @@ export interface Methods {
       sessionId: SessionId
       name: string
       args?: string
+      /** What the person who wrote the text in a chat may answer: `none` no approval, `open` one question when no approver is named, `named` every question and changes of permissions and settings. Read only from a plugin that runs in the server, where it is `none` when absent; from every other client it changes nothing. */
+      approval?: "none" | "open" | "named"
       /** A retry with the same key gets the original answer (5 min). */
       idempotencyKey?: string
     }
@@ -1823,6 +1825,8 @@ export interface Methods {
       delivery?: "queue" | "steer" | "interrupt"
       /** True when the client's harness wrote the text (a background result, a goal follow-up): it is recorded as a notice, not as the user's words, and its `@` mentions attach nothing. */
       notice?: boolean
+      /** What the person who wrote the text in a chat may answer: `none` no approval, `open` one question when no approver is named, `named` every question and changes of permissions and settings. Read only from a plugin that runs in the server, where it is `none` when absent; from every other client it changes nothing. */
+      approval?: "none" | "open" | "named"
       images?: ({
         name?: string
         mime: "image/png" | "image/jpeg" | "image/gif" | "image/webp"
@@ -2740,6 +2744,8 @@ export interface Events {
     checkpoint?: boolean
     /** On the row that reports a finished `/handoff`: the session it opened, null when it opened none. */
     createdSessionId?: SessionId | null
+    /** Only on a row that answers text or a command a chat plugin of this server sent, and that its call did not answer: `shell_output` is how a `!` line ended, `command_output` what a host command answered later, `refused` why the host did not do something it had already taken. */
+    chatReply?: "shell_output" | "command_output" | "refused"
   }
   /** A question was put for a client to answer: permission.requested with its sessionId, for every client, following the session or not — and a background session's relayed question, named by its background id and answered the same way. A third shape joins the arm: a project-trust prompt (kind "trust") discovered by a context.sources measurement, answered by `context.trust` and not by `permission.respond`. */
   "permission.asked": {

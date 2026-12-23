@@ -1537,6 +1537,31 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
         return $this->mutate(['subAgentGrant' => $grant]);
     }
 
+    /**
+     * What this engine's whole chain would answer to $call, without making it
+     * or moving anything a real call is judged by ({@see CallForecast}).
+     */
+    public function foresee(\SugarCraft\Code\ToolCall $call, string $root): CallForecast
+    {
+        $hooks = $this->hookManager;
+        if ($hooks === null && !$this->hooksDisabled) {
+            // The guards a turn of this engine gets ({@see resolveHookManager()}).
+            $hooks = new HookManager(new HookRegistry());
+            $hooks->registerBuiltIns();
+        }
+
+        return CallForecast::of(
+            $call,
+            $root,
+            array_map(static fn (\SugarCraft\Code\Tools\Tool $tool): string => $tool->name(), $this->tools),
+            $this->permissionGate,
+            $hooks,
+            $this->agentGrant(),
+            $this->policyGrants,
+            $this->sessionId ?? '',
+        );
+    }
+
     /** What this engine's own calls are held to: the delegated run's lists, or else the primary agent's. */
     public function agentGrant(): ?\SugarCraft\Code\Hooks\BuiltIn\SubAgentGrantHook
     {

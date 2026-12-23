@@ -8,6 +8,7 @@ use SugarCraft\Code\Agents\Live\AgentMessage;
 use SugarCraft\Code\Commands\Specs\WebAction;
 use SugarCraft\Code\Context\InstructionFileLoader;
 use SugarCraft\Code\Hooks\BuiltIn\AuditLogReader;
+use SugarCraft\Code\Host\ChatApproval;
 use SugarCraft\Code\Host\Runs\HostRuns;
 use SugarCraft\Code\Host\SessionRuns;
 use SugarCraft\Code\Host\SessionSnapshot;
@@ -359,6 +360,7 @@ final class MethodSchemas
                     'text' => Schema::string(ServerConfig::MAX_CLIENT_MESSAGE_BYTES),
                     'delivery' => Schema::enum(['queue', 'steer', 'interrupt']),
                     'notice' => Schema::boolean()->describe('True when the client\'s harness wrote the text (a background result, a goal follow-up): it is recorded as a notice, not as the user\'s words, and its `@` mentions attach nothing.'),
+                    ChatApproval::PARAM => self::chatApproval(),
                     // WEB-5b: pasted images, base64. `data` is strict base64 and
                     // `mime` a claim — the handler sniffs the bytes and refuses
                     // any mismatch; the caps here bound the frame, the handler
@@ -490,7 +492,7 @@ final class MethodSchemas
                 'slash' => Schema::boolean()->describe('False for a row that has no `/name`: a palette lists it, a slash menu does not.'),
             ], ['name', 'source', 'runsIn']))],
             'command.exec' => [
-                Schema::object([...$sid, 'name' => Schema::string(128), 'args' => Schema::string(65_536)], ['sessionId', 'name']),
+                Schema::object([...$sid, 'name' => Schema::string(128), 'args' => Schema::string(65_536), ChatApproval::PARAM => self::chatApproval()], ['sessionId', 'name']),
                 Schema::oneOf(
                     Schema::ref(D::ADMISSION)->describe('A command file, or a built-in queued behind the running turn: admitted like session.send, plus empty `rows` and `effects`.'),
                     Schema::object([
@@ -1222,5 +1224,12 @@ final class MethodSchemas
     public static function result(string $method): ?Schema
     {
         return self::all()[$method][1] ?? null;
+    }
+
+    /** The parameter only a chat plugin's text carries. */
+    private static function chatApproval(): Schema
+    {
+        return Schema::enum(\array_column(ChatApproval::cases(), 'value'))
+            ->describe('What the person who wrote the text in a chat may answer: `none` no approval, `open` one question when no approver is named, `named` every question and changes of permissions and settings. Read only from a plugin that runs in the server, where it is `none` when absent; from every other client it changes nothing.');
     }
 }

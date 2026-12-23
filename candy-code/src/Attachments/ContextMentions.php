@@ -249,6 +249,8 @@ final class ContextMentions
      *        and an `@mcp:` mention is then refused, never guessed at. The
      *        reader carries the wire layer's refusal ladder — an unknown or
      *        denied server THROWS and the throw's first line becomes the notice.
+     * @param \Closure(string): ?string|null $judge the notice for a keyword
+     *        that may not be attached at all, or null when it may; null asks nobody
      * @param \Closure(string): bool $agentRoster answers whether one agent
      *        name is in THIS run's roster (the launch's sub-agent list, not
      *        the global catalog); null means no roster was handed to this
@@ -262,6 +264,7 @@ final class ContextMentions
         private readonly ?\Closure $fetcher = null,
         private readonly ?\Closure $mcpReader = null,
         private readonly ?\Closure $agentRoster = null,
+        private readonly ?\Closure $judge = null,
     ) {}
 
     /** Keyword mentions resolved against the project $root (where `@diff` reads). */
@@ -298,6 +301,17 @@ final class ContextMentions
     public function withAgentRoster(?\Closure $agentRoster): self
     {
         return $this->mutate(['agentRoster' => $agentRoster]);
+    }
+
+    /**
+     * Ask $judge for the notice of a keyword that may not be attached (null:
+     * it may) before anything is run, read or fetched for it.
+     *
+     * @param \Closure(string): ?string|null $judge
+     */
+    public function withJudge(?\Closure $judge): self
+    {
+        return $this->mutate(['judge' => $judge]);
     }
 
     public function root(): string
@@ -350,6 +364,13 @@ final class ContextMentions
                     self::shown($keyword),
                     self::MAX_MENTIONS,
                 );
+
+                continue;
+            }
+
+            $refused = $this->judge === null ? null : ($this->judge)($keyword);
+            if ($refused !== null) {
+                $notices[] = $refused;
 
                 continue;
             }

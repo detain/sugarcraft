@@ -41,11 +41,15 @@ use SugarCraft\Code\Permissions\PermissionMode;
  *   producer through its own gate clamp; on the serve side this is the door
  *   a `ReviewHostCommand` uses: the host takes `min(session mode, ceiling)`
  *   for the turn the submission starts and nothing else — like attachments,
- *   it rides only prompts that START a turn now, never a queued release
- *   (the queue holds strings) nor the next independent submission.
+ *   it rides the prompt that starts a turn, now or released from the queue
+ *   ({@see QueuedSubmission}), never the next independent submission.
  * - **notice** — the harness wrote the text (a background session's result, a
  *   goal's follow-up), so neither the turn it starts nor a running one it is
  *   steered into may read it as the user's words.
+ * - **approval** — set when the text came from a chat, and then what its
+ *   sender may answer. The host judges every shortcut in such text as the
+ *   tool call it stands for ({@see ChatTextJudge}); null is text typed into
+ *   candy-code itself, which is the user's own.
  *
  * Immutable and fluent like every value in this package.
  */
@@ -59,6 +63,7 @@ final class SubmitOptions
         public readonly array $attachments = [],
         public readonly ?PermissionMode $modeCeiling = null,
         public readonly bool $notice = false,
+        public readonly ?ChatApproval $approval = null,
     ) {
     }
 
@@ -121,6 +126,12 @@ final class SubmitOptions
         return $this->mutate(['notice' => $notice]);
     }
 
+    /** A copy whose text is a chat's, sent by someone who may answer what $approval says; null is no chat's. */
+    public function withApproval(?ChatApproval $approval): self
+    {
+        return $this->mutate(['approval' => $approval]);
+    }
+
     /**
      * The delivery this submission gets while a turn is running: the one it
      * asked for, else {@see QueueMode::onEnter()}.
@@ -142,6 +153,7 @@ final class SubmitOptions
             'attachments' => $this->attachments,
             'modeCeiling' => $this->modeCeiling,
             'notice' => $this->notice,
+            'approval' => $this->approval,
         ], $changes));
     }
 }

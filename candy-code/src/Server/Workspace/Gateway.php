@@ -9,6 +9,7 @@ use React\EventLoop\LoopInterface;
 use React\EventLoop\TimerInterface;
 use React\Promise\Deferred;
 use React\Promise\PromiseInterface;
+use SugarCraft\Code\Host\ChatApproval;
 use SugarCraft\Code\Host\SessionDirectory;
 use SugarCraft\Code\Host\SessionEvent;
 use SugarCraft\Code\Protocol\ClientSight;
@@ -714,6 +715,10 @@ final class Gateway implements MessageHandler
             }
             unset($this->subscribers[$sessionId]);
         }
+
+        // Only a plugin of this process says what a chat's sender may answer,
+        // and the host takes the word of this connection for it.
+        unset($params->{ChatApproval::PARAM});
 
         $sight = $target->sight();
         foreach ($sight->toldToAHost($method) as $name => $value) {

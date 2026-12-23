@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Hooks;
 
 use SugarCraft\Code\Backend;
 use SugarCraft\Code\Permissions\ApprovalVerdict;
+use SugarCraft\Code\Permissions\PermissionDecision;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Permissions\PolicyPathGrants;
 use SugarCraft\Code\Tools\Sandbox\SandboxBackend;
@@ -885,6 +886,46 @@ final class HookManager
     public function hasHooksFor(HookEvent $event, string $matchSubject): bool
     {
         return $this->registry->findMatches($event->value, $matchSubject) !== [];
+    }
+
+    /**
+     * What the built-in guards of the chain would answer to a call that has not
+     * been made, or null when a hook would see it that cannot be asked ahead
+     * of time: a script, a request or a model call has effects of its own.
+     *
+     * The permission gate's hook is left out, because running it moves the
+     * gate's counters and may pay for a review; the caller asks the gate
+     * itself ({@see \SugarCraft\Code\Permissions\PermissionGate::foresee()}).
+     * A hook that would rewrite the call refuses it here: what was judged is
+     * then not what would run.
+     */
+    public function foresee(HookContext $context): ?PermissionDecision
+    {
+        $matches = $this->registry->findMatches(HookEvent::PreToolUse->value, $context->toolName, $context->toolArgs);
+        foreach ($matches as $hook) {
+            if ($hook instanceof BoundedHookInterface || $hook instanceof PromptHook) {
+                return null;
+            }
+        }
+
+        $decision = PermissionDecision::Allow;
+        foreach ($matches as $hook) {
+            if ($hook instanceof BuiltIn\PermissionGateHook) {
+                continue;
+            }
+            try {
+                $result = $hook->execute($context);
+            } catch (\Throwable) {
+                return PermissionDecision::Deny;
+            }
+            if ($result->isAsk()) {
+                $decision = PermissionDecision::Ask;
+            } elseif (!$result->permitsExecution() || $result->isModified()) {
+                return PermissionDecision::Deny;
+            }
+        }
+
+        return $decision;
     }
 
     /**

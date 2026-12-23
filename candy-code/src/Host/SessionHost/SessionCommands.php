@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Host\SessionHost;
 
+use SugarCraft\Code\Host\ChatApproval;
+use SugarCraft\Code\Host\ChatCommandPolicy;
+use SugarCraft\Code\Host\ChatReply;
 use SugarCraft\Code\Host\CompactionService;
 use SugarCraft\Code\Host\SessionEvent;
 use SugarCraft\Code\Host\SubmitOptions;
@@ -130,8 +133,11 @@ trait SessionCommands
      * {@see TurnController::midTurnRoute()} {@see admitWhileBusy()} applies.
      * A name that is no built-in is refused too: unlike {@see submit()},
      * this never sends text to the model.
+     *
+     * $approval is set for a command from a chat, whose sender then has to be
+     * allowed it ({@see ChatCommandPolicy}).
      */
-    public function runCommand(string $name, string $args = ''): CommandResult
+    public function runCommand(string $name, string $args = '', ?ChatApproval $approval = null): CommandResult
     {
         $name = ltrim(trim($name), '/');
         $text = trim('/' . $name . ' ' . trim($args));
@@ -144,7 +150,7 @@ trait SessionCommands
                 // The same admission the keyboard and `session.send` go
                 // through, so this door reports the id the host minted and the
                 // `turn.queued` frame it issued — never a second pair.
-                $queueId = $this->admitToQueue(QueuedSubmission::new($text));
+                $queueId = $this->admitToQueue(QueuedSubmission::of($text, SubmitOptions::new()->withApproval($approval)));
 
                 return CommandResult::queued(\count($this->queue), $queueId);
             }
@@ -156,10 +162,10 @@ trait SessionCommands
             }
         }
 
-        $result = $this->dispatchCommand($text)
+        $result = $this->dispatchCommand($text, $approval)
             ?? CommandResult::refused($this->unknownCommand($text)?->notSentNotice() ?? Lang::t('host.command.unknown', ['name' => $name]));
         if (!$result->isRefused()) {
-            return $this->applyCommandResult($result, trim($name));
+            return $this->applyCommandResult($result, trim($name), $approval, told: true);
         }
 
         return $result;
@@ -175,9 +181,9 @@ trait SessionCommands
      * Run $text when it is a built-in command and say how it was taken, or
      * null when it is not one (prose, or a `/word` no built-in answers to).
      */
-    private function command(string $text): ?TurnTicket
+    private function command(string $text, ?ChatApproval $approval = null): ?TurnTicket
     {
-        $result = $this->dispatchCommand($text);
+        $result = $this->dispatchCommand($text, $approval);
         if ($result === null) {
             return null;
         }
@@ -194,7 +200,7 @@ trait SessionCommands
         // {@see self::CONTEXT_CHANGING_COMMANDS}); the parser's own name is
         // what dispatchCommand matched, including the bare-MCP-auth shape.
         $parsed = (new CommandParser())->parse($text);
-        $this->applyCommandResult($result, $parsed?->name ?? ltrim(CommandText::tokens($text)[0] ?? '', '/'));
+        $this->applyCommandResult($result, $parsed?->name ?? ltrim(CommandText::tokens($text)[0] ?? '', '/'), $approval);
 
         return TurnTicket::handled();
     }
@@ -205,8 +211,11 @@ trait SessionCommands
      * differently. Null when $text names no built-in. A built-in with no host
      * body, or one whose answer is a screen ({@see CommandEffectKind::OpenTitleEditor}),
      * is {@see CommandResult::clientOnly()}.
+     *
+     * Every way to a built-in comes through here, so this is where a chat's
+     * sender is held to {@see ChatCommandPolicy}.
      */
-    private function dispatchCommand(string $text): ?CommandResult
+    private function dispatchCommand(string $text, ?ChatApproval $approval = null): ?CommandResult
     {
         if (TurnController::isBareMcpAuthCommand($text)) {
             $spec = BuiltInCommands::forSpelling('mcp');
@@ -229,7 +238,13 @@ trait SessionCommands
             return CommandResult::clientOnly($spec->name());
         }
 
-        $result = $command->run($this->commandContext(), $text);
+        $judge = $this->chatJudge($approval);
+        $refused = $judge === null ? null : ChatCommandPolicy::refusal($spec->name(), $text, $judge);
+        if ($refused !== null) {
+            return CommandResult::refused($this->turns()->bangRefusedNotice($text, $refused));
+        }
+
+        $result = $command->run($this->commandContext($approval !== null), $text);
         $mode = $result->effect(CommandEffectKind::SetPermissionMode)?->permissionMode();
         $refusal = $this->permissionModeRefusal($mode);
         if ($mode !== null && $refusal !== null) {
@@ -281,10 +296,15 @@ trait SessionCommands
      * is what lets {@see self::CONTEXT_CHANGING_COMMANDS} mark a result that
      * rewrote the prompt's sources (C-CTX-2.d).
      *
+     * $approval is set for a command from a chat: a prompt it submits is still
+     * that chat's text, and a row that answers it says so, unless the caller
+     * hands the rows back itself ($told).
+     *
      * Answers $result with what became of the prompt it submitted, if any.
      */
-    private function applyCommandResult(CommandResult $result, string $commandName = ''): CommandResult
+    private function applyCommandResult(CommandResult $result, string $commandName = '', ?ChatApproval $approval = null, bool $told = false): CommandResult
     {
+        $facts = $told ? [] : ChatReply::CommandOutput->facts($approval);
         // WEB-2: a prompt an init-style command queued is submitted only AFTER
         // this command's own rows have landed — the transcript reads echo,
         // marker, turn, exactly the order the TUI's `withInputBuf(...)->submit()`
@@ -315,11 +335,11 @@ trait SessionCommands
                     break;
 
                 case CommandEffectKind::Async:
-                    $this->runAsync($effect);
+                    $this->runAsync($effect, ChatReply::CommandOutput->facts($approval));
                     break;
 
                 case CommandEffectKind::OccupyTurn:
-                    $this->occupy($effect);
+                    $this->occupy($effect, ChatReply::CommandOutput->facts($approval));
                     break;
 
                 case CommandEffectKind::SetPermissionGrants:
@@ -375,7 +395,7 @@ trait SessionCommands
                     break;
 
                 case CommandEffectKind::CompactTranscript:
-                    $this->typedCompact($effect->compactText());
+                    $this->typedCompact($effect->compactText(), ChatReply::CommandOutput->facts($approval));
                     break;
 
                 case CommandEffectKind::SubmitPrompt:
@@ -399,7 +419,7 @@ trait SessionCommands
         $this->history = [...$this->history, ...$result->rows];
         $this->save();
         foreach ($result->rows as $row) {
-            $this->announceTranscriptRow($row);
+            $this->announceTranscriptRow($row, $row->role === Role::User ? [] : $facts);
         }
         if ($rewrite !== null) {
             $this->announceRewrite($rewrite);
@@ -435,12 +455,12 @@ trait SessionCommands
         }
 
         if ($queuedPrompt !== '') {
-            $ticket = $this->submit($queuedPrompt);
+            $ticket = $this->submit($queuedPrompt, SubmitOptions::new()->withApproval($approval));
             if (!$ticket->isAdmitted()) {
                 // The turn never went out (cap, blocking tier, a refusing
                 // hook): the reason lands where the user just watched the
                 // command settle, the way the TUI's stopped-goal row does.
-                $this->appendCommandRow((string) $ticket->reason, true);
+                $this->appendCommandRow((string) $ticket->reason, true, $told ? [] : ChatReply::Refused->facts($approval));
 
                 return $result->withRows(Message::assistant((string) $ticket->reason)->withUiOnly()->withError());
             }
@@ -461,8 +481,10 @@ trait SessionCommands
      * the engine builds from the history itself. The echo and report rows come
      * back INSIDE the folded history — announce what the fold appended, and
      * the transcript matches the terminal row for row.
+     *
+     * @param array<string, mixed> $facts what a client needs to know of the answer's rows
      */
-    private function typedCompact(string $text): void
+    private function typedCompact(string $text, array $facts = []): void
     {
         $compaction = $this->compaction();
         $held = $this->aheadOfNeed;
@@ -476,7 +498,7 @@ trait SessionCommands
                 // refusal carries it: the draft must stay visible in the
                 // transcript even though nothing was condensed.
                 $this->appendMessageRow(Message::user($text)->withUiOnly());
-                $this->appendMessageRow(Message::notice($compaction->safeguardHoldRefusal($held['safeguardHold'])));
+                $this->appendMessageRow(Message::notice($compaction->safeguardHoldRefusal($held['safeguardHold'])), $facts);
 
                 return;
             }
@@ -497,7 +519,7 @@ trait SessionCommands
         );
         $this->save();
         foreach (array_slice($this->history, $before) as $row) {
-            $this->announceTranscriptRow($row);
+            $this->announceTranscriptRow($row, $row->role === Role::User ? [] : $facts);
         }
         $this->announceRewrite(SessionEvent::REWRITE_COMPACT);
 
@@ -514,20 +536,22 @@ trait SessionCommands
      * command (P1-6, AUD §7 row 2). A thunk that throws becomes the deferred
      * promise's rejection and lands the same flagged row a rejection does;
      * only an effect that carries no thunk at all is refused synchronously.
+     *
+     * @param array<string, mixed> $facts what a client needs to know of the answer's row
      */
-    private function runAsync(CommandEffect $effect): void
+    private function runAsync(CommandEffect $effect, array $facts = []): void
     {
         $describe = $effect->describe();
         try {
             $run = $effect->run();
         } catch (\Throwable $e) {
-            $this->appendCommandRow(Lang::t('host.command.error', ['error' => $e->getMessage()]), true);
+            $this->appendCommandRow(Lang::t('host.command.error', ['error' => $e->getMessage()]), true, $facts);
 
             return;
         }
 
         AsyncOps::deferred(static fn (): mixed => $run())->then(
-            function (mixed $value) use ($describe): void {
+            function (mixed $value) use ($describe, $facts): void {
                 // The TUI's settled arm drops a shell-send answer after a /clear;
                 // the headless driver checks the same generation (P4-12 CC-1).
                 // The session id never moves for a host, so the epoch is the
@@ -539,16 +563,17 @@ trait SessionCommands
                 if ($row instanceof Message) {
                     // This host stays on its own session, so the client that asked for a
                     // handoff moves instead, or learns that there is nowhere to go.
-                    $this->appendMessageRow($row, $value instanceof HandoffSeededMsg ? ['createdSessionId' => $value->sessionId] : []);
+                    $this->appendMessageRow($row, [...($value instanceof HandoffSeededMsg ? ['createdSessionId' => $value->sessionId] : []), ...$facts]);
                 }
             },
-            function (\Throwable $e): void {
-                $this->appendCommandRow(Lang::t('host.command.error', ['error' => $e->getMessage()]), true);
+            function (\Throwable $e) use ($facts): void {
+                $this->appendCommandRow(Lang::t('host.command.error', ['error' => $e->getMessage()]), true, $facts);
             },
         );
     }
 
-    private function occupy(CommandEffect $effect): void
+    /** @param array<string, mixed> $facts what a client needs to know of the report's row */
+    private function occupy(CommandEffect $effect, array $facts = []): void
     {
         $cancellation = $effect->cancellation() ?? CancellationSource::new();
         $this->turn = $cancellation;
@@ -556,12 +581,12 @@ trait SessionCommands
         $generation = ++$this->generation;
         $this->announceSessionStatus('busy');
 
-        $land = function (string|Message $report, bool $error = false) use ($generation, $cancellation): void {
+        $land = function (string|Message $report, bool $error = false) use ($generation, $cancellation, $facts): void {
             // A Message report carries its own verdict (ISS-097); a bare
             // string is an ordinary local answer.
             $report instanceof Message
-                ? $this->appendMessageRow($report)
-                : $this->appendCommandRow($report, $error);
+                ? $this->appendMessageRow($report, $facts)
+                : $this->appendCommandRow($report, $error, $facts);
             if ($generation !== $this->generation) {
                 // Cancelled: the report is the record of what ran, and the
                 // session it held was released by the cancel.
@@ -630,10 +655,12 @@ trait SessionCommands
      * pass true so the transcript paints the sentence in the error colour,
      * while a successful answer keeps the plain `local` label. The renderer
      * never sniffs the text, so the flag has to arrive with the producer.
+     *
+     * @param array<string, mixed> $facts what a client needs to know of it beside the row
      */
-    private function appendCommandRow(string $text, bool $error = false): void
+    private function appendCommandRow(string $text, bool $error = false, array $facts = []): void
     {
-        $this->appendMessageRow(Message::assistant($text)->withUiOnly()->withError($error));
+        $this->appendMessageRow(Message::assistant($text)->withUiOnly()->withError($error), $facts);
     }
 
     /**
@@ -662,7 +689,7 @@ trait SessionCommands
     }
 
     /** The session as a host command reads it ({@see CommandContext}). */
-    private function commandContext(): CommandContext
+    private function commandContext(bool $fromChat = false): CommandContext
     {
         // The session's own view of its backend: an override this host's
         // `/model` stored must be what the bodies measure and switch from
@@ -701,6 +728,7 @@ trait SessionCommands
                 default => new \SugarCraft\Code\Backend\EchoBackend(),
             },
             onQuestion: $this->hearRunQuestion(...),
+            fromChat: $fromChat,
         );
     }
 }

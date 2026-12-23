@@ -28,6 +28,7 @@ use SugarCraft\Code\Server\Workspace\Gateway;
 use SugarCraft\Code\Server\Workspace\WorkspaceHostClient;
 use SugarCraft\Code\Tests\Host\Support\CallDeadlineLoop;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
+use SugarCraft\Code\Tests\Server\Support\WireClient;
 use SugarCraft\McpClient\PendingCalls;
 use SugarCraft\McpClient\Protocol\JsonRpc;
 use SugarCraft\Plugins\Host\RefusedCall;
@@ -145,6 +146,41 @@ final class InProcessRoutedTest extends TestCase
 
         $this->call($this->door->unsubscribeSession($sessionId));
         self::assertFalse($this->gateway->hasSubscribers($sessionId));
+    }
+
+    /** The host of the other root judges a chat's text by what its sender may answer, as the first one does. */
+    public function testAShellLineSentToAnotherRootIsJudgedThere(): void
+    {
+        $sessionId = (string) $this->call($this->door->createSessionIn($this->other, null, null))['id'];
+
+        $refused = $this->fixture->await($this->door->sendTurn($sessionId, '!touch marker', 'queue', null, [], []));
+        self::assertInstanceOf(RpcError::class, $refused);
+        self::assertSame('refused', $refused->refusalKind());
+        self::assertFileDoesNotExist($this->other . '/marker');
+
+        $answer = $this->call($this->door->sendTurn($sessionId, '!touch marker', 'queue', null, [], [], 'named'));
+        self::assertSame('handled', $answer['admitted']);
+        self::assertTrue($this->runUntil(fn (): bool => \is_file($this->other . '/marker'), 15.0));
+    }
+
+    /** What the gateway passes on is taken for a plugin's word, so nobody else's may get through. */
+    public function testOnlyAPluginSaysWhatASenderMayAnswer(): void
+    {
+        $root = $this->scriptedRoot();
+        $sessionId = $this->scriptedSession($root);
+        $this->door->sendTurn($sessionId, 'hi', 'queue', null, [], [], 'open');
+        $sent = $this->scripted['sent'];
+        self::assertSame('open', $sent[\count($sent) - 1]['params']['approval'] ?? null);
+        $this->replyToLast(['admitted' => 'queued']);
+
+        $wire = WireClient::open($this->gateway, 'owner');
+        $wire->hello();
+        $wire->raw((string) \json_encode(['jsonrpc' => '2.0', 'id' => 'x1', 'method' => 'session.send', 'params' => ['sessionId' => $sessionId, 'text' => '!ls', 'approval' => 'named']]));
+
+        $last = $sent[\count($sent) - 1];
+        self::assertSame('!ls', $last['params']['text'], 'the wire client reached the host');
+        self::assertArrayNotHasKey('approval', $last['params']);
+        $this->replyToLast(['admitted' => 'queued']);
     }
 
     public function testPendingPermissionsInAnswersFromTheRootWithTheTopLevelRoot(): void

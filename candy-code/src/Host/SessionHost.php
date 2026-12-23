@@ -63,6 +63,7 @@ use SugarCraft\Code\Host\SessionHost\SessionClientTools;
 use SugarCraft\Code\Host\SessionHost\SessionIdleCompaction;
 use SugarCraft\Code\Host\SessionHost\SessionCommands;
 use SugarCraft\Code\Host\SessionHost\SessionAdmission;
+use SugarCraft\Code\Host\SessionHost\SessionChatText;
 use SugarCraft\Code\Host\Commands\CommandContext;
 use SugarCraft\Code\Host\Commands\CommandEffect;
 use SugarCraft\Code\Host\Commands\CommandEffectKind;
@@ -152,6 +153,7 @@ final class SessionHost
     use SessionIdleCompaction;
     use SessionCommands;
     use SessionAdmission;
+    use SessionChatText;
 
     /** @var list<Message> */
     private array $history;
@@ -1098,6 +1100,7 @@ final class SessionHost
         $closing = CancelNotice::closing($engine, $this->turn);
         // A `!` command and a workflow run hold the session without a turn whose end says that it is free.
         $hasTurn = $this->turnId() !== null;
+        $chatShell = $this->turn === $this->chatShell;
         $this->turn->cancel();
         if ($closing !== null) {
             $this->settleOpenAsks('the turn was cancelled');
@@ -1128,7 +1131,10 @@ final class SessionHost
         $last = $this->history === [] ? null : $this->history[\count($this->history) - 1];
         if ($last?->origin === \SugarCraft\Code\Context\RowOrigin::Underway) {
             // A `!` command has no turn whose end says that it was stopped.
-            $this->appendNotice(Lang::t('chat.request.cancelled'));
+            $this->appendMessageRow(
+                Message::notice(Lang::t('chat.request.cancelled')),
+                $chatShell ? [ChatReply::FIELD => ChatReply::ShellOutput->value] : [],
+            );
         } else {
             $this->save();
         }
@@ -1280,7 +1286,11 @@ final class SessionHost
             $this->history[] = $notice;
             $this->save();
             $this->announceTranscriptRow($notice);
-            $this->submit($row->prompt, SubmitOptions::new()->withDelivery(QueueMode::Followup));
+            // A chat's loop stays a chat's text, and nobody is there to answer
+            // for it when it fires.
+            $fromChat = $row->createdBy === \SugarCraft\Code\Background\Schedule::CREATED_IN_CHAT;
+            $options = SubmitOptions::new()->withDelivery(QueueMode::Followup)->withApproval($fromChat ? ChatApproval::None : null);
+            $this->noteLateRefusal($this->submit($row->prompt, $options), $options->approval);
             $fired++;
         }
 
@@ -1386,14 +1396,25 @@ final class SessionHost
      * prompt typed meanwhile queues behind it and {@see cancel()} kills its
      * process tree, and its result lands as the user-role row the model reads
      * on the next turn.
+     *
+     * With $options->approval a chat's sender typed it. The line is then the
+     * `Bash` call it stands for ({@see ChatTextJudge}) and runs in that tool's
+     * jail, and its result row says that the chat has to be told.
      */
-    private function runBang(string $bang): TurnTicket
+    private function runBang(string $bang, SubmitOptions $options): TurnTicket
     {
         $turns = $this->turns();
         $root = $this->root();
-        $refused = BangShell::refusal($bang, $this->workspace->permissionGate, $root);
+        $judge = $this->chatJudge($options->approval, $options->modeCeiling);
+        $refused = $judge === null
+            ? BangShell::refusal($bang, $this->workspace->permissionGate, $root)
+            : $judge->shell($bang);
         if ($refused !== null) {
             $notice = $turns->bangRefusedNotice($bang, $refused);
+            if ($judge !== null) {
+                // The sender hears it from the ticket, or from the row a late refusal gets.
+                return TurnTicket::refused($notice);
+            }
             $row = Message::notice($notice);
             $this->history[] = $row;
             $this->save();
@@ -1407,13 +1428,14 @@ final class SessionHost
         $this->sends->arrived();
         $cancellation = CancellationSource::new();
         $this->turn = $cancellation;
+        $this->chatShell = $judge === null ? null : $cancellation;
         $generation = ++$this->generation;
         $this->save();
         $this->announceTranscriptRow($running);
         $this->announceSessionStatus('busy');
 
-        $cmd = (BangShell::cmd($bang, $root, $cancellation, $generation))();
-        $cmd->promise->then(function (mixed $msg) use ($generation): void {
+        $cmd = (BangShell::cmd($bang, $root, $cancellation, $generation, $judge === null ? null : $this->shellTool()))();
+        $cmd->promise->then(function (mixed $msg) use ($generation, $options): void {
             // A result for a command already cancelled is stale, as in the TUI.
             if (!$msg instanceof BangShellResultMsg || $generation !== $this->generation) {
                 return;
@@ -1421,7 +1443,7 @@ final class SessionHost
             $this->history[] = $msg->message;
             $this->turn = null;
             $this->save();
-            $this->announceTranscriptRow($msg->message);
+            $this->announceTranscriptRow($msg->message, ChatReply::ShellOutput->facts($options->approval));
             $this->releaseQueue();
             if (!$this->isBusy()) {
                 $this->announceSessionStatus('idle');
@@ -1528,6 +1550,7 @@ final class SessionHost
      *        riding this prompt (WEB-5b)
      * @param ?PermissionMode $modeCeiling the submission's gate ceiling for
      *        this turn only (C-AGT-2.b); null names none
+     * @param ?ChatApproval $approval set for a chat's text ({@see SubmitOptions})
      */
     private function dispatch(
         string $text,
@@ -1542,6 +1565,7 @@ final class SessionHost
         ?string $oneTurnModel = null,
         ?string $commandModelNotice = null,
         bool $notice = false,
+        ?ChatApproval $approval = null,
     ): TurnTicket {
         // Again here: a forked hook chain or expansion ran in between.
         $lost = $this->lostPrimaryAgent();
@@ -1554,7 +1578,7 @@ final class SessionHost
         // same manager this host's `Task` tool delegates through.
         $agentManager = $this->workspace->agentManager;
 
-        [$userTurn, $attachmentNotes] = $turns->userTurnMessage(
+        [$userTurn, $attachmentNotes, $refusedMentions] = $turns->userTurnMessage(
             $text,
             $resolveMentions,
             $this->root(),
@@ -1565,6 +1589,7 @@ final class SessionHost
             extraAttachments: $attachments,
             agentRoster: $agentManager === null ? null : static fn (string $name): bool => $agentManager->get($name) !== null,
             notice: $notice,
+            judge: $this->chatJudge($approval, $modeCeiling),
         );
         $newTurnMessages = [...$reports, ...$notes, ...$attachmentNotes, $userTurn];
         if ($commandModelNotice !== null) {
@@ -1667,6 +1692,10 @@ final class SessionHost
         $turns->recordTurn($this->workspace->sessionStore, $this->sessionId, $newTurnMessages);
         $this->save();
         $created = $turns->recordMessagesCreated($this->transcripts, $this->sessionId, $newTurnMessages, $this->runner());
+        foreach ($refusedMentions as $refusedMention) {
+            // The turn starts without it, so its ticket says nothing of this.
+            $this->announceTranscriptRow($refusedMention, ChatReply::Refused->facts($approval));
+        }
 
         // C-CTX-2.a: two using() windows, not one. The first covers
         // start() — where the one-turn notice budget opens on THIS session's
@@ -1925,7 +1954,7 @@ final class SessionHost
                 static fn (string $text): string => $turns->steerAttachmentsCaption($text),
             );
             if ($release !== null) {
-                $this->admit(...$release);
+                $this->noteLateRefusal($this->admit(...$release), $release[1]->approval);
             }
         }
     }
@@ -2370,7 +2399,7 @@ final class SessionHost
         return $this->workspace->root ?? (getcwd() ?: '.');
     }
 
-    private function directive(CommandSpec $spec): \Closure
+    private function directive(CommandSpec $spec, ?ChatTextJudge $judge = null): \Closure
     {
         return $this->turns()->commandDirective(
             $spec,
@@ -2383,6 +2412,8 @@ final class SessionHost
             // {@see \SugarCraft\Code\Tests\Host\ServedProjectCommandTrustTest::testTheSynchronousDirectiveCallSiteCarriesBothOptInLists()}.
             trustedBundleCommands: $this->workspace->trustedBundleCommands,
             mcpPromptShell: $this->workspace->mcpPromptShell,
+            judge: $judge,
+            shellAs: $judge === null ? null : $this->shellTool(),
         );
     }
 

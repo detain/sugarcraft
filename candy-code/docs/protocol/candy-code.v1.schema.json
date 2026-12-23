@@ -3012,6 +3012,14 @@
                         "type": "string",
                         "maxLength": 65536
                     },
+                    "approval": {
+                        "enum": [
+                            "none",
+                            "open",
+                            "named"
+                        ],
+                        "description": "What the person who wrote the text in a chat may answer: `none` no approval, `open` one question when no approver is named, `named` every question and changes of permissions and settings. Read only from a plugin that runs in the server, where it is `none` when absent; from every other client it changes nothing."
+                    },
                     "idempotencyKey": {
                         "type": "string",
                         "maxLength": 64,
@@ -6317,6 +6325,14 @@
                         "type": "boolean",
                         "description": "True when the client's harness wrote the text (a background result, a goal follow-up): it is recorded as a notice, not as the user's words, and its `@` mentions attach nothing."
                     },
+                    "approval": {
+                        "enum": [
+                            "none",
+                            "open",
+                            "named"
+                        ],
+                        "description": "What the person who wrote the text in a chat may answer: `none` no approval, `open` one question when no approver is named, `named` every question and changes of permissions and settings. Read only from a plugin that runs in the server, where it is `none` when absent; from every other client it changes nothing."
+                    },
                     "images": {
                         "type": "array",
                         "items": {
@@ -8983,6 +8999,14 @@
                             }
                         ],
                         "description": "On the row that reports a finished `/handoff`: the session it opened, null when it opened none."
+                    },
+                    "chatReply": {
+                        "enum": [
+                            "shell_output",
+                            "command_output",
+                            "refused"
+                        ],
+                        "description": "Only on a row that answers text or a command a chat plugin of this server sent, and that its call did not answer: `shell_output` is how a `!` line ended, `command_output` what a host command answered later, `refused` why the host did not do something it had already taken."
                     }
                 },
                 "required": [

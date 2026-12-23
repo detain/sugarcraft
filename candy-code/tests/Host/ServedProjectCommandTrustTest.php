@@ -290,7 +290,7 @@ final class ServedProjectCommandTrustTest extends TestCase
         $file = (new \ReflectionClass(SessionHost::class))->getFileName();
         self::assertIsString($file);
         $source = (string) file_get_contents($file);
-        $from = strpos($source, 'private function directive(CommandSpec $spec)');
+        $from = strpos($source, 'private function directive(CommandSpec $spec');
         self::assertIsInt($from, 'the synchronous expansion takes its directive from directive()');
 
         $body = substr($source, $from, (int) (strpos($source, 'private function turns(', $from) ?: $from + 600) - $from);

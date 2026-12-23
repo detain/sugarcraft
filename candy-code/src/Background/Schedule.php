@@ -133,6 +133,13 @@ final class Schedule
     public const CREATED_BY_MODEL = 'model';
 
     /**
+     * The tag of a `/loop` row somebody made in a chat, whose prompt is judged
+     * as that chat's text each time it fires. Memory only: such a row dies with
+     * its session, and a file that spells it is refused.
+     */
+    public const CREATED_IN_CHAT = 'chat';
+
+    /**
      * Row kinds. A `task` row announces every settled run. A
      * `heartbeat` row is a check-on-things cron: the daemon is instructed to
      * answer exactly {@see self::HEARTBEAT_OK} when nothing needs attention,

@@ -169,20 +169,20 @@ final class BangShell
      * With $cancellation, a cancel kills the command's whole process tree on
      * the next poll and resolves with a cancelled result; $generation is
      * stamped on the Msg so a result for a turn slot already released is
-     * recognisably stale.
+     * recognisably stale. $as is {@see run()}'s.
      */
-    public static function cmd(string $command, string $root, ?CancellationSource $cancellation = null, ?int $generation = null): \Closure
+    public static function cmd(string $command, string $root, ?CancellationSource $cancellation = null, ?int $generation = null, ?Bash $as = null): \Closure
     {
         if ($cancellation !== null) {
             self::$holding ??= new \WeakMap();
             self::$holding[$cancellation] = true;
         }
 
-        return Cmd::promise(static function () use ($command, $root, $cancellation, $generation): PromiseInterface {
+        return Cmd::promise(static function () use ($command, $root, $cancellation, $generation, $as): PromiseInterface {
             $deferred = new Deferred();
 
             if (!\function_exists('pcntl_fork') || !\function_exists('pcntl_waitpid')) {
-                $deferred->resolve(self::resultMsg($command, self::run($command, $root), $generation));
+                $deferred->resolve(self::resultMsg($command, self::run($command, $root, null, $as), $generation));
 
                 return $deferred->promise();
             }
@@ -193,14 +193,14 @@ final class BangShell
 
             if ($pid === -1) {
                 ToolIpcFiles::discard($file);
-                $deferred->resolve(self::resultMsg($command, self::run($command, $root), $generation));
+                $deferred->resolve(self::resultMsg($command, self::run($command, $root, null, $as), $generation));
 
                 return $deferred->promise();
             }
 
             if ($pid === 0) {
                 try {
-                    $json = json_encode(self::run($command, $root, ParentProcessGuard::capture('candy-code that ran it', $self === false ? null : $self)), JSON_INVALID_UTF8_SUBSTITUTE);
+                    $json = json_encode(self::run($command, $root, ParentProcessGuard::capture('candy-code that ran it', $self === false ? null : $self), $as), JSON_INVALID_UTF8_SUBSTITUTE);
                     ToolIpcFiles::write($file, $json === false ? '' : $json);
                 } catch (\Throwable $e) {
                     // The parent, when there still is one, reports a command without a result.
@@ -260,24 +260,36 @@ final class BangShell
      * Run $command now, in this process, and report how it ended. A throw of
      * $onWait, called while it runs, kills it and everything it started.
      *
+     * With $as, the session's own `Bash` tool, the command runs in the jail
+     * that tool runs in: a line of somebody in a chat gets no more of this
+     * machine than the model does. Where the jail cannot start, nothing runs.
+     *
      * @param (\Closure(): void)|null $onWait
      *
      * @return array{exitCode: int, output: string, timedOut: bool}
      */
-    public static function run(string $command, string $root, ?\Closure $onWait = null): array
+    public static function run(string $command, string $root, ?\Closure $onWait = null, ?Bash $as = null, float $timeoutSeconds = self::TIMEOUT_SECONDS): array
     {
         $shell = new self();
         $script = ($root !== '' ? ProcessContainment::cdGuard($root) : '') . $command;
         $argv = ShellInvocation::argv($script, bashOnPosix: true);
-        $run = $argv === null
-            ? ShellInvocation::refusedRun()
-            : $shell->runCaptured(
-                $argv,
-                null,
-                self::DEFAULT_MAX_OUTPUT_BYTES,
-                (float) self::TIMEOUT_SECONDS,
-                onWait: $onWait,
-            );
+        if ($argv !== null && $as?->sandbox() !== null) {
+            try {
+                $run = $as->runArgv($argv, $root === '' ? null : $root, self::DEFAULT_MAX_OUTPUT_BYTES, $timeoutSeconds, onWait: $onWait);
+            } catch (\RuntimeException $e) {
+                return ['exitCode' => -1, 'output' => $e->getMessage(), 'timedOut' => false];
+            }
+        } else {
+            $run = $argv === null
+                ? ShellInvocation::refusedRun()
+                : $shell->runCaptured(
+                    $argv,
+                    null,
+                    self::DEFAULT_MAX_OUTPUT_BYTES,
+                    $timeoutSeconds,
+                    onWait: $onWait,
+                );
+        }
 
         return [
             'exitCode' => (int) $run['exitCode'],

@@ -8,6 +8,7 @@ use SugarCraft\Code\Attachment;
 use SugarCraft\Code\Attachments\FileMentions;
 use SugarCraft\Code\AttachmentType;
 use SugarCraft\Code\Backend\QueueMode;
+use SugarCraft\Code\Host\ChatApproval;
 use SugarCraft\Code\Host\CutShort;
 use SugarCraft\Code\Host\SessionEvent;
 use SugarCraft\Code\Host\SessionHost;
@@ -171,7 +172,7 @@ final class TurnMethods
 
         $notice = $params->bool('notice');
 
-        return self::admit($call, $host, $text, $delivery, $key, !$notice, $attachments, $notice);
+        return self::admit($call, $host, $text, $delivery, $key, !$notice, $attachments, $notice, ChatApproval::ofCall($call->client, $params));
     }
 
     /**
@@ -313,9 +314,9 @@ final class TurnMethods
      *
      * @throws RpcError busy past the concurrent-turn cap; conflict / refused
      */
-    public static function admit(CallContext $call, SessionHost $host, string $text, QueueMode $delivery, ?string $key = null, bool $resolveMentions = true, array $attachments = [], bool $notice = false): array
+    public static function admit(CallContext $call, SessionHost $host, string $text, QueueMode $delivery, ?string $key = null, bool $resolveMentions = true, array $attachments = [], bool $notice = false, ?ChatApproval $approval = null): array
     {
-        return self::admitOn($call->server, $host, $text, $delivery, $key, $resolveMentions, $attachments, $notice);
+        return self::admitOn($call->server, $host, $text, $delivery, $key, $resolveMentions, $attachments, $notice, $approval);
     }
 
     /**
@@ -329,7 +330,7 @@ final class TurnMethods
      *
      * @throws RpcError busy past the concurrent-turn cap; conflict / refused
      */
-    public static function admitOn(ServerContext $server, SessionHost $host, string $text, QueueMode $delivery, ?string $key = null, bool $resolveMentions = true, array $attachments = [], bool $notice = false): array
+    public static function admitOn(ServerContext $server, SessionHost $host, string $text, QueueMode $delivery, ?string $key = null, bool $resolveMentions = true, array $attachments = [], bool $notice = false, ?ChatApproval $approval = null): array
     {
         $limit = $server->config()->maxConcurrentTurns;
         if (!$host->isBusy() && $server->turnsRunning() >= $limit) {
@@ -341,7 +342,7 @@ final class TurnMethods
         // them (ccweb-parity-002), so a client that sent through this door and
         // a user who typed it in the terminal are indistinguishable on the
         // wire. All that is left here is to hand the ids back to the caller.
-        $ticket = $host->submit($text, SubmitOptions::new()->withDelivery($delivery)->withIdempotencyKey($key)->withResolveMentions($resolveMentions)->withAttachments($attachments)->withNotice($notice));
+        $ticket = $host->submit($text, SubmitOptions::new()->withDelivery($delivery)->withIdempotencyKey($key)->withResolveMentions($resolveMentions)->withAttachments($attachments)->withNotice($notice)->withApproval($approval));
 
         return match ($ticket->admitted) {
             TurnTicket::STARTED => \array_filter([

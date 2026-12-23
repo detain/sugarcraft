@@ -316,7 +316,10 @@ final class InProcessHostServices implements HostServices, RootedHostServices
         });
     }
 
-    /** Mirrors session.send (row 4). */
+    /**
+     * Mirrors session.send (row 4). $approval says what the sender of the text may answer
+     * ({@see ChatApproval}): always sent, so that a routed root's host knows the text for a chat's.
+     */
     public function sendTurn(
         string $sessionId,
         string $text,
@@ -324,9 +327,10 @@ final class InProcessHostServices implements HostServices, RootedHostServices
         ?string $idempotencyKey,
         array $images,
         array $documents,
+        string $approval = 'none',
     ): PromiseInterface {
-        return $this->answer(function () use ($sessionId, $text, $delivery, $idempotencyKey, $images, $documents): PromiseInterface|array {
-            $params = ['sessionId' => $sessionId, 'text' => $text, 'delivery' => $delivery];
+        return $this->answer(function () use ($sessionId, $text, $delivery, $idempotencyKey, $images, $documents, $approval): PromiseInterface|array {
+            $params = ['sessionId' => $sessionId, 'text' => $text, 'delivery' => $delivery, ChatApproval::PARAM => $approval];
             if ($idempotencyKey !== null) {
                 $params['idempotencyKey'] = $idempotencyKey;
             }
@@ -415,12 +419,12 @@ final class InProcessHostServices implements HostServices, RootedHostServices
         ));
     }
 
-    /** Mirrors command.exec (row 9). */
-    public function execCommand(string $sessionId, string $name, string $args): PromiseInterface
+    /** Mirrors command.exec (row 9); $approval is {@see sendTurn()}'s. */
+    public function execCommand(string $sessionId, string $name, string $args, string $approval = 'none'): PromiseInterface
     {
-        return $this->answer(function () use ($sessionId, $name, $args): PromiseInterface|array {
+        return $this->answer(function () use ($sessionId, $name, $args, $approval): PromiseInterface|array {
             // The wire refuses `args: ""` as invalid params; an empty argument list is an absent key.
-            $params = ['sessionId' => $sessionId, 'name' => $name];
+            $params = ['sessionId' => $sessionId, 'name' => $name, ChatApproval::PARAM => $approval];
             if ($args !== '') {
                 $params['args'] = $args;
             }

@@ -9,6 +9,7 @@ use SugarCraft\Code\Attachment;
 use SugarCraft\Code\Background\BackgroundSession;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
+use SugarCraft\Code\Permissions\PermissionMode;
 
 /**
  * One entry of {@see SessionHost}'s queue: a submission that arrived while a
@@ -47,6 +48,10 @@ final class QueuedSubmission
         private readonly bool $noted = false,
         /** The key its sender gave it (`session.send {idempotencyKey}`), or null. */
         public readonly ?string $sendKey = null,
+        /** The strictest mode the turn it starts may run in ({@see SubmitOptions}). */
+        public readonly ?PermissionMode $modeCeiling = null,
+        /** What the sender of a chat's text may answer ({@see SubmitOptions}). */
+        public readonly ?ChatApproval $approval = null,
     ) {
     }
 
@@ -54,6 +59,19 @@ final class QueuedSubmission
     public static function new(string $text): self
     {
         return new self($text, [], true, null, null);
+    }
+
+    /** $text held with everything its sender asked for, so that it goes out later as it would have now. */
+    public static function of(string $text, SubmitOptions $options): self
+    {
+        return self::new($text)->mutate([
+            'attachments' => $options->attachments,
+            'resolveMentions' => $options->resolveMentions,
+            'notice' => $options->notice,
+            'sendKey' => $options->idempotencyKey,
+            'modeCeiling' => $options->modeCeiling,
+            'approval' => $options->approval,
+        ]);
     }
 
     /**
@@ -174,7 +192,10 @@ final class QueuedSubmission
         if ($this->isSpent()) {
             return null;
         }
-        $options = SubmitOptions::new()->withAttachments($this->attachments);
+        $options = SubmitOptions::new()
+            ->withAttachments($this->attachments)
+            ->withModeCeiling($this->modeCeiling)
+            ->withApproval($this->approval);
         if ($this->deliveredAtStep() === null) {
             return [$this->text, $options->withResolveMentions($this->resolveMentions)->withNotice($this->notice)->withIdempotencyKey($this->sendKey)];
         }
@@ -201,7 +222,8 @@ final class QueuedSubmission
         $texts = [];
         $kept = [];
         foreach ($queue as $entry) {
-            if ($entry->attachments !== [] || $entry->deliveredAtStep() !== null || !$entry->isAnnouncement()) {
+            // One turn has one ceiling: an entry with its own is sent on its own.
+            if ($entry->attachments !== [] || $entry->modeCeiling !== null || $entry->deliveredAtStep() !== null || !$entry->isAnnouncement()) {
                 $kept[] = $entry;
                 continue;
             }
@@ -230,6 +252,8 @@ final class QueuedSubmission
             'notice' => $this->notice,
             'noted' => $this->noted,
             'sendKey' => $this->sendKey,
+            'modeCeiling' => $this->modeCeiling,
+            'approval' => $this->approval,
             ...$changes,
         ];
 
@@ -243,6 +267,8 @@ final class QueuedSubmission
             (bool) $state['notice'],
             (bool) $state['noted'],
             $state['sendKey'] === null ? null : (string) $state['sendKey'],
+            $state['modeCeiling'],
+            $state['approval'],
         );
     }
 }
