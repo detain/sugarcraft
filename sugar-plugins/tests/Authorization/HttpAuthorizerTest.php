@@ -106,6 +106,35 @@ final class HttpAuthorizerTest extends TestCase
         self::assertTrue($cancelled);
     }
 
+    public function testClosingCancelsTheRequestsAndSendsNoMore(): void
+    {
+        $cancelled = 0;
+        $sent = 0;
+        $authorizer = new HttpAuthorizer(self::URL, 10.0, new StreamSelectLoop(), null, static function () use (&$cancelled, &$sent): PromiseInterface {
+            $sent++;
+
+            return (new Deferred(static function () use (&$cancelled): void {
+                $cancelled++;
+            }))->promise();
+        });
+        $failures = [];
+        $ask = static function () use ($authorizer, &$failures): void {
+            $authorizer->authorize(new PersonIdentity('msteams', 't', 'u', 'jane@example.com'), null)->catch(
+                static function (AuthorizerException $e) use (&$failures): void {
+                    $failures[] = $e->failure;
+                },
+            );
+        };
+        $ask();
+        $ask();
+        $authorizer->close();
+        $authorizer->close();
+        $ask();
+
+        self::assertSame([2, 2], [$sent, $cancelled]);
+        self::assertSame([AuthorizerFailure::Stopped, AuthorizerFailure::Stopped, AuthorizerFailure::Stopped], $failures);
+    }
+
     public function testTheTokenComesFromAPrivateFileOrNothingIsSent(): void
     {
         $dir = Scratch::dir('token');

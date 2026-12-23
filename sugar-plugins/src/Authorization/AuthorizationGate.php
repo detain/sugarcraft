@@ -48,8 +48,10 @@ final class AuthorizationGate
     /** @var array<string, array{person: PersonIdentity, access: PersonAccess, until: float}> */
     private array $answers = [];
 
-    /** @var array<string, array{person: PersonIdentity, promise: PromiseInterface<PersonAccess>, outdated: bool}> */
+    /** @var array<string, array{person: PersonIdentity, promise: PromiseInterface<PersonAccess>, outdated: bool, wait: null|PromiseInterface<AuthorizerAnswer>}> */
     private array $running = [];
+
+    private bool $closed = false;
 
     /** @var array<int, \Closure(PersonIdentity, PersonAccess): void> */
     private array $listeners = [];
@@ -135,9 +137,29 @@ final class AuthorizationGate
         };
     }
 
+    /**
+     * For the moment the bot stops: ends every lookup, with the program or request
+     * behind it, and settles it as unavailable. From then on nobody is allowed, and
+     * the listeners hear nothing more. Does not wait, and may be called again.
+     */
+    public function close(): void
+    {
+        $this->closed = true;
+        $this->answers = [];
+        $this->listeners = [];
+        foreach ($this->running as $running) {
+            // Also ends a lookup of an authorizer that does not settle on its own.
+            $running['wait']?->cancel();
+        }
+        $this->authorizer->close();
+    }
+
     /** @return PromiseInterface<PersonAccess> */
     private function access(PersonIdentity $person): PromiseInterface
     {
+        if ($this->closed) {
+            return resolve(PersonAccess::everywhere(AccessDecision::unavailable(AuthorizerFailure::Stopped)));
+        }
         $key = $person->key();
         if (isset($this->running[$key]) && !self::isSame($this->running[$key]['person'], $person)) {
             $this->running[$key]['outdated'] = true;
@@ -173,7 +195,7 @@ final class AuthorizationGate
         $key = $person->key();
         $deferred = new Deferred();
         $promise = $deferred->promise();
-        $this->running[$key] = ['person' => $person, 'promise' => $promise, 'outdated' => false];
+        $this->running[$key] = ['person' => $person, 'promise' => $promise, 'outdated' => false, 'wait' => null];
         $started = ($this->clock)();
 
         // Exactly one of the two runs, once, and looks first whether the answer still
@@ -182,6 +204,7 @@ final class AuthorizationGate
             $outdated = $this->running[$key]['outdated'];
             unset($this->running[$key]);
             $access = PersonAccess::everywhere(AccessDecision::unavailable(match (true) {
+                $this->closed => AuthorizerFailure::Stopped,
                 $outdated => AuthorizerFailure::Outdated,
                 $e instanceof AuthorizerException => $e->failure,
                 $e instanceof TimeoutException => AuthorizerFailure::TimedOut,
@@ -191,7 +214,7 @@ final class AuthorizationGate
             $deferred->resolve($outdated ? $access : $this->conclude($person, $access, 0.0));
         };
         $finish = function (AuthorizerAnswer $answer) use ($person, $key, $deferred, $started, $fail): void {
-            if ($this->running[$key]['outdated']) {
+            if ($this->closed || $this->running[$key]['outdated']) {
                 $fail(new AuthorizerException(AuthorizerFailure::Outdated));
 
                 return;
@@ -218,7 +241,9 @@ final class AuthorizationGate
 
             return $promise;
         }
-        AsyncOps::withDeadline($asked, $this->deadlineSeconds, $this->loop)->then(
+        $wait = AsyncOps::withDeadline($asked, $this->deadlineSeconds, $this->loop);
+        $this->running[$key]['wait'] = $wait;
+        $wait->then(
             static fn (mixed $answer) => $answer instanceof AuthorizerAnswer
                 ? $finish($answer)
                 : $fail(new AuthorizerException(AuthorizerFailure::Malformed)),

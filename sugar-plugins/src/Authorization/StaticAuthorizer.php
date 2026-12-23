@@ -6,6 +6,7 @@ namespace SugarCraft\Plugins\Authorization;
 
 use React\Promise\PromiseInterface;
 
+use function React\Promise\reject;
 use function React\Promise\resolve;
 
 /**
@@ -16,6 +17,8 @@ use function React\Promise\resolve;
  */
 final class StaticAuthorizer implements AuthorizerInterface
 {
+    private bool $closed = false;
+
     /** @param list<array{userId: ?string, email: ?string, answer: AuthorizerAnswer}> $people */
     private function __construct(#[\SensitiveParameter] private readonly array $people)
     {
@@ -66,6 +69,9 @@ final class StaticAuthorizer implements AuthorizerInterface
 
     public function authorize(PersonIdentity $person, ?string $pinnedAccount): PromiseInterface
     {
+        if ($this->closed) {
+            return reject(new AuthorizerException(AuthorizerFailure::Stopped));
+        }
         $found = \array_values(\array_filter(
             $this->people,
             static fn (array $entry): bool => ($entry['userId'] === null || $entry['userId'] === $person->userId)
@@ -73,5 +79,10 @@ final class StaticAuthorizer implements AuthorizerInterface
         ));
 
         return resolve(\count($found) === 1 ? $found[0]['answer'] : AuthorizerAnswer::refuse());
+    }
+
+    public function close(): void
+    {
+        $this->closed = true;
     }
 }

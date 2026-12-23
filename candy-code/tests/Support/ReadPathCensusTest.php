@@ -2078,6 +2078,10 @@ final class ReadPathCensusTest extends TestCase
                 . 'first refuses a link, a non-regular file, another owner and any group/world access, and fstat() '
                 . 'repeats that on the open handle; the bytes are data, never executed',
         ],
+        'sugar-plugins/src/Authorization/StartedProgram.php|file_get_contents' => [
+            'SELF_LOCATED — startOf() reads the start time in /proc/<pid>/stat of a program this process started, '
+                . 'to tell it from a stranger that was given the same id; compared as a string, never executed',
+        ],
         'sugar-plugins/src/Discovery/PluginDiscovery.php|glob' => [
             'NAMES_ONLY — scanContainer() lists one container\'s children; the jail decision rides '
                 . 'guard()\'s per-directory containment in this file, and manifest bytes are read by '

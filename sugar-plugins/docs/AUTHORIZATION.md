@@ -199,6 +199,10 @@ Or, for a no:
 - `account.id` must stay the same for the same person.
 - The program runs without a shell, in `/`, with only `PATH` and `LANG` set. It can't rely on other variables.
 - When time is up, it is killed with everything it started. It can't leave processes running in the background.
+- When the bot stops, running programs are killed too, and their lookups count as errors. The same goes for
+  `authorizer-check` when you end it with Ctrl-C or `SIGTERM`. If the bot is ended by `SIGKILL`, by a signal it
+  doesn't handle or by a crash of PHP, nothing can do that: the program then runs on until it ends by itself,
+  without a time limit. So give the slow parts of your program, such as a database query, a limit of their own.
 - What it writes to standard error is dropped, so keep a log of your own if you need one.
 
 [examples/authorizer.py](examples/authorizer.py) is a complete one in Python.

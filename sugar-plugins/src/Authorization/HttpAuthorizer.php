@@ -8,6 +8,7 @@ use Psr\Http\Message\ResponseInterface;
 use React\EventLoop\LoopInterface;
 use React\Promise\PromiseInterface;
 use SugarCraft\Async\AsyncOps;
+use SugarCraft\Async\OperationCancelledException;
 use SugarCraft\Async\TimeoutException;
 use SugarCraft\Plugins\Support\EndpointResolver;
 
@@ -27,6 +28,11 @@ final class HttpAuthorizer implements AuthorizerInterface
 {
     /** @var \Closure(string, array<string, string>, string): PromiseInterface<ResponseInterface> */
     private readonly \Closure $post;
+
+    private bool $closed = false;
+
+    /** @var array<int, PromiseInterface<ResponseInterface>> the requests on their way */
+    private array $sent = [];
 
     /**
      * @param null|string $tokenFile a private file with a bearer token, read for every lookup
@@ -74,6 +80,9 @@ final class HttpAuthorizer implements AuthorizerInterface
 
     public function authorize(PersonIdentity $person, ?string $pinnedAccount): PromiseInterface
     {
+        if ($this->closed) {
+            return reject(new AuthorizerException(AuthorizerFailure::Stopped));
+        }
         $headers = ['Content-Type' => 'application/json', 'Accept' => 'application/json'];
         try {
             if ($this->tokenFile !== null) {
@@ -84,15 +93,31 @@ final class HttpAuthorizer implements AuthorizerInterface
             return reject(new AuthorizerException(AuthorizerFailure::NotStarted));
         }
 
-        return AsyncOps::withDeadline($sent, $this->timeoutSeconds, $this->loop)->then(
+        $sent = AsyncOps::withDeadline($sent, $this->timeoutSeconds, $this->loop);
+        $id = \spl_object_id($sent);
+        $this->sent[$id] = $sent;
+
+        return $sent->finally(function () use ($id): void {
+            unset($this->sent[$id]);
+        })->then(
             self::read(...),
             // The reason may quote the address, so only its kind is kept.
             static fn (\Throwable $e) => throw new AuthorizerException(match (true) {
+                $e instanceof OperationCancelledException => AuthorizerFailure::Stopped,
                 $e instanceof TimeoutException => AuthorizerFailure::TimedOut,
                 $e instanceof \OverflowException, $e->getPrevious() instanceof \OverflowException => AuthorizerFailure::TooLong,
                 default => AuthorizerFailure::NotStarted,
             }),
         );
+    }
+
+    public function close(): void
+    {
+        $this->closed = true;
+        foreach ($this->sent as $sent) {
+            // The deadline takes this on to the request itself.
+            $sent->cancel();
+        }
     }
 
     private static function read(ResponseInterface $response): AuthorizerAnswer

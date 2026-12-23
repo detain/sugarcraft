@@ -15,6 +15,7 @@ enum AuthorizerFailure: string
     case Malformed = 'malformed';
     case LeftProcesses = 'left-processes';
     case Outdated = 'outdated';
+    case Stopped = 'stopped';
 
     public function describe(): string
     {
@@ -27,6 +28,7 @@ enum AuthorizerFailure: string
             self::Malformed => 'the answer of the authorizer does not have the documented shape',
             self::LeftProcesses => 'the authorizer exited but left a process holding its output open',
             self::Outdated => 'the address or guest status of this person changed during the lookup',
+            self::Stopped => 'the lookup was stopped before it had an answer',
         };
     }
 }

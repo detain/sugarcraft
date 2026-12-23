@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Plugins\Authorization\Cli;
 
 use React\EventLoop\Loop;
+use React\EventLoop\LoopInterface;
 use SugarCraft\Plugins\Authorization\AccessDecision;
 use SugarCraft\Plugins\Authorization\AccountPins;
 use SugarCraft\Plugins\Authorization\AuthorizationConfig;
@@ -169,6 +170,7 @@ final class AuthorizerCheckProgram
 
         $answer = null;
         $error = null;
+        $release = self::closeOnSignal($loop, $authorizer);
         $authorizer->authorize($person, $pinned)->then(
             static function (AuthorizerAnswer $given) use (&$answer): void {
                 $answer = $given;
@@ -176,12 +178,35 @@ final class AuthorizerCheckProgram
             static function (\Throwable $e) use (&$error): void {
                 $error = $e;
             },
-        );
+        )->finally($release);
         $loop->run();
 
         return $answer ?? throw new AuthorizerCheckException(Lang::t('check.no_answer', [
             'problem' => $error instanceof AuthorizerException ? $error->getMessage() : (string) \get_debug_type($error),
         ]));
+    }
+
+    /**
+     * Ends the authorizer's program when this one is told to end: by Ctrl-C, by a
+     * closed terminal, or by a plain kill. The program is in a session of its own, so
+     * none of these reaches it.
+     *
+     * @return \Closure(): void stops listening, without which the loop would never end
+     */
+    private static function closeOnSignal(LoopInterface $loop, AuthorizerInterface $authorizer): \Closure
+    {
+        // SIGHUP, SIGINT and SIGTERM; the constants need ext-pcntl, and so does the loop.
+        $signals = \function_exists('pcntl_signal') ? [1, 2, 15] : [];
+        $close = static fn () => $authorizer->close();
+        foreach ($signals as $signal) {
+            $loop->addSignal($signal, $close);
+        }
+
+        return static function () use ($loop, $signals, $close): void {
+            foreach ($signals as $signal) {
+                $loop->removeSignal($signal, $close);
+            }
+        };
     }
 
     private function place(Place $place, AccessDecision $decision): void

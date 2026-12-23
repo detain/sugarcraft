@@ -74,6 +74,10 @@ final class AuthorizationGateTest extends TestCase
             {
                 return ($this->ask)($person, $pinnedAccount);
             }
+
+            public function close(): void
+            {
+            }
         };
 
         return new AuthorizationGate($config, $authorizer, $this->pins, $loop ?? new StreamSelectLoop(), fn (): float => $this->now);
@@ -205,6 +209,10 @@ final class AuthorizationGateTest extends TestCase
             {
                 throw new \RuntimeException('broken');
             }
+
+            public function close(): void
+            {
+            }
         });
         self::assertSame(AccessOutcome::Unavailable, self::decisionOf($gate->authorize(self::person(), Place::Dm))()?->outcome);
 
@@ -212,6 +220,10 @@ final class AuthorizationGateTest extends TestCase
             public function authorize(PersonIdentity $person, ?string $pinnedAccount): PromiseInterface
             {
                 return \React\Promise\resolve(true);
+            }
+
+            public function close(): void
+            {
             }
         });
         self::assertSame(AccessOutcome::Unavailable, self::decisionOf($gate->authorize(self::person(), Place::Dm))()?->outcome);
@@ -479,6 +491,66 @@ final class AuthorizationGateTest extends TestCase
 
         $this->lookups[2]['answer']->resolve(AuthorizerAnswer::refuse());
         self::assertSame([AccessOutcome::Refused], $heard);
+    }
+
+    public function testClosingEndsEveryLookupAndLetsNobodyInAnyMore(): void
+    {
+        $timers = 0;
+        $loop = $this->createStub(LoopInterface::class);
+        $loop->method('addTimer')->willReturnCallback(function () use (&$timers): TimerInterface {
+            $timers++;
+
+            return $this->createStub(TimerInterface::class);
+        });
+        $loop->method('cancelTimer')->willReturnCallback(static function () use (&$timers): void {
+            $timers--;
+        });
+        $gate = $this->gate([], null, $loop);
+        $heard = 0;
+        $gate->onChange(static function () use (&$heard): void {
+            $heard++;
+        });
+        $this->decide($gate, self::yes('41'), self::person('u-0'));
+        $asked = self::decisionOf($gate->authorize(self::person(), Place::Dm));
+        $waiting = self::decisionOf($gate->authorize(self::person(email: 'jane.new@example.com'), Place::Dm));
+        self::assertSame(1, $timers);
+
+        $gate->close();
+        $gate->close();
+        foreach ([$asked(), $waiting(), self::decisionOf($gate->authorize(self::person('u-0'), Place::Dm))()] as $decision) {
+            self::assertSame(AccessOutcome::Unavailable, $decision?->outcome);
+            self::assertSame(AuthorizerFailure::Stopped, $decision->failure);
+        }
+        self::assertNull($gate->current(self::person('u-0'), Place::Dm));
+        self::assertCount(2, $this->lookups, 'nobody is asked about any more');
+        self::assertSame([0, 0], [$timers, $heard]);
+    }
+
+    public function testAnAnswerThatComesWithOrAfterTheCloseIsNotPinned(): void
+    {
+        // An authorizer that answers what it still can when it is closed.
+        $authorizer = new class () implements AuthorizerInterface {
+            /** @var Deferred<AuthorizerAnswer> */
+            public Deferred $answer;
+
+            public function authorize(PersonIdentity $person, ?string $pinnedAccount): PromiseInterface
+            {
+                $this->answer = new Deferred(fn () => $this->close());
+
+                return $this->answer->promise();
+            }
+
+            public function close(): void
+            {
+                $this->answer->resolve(AuthorizerAnswer::allow('42', 'Jane', ['role:staff']));
+            }
+        };
+        $gate = $this->gate([], $authorizer);
+        $decision = self::decisionOf($gate->authorize(self::person(), Place::Dm));
+        $gate->close();
+
+        self::assertSame(AccessOutcome::Unavailable, $decision()?->outcome);
+        self::assertNull($this->pins->accountOf('msteams', 't', 'u-1'));
     }
 
     public function testAnAuthorizerThatNeverAnswersIsGivenUp(): void

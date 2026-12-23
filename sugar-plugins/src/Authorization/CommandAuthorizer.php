@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Plugins\Authorization;
 
 use React\EventLoop\LoopInterface;
+use React\Promise\Deferred;
 use React\Promise\PromiseInterface;
 use SugarCraft\Async\CancellationSource;
 use SugarCraft\Async\ChildResult;
@@ -19,7 +20,8 @@ use function React\Promise\reject;
  *
  * The program is run from an argument list, never through a shell, away from the
  * workspace and with an environment that holds a search path and nothing of the
- * bot's own. It and everything it started are killed at the deadline.
+ * bot's own. It and everything it started are killed at the deadline, by {@see close()},
+ * and when this process ends in a way that PHP gets to see.
  */
 final class CommandAuthorizer implements AuthorizerInterface
 {
@@ -33,6 +35,11 @@ final class CommandAuthorizer implements AuthorizerInterface
     private const GRACE_SECONDS = 1.0;
 
     private readonly Semaphore $slots;
+
+    private bool $closed = false;
+
+    /** @var array<int, \Closure(): void> what ends each lookup, running or waiting */
+    private array $lookups = [];
 
     /** @param list<string> $argv with an absolute path as its first entry */
     public function __construct(
@@ -51,22 +58,55 @@ final class CommandAuthorizer implements AuthorizerInterface
 
     public function authorize(PersonIdentity $person, ?string $pinnedAccount): PromiseInterface
     {
+        if ($this->closed) {
+            return reject(new AuthorizerException(AuthorizerFailure::Stopped));
+        }
         $request = (new AuthorizerRequest($person, $pinnedAccount))->toJson();
+        $stop = new CancellationSource();
+        $program = null;
 
         try {
-            return $this->slots->with(fn (): PromiseInterface => $this->ask($request));
+            $work = $this->slots->with(function () use ($request, $stop, &$program): PromiseInterface {
+                // Its turn may come right after it was stopped.
+                return $stop->token()->isCancelled()
+                    ? reject(new AuthorizerException(AuthorizerFailure::Stopped))
+                    : $this->ask($request, $stop, $program);
+            });
         } catch (\OverflowException) {
             return reject(new AuthorizerException(AuthorizerFailure::Busy));
+        }
+
+        $id = \spl_object_id($stop);
+        $end = static function () use (&$deferred, &$program, $stop, $work): void {
+            // First of all, because the loop may not turn again after this.
+            $program?->kill();
+            $deferred->reject(new AuthorizerException(AuthorizerFailure::Stopped));
+            $stop->cancel();
+            $work->cancel();
+        };
+        // The caller can give up too, by cancelling the promise.
+        $deferred = new Deferred($end);
+        $this->lookups[$id] = $end;
+        $work->finally(function () use ($id): void {
+            unset($this->lookups[$id]);
+        })->then($deferred->resolve(...), $deferred->reject(...));
+
+        return $deferred->promise();
+    }
+
+    public function close(): void
+    {
+        $this->closed = true;
+        foreach ($this->lookups as $end) {
+            $end();
         }
     }
 
     /** @return PromiseInterface<AuthorizerAnswer> */
-    private function ask(#[\SensitiveParameter] string $request): PromiseInterface
+    private function ask(#[\SensitiveParameter] string $request, CancellationSource $stop, ?StartedProgram &$program): PromiseInterface
     {
         [$argv, $leadsGroup] = DetachedCommand::wrap($this->argv);
         $received = 0;
-        $pid = 0;
-        $flood = new CancellationSource();
 
         return ChildRun::new($argv)
             ->withTimeout($this->timeoutSeconds)
@@ -76,27 +116,29 @@ final class CommandAuthorizer implements AuthorizerInterface
             ->withEnv(self::environment())
             ->withCwd(\DIRECTORY_SEPARATOR === '\\' ? \sys_get_temp_dir() : '/')
             ->withSetsidWrapped($leadsGroup)
-            ->withCancellation($flood->token())
-            ->withOnSpawn(static function (int $started) use (&$pid): void {
-                $pid = $started;
+            ->withCancellation($stop->token())
+            ->withOnSpawn(static function (int $pid) use (&$program, $leadsGroup): void {
+                $program = StartedProgram::track($pid, $leadsGroup);
             })
-            ->withOnChunk(static function (int|string $stream, string $chunk) use (&$received, $flood): void {
+            ->withOnChunk(static function (int|string $stream, string $chunk) use (&$received, $stop): void {
                 // Stop a flood at the limit instead of reading it until the deadline.
                 if ($stream === 1 && ($received += \strlen($chunk)) > AuthorizerAnswer::MAX_BYTES) {
-                    $flood->cancel();
+                    $stop->cancel();
                 }
             })
             ->launch($this->loop)
             ->then(
-                static function (ChildResult $result) use ($leadsGroup, &$pid): AuthorizerAnswer {
-                    if ($leadsGroup) {
-                        self::killLeftovers($pid);
-                    }
+                static function (ChildResult $result) use (&$program): AuthorizerAnswer {
+                    $program?->finished();
 
                     return self::read($result);
                 },
-                // The reason names the program, which is configuration.
-                static fn () => throw new AuthorizerException(AuthorizerFailure::NotStarted),
+                static function () use (&$program): never {
+                    $program?->finished();
+
+                    // The reason names the program, which is configuration.
+                    throw new AuthorizerException(AuthorizerFailure::NotStarted);
+                },
             );
     }
 
@@ -117,17 +159,6 @@ final class CommandAuthorizer implements AuthorizerInterface
             return AuthorizerAnswer::fromJson($result->stdout);
         } catch (InvalidShapeException) {
             throw new AuthorizerException(AuthorizerFailure::Malformed);
-        }
-    }
-
-    /**
-     * Ends what the program left running. Only a group the program itself led has
-     * its pid as id, so when nothing was left this signals nobody.
-     */
-    private static function killLeftovers(int $pid): void
-    {
-        if ($pid > 1 && \function_exists('posix_kill')) {
-            @\posix_kill(-$pid, 9);
         }
     }
 

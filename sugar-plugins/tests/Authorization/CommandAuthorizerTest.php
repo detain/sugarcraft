@@ -219,6 +219,56 @@ final class CommandAuthorizerTest extends TestCase
         }));
     }
 
+    public function testClosingKillsWhatRunsAndStartsNothingMore(): void
+    {
+        $script = $this->script("trap '' TERM; sleep 300 & echo \"\$\$ \$!\" >> '{$this->dir}/pids'; wait");
+        $authorizer = new CommandAuthorizer([$script], 60.0, $this->loop);
+        $failures = [];
+        $ask = static function (int $i) use ($authorizer, &$failures): void {
+            $authorizer->authorize(new PersonIdentity('msteams', 't', "u-{$i}", 'jane@example.com'), null)->catch(
+                static function (AuthorizerException $e) use (&$failures): void {
+                    $failures[] = $e->failure->value;
+                },
+            );
+        };
+        $people = CommandAuthorizer::MAX_RUNNING + 3;
+        for ($i = 0; $i < $people; $i++) {
+            $ask($i);
+        }
+        $lines = fn (): array => @\file($this->dir . '/pids', \FILE_IGNORE_NEW_LINES) ?: [];
+        self::assertTrue(Settle::await($this->loop, 15_000, static fn (): bool => \count($lines()) === CommandAuthorizer::MAX_RUNNING));
+
+        $authorizer->close();
+        self::assertSame(\array_fill(0, $people, 'stopped'), $failures, 'settled at once, those still waiting included');
+        // Without another turn of the loop, because the bot may be past its last one.
+        $pids = \explode(' ', \implode(' ', $lines()));
+        $until = \hrtime(true) + 10_000_000_000;
+        while (\array_filter($pids, static fn (string $pid): bool => self::isRunning((int) $pid)) !== [] && \hrtime(true) < $until) {
+            \usleep(2000);
+        }
+        $this->assertGone($pids);
+
+        $ask(99);
+        self::assertCount($people + 1, $failures);
+        $this->loop->run();
+        self::assertCount(CommandAuthorizer::MAX_RUNNING, $lines());
+    }
+
+    public function testACallerThatGivesUpEndsTheProgram(): void
+    {
+        $script = $this->script("echo \$\$ > '{$this->dir}/pids'; exec sleep 300");
+        $promise = (new CommandAuthorizer([$script], 60.0, $this->loop))->authorize(self::jane(), null);
+        $failure = null;
+        $promise->catch(static function (AuthorizerException $e) use (&$failure): void {
+            $failure = $e->failure;
+        });
+        self::assertTrue(Settle::await($this->loop, 15_000, fn (): bool => \trim((string) @\file_get_contents($this->dir . '/pids')) !== ''));
+        $promise->cancel();
+
+        self::assertSame(AuthorizerFailure::Stopped, $failure);
+        $this->assertGone([\trim((string) \file_get_contents($this->dir . '/pids'))]);
+    }
+
     public function testWithoutSetsidPhpItselfDetachesTheProgram(): void
     {
         if (!\function_exists('pcntl_exec')) {

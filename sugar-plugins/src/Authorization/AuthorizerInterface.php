@@ -19,4 +19,10 @@ interface AuthorizerInterface
      * @return PromiseInterface<AuthorizerAnswer>
      */
     public function authorize(PersonIdentity $person, ?string $pinnedAccount): PromiseInterface;
+
+    /**
+     * Ends the lookups that are running, at once: they and every later one reject with
+     * {@see AuthorizerFailure::Stopped}. Does not wait, and may be called again.
+     */
+    public function close(): void;
 }

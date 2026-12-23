@@ -6,6 +6,8 @@ namespace SugarCraft\Plugins\Tests\Authorization;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Plugins\Authorization\AuthorizerFailure;
+use SugarCraft\Plugins\Authorization\AuthorizerException;
 use SugarCraft\Plugins\Authorization\AuthorizerAnswer;
 use SugarCraft\Plugins\Authorization\InvalidShapeException;
 use SugarCraft\Plugins\Authorization\PersonIdentity;
@@ -13,6 +15,20 @@ use SugarCraft\Plugins\Authorization\StaticAuthorizer;
 
 final class StaticAuthorizerTest extends TestCase
 {
+    public function testAnswersNobodyOnceItIsClosed(): void
+    {
+        $authorizer = StaticAuthorizer::fromList([['email' => 'jane@example.com', 'account' => '42', 'grants' => []]]);
+        $authorizer->close();
+        $failure = null;
+        $authorizer->authorize(new PersonIdentity('msteams', 't', 'u', 'jane@example.com'), null)->catch(
+            static function (AuthorizerException $e) use (&$failure): void {
+                $failure = $e->failure;
+            },
+        );
+
+        self::assertSame(AuthorizerFailure::Stopped, $failure);
+    }
+
     private const PEOPLE = [
         ['email' => 'Jane@Example.com', 'account' => '1', 'label' => 'Jane', 'grants' => ['role:staff']],
         ['userId' => 'u-2', 'account' => '2', 'grants' => []],

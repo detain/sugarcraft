@@ -249,6 +249,41 @@ final class AuthorizerCheckTest extends TestCase
         self::assertStringEndsWith("Ergebnis: erlaubt\n", $out);
     }
 
+    public function testEndingTheProgramEndsTheAuthorizer(): void
+    {
+        if (!\function_exists('pcntl_signal')) {
+            self::markTestSkipped('needs ext-pcntl');
+        }
+        foreach ([1, 2, 15] as $signal) {
+            $pids = $this->dir . "/pid-{$signal}";
+            $script = Scratch::put($this->dir . '/lookup', "#!/bin/sh\necho \$\$ > '{$pids}'\nexec sleep 300\n");
+            \chmod($script, 0700);
+            $this->settings(['authorizer' => ['type' => 'command', 'argv' => [$script], 'timeoutSeconds' => 60]]);
+            $process = \proc_open([
+                \PHP_BINARY, \dirname(__DIR__, 3) . '/bin/authorizer-check', '--channel=msteams',
+                '--email=jane@example.com', '--user-id=u-1', "--settings={$this->dir}/config.json",
+            ], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
+            self::assertIsResource($process);
+            self::assertTrue(self::soon(static fn (): bool => \trim((string) @\file_get_contents($pids)) !== ''));
+            \proc_terminate($process, $signal);
+
+            self::assertSame(2, \proc_close($process), "signal {$signal}");
+            $pid = (int) \file_get_contents($pids);
+            self::assertGreaterThan(1, $pid);
+            self::assertTrue(self::soon(static fn (): bool => !\posix_kill($pid, 0)), "signal {$signal}");
+        }
+    }
+
+    /** @param \Closure(): bool $done */
+    private static function soon(\Closure $done): bool
+    {
+        for ($i = 0; $i < 7500 && !$done(); $i++) {
+            \usleep(2000);
+        }
+
+        return $done();
+    }
+
     public function testHelpNamesEveryOption(): void
     {
         [$status, $out] = $this->check('--help');
