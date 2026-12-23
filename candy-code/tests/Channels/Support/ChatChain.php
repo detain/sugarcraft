@@ -15,6 +15,7 @@ use SugarCraft\Code\Cli\Serve;
 use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Tests\Server\Support\EngineFixture;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
+use SugarCraft\Code\Tests\Support\SharedLoopResidue;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
 use SugarCraft\Code\Tools\BuiltIn\Bash;
 use SugarCraft\Code\Tools\BuiltIn\Read;
@@ -222,6 +223,10 @@ abstract class ChatChain
         flock($this->turnLock, \LOCK_UN);
         $this->registry->disposeAll();
         $this->fixture->tearDown();
+        // The child of a stopped turn is let go at the engine's next look.
+        for ($i = 0; $i < 250 && SharedLoopResidue::census()['timers'] > 0; $i++) {
+            $this->fixture->run(0.02);
+        }
     }
 
     /** What the platform was sent, for the message of a failure. */
