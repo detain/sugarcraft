@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ChannelBridge;
 
 use SugarCraft\Code\Context\PromptFence;
+use SugarCraft\Plugins\Bridge\CommandLine;
 
 /**
  * The trust floor for inbound platform text (§6.4 trust law, §9.5):
@@ -41,6 +42,19 @@ final class TextSafety
     public function fence(string $untrusted): string
     {
         return $this->redact(PromptFence::escape($untrusted));
+    }
+
+    /**
+     * Untrusted channel text → the prompt. A `!` line is only redacted: the
+     * host gives it to a shell, which would read an escape as another command.
+     * It is judged as the host will see it, without the characters the fence
+     * deletes.
+     */
+    public function prompt(string $untrusted): string
+    {
+        $line = $this->redact(PromptFence::stripUnicodeTags($untrusted));
+
+        return CommandLine::isShell($line) ? $line : $this->fence($untrusted);
     }
 
     /** Model/server output about to echo into a channel: redact, do NOT fence. */

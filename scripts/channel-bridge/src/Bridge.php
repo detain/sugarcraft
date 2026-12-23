@@ -137,7 +137,7 @@ final class Bridge
         $this->sessionFor($key, $ref)->then(function (string $sessionId) use ($key, $ref, $text, $isMention, $channel): void {
             $this->map->rememberConversation($sessionId, $key, $ref);
             $delivery = ($this->busy[$sessionId] ?? 'idle') !== 'idle' && $isMention ? 'steer' : 'queue';
-            $this->serve->send($sessionId, $this->safety->fence($text), $delivery)
+            $this->serve->send($sessionId, $this->safety->prompt($text), $delivery)
                 ->then(
                     function (array $admitted) use ($sessionId): void {
                         $this->log->info('prompt_admitted', [
@@ -584,7 +584,7 @@ final class Bridge
         // sentence that names the person. It does not speak for the session's
         // own user, whose words a tool may take as an answer.
         $name = (string) ($actor['name'] ?? $userId);
-        $note = $verdict === 'reject' ? 'refused by ' . ($name === '' ? 'an approver in the channel' : $name) : $name;
+        $note = $verdict === 'reject' ? 'refused by ' . ($name === '' ? 'an approver in the channel' : $this->safety->fence($name)) : $name;
         $this->serve->respondPermission($sessionId, $askId, $verdict, $note)
             ->then(
                 function (array $r) use ($askId): void {

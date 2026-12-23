@@ -118,7 +118,8 @@ tunnel. Discord needs no inbound port at all (outbound WSS only).
 Inbound text is **untrusted input**: it is neutralized with the product's
 own `PromptFence::escape` before it reaches the model (fence tags become
 inert text), and configured `policy.secrets` are redacted in both
-directions. Outbound model text is chunked per platform (2000 chars /
+directions. A `!` line is redacted but not escaped, because the host gives it
+to a shell. Outbound model text is chunked per platform (2000 chars /
 17 lines on Discord) and posted with `allowed_mentions.parse=[]` so model
 output can never ping humans. Approval buttons/cards resolve through
 `permission.respond` — first valid answer wins, so double presses are

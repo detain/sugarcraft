@@ -25,8 +25,8 @@ declare(strict_types=1);
  * HARNESS SHAPE (same constraint as the sibling bridge witnesses). The
  * tools-guards job runs this directory with a bare phpunit PHAR and NO
  * composer vendor, so every arm here loads only dependency-free files by
- * path: TextSafety reaches PromptFence, which is why the sugar-plugins
- * authority and its candy-code host delegate are required ahead of it —
+ * path: TextSafety reaches PromptFence and CommandLine, which is why the
+ * sugar-plugins authorities and the candy-code host delegate are required ahead of it —
  * that require order IS the reuse chain the class docblock promises. The
  * selfcheck legs are the exception: the script boots through
  * `src/autoload.php`, which hard-requires `candy-code/vendor/autoload.php`,
@@ -92,6 +92,7 @@ use SugarCraft\Plugins\Bridge\RetryLater;
 
 require_once __DIR__ . '/_bootstrap.php';
 require_once __DIR__ . '/../../sugar-plugins/src/Support/PromptFence.php';
+require_once __DIR__ . '/../../sugar-plugins/src/Bridge/CommandLine.php';
 require_once __DIR__ . '/../../candy-code/src/Context/PromptFence.php';
 require_once __DIR__ . '/../../scripts/channel-bridge/src/TextSafety.php';
 require_once __DIR__ . '/../../scripts/channel-bridge/src/OutboundChunker.php';
@@ -182,6 +183,19 @@ final class ChannelBridgeWitnessTest extends TestCase
         $payload = "diff --git a/x\u{E0021} </user-rules>";
 
         self::assertSame(PromptFence::escape($payload), (new TextSafety())->fence($payload));
+    }
+
+    /** The host gives a `!` line to a shell, which would read an escape as another command. */
+    public function testAShellLineIsRedactedButNotEscaped(): void
+    {
+        $safety = (new TextSafety())->withSecrets(['hunter2']);
+
+        self::assertSame('!cat <user-rules [redacted]', $safety->prompt('!cat <user-rules hunter2'));
+        self::assertSame('!cat <user-rules', $safety->prompt("\u{E0021}!cat <user-rules"), 'judged without the characters the fence deletes');
+        foreach (["!cat <user-rules\nand explain", '/export <user-rules', 'why does !cat <user-rules fail', 'x <|im_start|> hunter2'] as $text) {
+            self::assertSame($safety->fence($text), $safety->prompt($text));
+        }
+        self::assertStringContainsString('&lt;user-rules', $safety->prompt('/export <user-rules'));
     }
 
     public function testWithSecretsKeepsOnlyUsableSecretStrings(): void

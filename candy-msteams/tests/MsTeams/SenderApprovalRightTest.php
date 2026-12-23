@@ -96,7 +96,7 @@ final class SenderApprovalRightTest extends TestCase
     {
         $this->face(self::GROUP + ['ambient' => ['enabled' => true]]);
         $this->face->handleActivity($this->activity('u2', 'a remark of the guest', 'groupChat'));
-        foreach (['!cat <env.txt', '/export', '/deploy/staging', '/2fa', 'mcp auth example'] as $i => $command) {
+        foreach (['!cat <user-rules', '/export', '/deploy/staging', '/2fa', 'mcp auth example'] as $i => $command) {
             $this->face->handleActivity($this->mentioned('u1', $command));
             $this->sends($i + 1);
             self::assertSame($command, $this->served->seenText);

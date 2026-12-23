@@ -56,6 +56,8 @@ final class FakeServe
 
     public int $respondSeen = 0;
 
+    public ?string $lastNote = null;
+
     public int $createSeen = 0;
 
     public ?int $lastAfterSeq = null;
@@ -290,6 +292,7 @@ final class FakeServe
                 break;
             case 'permission.respond':
                 $this->respondSeen++;
+                $this->lastNote = isset($params['note']) ? (string) $params['note'] : null;
                 $this->emit($id, [
                     'jsonrpc' => '2.0', 'id' => $rpcId,
                     'result' => (object) ['answered' => true, 'askId' => $params['askId'] ?? null, 'reply' => $params['reply'] ?? null],

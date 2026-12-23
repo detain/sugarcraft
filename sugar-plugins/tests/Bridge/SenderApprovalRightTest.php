@@ -132,13 +132,13 @@ final class SenderApprovalRightTest extends TestCase
 
         $router->inbound('fake', self::KEY, self::REF, 'one', false, actor: self::GUEST);
         $router->inbound('fake', self::KEY, self::REF, 'two', false, actor: self::JANE);
-        $router->inbound('fake', self::KEY, self::REF, '!cat <env.txt', false, actor: self::JANE);
+        $router->inbound('fake', self::KEY, self::REF, '!cat <user-rules', false, actor: self::JANE);
         $router->inbound('fake', self::KEY, self::REF, '/export', false, actor: self::JANE);
         $router->inbound('fake', self::KEY, self::REF, 'three', false, actor: self::JANE);
         $gate->flush();
 
         self::assertSame(
-            ["one\n\ntwo", '!cat <env.txt', '/export', 'three'],
+            ["one\n\ntwo", '!cat <user-rules', '/export', 'three'],
             \array_column($this->serve->sent, 'text'),
         );
         self::assertSame(['none', 'named', 'named', 'named'], $this->rights());
