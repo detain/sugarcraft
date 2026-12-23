@@ -924,6 +924,70 @@ final class OAuthClientRegistrationTest extends TestCase
         $this->assertNull($this->onDisk()['https://z/mcp']['clientSecretExpiresAt']);
     }
 
+    public function testAnUpdateThatSettlesTheClientPublicCarriesNoSecretOntoTheRow(): void
+    {
+        // The registration site's refusal (row 022) at the OTHER store site:
+        // an RFC 7592 reply settles `token_endpoint_auth_method: none` while
+        // rotating a secret, which is the server declaring this client public.
+        // The rotated secret belongs to no method this class can perform, so
+        // neither it nor the expiry that travels with it reaches the row.
+        $ocr = new OAuthClientRegistration($this->clientAnswering([
+            new Response(200, [], (string) json_encode([
+                'client_id' => 'cid',
+                'client_secret' => 'sec-rotated',
+                'client_secret_expires_at' => 1_900_000_000,
+                'token_endpoint_auth_method' => 'none',
+            ])),
+        ]), $this->authFilePath);
+        $ocr->saveAuth('https://z/mcp', new AuthEntry(
+            clientId: 'cid',
+            clientSecret: 'sec-1',
+            registrationAccessToken: 'rat',
+            accessToken: 'live',
+            refreshToken: 'rt',
+            expiresAt: time() + 3600,
+            registrationClientUri: 'https://as/register/cid',
+            clientSecretExpiresAt: 1_800_000_000,
+        ));
+
+        $updated = $ocr->updateRegistration('https://z/mcp', ['client_name' => 'x']);
+
+        $this->assertSame('', $updated->clientSecret, 'a verdict of none stores no rotated secret');
+        $this->assertNull($updated->clientSecretExpiresAt, 'nor an expiry for a secret it does not carry');
+        $this->assertSame('', $this->onDisk()['https://z/mcp']['clientSecret'], 'the refusal reaches the file, not just the return value');
+        $this->assertNull($this->onDisk()['https://z/mcp']['clientSecretExpiresAt']);
+        $this->assertSame('live', $this->onDisk()['https://z/mcp']['accessToken'], 'and the verdict touches only the credential fields');
+    }
+
+    public function testAnUpdateWithNoAuthMethodVerdictStillRotatesItsSecret(): void
+    {
+        // The other arm of the same read: a reply that names no
+        // `token_endpoint_auth_method` withdraws no verdict, so the rotation
+        // and its expiry are stored exactly as before.
+        $ocr = new OAuthClientRegistration($this->clientAnswering([
+            new Response(200, [], (string) json_encode([
+                'client_id' => 'cid',
+                'client_secret' => 'sec-rotated',
+                'client_secret_expires_at' => 1_900_000_000,
+            ])),
+        ]), $this->authFilePath);
+        $ocr->saveAuth('https://z/mcp', new AuthEntry(
+            clientId: 'cid',
+            clientSecret: 'sec-1',
+            registrationAccessToken: 'rat',
+            accessToken: 'live',
+            refreshToken: 'rt',
+            expiresAt: time() + 3600,
+            registrationClientUri: 'https://as/register/cid',
+            clientSecretExpiresAt: 1_800_000_000,
+        ));
+
+        $updated = $ocr->updateRegistration('https://z/mcp', ['client_name' => 'x']);
+
+        $this->assertSame('sec-rotated', $updated->clientSecret);
+        $this->assertSame(1_900_000_000, $updated->clientSecretExpiresAt);
+    }
+
     public function testTheLoginCarriesTheRegisteredSecretExpiryOntoTheRow(): void
     {
         // The in-lib writer: OAuthLoopbackFlow builds the row from

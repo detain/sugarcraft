@@ -697,11 +697,24 @@ final class OAuthClientRegistration
             throw new \RuntimeException('Client update response carries a non-numeric client_secret_expires_at');
         }
 
+        // Row 022's verdict binds at BOTH store sites. RFC 7592 §2.2 answers
+        // with the metadata the server now holds for this client, so a settled
+        // `token_endpoint_auth_method: none` is its current declaration that
+        // the client authenticates at the token endpoint with nothing — and
+        // then no secret in that reply, rotated or carried over, belongs to a
+        // method any request of this class can perform. The row ends as
+        // registerClient() leaves a public client: '' carrying no expiry
+        // promise for a credential it does not hold. A reply that names no
+        // method withdraws no verdict, so the rotation arms below stand.
+        $publicClient = ($data['token_endpoint_auth_method'] ?? null) === 'none';
+
         $changes = [
-            'clientSecret' => $rotatedSecret ?? $entry->clientSecret,
-            'clientSecretExpiresAt' => $rotatedSecret === null
-                ? $entry->clientSecretExpiresAt
-                : ($secretExpiry === null ? null : (int) $secretExpiry),
+            'clientSecret' => $publicClient ? '' : ($rotatedSecret ?? $entry->clientSecret),
+            'clientSecretExpiresAt' => $publicClient
+                ? null
+                : ($rotatedSecret === null
+                    ? $entry->clientSecretExpiresAt
+                    : ($secretExpiry === null ? null : (int) $secretExpiry)),
             'registrationAccessToken' => self::stringFieldOf($data, 'registration_access_token', 'Client update response') ?? $entry->registrationAccessToken,
             'registrationClientUri' => self::stringFieldOf($data, 'registration_client_uri', 'Client update response') ?? $entry->registrationClientUri,
         ];
