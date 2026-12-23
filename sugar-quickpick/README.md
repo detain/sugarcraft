@@ -975,9 +975,10 @@ band the frame actually paints (the same reservation math behind the `↕
 showing a-b of n` marker), so a paging host steps by the query instead of
 hand-mirroring it — ssh-launcher's `pageSpan()` can now delegate. The mouse
 row-zone vocabulary (`rowZoneId()` / `itemAtRowZoneId()` / `clickRow()`, the
-`quickpick:row:` ids documented under *API — mouse rows*) is the remaining gap
-for pointer hosts; until it lands, a model-only pointer integration should
-budget for that re-derivation.
+`quickpick:row:` ids) landed with the generation-epoch zones and is documented
+under *API — mouse rows* above; a pointer host marks rows at paint time with
+`rowZoneId()` and resolves hits through `itemAtRowZoneId()` instead of
+re-deriving rows by hand.
 
 The flip side is worth stating plainly: `view()` and that mouse row-zone
 API have ZERO in-repo consumers today — every claim about them in this
