@@ -333,7 +333,7 @@ final class Program
     private bool $inUpdateCycle = false;
     /** Whether {@see handleArrived()} is. */
     private bool $handlingArrived = false;
-    /** @var list<Msg> messages that arrived during an update cycle, not handled yet */
+    /** @var list<array{0: Msg, 1: ?\Closure}> messages that arrived during an update cycle, not handled yet, each with the $onFailure of {@see dispatch()} */
     private array $arrived = [];
     /** @var \Closure(\Throwable, bool, ?Msg): void */
     private \Closure $exceptionHandler;
@@ -1524,12 +1524,15 @@ final class Program
      * under the running update(), whose own result would be lost while its Cmd
      * still ran. So it waits until that cycle has ended, with the model
      * stored, the Cmd scheduled and the subscriptions reconciled.
+     *
+     * @param (\Closure(\Throwable): Msg)|null $onFailure the {@see AsyncCmd::$onFailure} of the command $msg is the
+     *        result of, for when $msg has to wait and then cannot be handled ({@see handleOneThatWaited()})
      */
-    private function dispatch(Msg $msg): void
+    private function dispatch(Msg $msg, ?\Closure $onFailure = null): void
     {
         if ($this->inUpdateCycle || $this->arrived !== []) {
             // Behind what came before it.
-            $this->arrived[] = $msg;
+            $this->arrived[] = [$msg, $onFailure];
             if (!$this->inUpdateCycle && !$this->handlingArrived) {
                 $this->handleArrived();
             }
@@ -1567,11 +1570,35 @@ final class Program
 
                     return;
                 }
-                $this->handle(array_shift($this->arrived));
+                $this->handleOneThatWaited(...array_shift($this->arrived));
             }
         } finally {
             $this->handlingArrived = false;
             $this->deferArrived();
+        }
+    }
+
+    /**
+     * What $msg throws here is its own failure. The cycle it waited for is
+     * over, and whoever ran that one, such as the promise of another command,
+     * would take the throw for its own. So it is told as a failed command's
+     * is: by $onFailure, or as an ExceptionMsg.
+     *
+     * @param (\Closure(\Throwable): Msg)|null $onFailure
+     */
+    private function handleOneThatWaited(Msg $msg, ?\Closure $onFailure): void
+    {
+        try {
+            $this->handle($msg);
+        } catch (\Throwable $t) {
+            $this->log('error', 'a message that waited for an update failed: ' . $t->getMessage());
+            try {
+                $this->handle($onFailure === null ? new ExceptionMsg($t) : $onFailure($t));
+            } catch (\Throwable $again) {
+                // The model cannot take the news either. The exception handler
+                // was given both throws; telling of this one too would not end.
+                $this->log('error', 'and so did the message that tells of it: ' . $again->getMessage());
+            }
         }
     }
 
@@ -1724,12 +1751,12 @@ final class Program
             $promise = $msg->timeoutSeconds === null
                 ? $msg->promise
                 : $this->boundPromise($msg->promise, $msg->timeoutSeconds);
-            $promise->then(function (?Msg $resolvedMsg) use ($generation): void {
+            $promise->then(function (?Msg $resolvedMsg) use ($generation, $msg): void {
                 if ($generation !== $this->runtimeGeneration) {
                     return;
                 }
                 if ($resolvedMsg !== null) {
-                    $this->dispatch($resolvedMsg);
+                    $this->dispatch($resolvedMsg, $msg->onFailure);
                 }
             })->otherwise(function (\Throwable $e) use ($generation, $msg): void {
                 if ($generation !== $this->runtimeGeneration) {

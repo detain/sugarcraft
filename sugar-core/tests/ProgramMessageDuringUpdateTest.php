@@ -7,6 +7,7 @@ namespace SugarCraft\Core\Tests;
 use PHPUnit\Framework\TestCase;
 use React\EventLoop\StreamSelectLoop;
 use React\Promise\Deferred;
+use SugarCraft\Core\AsyncCmd;
 use SugarCraft\Core\Cmd;
 use SugarCraft\Core\Model;
 use SugarCraft\Core\Msg;
@@ -184,6 +185,77 @@ final class ProgramMessageDuringUpdateTest extends TestCase
         });
         $loop->run();
         self::assertSame(['tick'], $calls);
+    }
+
+    /** @return iterable<string, array{bool, string}> */
+    public static function whoTellsOfIt(): iterable
+    {
+        yield 'a command without a word for it' => [false, 'failed: broken update'];
+        yield 'a command that has its own' => [true, 'the waiting one failed'];
+    }
+
+    /**
+     * With the default handler: what a message throws that had to wait is its
+     * own failure, not that of the command whose result was just handled.
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('whoTellsOfIt')]
+    public function testAWaitingMessageThatThrowsIsAFailureOfItsOwn(bool $ownWord, string $told): void
+    {
+        [$running, $waiting] = [new Deferred(), new Deferred()];
+        $command = static fn (Deferred $d, ?string $failure): \Closure => static fn (): AsyncCmd => new AsyncCmd(
+            $d->promise(),
+            onFailure: $failure === null ? null : static fn (): Msg => new NamedMsg($failure),
+        );
+        $model = new SeenNamesModel(
+            Cmd::batch(
+                $command($running, 'the running one failed'),
+                $command($waiting, $ownWord ? 'the waiting one failed' : null),
+                Cmd::tick(0.0, static function () use ($running): ?Msg {
+                    $running->resolve(new NamedMsg('running'));
+
+                    return null;
+                }),
+            ),
+            static function (string $name) use ($waiting, $told): ?\Closure {
+                if ($name === 'running') {
+                    $waiting->resolve(new NamedMsg('waiting'));
+                }
+                if ($name === 'waiting') {
+                    throw new \RuntimeException('broken update');
+                }
+
+                return $name === $told ? Cmd::quit() : null;
+            },
+        );
+
+        self::assertSame(['running', $told], $this->finalModel($model)->seen);
+    }
+
+    /** It ends neither the program nor the messages behind it, and a model that cannot take the news is not told for ever. */
+    public function testWhatCameBehindAMessageThatThrowsIsHandled(): void
+    {
+        $deferred = [new Deferred(), new Deferred()];
+        $calls = [];
+        $model = new SeenNamesModel(
+            Cmd::batch(
+                ...array_map(static fn (Deferred $d): \Closure => Cmd::promise(static fn () => $d->promise()), $deferred),
+                ...[Cmd::send(new NamedMsg('tick'))],
+            ),
+            static function (string $name) use ($deferred, &$calls): ?\Closure {
+                $calls[] = $name;
+                if ($name === 'tick') {
+                    $deferred[0]->resolve(new NamedMsg('first'));
+                    $deferred[1]->resolve(new NamedMsg('second'));
+                } elseif ($name !== 'second') {
+                    throw new \RuntimeException('no');
+                }
+
+                return $name === 'second' ? Cmd::quit() : null;
+            },
+        );
+
+        self::assertSame(['tick', 'second'], $this->finalModel($model)->seen);
+        self::assertSame(['tick', 'first', 'failed: no', 'second'], $calls);
     }
 
     public function testWhatCameBeforeAQuitIsHandledAndWhatCameAfterItIsNot(): void
