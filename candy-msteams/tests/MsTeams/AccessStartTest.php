@@ -8,8 +8,10 @@ use CandyCode\Bundles\MsTeams\MsTeamsChannel;
 use CandyCode\Bundles\MsTeams\Support\CredentialStore;
 use CandyCode\Bundles\MsTeams\Tests\Fixture\FakeGuardedHost;
 use CandyCode\Bundles\MsTeams\Tests\Fixture\FakeServe;
+use CandyCode\Bundles\MsTeams\Tests\Fixture\FakeTeamsApi;
 use CandyCode\Bundles\MsTeams\Tests\Fixture\Members;
 use CandyCode\Bundles\MsTeams\Tests\Support\FileCredentialWriter;
+use CandyCode\Bundles\MsTeams\Tests\Support\Settle;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use React\EventLoop\Loop;
@@ -107,6 +109,16 @@ final class AccessStartTest extends TestCase
         yield 'one session for all direct messages' => [['authorization' => self::ON, 'access' => ['dmScope' => 'main']], 'dmScope'];
         yield 'the same for one account' => [['authorization' => self::ON, 'accounts' => ['default' => ['dmScope' => 'main']]], 'dmScope'];
         yield 'a section for one account' => [['accounts' => ['second' => ['authorization' => self::ON]]], 'accounts.second.authorization'];
+        yield 'a section among the rules for direct messages' => [['access' => ['authorization' => self::ON]], 'access.authorization'];
+        yield 'a section under another name' => [['permissions' => self::ON], 'permissions'];
+        yield 'only its profiles, under another name' => [['people' => ['profiles' => []]], 'people'];
+        yield 'British spelling' => [['authorisation' => ['enabled' => true]], 'authorisation'];
+        yield 'one letter too many' => [['authorizations' => false], 'authorizations'];
+        yield 'one letter missing' => [['authorizaton' => null], 'authorizaton'];
+        yield 'two letters swapped' => [['authorizaiton' => []], 'authorizaiton'];
+        yield 'a capital' => [['Authorization' => self::ON], 'Authorization'];
+        yield 'a slip beside a section that is right' => [['authorization' => self::ON, 'authorisation' => []], 'authorisation'];
+        yield 'a section without a value' => [['authorization' => null], 'authorization.enabled'];
         yield 'one for one account that is off' => [['accounts' => ['second' => ['authorization' => ['enabled' => false]]]], 'accounts.second.authorization'];
     }
 
@@ -119,6 +131,36 @@ final class AccessStartTest extends TestCase
         self::assertFalse($result['started']);
         self::assertStringContainsString('refusing to start', $result['log']);
         self::assertStringContainsString($named, $result['log']);
+    }
+
+    public function testStoppingTakesEverybodysRightsBack(): void
+    {
+        $api = new FakeTeamsApi(Loop::get());
+        $api->listen();
+        $api->setMember(Members::teamsId(Members::ALICE), Members::answer());
+        $url = 'http://127.0.0.1:' . $api->port;
+        $host = new FakeGuardedHost();
+        $channel = new MsTeamsChannel();
+        $channel->start(PluginContext::for('candy-msteams', 'msteams', $this->dir, Loop::get(), static function (): void {
+        }, [
+            'enabled' => true,
+            'transport' => ['authBaseUrl' => $url, 'insecureLoopbackProxy' => true],
+            'access' => ['dmPolicy' => 'directory'],
+            'authorization' => ['authorizer' => ['type' => 'static', 'people' => [
+                ['email' => 'alice@example.com', 'account' => '1', 'label' => 'Alice', 'grants' => ['role:reader']],
+            ]]] + self::ON,
+        ], $this->dir, $host));
+        try {
+            [$face] = (new \ReflectionProperty($channel, 'faces'))->getValue($channel);
+            $face->handleActivity(Members::activity(Members::ALICE, $url, ['text' => 'hello']));
+            self::assertTrue(Settle::await(Loop::get(), 5000, static fn (): bool => \count($host->calls) >= 3), \implode("\n", $host->calls));
+            self::assertContains('authorize s1 1 Read', $host->calls);
+        } finally {
+            $channel->dispose();
+            $api->stop();
+        }
+
+        self::assertContains('authorize s1 1 nothing', $host->calls);
     }
 
     public function testAHostThatCannotGuardSessionsStartsNothing(): void

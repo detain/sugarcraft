@@ -14,7 +14,6 @@ use SugarCraft\Plugins\Authorization\InvalidShapeException;
 use SugarCraft\Plugins\Bridge\PeopleServeClient;
 use SugarCraft\Plugins\Host\AuthorizesSessions;
 use SugarCraft\Plugins\Host\HostServices;
-use SugarCraft\Plugins\Support\ErrorLine;
 
 /**
  * Access control as the `authorization` section asks for it, for all accounts of a running
@@ -45,8 +44,7 @@ final class AccessControl
         return $this->doors[] = new AccessDoor(
             $this->gate,
             $this->people,
-            // One spelling, because the pins of people are kept by it.
-            new MemberLookup($rest, \strtolower($tenantId), $this->config->cacheSeconds, $this->loop),
+            new MemberLookup($rest, $tenantId, $this->config->cacheSeconds, $this->loop),
             $this->config->replyWhenRefused,
             $this->log,
         );
@@ -62,13 +60,16 @@ final class AccessControl
      */
     public static function fromSettings(#[\SensitiveParameter] array $settings, HostServices $host, string $stateDir, LoopInterface $loop, Log $log, \Closure $refuse): ?self
     {
-        foreach (\is_array($settings['accounts'] ?? null) ? $settings['accounts'] : [] as $name => $row) {
-            if (\is_array($row) && \array_key_exists('authorization', $row)) {
-                throw new \RuntimeException('accounts.' . ErrorLine::flatten((string) $name) . '.authorization is not read: access control is set once for the whole channel, as channels.msteams.authorization');
-            }
+        $misplaced = MisplacedSection::in($settings);
+        if ($misplaced !== null) {
+            throw new \RuntimeException("{$misplaced} is not read: access control is set once for the whole channel, as \"authorization\" directly in \"channels.msteams\"");
+        }
+        if (!\array_key_exists('authorization', $settings)) {
+            return null;
         }
         try {
-            $config = AuthorizationConfig::fromArray($settings['authorization'] ?? null);
+            // An empty value is no way to switch it off.
+            $config = AuthorizationConfig::fromArray($settings['authorization'] ?? []);
         } catch (InvalidShapeException $e) {
             throw new \RuntimeException('the access control settings are wrong: ' . $e->getMessage(), 0, $e);
         }
