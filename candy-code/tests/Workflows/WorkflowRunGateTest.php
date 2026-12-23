@@ -74,12 +74,13 @@ final class WorkflowRunGateTest extends TestCase
         $first->start();
 
         $second = $this->start($b);
+        $refused = null;
         try {
             $second->start();
-            self::fail('two runs share the bookkeeping of one engine');
         } catch (\RuntimeException $e) {
-            self::assertStringContainsString('already running', $e->getMessage());
+            $refused = $e;
         }
+        self::assertStringContainsString('already running', (string) $refused?->getMessage(), 'two runs share the bookkeeping of one engine');
         // What a tab of the terminal does with every message it handles.
         $this->engine->bindEngineBackend($b);
         self::finish($first);
