@@ -492,10 +492,19 @@ final class BackgroundSessionRunner
             return $this->executeTask($backend);
         }
 
-        $worker = \SugarCraft\Code\Support\ForkedChild::forkProcess();
+        // Not ForkedChild::forkProcess(), whose child goes without OPcache:
+        // this one is forked before anything of the backend is loaded, and
+        // compiling all of it anew took a third longer to the first request.
+        // Only this daemon shares its cache with the worker (the supervisor
+        // started it as a process of its own), and lets go of it instead. So
+        // nobody waits for a lock the worker holds when it is stopped, nor
+        // reads what it had half written. What the worker forks goes through
+        // forkProcess().
+        $worker = \pcntl_fork();
         if ($worker === 0) {
             $this->exitWorker($this->executeTask($backend));
         }
+        @\ini_set('opcache.enable', '0');
         if ($worker < 0) {
             $this->log('[session:fork:error] could not fork task worker');
 

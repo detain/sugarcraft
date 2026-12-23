@@ -498,6 +498,31 @@ final class BackgroundSessionRunnerTest extends TestCase
             PHP;
     }
 
+    /**
+     * The worker loads the whole backend, so it goes on using the compiled
+     * files. The daemon beside it is the only other process on that cache and
+     * stops using it, so it neither waits for a lock the worker is stopped
+     * with nor reads an entry the worker could not finish.
+     */
+    public function testTheWorkerKeepsTheOpcacheAndTheDaemonLetsGoOfIt(): void
+    {
+        if (!\extension_loaded('Zend OPcache')) {
+            self::markTestSkipped('needs OPcache');
+        }
+        $enabled = "ini_get_all(null, true)['opcache.enable']['local_value']";
+        $script = strtr($this->runnerWorkerScript(), [
+            "assistant('answer')" => "assistant('worker=' . {$enabled})",
+            "echo 'RC='" => "echo 'daemon=', {$enabled}, PHP_EOL; echo 'RC='",
+        ]);
+
+        $run = $this->markerRun($script);
+
+        self::assertSame(0, $run['rc'], $run['out']);
+        self::assertSame(1, preg_match("/bufferPath: '([^']+)'/", $script, $buffer));
+        self::assertStringContainsString('worker=1', (string) file_get_contents($buffer[1]));
+        self::assertStringContainsString('daemon=0', $run['out']);
+    }
+
     /** The real {@see BackgroundSessionRunner::run()}, against a real socket. */
     private function runnerWorkerScript(): string
     {

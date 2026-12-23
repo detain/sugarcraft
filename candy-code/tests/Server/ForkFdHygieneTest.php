@@ -156,6 +156,7 @@ final class ForkFdHygieneTest extends TestCase
     public function testEveryForkGoesThroughTheOnePlace(): void
     {
         $exempt = [
+            'Background/BackgroundSessionRunner.php' => 'its worker keeps the OPcache and the daemon, the only other one on it, lets go of it',
             'Support/Daemonize.php' => 'detaches before there is a server or a screen, and the daemon is no child that somebody kills: it keeps its OPcache',
             'Support/ForkedChild.php' => 'the one place',
         ];

@@ -118,7 +118,7 @@ candy-code/tests/Session/CheckpointTest.php	7.629	14
 candy-code/tests/Chat/MemoryCommandTest.php	7.621	36
 candy-code/tests/Workflows/WorkflowMapItemResumeTest.php	7.588	11
 candy-code/tests/Host/SessionHostIdleAutoTest.php	7.578	17
-candy-code/tests/Sessions/BackgroundSessionRunnerTest.php	7.562	41
+candy-code/tests/Sessions/BackgroundSessionRunnerTest.php	7.562	43
 candy-code/tests/MCP/GitCommandHandlersProcessTest.php	7.509	15
 candy-code/tests/Renderer/SessionTabStripClipTest.php	7.257	29
 candy-code/tests/Tools/WorkflowToolForkTest.php	7.256	8
