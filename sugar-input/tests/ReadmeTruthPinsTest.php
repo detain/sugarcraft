@@ -91,6 +91,12 @@ final class ReadmeTruthPinsTest extends TestCase
             'droppedUnknownCount()',
             'discardedPasteBytes()',
         ],
+        // Follow-on routed by the STEP-14 seat amendment (2026-12-21) into the
+        // README-owning sweep: the purpose-built EOF hatch must be documented
+        // in the termination caveat and the driver roster, not only in source.
+        'sugar-input-STEP-14-amendment' => [
+            'eofDrainedPartial()',
+        ],
     ];
 
     /**
