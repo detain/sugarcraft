@@ -270,9 +270,15 @@ final class ExportCommand
                 // store poisoned before the write-door law (or via a
                 // lower-level writer) gets the offending key named, so the
                 // operator can delete the poison instead of facing an
-                // unexportable database with no pointer to the cause.
+                // unexportable database with no pointer to the cause. The
+                // name must ALSO survive the sanitize-on-egress scrub run()
+                // applies at the CLI door: the poison is by definition
+                // invalid UTF-8, and a raw interpolation collapsed the WHOLE
+                // sentence to `<binary N bytes>` there — a strict regression
+                // against the bare json_last_error_msg() it replaced.
+                // printableKey() renders the offender egress-safe.
                 throw new \RuntimeException(
-                    'Failed to encode JSON for key "' . (string) $key . '": ' . \json_last_error_msg()
+                    'Failed to encode JSON for key "' . self::printableKey((string) $key) . '": ' . \json_last_error_msg()
                 );
             }
             // A single-pair pretty encode is "{\n" INNER "\n}"; the inner
@@ -303,6 +309,43 @@ final class ExportCommand
             return;
         }
         \fwrite($sink, "\n}" . \PHP_EOL);
+    }
+
+    /**
+     * Egress-safe rendering of a store key for a failure message.
+     *
+     * A valid-UTF-8 key names itself: the message passes
+     * Store::sanitizeForTty's encoding gate and the scrub at the sink
+     * still strips any control bytes the key carries. An invalid-UTF-8
+     * key — the poisoned-store case this rendering exists for — fails
+     * that gate, and the sanitizer would collapse the WHOLE belt
+     * sentence to `<binary N bytes>`, hiding the pointer. Rendering it
+     * byte-wise (printable ASCII verbatim, backslash doubled, everything
+     * else \xHH) keeps the message pure ASCII so it survives the scrub
+     * intact, and the escape spelling is directly deletable at the
+     * shell ($'p\xffo').
+     */
+    private static function printableKey(string $key): string
+    {
+        if (\mb_check_encoding($key, 'UTF-8')) {
+            return $key;
+        }
+
+        $out = '';
+        $length = \strlen($key);
+        for ($i = 0; $i < $length; $i++) {
+            $byte = $key[$i];
+            $code = \ord($byte);
+            if ($byte === '\\') {
+                $out .= '\\\\';
+            } elseif ($code >= 0x20 && $code <= 0x7e) {
+                $out .= $byte;
+            } else {
+                $out .= \sprintf('\\x%02x', $code);
+            }
+        }
+
+        return $out;
     }
 
     /**

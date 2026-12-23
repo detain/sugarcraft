@@ -338,6 +338,32 @@ final class CliContractTest extends TestCase
         }
     }
 
+    public function testPoisonedStoreExportFailureNamesTheKeyAtTheCliDoor(): void
+    {
+        // candy-kv-008 belt, CLI door: run() scrubs every streamExport
+        // failure through Store::sanitizeForTty, and a poisoned key is by
+        // definition invalid UTF-8 — the raw interpolation made the WHOLE
+        // sentence fail the scrub's encoding gate, so the operator saw
+        // `Export failed: <binary N bytes>` where before the belt they saw
+        // the plain json_last_error_msg(). The belt now renders the
+        // offender egress-safe; this pin drives the real bin so the
+        // collapse can never return unseen.
+        $dataDir = $this->configHome . '/skate';
+        \mkdir($dataDir, 0o700, true);
+        $db = new \SugarCraft\Kv\Database($dataDir . '/default.db', 'default', true);
+        $db->set("p\xffo", 'legacy');
+        $db->close();
+
+        $run = $this->runKv(['export', 'json']);
+        $this->assertSame(1, $run['exit'], $run['stdout'] . $run['stderr']);
+        $this->assertStringContainsString(
+            'Failed to encode JSON for key "p\xffo"',
+            $run['stderr'],
+            'the CLI door must print the poison in its egress-safe spelling',
+        );
+        $this->assertStringNotContainsString('<binary', $run['stderr'], 'the belt sentence must not collapse to the binary placeholder');
+    }
+
     public function testSurplusPositionalRefused(): void
     {
         $run = $this->runKv(['set', 'k1', 'v1', 'oops']);

@@ -629,7 +629,19 @@ final class ImportExportTest extends TestCase
             self::fail('Expected RuntimeException for the poisoned key.');
         } catch (\RuntimeException $e) {
             self::assertStringContainsString('Failed to encode JSON', $e->getMessage());
-            self::assertStringContainsString("p\xffo", $e->getMessage(), 'the failure names the poison so it can be found and deleted');
+            // The name rides the message in its egress-safe rendering
+            // (invalid bytes as \xHH, backslash doubled): raw bytes made
+            // the WHOLE sentence fail Store::sanitizeForTty's encoding
+            // gate, so run() printed `Export failed: <binary N bytes>` at
+            // the CLI door — the operator saw the scrub placeholder, not
+            // the pointer. The belt must name the poison in a form that
+            // survives the sink's scrub byte-identical.
+            self::assertStringContainsString('p\xffo', $e->getMessage(), 'the failure names the poison so it can be found and deleted');
+            self::assertSame(
+                $e->getMessage(),
+                Store::sanitizeForTty($e->getMessage()),
+                'the belt message must survive the egress scrub untouched — the CLI door prints exactly this',
+            );
         }
     }
 
