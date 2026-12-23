@@ -32,6 +32,13 @@ use SugarCraft\Pty\Tests\Support\RequiresPtyCapability;
  * the no-master call, not a failure of it. `apply()` WITH the master reads
  * the terminal's foreground group off the master fd and ends it.
  *
+ * A third shape closes the loophole the first two leave open: a job whose
+ * SIGHUP ignore is set INSIDE a `( ... )` subshell, so the shell itself still
+ * dies on the first rung and the kernel clears the master's foreground
+ * association. The probe must keep the obligation it already took on rather
+ * than read the zero as permission ({@see
+ * testApplyWithTheMasterRefusesGoneWhenTheShellDiesBeforeTheJob()}).
+ *
  * Gated on the live-PTY harness plus Linux: the foreground leg is validated
  * on Linux only (see {@see TerminationPolicy::foregroundGroup()}), and a
  * family that number is not validated for reads no foreground group at all.
@@ -93,7 +100,7 @@ final class TerminationPolicyJobControlTest extends TestCase
         $gone = $this->policy()->apply($child, $master);
 
         $this->assertTrue($gone, 'with the master the foreground group is part of the answer');
-        $this->assertNull($this->procState($job), 'the foreground job must be dead, not merely signalled');
+        $this->assertJobDead($job, 'the foreground job must be dead, not merely signalled');
     }
 
     public function testApplyAsyncWithTheMasterEndsTheForegroundJobOnLoopTimers(): void
@@ -115,7 +122,39 @@ final class TerminationPolicyJobControlTest extends TestCase
         $loop->run();
 
         $this->assertTrue($settled, 'the async ladder must settle true with the foreground group ended');
-        $this->assertNull($this->procState($job), 'the async leg must end the foreground job too');
+        $this->assertJobDead($job, 'the async leg must end the foreground job too');
+    }
+
+    /**
+     * sugar-pty-001's session-leader shape. The trap lives inside the job's
+     * subshell, so the shell keeps its default disposition and dies on rung
+     * 1; the kernel then disassociates the terminal and `TIOCGPGRP` answers
+     * zero while the HUP-ignoring job runs on, reparented to init. A
+     * gone-probe that trusts that live read reports GONE over the surviving
+     * work — the exact orphan this step exists to close — so the obligation
+     * is latched to the group the ladder last saw, and apply() must answer
+     * false rather than a false true. Blinding foregroundGroupGone() reddens
+     * this pin; no other policy test can see the probe's blocking path.
+     */
+    public function testApplyWithTheMasterRefusesGoneWhenTheShellDiesBeforeTheJob(): void
+    {
+        [$master, $child, $job] = $this->openSessionWithIgnoredHangupJob(
+            jobCommand: "(trap '' HUP; sleep 30)\n",
+        );
+
+        $gone = $this->policy()->apply($child, $master);
+        $state = $this->procState($job);
+
+        $this->assertFalse(
+            $gone,
+            'a cleared foreground association must not release the obligation for the job it named',
+        );
+        $this->assertNotNull($state, 'the pin only means anything while the job survives the ladder');
+        $this->assertNotSame(
+            'Z',
+            $state,
+            'the job must still be running, not merely reaped, when apply() answers',
+        );
     }
 
     public function testAnIdleShellIsItsOwnForegroundGroupAndIsSignalledOnce(): void
@@ -198,7 +237,7 @@ final class TerminationPolicyJobControlTest extends TestCase
      *
      * @return array{MasterPty, Child, int}
      */
-    private function openSessionWithIgnoredHangupJob(bool $startJob = true): array
+    private function openSessionWithIgnoredHangupJob(bool $startJob = true, ?string $jobCommand = null): array
     {
         $this->requirePtySyscalls();
         $this->requireLinuxForegroundLeg();
@@ -231,8 +270,10 @@ final class TerminationPolicyJobControlTest extends TestCase
 
         // `trap "" HUP` sets the disposition to ignore, which bash's forked
         // job inherits across exec: the first rung is then refused by the job
-        // and only the SIGKILL rung can end it.
-        $master->write("trap '' HUP; sleep 30\n");
+        // and only the SIGKILL rung can end it. Wrapped in `( ... )` the
+        // ignore lives in the job's subshell only and the shell keeps its own
+        // SIGHUP death — the session-leader-dies-first shape.
+        $master->write($jobCommand ?? "trap '' HUP; sleep 30\n");
         $job = $this->waitForForegroundJob($child->pid(), 5.0);
         $this->sessions[\count($this->sessions) - 1][2] = [$job];
 
@@ -270,6 +311,25 @@ final class TerminationPolicyJobControlTest extends TestCase
         }
 
         return null;
+    }
+
+    /**
+     * The job is dead: /proc has forgotten it, or it waits there as an
+     * unreaped zombie. The policy's gone-probe counts a zombie-only group as
+     * empty — `BoundedShutdown::noLiveMemberScanned()` skips Z, the
+     * documented semantics — so apply() legitimately answers true while the
+     * SIGKILLed orphan still sits Z awaiting init's reap. Demanding the pid
+     * already be gone asks /proc for more than the code promises, and under
+     * full-suite load the reap lands after the assertion.
+     */
+    private function assertJobDead(int $job, string $why): void
+    {
+        $state = $this->procState($job);
+
+        $this->assertTrue(
+            $state === null || $state === 'Z',
+            $why . ' (state ' . \var_export($state, true) . ')',
+        );
     }
 
     /** State line for $pid, or null once /proc has forgotten it. */

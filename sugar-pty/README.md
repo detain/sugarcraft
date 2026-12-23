@@ -596,7 +596,12 @@ it. Pass the session's master and the policy reads the terminal's foreground
 group off it with `ioctl(TIOCGPGRP)`, signals that group on every rung, and
 refuses to report the child gone while it still holds a live member. The
 SIGKILL rung is what makes this worth having: a job can trap SIGHUP, it
-cannot trap SIGKILL.
+cannot trap SIGKILL. When the shell itself does die on the first rung — a
+job whose ignore is set inside a `( ... )` subshell leaves the shell its own
+default disposition — the kernel clears the terminal's foreground
+association with it, and the next read answers zero. That zero releases
+nothing: the policy still owes the group it saw, and answers `false` rather
+than report a teardown complete over a job running on at init's table.
 
 Without a master the policy cannot see the foreground group, so `true`
 answers for the child's own group and nothing more — it is not a claim that

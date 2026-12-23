@@ -43,6 +43,13 @@ use SugarCraft\Pty\Contract\MasterPty;
  * rung is what makes this worth doing — a job can trap SIGHUP, it cannot
  * trap SIGKILL.
  *
+ * THE OBLIGATION OUTLIVES THE ASSOCIATION. Once a ladder has seen a
+ * foreground group it owes that group an answer to the end: a shell that
+ * dies on the first rung takes the terminal's foreground association with
+ * it, the next `TIOCGPGRP` reads zero, and a zero read releases nothing —
+ * the policy keeps requiring the last-seen group to empty rather than
+ * report GONE over a job still running under the dead shell.
+ *
  * WITHOUT THE MASTER the policy cannot see the foreground group, so it
  * signals the child's own group only, exactly as before. Callers that own a
  * PTY session and want the foreground job to die pass the master; callers
@@ -170,13 +177,19 @@ final class TerminationPolicy
      */
     public function apply(Child $child, ?MasterPty $master = null): bool
     {
-        $isGone = $this->goneProbe($child, walkProc: true, master: $master);
+        $seenForeground = null;
+        $isGone = $this->goneProbe(
+            $child,
+            walkProc: true,
+            master: $master,
+            seenForeground: $seenForeground,
+        );
         if ($isGone()) {
             return true;
         }
 
         return BoundedShutdown::escalate(
-            $this->deliverer($child, $master),
+            $this->deliverer($child, $master, $seenForeground),
             $isGone,
             $this->graceSeconds,
             $this->killGraceSeconds,
@@ -224,7 +237,13 @@ final class TerminationPolicy
         $loop ??= Loop::get();
         // The loop-driven probe skips the /proc walk: a walk costs tens of
         // milliseconds and would run on every poll tick (BoundedShutdown::groupEmpty).
-        $isGone = $this->goneProbe($child, walkProc: false, master: $master);
+        $seenForeground = null;
+        $isGone = $this->goneProbe(
+            $child,
+            walkProc: false,
+            master: $master,
+            seenForeground: $seenForeground,
+        );
 
         /** @var TimerInterface|null $timer */
         $timer = null;
@@ -243,7 +262,7 @@ final class TerminationPolicy
 
         $timer = BoundedShutdown::escalateAsync(
             $loop,
-            $this->deliverer($child, $master),
+            $this->deliverer($child, $master, $seenForeground),
             $isGone,
             static function (bool $gone) use ($deferred): void {
                 $deferred->resolve($gone);
@@ -270,18 +289,25 @@ final class TerminationPolicy
      * genuinely a different group, so an idle shell (whose foreground group
      * IS its own) is never signalled twice.
      *
+     * $seenForeground is the ladder's latch, shared with the gone probe: the
+     * rung's read is what records the foreground group before the shell can
+     * die and take the association with it.
+     *
      * @return callable(int):void
      */
-    private function deliverer(Child $child, ?MasterPty $master = null): callable
-    {
+    private function deliverer(
+        Child $child,
+        ?MasterPty $master = null,
+        ?int &$seenForeground = null,
+    ): callable {
         $first = $this->signal;
         $groupReach = $this->groupReach;
 
-        return static function (int $rung) use ($child, $first, $groupReach, $master): void {
+        return static function (int $rung) use ($child, $first, $groupReach, $master, &$seenForeground): void {
             $signal = $rung === 9 ? 9 : $first;
             $pid = $child->pid();
             if ($groupReach) {
-                self::signalForegroundGroup($master, $pid, $signal);
+                self::signalForegroundGroup($master, $pid, $signal, $seenForeground);
             }
             if ($groupReach && (!$child->exited() || !self::groupEmpty($pid, false))
                 && Libc::kill(-$pid, $signal)
@@ -311,17 +337,22 @@ final class TerminationPolicy
      * child's own group empties the moment the shell is reaped, and a
      * job-controlled foreground job outlives that group as its own leader, so
      * a probe that stops at the child reports GONE over a still-running
-     * `npm` (sugar-pty-001). The foreground group is only required to be
-     * empty while it is a group this policy could actually signal — an
-     * unreadable or already-zero foreground id adds no obligation.
+     * `npm` (sugar-pty-001). The foreground group is required to be empty
+     * once this ladder has seen one at all — {@see foregroundGroupGone()}
+     * carries that obligation past the kernel's post-exit zero read — and a
+     * master that never named a foreground group adds none.
      *
      * @return callable():bool
      */
-    private function goneProbe(Child $child, bool $walkProc, ?MasterPty $master = null): callable
-    {
+    private function goneProbe(
+        Child $child,
+        bool $walkProc,
+        ?MasterPty $master = null,
+        ?int &$seenForeground = null,
+    ): callable {
         $groupReach = $this->groupReach;
 
-        return static function () use ($child, $groupReach, $walkProc, $master): bool {
+        return static function () use ($child, $groupReach, $walkProc, $master, &$seenForeground): bool {
             if (!$child->exited()) {
                 return false;
             }
@@ -332,7 +363,7 @@ final class TerminationPolicy
                 return false;
             }
 
-            return self::foregroundGroupGone($master, $child->pid(), $walkProc);
+            return self::foregroundGroupGone($master, $child->pid(), $walkProc, $seenForeground);
         };
     }
 
@@ -343,10 +374,22 @@ final class TerminationPolicy
      * A refused or unreadable foreground id is not an error here: the child
      * signal that follows is the ladder's own business, and a master with no
      * session on it simply has nothing extra to end.
+     *
+     * The signal is aimed at the group the terminal names NOW. After the
+     * session leader dies the kernel has cleared the association, and this
+     * leg does not chase the latched id: a group the terminal no longer owns
+     * is one this policy has no live handle on, and signalling it blind is
+     * how a reused pid gets a stranger's SIGKILL. The latch feeds the gone
+     * probe ({@see foregroundGroupGone()}), which only ever withholds a true
+     * answer and never reaches outside the terminal.
      */
-    private static function signalForegroundGroup(?MasterPty $master, int $childPid, int $signal): void
-    {
-        $fg = self::foregroundGroup($master);
+    private static function signalForegroundGroup(
+        ?MasterPty $master,
+        int $childPid,
+        int $signal,
+        ?int &$seenForeground,
+    ): void {
+        $fg = self::readForegroundGroup($master, $seenForeground);
         if ($fg === null || $fg === $childPid || $fg <= 0) {
             return;
         }
@@ -362,17 +405,47 @@ final class TerminationPolicy
     /**
      * Whether the terminal's foreground group is gone, or is not a separate
      * group this policy owes an answer for.
+     *
+     * The answer is owed for the group the ladder LAST saw, not only for the
+     * one the master names right now. Measured on Linux: when the session
+     * leader exits, the kernel disassociates the terminal and the same
+     * `TIOCGPGRP` that named the foreground job answers rc=0 with a value of
+     * zero — a gone-probe that reads only the live value therefore has its
+     * eyes shut at exactly the moment the shell dies, and reported GONE over
+     * a HUP-ignoring job still running at ppid=1, the orphan signature
+     * sugar-pty-001 exists to close. Emptiness of the latched group is what
+     * ends the obligation; a master that never named a group (zero from its
+     * first read, or nothing readable at all) adds none.
      */
-    private static function foregroundGroupGone(?MasterPty $master, int $childPid, bool $walkProc): bool
-    {
-        $fg = self::foregroundGroup($master);
-        if ($fg === null || $fg <= 0 || $fg === $childPid) {
-            // No master, no readable foreground id, or the shell leads the
-            // foreground itself: the child-group answer already covers it.
+    private static function foregroundGroupGone(
+        ?MasterPty $master,
+        int $childPid,
+        bool $walkProc,
+        ?int &$seenForeground,
+    ): bool {
+        self::readForegroundGroup($master, $seenForeground);
+        if ($seenForeground === null || $seenForeground === $childPid) {
+            // No master, no foreground id this ladder ever read, or the shell
+            // leads the foreground itself: the child-group answer covers it.
             return true;
         }
 
-        return self::groupEmpty($fg, $walkProc);
+        return self::groupEmpty($seenForeground, $walkProc);
+    }
+
+    /**
+     * {@see foregroundGroup()}, with the ladder's memory: a nonzero read is
+     * recorded in $seenForeground so a later zero cannot silently drop an
+     * obligation the ladder already took on.
+     */
+    private static function readForegroundGroup(?MasterPty $master, ?int &$seenForeground): ?int
+    {
+        $fg = self::foregroundGroup($master);
+        if ($fg !== null && $fg > 0) {
+            $seenForeground = $fg;
+        }
+
+        return $fg;
     }
 
     /**
