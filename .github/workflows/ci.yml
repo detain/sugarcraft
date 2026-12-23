@@ -1016,6 +1016,7 @@ jobs:
       # exit-status forwarding through pcntl_exec, 127 on a missing binary.
       # posix is on the extension list above for exactly this leg.
       - name: Containment — Darwin detach helper tests
+        if: success() || failure()
         run: cd candy-code && vendor/bin/phpunit -c phpunit.xml --fail-on-empty-test-suite --filter 'ProcessContainmentPhpSetsidTest::'
 
       # The usual TMPDIR here (/var/folders/xx/.../T/) has about 48 bytes and a
@@ -1026,6 +1027,7 @@ jobs:
       # Files by name, one PHPUnit each (it takes one path): a renamed one is an
       # error then, and --filter would load the whole suite first.
       - name: Sockets below a long TMPDIR — background sessions, egress proxy, workspace hosts
+        if: success() || failure()
         run: |
           cd candy-code
           failed=0
