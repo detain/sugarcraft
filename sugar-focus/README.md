@@ -407,7 +407,7 @@ API table below is the full contract.
 |---|---|
 | `FocusKeymap::new(): self` | An empty map — the seed before `addRegion()` calls. |
 | `FocusKeymap::of(string ...$regions): self` | A map with regions but no bindings (the usual join: `of(...$ring->enabledIds())` — see the churn note under this table). Throws on an empty list (`new()` is the honest empty map) or a repeated name. |
-| `FocusKeymap::restore(array $snapshot): self` | Inverse of `jsonSerialize()`; every listed region gets a (possibly empty) table, `bindings` optional. Malformed shapes throw with fixed messages — no caller data ever appears in one. |
+| `FocusKeymap::restore(array $snapshot): self` | Inverse of `jsonSerialize()`; every listed region gets a (possibly empty) table, `bindings` optional. Malformed shapes throw a fixed-sentence core that then *names* the offending region or key, quoted and clipped by the library's sanitizer — escaped, never raw, so a hostile name cannot forge terminal output through an error the host prints verbatim. |
 | `FocusKeymap::fromJson(string $json): ?self` | Parse-or-null wrapper over `restore()`: unparseable text answers **null** (disk rot); well-formed-but-corrupt still **throws** (producer bug, not rot). |
 | `addRegion(string ...$regions): self` | Register regions (empty or repeated names throw). Bindings live under them, so they come first. |
 | `removeRegion(string ...$regions): self` | Forget regions and everything bound under them (unknown names throw). |
