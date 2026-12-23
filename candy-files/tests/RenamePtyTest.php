@@ -23,7 +23,7 @@ use SugarCraft\Testing\PtyHarness;
  * barriers only — no sleeps, no script(1).
  *
  * Honest capability gate: {@see PtyRun::unavailable()} skips with a NAMED
- * reason (Windows, missing sugar-pty/FFI/pcntl/posix, un-openable ptmx) —
+ * reason (Windows, missing sugar-pty/FFI/pcntl, un-openable ptmx) —
  * a host without PTY capability never contributes a silent green.
  */
 final class RenamePtyTest extends TestCase
