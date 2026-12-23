@@ -158,11 +158,13 @@ final class Renderer
                 ->render(' ' . Lang::t('ui.diagnostics_unreadable', ['count' => $d->unreadableFiles])), $d->width) . "\n";
         }
 
-        // CT-S13: the translated help row is longer than English in most
-        // locales (German/pl fill 67-75 cells). A row that does not fit falls
-        // back to the key-only variant, which is identical in every locale
-        // and names every binding; clip() then only ever fires for terminals
-        // narrower than even that, exactly as before.
+        // CT-S13, re-lawed by STEP-02: the translated help row is longer than
+        // English in most locales (75-102 cells; German 96, Polish 98). A row
+        // that does not fit falls back to the compact variant, which STEP-02
+        // translated per locale too (61-70 cells, key glyphs verbatim), so it
+        // names every binding in fewer cells but is no longer identical in
+        // every locale; clip() fires for terminals narrower than even that,
+        // where a translated compact row can be cut mid-word.
         $helpText = Lang::t('ui.help_row');
         if ($d->width !== null && Width::string($helpText) > $d->width) {
             $helpText = Lang::t('ui.help_row_compact');
