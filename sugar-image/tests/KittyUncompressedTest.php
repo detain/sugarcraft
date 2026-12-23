@@ -14,6 +14,10 @@ use SugarCraft\Image\Support\GdAvailability;
  * The kitty `f=32` raw-RGBA transmission — wire shape, GD-free
  * ingress, and the clean GD-absence refusal on the decode ingress.
  *
+ * Both the raw-ingress and the GD-absence refusal are the shared
+ * {@see \SugarCraft\Image\Concerns\ResolvesRawPixelsTrait} the kitty and
+ * iTerm2 renderers mix in — one ingest from pixel resolution to raw pixels.
+ *
  * The GD-absence legs run through {@see GdAvailability::override()} —
  * the lib's code-path seam (the box HAS gd; `php -d disable_functions`
  * is not how this suite simulates it, and would not survive the linked

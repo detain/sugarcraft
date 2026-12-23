@@ -95,6 +95,11 @@ final class AsciiRendererTest extends TestCase
         );
     }
 
+    /**
+     * The refusal is the shared {@see \SugarCraft\Image\Concerns\RenderValidationTrait}
+     * block every rostered renderer mixes in, not an AsciiRenderer-local
+     * check — one message for all eight consumers is what that trait buys.
+     */
     public function testInvalidDimensionsThrow(): void
     {
         $this->expectException(\InvalidArgumentException::class);

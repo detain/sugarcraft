@@ -20,9 +20,9 @@ use PHPUnit\Framework\TestCase;
  * audit.
  *
  * The trait legs pin the QA census (finding 066): each Concerns trait is
- * named by at least one test and `use`d by exactly its rostered consumers,
- * so a consumer quietly dropping out of a trait's contract — or a new
- * consumer joining unrostered — reddens the run.
+ * named by at least one test outside this census file and `use`d by exactly
+ * its rostered consumers, so a consumer quietly dropping out of a trait's
+ * contract — or a new consumer joining unrostered — reddens the run.
  */
 final class SrcProvenanceCensusTest extends TestCase
 {
@@ -104,7 +104,11 @@ final class SrcProvenanceCensusTest extends TestCase
             new \RecursiveDirectoryIterator(__DIR__, \FilesystemIterator::SKIP_DOTS),
         );
         foreach ($it as $f) {
-            if ($f->isFile() && str_ends_with($f->getFilename(), '.php')) {
+            // This file's own TRAIT_CONSUMERS roster names every trait, so a
+            // corpus that includes it can never go red — the leg only carries
+            // sugar-image-066's meaning when it counts the OTHER tests.
+            if ($f->isFile() && str_ends_with($f->getFilename(), '.php')
+                && $f->getRealPath() !== $this->ownPath()) {
                 $corpus .= (string) file_get_contents($f->getPathname());
             }
         }
@@ -113,7 +117,7 @@ final class SrcProvenanceCensusTest extends TestCase
             $this->assertStringContainsString(
                 $trait,
                 $corpus,
-                "Concerns trait {$trait} is named by zero tests (sugar-image-066)",
+                "Concerns trait {$trait} is named by no test outside the census itself (sugar-image-066)",
             );
         }
     }
@@ -154,6 +158,12 @@ final class SrcProvenanceCensusTest extends TestCase
         $rostered = array_keys(self::TRAIT_CONSUMERS);
         sort($rostered);
         $this->assertSame($rostered, $traitFiles, 'src/Concerns gained or lost a trait outside the roster');
+    }
+
+    /** Realpath of this file, so the naming corpus can exclude it. */
+    private function ownPath(): string
+    {
+        return (string) realpath(__FILE__);
     }
 
     /**

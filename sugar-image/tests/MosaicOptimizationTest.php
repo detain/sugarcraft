@@ -104,6 +104,12 @@ final class MosaicOptimizationTest extends TestCase
         self::assertMatchesRegularExpression('/^\x1b\[38;2;\d+;\d+;\d+m\x1b\[48;2;\d+;\d+;\d+m.\x1b\[7b\x1b\[39;49m$/u', $row, '8 uniform cells: pen once, glyph once, REP 7, scoped fg/bg restore');
     }
 
+    /**
+     * The renderer-side half of this rides the
+     * {@see \SugarCraft\Image\Concerns\OptimizationCarrierTrait} the
+     * cell-mosaic renderers mix in: the with*() clone + the accessor the
+     * {@see AcceptsOptimization} contract reads back are that trait's.
+     */
     public function testImmutabilityAndAccessors(): void
     {
         $mosaic = Mosaic::quarterBlock();
