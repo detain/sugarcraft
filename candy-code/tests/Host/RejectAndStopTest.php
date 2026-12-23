@@ -79,7 +79,9 @@ final class RejectAndStopTest extends TestCase
     #[DataProvider('agentsBesideEachOther')]
     public function testAResumeAsksForEverythingThatWasRefused(string $stage, array $asks, array $quiet): void
     {
-        file_put_contents($this->dir . '/workflows/ship.yaml', "name: ship\nstages:\n  - {name: build, {$stage}}\n  - {name: check, prompt: quiet check}\n");
+        // All three at once on every host: one that still waited for a place at
+        // the stop has not run, and the resume rightly runs it.
+        file_put_contents($this->dir . '/workflows/ship.yaml', "name: ship\nconfig: {maxConcurrent: 3}\nstages:\n  - {name: build, {$stage}}\n  - {name: check, prompt: quiet check}\n");
         $host = $this->host();
         $host->submit(<<<'CMD'
             /workflow run --wait ship items:='["f1","f2","f3"]' one:='["f"]'
