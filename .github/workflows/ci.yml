@@ -1018,6 +1018,13 @@ jobs:
       - name: Containment — Darwin detach helper tests
         run: cd candy-code && vendor/bin/phpunit -c phpunit.xml --fail-on-empty-test-suite --filter 'ProcessContainmentPhpSetsidTest::'
 
+      # The usual TMPDIR here (/var/folders/xx/.../T/) has about 48 bytes and a
+      # socket path may have 103, four less than on Linux. These start real
+      # background sessions below such a directory and stop them over their
+      # sockets: without /proc that is the only way to stop one on this system.
+      - name: Background sessions — sockets below a long TMPDIR
+        run: cd candy-code && vendor/bin/phpunit -c phpunit.xml --fail-on-empty-test-suite --filter '(BackgroundSessionLongTempDirTest|UnixSocketPathTest)::'
+
   # C-TUI-6.d Windows smoke · candy-code — the interactive layer's FIRST
   # real-OS measurement: `--version` must boot (a load-time fatal on any
   # POSIX-only constant consumed at boot fails here, not in a user shell),
