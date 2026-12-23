@@ -110,7 +110,7 @@ final class LangParityTest extends TestCase
                 '/candy-ansi-inspect/',            // program name
                 '/\[--help \| -h\]/',              // help-flag alternation
                 '/cmd \| candy-ansi-inspect/',     // stdin pipe form
-                '/\[[^\]]+\]\.\.\./',              // [operand]... shape
+                '/^[^\n]*candy-ansi-inspect \[[^\]]+\]\.\.\./',  // [operand]... leg on the header line: anchored to the first line so the wrapper line's [OPTION]... cannot satisfy it
                 '/-- cmd \[args\.\.\.\]/',         // wrapper invocation form
                 '/--json\b/',
                 '/--show-offsets\b/',
