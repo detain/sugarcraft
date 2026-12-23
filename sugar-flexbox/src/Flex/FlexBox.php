@@ -741,9 +741,9 @@ final readonly class FlexBox
      * every floor the remainder clamps to nothing, each flex item still
      * keeps its one cell, and the renderer's final truncate/clamp contains
      * the overflow — the same containment the old fallback relied on.
-     * Monotonicity is scoped to that class: an equal-ratio pool never
-     * shrinks an item as the container grows, but unequal ratios keep a
-     * carry-order non-monotonicity the reservation does not reach —
+     * Monotonicity is scoped to that class: an equal-ratio pool at gap 0
+     * never shrinks an item as the container grows, but unequal ratios
+     * keep a carry-order non-monotonicity the reservation does not reach —
      * several floor() terms ticking at one width can drop the leftover by
      * more than one cell, and the in-order carry then moves off a
      * non-ticking sibling (ratios 2:1:2 allocate 4/3/3 at width 10 but

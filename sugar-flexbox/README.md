@@ -215,12 +215,12 @@ recipe is `withBasis()`, not `withRatio(0)`.
    motivated the fix (dated disclosure 2026-12-23, finding sugar-flexbox-048: the old
    divide-first shape allocated two ratio-1 items beside one ratio-0 sibling 1/1/1
    across one cell but 1/1/0 across two, and 3 ratio-1 items across 2 cells yielded
-   1/1/0), and an equal-ratio pool is genuinely monotone — widening never shrinks an
-   item. Unequal ratios keep a residual carry-order non-monotonicity: when several
-   floor() terms tick at the same width the leftover can drop by more than one cell,
-   and the in-order carry then moves off a sibling that received one at the smaller
-   box — ratios 2:1:2 allocate 4/3/3 across 10 cells but 5/2/4 across 11, so the
-   middle item shrinks 3 to 2.
+   1/1/0), and an equal-ratio pool at zero gap is genuinely monotone — widening never
+   shrinks an item. Unequal ratios keep a residual carry-order non-monotonicity: when
+   several floor() terms tick at the same width the leftover can drop by more than one
+   cell, and the in-order carry then moves off a sibling that received one at the
+   smaller box — ratios 2:1:2 allocate 4/3/3 across 10 cells but 5/2/4 across 11, so
+   the middle item shrinks 3 to 2.
 4. **Align** (`start`/`center`/`end`/`stretch`) is ONE value that drives BOTH axes — there
    is no separate cross-axis knob (main-axis placement of leftover space is
    `withJustify()`, below), and rows are always placed top-down. In row mode the case
