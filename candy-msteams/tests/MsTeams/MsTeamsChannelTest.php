@@ -678,6 +678,67 @@ final class MsTeamsChannelTest extends TestCase
         }
     }
 
+    /**
+     * STEP-15's second demanded pin — "reconnect retries bounded at 60". The give-up
+     * arm in dialServe() is the one leg that stops the ladder, and README:477's
+     * operator claim ("60 hellos in a row were refused, so the bundle stopped
+     * redialling") rides on it; until now the marker appeared in tests only as the
+     * negative assertion in the retry-until-answered test. Running the real ladder to
+     * rung 60 would burn ~25 minutes of wall clock (the backoff caps at 30 s), so the
+     * test walks the attempt counter to bound-1, cancels the armed retry and dials the
+     * last rung directly: the assertions pin the arm's own behavior — the marker fires
+     * once carrying the count, the counter stops at the bound, no timer outlives it,
+     * and no further hello is attempted.
+     */
+    public function testTheDialLadderGivesUpAtSixtyRefusedHellos(): void
+    {
+        $this->writeUserConfig(['channels.msteams' => ['enabled' => true]]);
+        $store = new CredentialStore($this->channelsPath(), new FileCredentialWriter($this->channelsPath()));
+        $store->writeMsteamsPairing('default', [], [], [
+            'appId' => 'app-giveup', 'appPassword' => 'giveup-secret', 'tenantId' => '9f8e7d6c-5b4a-4321-8765-4321fedcba09',
+        ]);
+        $host = new FakeServe($this->loop);
+        $host->refuseHello = true; // nothing but the bound can end this ladder
+        $lines = [];
+        $channel = new MsTeamsChannel();
+        $channel->start($this->context(static function (string $line) use (&$lines): void {
+            $lines[] = $line;
+        }, $host));
+        $this->pump(50); // the boot hello is refused; the ladder arms its retry
+
+        try {
+            $bound = (new \ReflectionClass(MsTeamsChannel::class))->getConstant('DIAL_MAX_ATTEMPTS');
+            self::assertSame(60, $bound, 'the README\'s 60-hellos claim is the bound the code carries');
+
+            $attempts = new \ReflectionProperty(MsTeamsChannel::class, 'dialAttempts');
+            $attempts->setAccessible(true);
+            $attempts->setValue($channel, $bound - 1);
+            $dialTimer = new \ReflectionProperty(MsTeamsChannel::class, 'dialTimer');
+            $dialTimer->setAccessible(true);
+            $armed = $dialTimer->getValue($channel);
+            if ($armed !== null) {
+                $this->loop->cancelTimer($armed);
+                $dialTimer->setValue($channel, null);
+            }
+
+            $dial = new \ReflectionMethod(MsTeamsChannel::class, 'dialServe');
+            $dial->setAccessible(true);
+            $dial->invoke($channel); // rung 60: refused, so the give-up arm must take it
+            $this->pump(50);
+
+            $log = \implode("\n", $lines);
+            self::assertSame(1, \substr_count($log, 'channels.msteams.serve_giveup'), 'the give-up fires exactly once');
+            self::assertStringContainsString('"attempts":60', $log, 'the give-up names the bound it reached');
+            self::assertSame($bound, $attempts->getValue($channel), 'the ladder stopped counting at the bound');
+            self::assertNull($dialTimer->getValue($channel), 'no retry timer outlives the give-up');
+
+            $hellos = $host->helloSeen;
+            $this->pump(400);
+            self::assertSame($hellos, $host->helloSeen, 'the give-up redials no more');
+        } finally {
+            $channel->dispose();
+        }
+    }
     /** STEP-15: a landed hello opens an episode that closes with exactly one serve_lost. */
     public function testADisposeAfterALandedHelloLogsOneServeLost(): void
     {
