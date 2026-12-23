@@ -107,6 +107,9 @@ final readonly class Scrollbar
      * Render the scrollbar into `$height` rows.
      *
      * @param ScrollbarState|array{total:int,position:int,viewport:int} $state
+     * @param int $height rows to render into — the noun is `$height`, not
+     *     `$rows`: the README and this signature must agree, because a caller
+     *     typing `rows:` gets the engine's unknown-named-argument Error.
      *
      * @throws \InvalidArgumentException when an array state is missing one
      *     of the required keys (fail fast here, not as a PHP warning plus a

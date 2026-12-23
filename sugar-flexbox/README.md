@@ -44,7 +44,9 @@ intercept.
 
 ### FlexBox
 - **CSS flexbox-like** responsive grid layout for terminal UIs
-- **Direction**: row (horizontal) or column (vertical)
+- **Direction**: row (horizontal) or column (vertical) — `FlexBox::row()` /
+  `FlexBox::column()` choose it at construction and `withDirection(Direction::Row)`
+  flips it on a built box
 - **Align** items with the `Align` enum: `Align::Start` / `Align::Center` /
   `Align::End` / `Align::Stretch`, set via `withAlign()`
 - **Gap** between items
@@ -54,7 +56,7 @@ intercept.
 - **Wrap** row items onto further lines with the `Wrap` enum (`withWrap()`)
 
 ### Table
-- **Sortable columns** — `withSort($column, $ascending = true)` sets an order, `sortByNext($column)` flips it (mouse wiring belongs to the app); when BOTH cells are numeric they compare as numbers — 2 sorts before 100, and a column mixing '9' and text sorts as text; string comparison is Unicode case-folded, so 'a' precedes 'B' and (with ext-intl loaded) 'Ärger' sorts with the A's. Columns authored with `Column::sorted($dir, $priority)` are priority-ordered tiebreakers under the clicked primary (1 = first, 0 = last, each leg with its own direction) — a click never authors or erases them — and their arrows show beside the active one. The sort arrow is prepended before the header is truncated, so a sorted column narrower than arrow plus text shows the arrow alone
+- **Sortable columns** — `withSort($column, $ascending = true)` sets an order, `sortByNext($column)` flips it (mouse wiring belongs to the app); when BOTH cells are numeric they compare as numbers — 2 sorts before 100, and a column mixing '9' and text sorts as text; string comparison is Unicode case-folded, so 'a' precedes 'B' and (with ext-intl loaded) 'Ärger' sorts with the A's. Columns authored with `Column::sorted($dir, $priority)` are priority-ordered tiebreakers under the clicked primary (1 = first, 0 = last, each leg with its own direction) — a click never authors or erases them — and their arrows show beside the active one. The sort arrow is prepended before the header is truncated, so a sorted column narrower than arrow plus text shows the arrow alone; `Column::unsorted()` is the clearing half of `sorted()` — it drops the authored direction AND the priority, so the column leaves the tiebreak chain entirely
 - **Filterable** — keeps rows where any cell contains a Unicode case-folded substring ('ärger' finds 'Ärger', 'strasse' finds 'Straße'; ext-intl adds full accent folding — without it, letters still case-fold but accented words keep their code-point neighbourhood); matching runs on the stored raw strings, not the render-time sanitized text
 - **Configurable columns** — title, width (0 = hidden: the column contributes no cell, joint, or ruler cluster), alignment, formatter (`Column::new()`, `withAlign()`, `withStyle()`, `withFormatter()`); the render pipeline runs formatter → sanitize → truncate/pad, so a formatter's output is sanitized like any other cell value and cannot smuggle color to the screen — styling belongs to `withStyle()`; a formatter answers string or `null` (null keeps the raw value) — anything else refuses at format time naming the column; `withTruncation('…')` arms a cut signal on the truncate leg — a value overflowing the column gets its LAST cell reserved for the hint, so a truncated cell always ends with it and a complete cell never gains one (default `''` is today's silent hard clip, byte-identical; anything that is not one sanitized single-cell rune refuses at the door)
 - **Cell styling** — per-column ANSI style support
@@ -89,6 +91,14 @@ intercept.
 - **Horizontal scrolling** — `scrollLeft()` / `scrollRight()` shift by `withHorizontalStep($cells)`
   (default 6, minimum 1, or pass an explicit per-step count), and `horizontalScrollPercent()`
   answers the slider position
+- **Position queries** — the reads that gate a binding or paint an indicator:
+  `atTop()` / `atBottom()` answer the vertical ends, `atLeftmost()` /
+  `atRightmost()` the horizontal ones, and `scrollPercent()` answers the
+  VERTICAL slider position (0.0 at the top, 1.0 at the bottom — and 1.0 for a
+  document that fits; `horizontalScrollPercent()` is its named-axis twin).
+  `totalLineCount()` sizes the whole document and `visibleLineCount()` the
+  delegate's window; the rows `view()` actually paints stay
+  `renderedLineCount()`'s answer
 - **Argument policy** — dimensions THROW on negatives (`Viewport::new(-5, 10)`
   refuses) while zero is legal and degenerate boxes simply render nothing;
   sticky row counts THROW on negatives too (`withStickyHeader(-1)` refuses by
@@ -102,7 +112,11 @@ intercept.
   with `withVerticalScrollbar()` arms the bar and renders the SAME thumb/track
   in the plain and sticky paths; thumb/track runes pass a sanitize + one-cell
   door at ingress — a control byte, embedded newline or multi-cell rune is
-  refused by name
+  refused by name. The sticky path's pair can also be set directly through
+  `withScrollbarRunes($thumb, $track)`, which runs BOTH values through that
+  same door before the delegate sees them; `withVerticalScrollbar()` reaches
+  the identical door by unwrapping the component's own thumb/track, so one
+  law covers both spellings
 - **Height-stable scrollbar chrome** — an armed viewport paints its thumb/track column
   at the FULL frame height from the first frame, so a pane never grows a row of chrome
   when content arrives (finding-050); a document with no lines is pure track, because a
@@ -119,7 +133,9 @@ intercept.
 
 ### Scrollbar
 - **The API** — `Scrollbar::vertical()` / `Scrollbar::horizontal()` build a bar;
-  `view($state, $rows)` renders it into exactly `$rows` lines, where `$state` is a
+  `view($state, $height)` renders it into exactly `$height` lines (the door's
+  noun is the delegate's `$height`, so a named-argument call typing `rows:`
+  fails with PHP's own unknown-named-argument Error), where `$state` is a
   `SugarCraft\Forms\Scrollbar\ScrollbarState` or its array shape
   `['total' => n, 'position' => row, 'viewport' => visibleRows]`; a `Viewport`
   composes one through `withVerticalScrollbar()` and paints it when `showScrollbar()`
@@ -163,7 +179,10 @@ echo $box->render(80, 24);
 Build the item set in one go: `row()`/`column()`/`withItems()` take the whole list and
 copy it ONCE, while `addItem()` appends immutably — O(n) list copies per call, O(n²) to
 build n items. Measured: chained `addItem()` costs 2.6 ms at 1k items and 18.1 ms at 3k;
-bulk construction stays flat.
+bulk construction stays flat. An item's text is `FlexItem::new($content)` at
+construction and `withContent($text)` afterwards — a NEW item, never an
+in-place edit, because the split lines and both axis measures memoize against
+the instance they came from.
 
 ### How sizing works
 
@@ -300,8 +319,15 @@ echo $boxes->render(20, 1);
 
 ## Table Quick Start
 
-Table and Column are immutable: every builder returns a NEW instance, so the
-result must be assigned (or chained) — calling a method for effect discards it.
+Table, Column and Viewport are immutable: every builder returns a NEW
+instance, so the result must be assigned (or chained) — calling a method for
+effect discards it. Viewport is the case that bites, because its verbs read as
+commands: the line/page/half-page steps (`lineUp`/`lineDown`/`pageUp`/
+`pageDown`/`halfPageUp`/`halfPageDown`), the ends (`gotoTop`/`gotoBottom`), the
+horizontal pair (`scrollLeft`/`scrollRight`) and the state setters
+(`showScrollbar`, `withStickyHeader`/`withStickyFooter`, `withContent`,
+`withSize`) every one answers a NEW Viewport — `$viewport->pageDown();`
+compiles, scrolls nothing, and hands the old offset back to the next `view()`.
 Builders come in two shapes: `withColumn()`/`withRow()` append one item, and
 `withColumns()`/`withRows()` take the whole set in ONE spread — prefer the
 bulk doors when the data is known up front (each chained singular append
@@ -350,10 +376,16 @@ move would otherwise paint nothing.
 
 The rest of the query surface, named once so it is findable:
 `rowCount()` is the settled view's size, `totalRowCount()` counts every
-stored row filter aside, `colCount()` the columns, `filterText()`
-answers the active filter, `clearFilter()` is exactly `withFilter('')`,
-and `buildLines()` returns the individual frame lines that `render()`
-implodes — memo, renderer and suite all read the same source of truth.
+stored row filter aside, `colCount()` the columns, `columns()` the column
+roster — index-addressed exactly as the sort keys and the header render see
+it — `filterText()` answers the active filter, `clearFilter()` is exactly
+`withFilter('')`, and `buildLines()` returns the individual frame lines that
+`render()` implodes — memo, renderer and suite all read the same source of
+truth. The paint window is `withVisibleRange($from, $to)`, the virtualization
+door for a big table: it chooses which VIEW rows `render()` draws (the header
+and ruler always paint) and nothing else — `cursor()` and `rowCount()` keep
+addressing the FULL settled view, so a windowed frame is byte-identical to the
+slice of a full frame at the same indices.
 
 A hard clip is silent: a value cut to fit and the exact-fit value that
 survives the cut paint the same bytes, so the frame cannot answer "was
@@ -489,7 +521,7 @@ string or `null` clears the style — the doors coerce `null` to `''`, so
 cannot be repurposed as an escape channel.
 
 Viewport and Scrollbar are **trusted-input by design**: the Viewport splits
-your `setContent()` / `fromContent()` string on `\n` and renders the lines as given (the
+your `withContent()` / `fromContent()` string on `\n` and renders the lines as given (the
 delegated widget stores content without a sweep), and the Scrollbar emits the
 track/thumb runes and labels you passed straight to the terminal. Feed them
 program-generated frames, or sanitize user input yourself first.
@@ -564,8 +596,9 @@ The renderer's a11y posture, stated as contract rather than hope:
 - **Focus is never carried by colour alone.** The cursor row's default
   cue is its background style — invisible on monochrome terminals, to
   colour-blind users, and under `NO_COLOR` hosts. `withCursorMarker()`
-  prepends a glyph inside the first column's width (frame dimensions
-  never move); the glyph is a *shape* change, though, and a screen
+  prepends a glyph inside the first VISIBLE column's width (a width-0
+  column hides its cell, so the cue lands on the leftmost painted one;
+  frame dimensions never move); the glyph is a *shape* change, though, and a screen
   reader announces neither colour nor shape — pair the visual cue with
   a spoken one by reading `cursor()`/`currentRow()` on every change
   and announcing it in your app's layer. The sort state IS a glyph
@@ -602,8 +635,10 @@ The renderer's a11y posture, stated as contract rather than hope:
   frame. `examples/viewport-keys.php` drives every one of these
   bindings (plus both wheel directions) headlessly and checks the
   resulting offsets. A keyboard-driven app never needs a mouse event,
-  and a wheel event answers exactly like the key it mirrors
-  (`MouseWheelMsg` moves by `withMouseWheelDelta()`, default 3).
+  and a wheel event reaches the same verb as the key it mirrors — the STEP
+  is the wheel's own: one notch moves `withMouseWheelDelta()` lines (default
+  3), so as shipped a notch scrolls THREE arrow presses, and step-for-step
+  parity with the mirrored key needs `withMouseWheelDelta(1)`.
 
   **Single-rune capture hazard.** Eight of the nineteen spellings are
   BARE runes — `k` `j` `h` `l` `b` `f` `g` `G` — and one is `Space`:

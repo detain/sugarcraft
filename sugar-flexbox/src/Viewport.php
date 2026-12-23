@@ -16,6 +16,10 @@ use SugarCraft\Flexbox\Support\CellPad;
 /**
  * Immutable viewport wrapper over the canonical {@see FormsViewport}.
  *
+ * Command-shaped is not mutating: every scroll verb here answers a NEW
+ * Viewport and leaves the receiver at its old offset, so the for-effect call
+ * `$viewport->pageDown();` scrolls nothing — rebind or chain the result.
+ *
  * Composes the sugar-forms Viewport directly (FBX-20): the lib once
  * imported the deprecated `SugarCraft\Widgets\…` class_alias façade;
  * the require and these imports now name the canonical classes, so no
