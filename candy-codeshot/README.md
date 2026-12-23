@@ -42,7 +42,10 @@ prints; it becomes a release identity only when the first `candy-codeshot/v0.1.0
 tag lands and CURRENT moves in lockstep with it. A GitHub release download
 lands as a non-executable regular file, so run the phar through PHP:
 `php candy-codeshot.phar`. The phar needs PHP 8.3+ with `mbstring`;
-`--format png` additionally needs `ext-gd`.
+`--format png` additionally needs `ext-gd`. Dated notes on
+consumer-visible changes (the 2026-10 rename, refusal boundaries,
+localized failures) live in [CHANGELOG.md](CHANGELOG.md); the sidecars
+stay the byte-level provenance.
 
 ### Verify the phar
 
