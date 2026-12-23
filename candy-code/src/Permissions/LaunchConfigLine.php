@@ -39,8 +39,11 @@ final readonly class LaunchConfigLine
     /** A shell that is started, as a word of a line: what is written or fed there may be what it runs. */
     private const RUNS_A_SHELL = '/(?<![\w.-])(?:sh|bash|dash|zsh|ksh|ash|eval|source)(?![\w.-])/';
 
-    /** What a wildcard is taken to stand for. */
+    /** What `find` hands to a command it runs for one file. */
     private const A_FILE = './found';
+
+    /** What a wildcard is taken to stand for: more than one, since `uniq IN OUT` writes the second, and an option may take the first. */
+    private const FILES = './found ./found2 ./found3';
 
     /** Lines in lines are read this far. */
     private const DEPTH = 4;
@@ -80,14 +83,17 @@ final readonly class LaunchConfigLine
     }
 
     /**
-     * $command for that list: without a `git add`, a file in the place of each
-     * wildcard, and what `find -exec` runs as a command of its own. Null when
-     * it cannot be told.
+     * $command for that list: without a `git add`, files in the place of each
+     * wildcard, and what `find -exec` runs as a command of its own. A
+     * substitution that only reads becomes a `*`: what it prints may be an
+     * option, and the list takes a `*` only where no option could write. Null
+     * when it cannot be told.
      */
     private function spelledOut(string $command): ?string
     {
         $line = ShellWords::parse($command);
-        if (!$line->complete || $line->substitutions !== []
+        if (!$line->complete || $line->parameterExpansions !== []
+            || array_filter($line->redirections, static fn (array $to): bool => ShellWords::linesIn((string) ($to['target'] ?? '')) !== []) !== []
             || array_filter($line->redirections, static fn (array $to): bool => !ShellWords::isInertRedirection($to)) !== []) {
             return null;
         }
@@ -101,11 +107,17 @@ final readonly class LaunchConfigLine
             }
             $said = [];
             foreach ($words as $k => $word) {
-                if (($line->expandable[$i][$k] ?? false) && $word !== '{}') {
+                $inner = ($line->expandable[$i][$k] ?? false) ? ShellWords::linesIn($word) : [];
+                if ($inner !== []) {
+                    if (array_filter($inner, fn (string $run): bool => !$this->onlyReads($run)) !== []) {
+                        return null;
+                    }
+                    $said[] = '*';
+                } elseif (($line->expandable[$i][$k] ?? false) && $word !== '{}') {
                     if (preg_match('#^[\w./*?\[][\w./*?\[\]-]*$#', $word) !== 1) {
                         return null;
                     }
-                    $said[] = strpbrk($word, '*?[') === false ? $word : self::A_FILE;
+                    $said[] = strpbrk($word, '*?[') === false ? $word : self::FILES;
                 } else {
                     $said[] = escapeshellarg($word);
                 }
@@ -122,7 +134,7 @@ final readonly class LaunchConfigLine
                 }
                 $run = [];
                 while (++$k < $n && $words[$k] !== ';' && !($words[$k] === '+' && $words[$k - 1] === '{}')) {
-                    $run[] = str_contains($words[$k], '{}') ? escapeshellarg(str_replace('{}', self::A_FILE, $words[$k])) : $said[$k];
+                    $run[] = $words[$k] === '{}' && ($words[$k + 1] ?? '') === '+' ? self::FILES : (str_contains($words[$k], '{}') ? escapeshellarg(str_replace('{}', self::A_FILE, $words[$k])) : $said[$k]);
                 }
                 if ($k >= $n || $run === []) {
                     return null;
@@ -176,7 +188,7 @@ final readonly class LaunchConfigLine
             $name = basename($words[$head] ?? '');
             // `sh -c '…'`, and a script that is written and run in one line.
             foreach ($depth > 0 ? $words : [] as $word) {
-                if (preg_match('/\s/', trim($word)) === 1 && $this->lineReaches($word, $places, $anywhere, $depth - 1, $runs)) {
+                if ($word !== $command && preg_match('/\s/', trim($word)) === 1 && $this->lineReaches($word, $places, $anywhere, $depth - 1, $runs)) {
                     return true;
                 }
             }
@@ -216,21 +228,36 @@ final readonly class LaunchConfigLine
             }
         }
 
-        // What is run inside a substitution, in a text for a shell to read or
-        // behind an open quote is not read above.
+        // What a substitution runs, in a here-document too, is a line like this one.
+        $texts = [...self::fedTexts($command, expanded: true), ...array_map(static fn (array $to): string => (string) ($to['target'] ?? ''), $line->redirections)];
+        foreach ($line->commands as $i => $words) {
+            array_push($texts, ...array_filter($words, static fn (int $k): bool => $line->expandable[$i][$k] ?? false, ARRAY_FILTER_USE_KEY));
+        }
+        foreach (array_merge(...array_map(ShellWords::linesIn(...), $texts)) as $run) {
+            if ($depth === 0 ? preg_match('/[*?\[{]/', $run) === 1 : $this->lineReaches($run, $places, $anywhere, $depth - 1, $runs || $depth === self::DEPTH)) {
+                return true;
+            }
+        }
+
+        // What is in a text for a shell to read or behind an open quote is not
+        // read above.
         return ($line->substitutions !== [] || !$line->complete || str_contains($command, '<<'))
             && $this->saysName($command)
             && preg_match('/(?<![\w.-])(?:' . implode('|', self::COPIES) . ')\s/', $command) === 1;
     }
 
     /**
-     * What $command feeds as a text of its own: here-documents and here-strings.
+     * What $command feeds as a text of its own: here-documents and
+     * here-strings, or only the here-documents in which bash runs what is $expanded.
      *
      * @return list<string>
      */
-    private static function fedTexts(string $command): array
+    private static function fedTexts(string $command, bool $expanded = false): array
     {
         preg_match_all('/(?<!<)<<-?[ \t]*([\'"\\\\]?)(\w+)\1[^\n]*\n(.*?)(?:\n[ \t]*\2[ \t]*(?=\n|$)|\z)/s', $command, $documents);
+        if ($expanded) {
+            return array_values(array_filter($documents[3], static fn (int $i): bool => $documents[1][$i] === '', ARRAY_FILTER_USE_KEY));
+        }
         preg_match_all('/<<<[ \t]*(?:\'([^\']*)\'|"([^"]*)")/', $command, $strings, PREG_SET_ORDER);
 
         return [...$documents[3], ...array_map(static fn (array $string): string => $string[2] ?? $string[1], $strings)];

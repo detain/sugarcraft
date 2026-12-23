@@ -133,6 +133,9 @@ final class ProtectFilesLaunchConfigTest extends TestCase
             'cat config.json', 'cd other && cat config.json', 'cd other && cat ../config.json', 'echo changed config.json', 'printf "see config.json\n"', 'echo config.json; ls other',
             'grep -n config.json notes.txt', 'grep config.json notes.txt | head -3', 'ls | grep config.json | wc -l', 'find . -name config.json', 'git log -- config.json', 'cat config.json 2>/dev/null',
             'git status config.json', "find . -name config.json -exec grep -n x {} +", 'find . -name config.json -exec cat {} \\; | head -3', 'git add config.json', 'git status && git add config.json',
+            // What a substitution runs is read like a line of its own.
+            'echo $(ls *.json)', 'echo $(ls config.json)', 'echo $(cat *.json | wc -l)', 'echo `ls *.json`', 'echo $(echo $(ls *.json))', 'diff <(sort a.txt) <(sort *.json)', 'wc -l $(ls *.json) 2>/dev/null', "grep -n x $(git ls-files '*.json')",
+            'echo $(rm *.txt)', 'n=$(ls *.txt | wc -l); echo $n', 'echo $((2 * 3))', 'touch $((2 * 3)).txt', 'touch $(date +%s).txt', 'git commit -m "$(date) * done"', "cat <<X > notes.txt\n$(date) *.json\nX", "cat <<'X' > notes.txt\n$(rm *.json)\nX",
             // They write, and do not say its name.
             'cp other/config.json other/config.bak', 'cat other/config.json > notes.txt', 'tee {base}/project/other/config.json', 'cp other/config.json other/inner', 'cp other/config.json /tmp/elsewhere/',
             'cd other && cp inner/notes.txt .', 'cp other/notes.txt .', 'mv other/a.txt other/b.txt ./', 'ln -sf other/notes.txt', 'cp -r other sub', 'cp "$A" "$B"', 'rsync -a other/ sub/', 'npm install .',
@@ -163,6 +166,10 @@ final class ProtectFilesLaunchConfigTest extends TestCase
             "git ls-files '*.json' | xargs sed -i s/a/b/", "rg -l x -g '*.json' | xargs sed -i s/a/b/", "grep -rl --include='*.json' x . | xargs sed -i s/a/b/", 'ls *.json | xargs rm',
             'echo {} > conf*.json', 'echo {} >> *.json', 'echo {} >| c?nfig.json', 'make &> *.json', 'make &>> *.json', ': > ./*.json', '> *.json', "cat <<X > conf*.json\n{}\nX", 'cd other && echo {} > ../*.json', 'cat *.txt 2> con*', "sh -c 'echo {} > conf*.json'", 'git status *.json > *.json',
             'git add *.json > *.json', 'git add config.json && rm config.json', 'git status --output=config.json *.txt', "find . -name '*.json' -exec tee {} +", "find . -name '*.json' -exec sh -c 'x' {} +", 'git rm --cached *.json', 'git add config.json && xargs rm < list',
+            // The second operand of `uniq` is written, and two names may match.
+            'uniq *.json', 'uniq -c *.json', 'uniq ./*.json', 'uniq -- *.json', 'uniq [a-c]*.json', 'uniq -f *', 'uniq - c*.json', 'uniq a.txt config.json', 'cat a.txt; uniq *.json', "find . -maxdepth 1 -name '*.json' -exec uniq {} +", 'find a.txt config.json -exec uniq {} +', "find . -name '*.json' -exec uniq a.txt {} \\;",
+            // What a substitution prints may be an option, or the file for the line around it.
+            'sort $(echo -oconfig.json a.txt)', 'uniq $(ls *.json)', 'rm $(ls *.json)', 'tee $(ls c*.json)', 'echo x > $(ls c*.json)', 'echo $(ls c*.json) | xargs rm', 'for f in $(ls *.json); do rm $f; done', '$(echo rm) c*.json', 'echo $(echo $(echo $(echo $(echo $(rm c*.json)))))',
             // A shell is fed its lines.
             "sh <<X\nsed -i s/a/b/ *.json\nX", "bash <<'EOF'\ncd other\ncp *.json ..\nEOF", "sh <<-X\n\trm *.json\n\tX", "cat <<X | sh\ncp other/*.json .\nX", "cat <<X > s.sh\nsed -i s/a/b/ *.json\nX\nsh s.sh", "sh <<< 'sed -i s/a/b/ *.json'", 'echo "sed -i s/a/b/ *.json" | sh', "sh <<X\nrm *.json",
             // In doubt.
@@ -198,6 +205,26 @@ final class ProtectFilesLaunchConfigTest extends TestCase
         }
 
         self::assertSame($free, !$verdict->isDenied(), (string) $verdict->message);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function substitutions(): iterable
+    {
+        foreach (['rm c*.json', 'sed -i s/a/b/ c*.json', 'tee c*.json < a.txt', 'echo x > c*.json', 'uniq *.json', 'cd other; cd ..; rm c*.json', "find . -name 'c*.json' -delete", 'rm config.json'] as $run) {
+            foreach ([
+                'echo $(%s)', 'echo "$(%s)"', 'echo `%s`', 'echo "`%s`"', 'cat <(%s)', 'cat < <(%s)', 'ls > >(%s)', 'echo $(echo $(%s))', 'echo `echo \`%s\``', 'cat <(echo "$(%s)")', 'echo ${x:-$(%s)}', 'x=$(%s) true', 'echo $((1+$(%s)))',
+                'echo $((%s);(ls))', 'git status $(%s)', 'echo a$(date)b$(%s)c', "echo $(echo ')'; %s)", "cat <<X\n$(%s)\nX", "cat <<X\n`%s`\nX", 'cat <<< "$(%s)"', 'for f in $(%s); do echo $f; done', 'f() { echo $(%s); }; f', '[[ -n $(%s) ]]', '$(%s)',
+            ] as $around) {
+                $line = str_replace('%s', $run, $around);
+                yield $line => [$line];
+            }
+        }
+    }
+
+    #[DataProvider('substitutions')]
+    public function testALineInASubstitutionIsNoWayAround(string $line): void
+    {
+        $this->testALineThatCanWriteDoesNotGetNearTheFile($line, false);
     }
 
     /** `*.json` may be a file called `--output=config.json`, and git then writes there. */

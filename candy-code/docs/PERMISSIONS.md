@@ -1472,7 +1472,9 @@ naming it: `cp`, `mv`, `install`, `rsync`, `scp` or `ln` into the directory of t
 (or one above it) when a source has the name, or it cannot be told, as with `*.json` or
 `"$FILE"`. And so is one that says the name with a wildcard: `sed -i s/a/b/ *.json`,
 `for f in *.json; do …`, `find . -name '*.json' -exec sed -i …`, `echo {} > conf*.json`, also where a shell reads
-it from a here-document. That holds for the
+it from a here-document. What runs inside a substitution, `$(…)`, a backtick or `<(…)`, is read
+like a line of its own: `echo $(ls *.json)` may, `echo $(rm c*.json)` and
+`rm $(ls *.json)` may not. That holds for the
 session, its sub-agents and what it runs in the background.
 
 The line is read, not run, so what it does not show is not caught. These can still
@@ -1484,7 +1486,8 @@ replace or change a `--config` file that lies where they write:
 - a formatter, a code generator or any other program or script that picks its files itself
   (`prettier --write .`), and a command run on every file (`find . -type f -exec …`,
   `git ls-files | xargs …`);
-- a name put together from variables or written into a script line by line;
+- a name put together from variables, printed by a substitution (`rm $(echo 'c*.json')`) or
+  written into a script line by line;
 - the project directory, or one above the file, moved away and another put in its place.
 
 **Keep the file you give to `--config` outside the project**, in a directory the agent has no

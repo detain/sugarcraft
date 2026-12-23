@@ -889,6 +889,37 @@ final readonly class ShellWords
         };
     }
 
+    /**
+     * The lines that the substitutions in $text run, each without the opener
+     * and the closer. $text is a word of {@see $commands}, which holds them as
+     * they were written, or a here-document. Those inside one of them are
+     * found by asking again with its line; arithmetic runs only what is
+     * substituted in it. One whose closer is missing goes to the end.
+     *
+     * @return list<string>
+     */
+    public static function linesIn(string $text): array
+    {
+        $lines = [];
+        for ($i = 0, $length = strlen($text); $i < $length; ++$i) {
+            $at = $i;
+            if ($text[$i] === '`') {
+                $closed = self::skipBacktick($text, $i);
+                $lines[] = (string) preg_replace('/\\\\([`$\\\\])/', '$1', substr($text, $at + 1, $i - $at - ($closed ? 1 : 0)));
+            } elseif ($text[$i] === '(' && $i > 0 && str_contains('$<>', $text[$i - 1])) {
+                $closed = self::skipBalanced($text, $i);
+                $inner = $at + 1;
+                if ($text[$at - 1] === '$' && ($text[$inner] ?? '') === '(' && self::skipBalanced($text, $inner) && $closed && $inner === $i - 1) {
+                    $i = $at + 1;
+                    continue;
+                }
+                $lines[] = substr($text, $at + 1, $i - $at - ($closed ? 1 : 0));
+            }
+        }
+
+        return $lines;
+    }
+
     public function hasSubstitution(): bool
     {
         return $this->substitutions !== [];
