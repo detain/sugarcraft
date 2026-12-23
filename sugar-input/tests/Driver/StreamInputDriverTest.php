@@ -759,6 +759,53 @@ final class StreamInputDriverTest extends TestCase
     }
 
     /**
+     * SI-S28 parity leg: eofDrainedPartial() discards the stranded tail
+     * through the counted door — droppedStrandedTailCount() reads 1 after
+     * the drain, survives the reset() the drain runs, and the idempotent
+     * latch leg re-counts nothing.
+     */
+    public function testEofDrainedPartialCountsTheStrandedTailDiscard(): void
+    {
+        [$r, $w] = $this->createPipe();
+        fwrite($w, "\x1b[31");
+        fclose($w);
+
+        $driver = new StreamInputDriver($r);
+        $this->assertNull($driver->read());
+        $this->assertNull($driver->read()); // EOF latched, partial still stranded
+
+        $this->assertTrue($driver->eofDrainedPartial());
+        $this->assertSame(1, $driver->escapeDecoder()->droppedStrandedTailCount(), 'the EOF discard is observable at the public surface');
+
+        $driver->escapeDecoder()->reset();
+        $this->assertSame(1, $driver->escapeDecoder()->droppedStrandedTailCount(), 'reset() ends the epoch, not the session count');
+
+        $this->assertTrue($driver->eofDrainedPartial(), 'the latch is idempotent');
+        $this->assertSame(1, $driver->escapeDecoder()->droppedStrandedTailCount(), 'the second latch leg discards nothing more');
+    }
+
+    /**
+     * SI-S28 normal-path pin: a clean EOF (nothing stranded) counts no
+     * discard at this door either.
+     */
+    public function testCleanEofCountsNoStrandedTail(): void
+    {
+        [$r, $w] = $this->createPipe();
+        fwrite($w, "a\x1b[A");
+        fclose($w);
+
+        $driver = new StreamInputDriver($r);
+        $seen = 0;
+        while ($driver->read() !== null) {
+            $seen++;
+        }
+
+        $this->assertSame(2, $seen, 'both keys delivered before EOF');
+        $this->assertFalse($driver->eofDrainedPartial());
+        $this->assertSame(0, $driver->escapeDecoder()->droppedStrandedTailCount());
+    }
+
+    /**
      * Create a non-blocking pipe pair for testing.
      *
      * @return array{0: resource, 1: resource}
@@ -881,50 +928,4 @@ final class WindowsPipeShapedStream
     public function stream_close(): void
     {
     }
-
-    /**
-     * SI-S28 parity leg: eofDrainedPartial() discards the stranded tail
-     * through the counted door — droppedStrandedTailCount() reads 1 after
-     * the drain, survives the reset() the drain runs, and the idempotent
-     * latch leg re-counts nothing.
-     */
-    public function testEofDrainedPartialCountsTheStrandedTailDiscard(): void
-    {
-        [$r, $w] = $this->createPipe();
-        fwrite($w, "\x1b[31");
-        fclose($w);
-
-        $driver = new StreamInputDriver($r);
-        $this->assertNull($driver->read());
-        $this->assertNull($driver->read()); // EOF latched, partial still stranded
-
-        $this->assertTrue($driver->eofDrainedPartial());
-        $this->assertSame(1, $driver->escapeDecoder()->droppedStrandedTailCount(), 'the EOF discard is observable at the public surface');
-
-        $driver->escapeDecoder()->reset();
-        $this->assertSame(1, $driver->escapeDecoder()->droppedStrandedTailCount(), 'reset() ends the epoch, not the session count');
-
-        $this->assertTrue($driver->eofDrainedPartial(), 'the latch is idempotent');
-        $this->assertSame(1, $driver->escapeDecoder()->droppedStrandedTailCount(), 'the second latch leg discards nothing more');
-    }
-
-    /**
-     * SI-S28 normal-path pin: a clean EOF (nothing stranded) counts no
-     * discard at this door either.
-     */
-    public function testCleanEofCountsNoStrandedTail(): void
-    {
-        [$r, $w] = $this->createPipe();
-        fwrite($w, "a\x1b[A");
-        fclose($w);
-
-        $driver = new StreamInputDriver($r);
-        $seen = 0;
-        while ($driver->read() !== null) {
-            $seen++;
-        }
-
-        $this->assertSame(2, $seen, 'both keys delivered before EOF');
-        $this->assertFalse($driver->eofDrainedPartial());
-        $this->assertSame(0, $driver->escapeDecoder()->droppedStrandedTailCount());
-    }}
+}

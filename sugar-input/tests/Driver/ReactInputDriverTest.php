@@ -769,4 +769,5 @@ final class ReactInputDriverTest extends TestCase
         $upstream->emit('end');
 
         $this->assertSame(0, $driver->escapeDecoder()->droppedStrandedTailCount(), 'a drained stream strands no tail');
-    }}
+    }
+}

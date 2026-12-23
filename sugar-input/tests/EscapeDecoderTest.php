@@ -3562,4 +3562,5 @@ final class EscapeDecoderTest extends TestCase
         $this->decoder->reset();
 
         $this->assertSame(0, $this->decoder->droppedStrandedTailCount(), 'complete sequences strand nothing to discard');
-    }}
+    }
+}

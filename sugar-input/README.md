@@ -176,10 +176,12 @@ $remainder = $decoder->remainder();
 // Resolve a held lone ESC (or a held ESC P as Alt+P) when deferTrailingEscape is on (else [])
 $events = $decoder->flushDeferredEscape();
 
-// Observability counters (all zeroed by reset())
-$decoder->drainedReplyCount();    // replies surfaced as TerminalReplyEvent
-$decoder->droppedUnknownCount();  // sequences consumed or refused with no event
-$decoder->discardedPasteBytes();  // bytes dropped past the paste cap
+// Observability counters (zeroed by reset() except droppedStrandedTailCount(),
+// which is session-stable — the EOF doors discard through that very reset())
+$decoder->drainedReplyCount();       // replies surfaced as TerminalReplyEvent
+$decoder->droppedUnknownCount();     // sequences consumed or refused with no event
+$decoder->discardedPasteBytes();     // bytes dropped past the paste cap
+$decoder->droppedStrandedTailCount(); // stranded tails dropped at an EOF door — survives reset()
 
 // Clear every buffer, flag and counter — the documented recovery lever
 $decoder->reset();
@@ -526,8 +528,10 @@ unrecognized final is still counted once in `droppedUnknownCount()`.
 `discardedPasteBytes()` is the paste-only counter and never moves for a
 sequence. It counts every byte a truncated paste lost — the overshoot past
 the cap wherever the read that carries it falls — so one paste body totals
-the same however the driver chunked it. `reset()` zeroes all counters along
-with the buffers.
+the same however the driver chunked it. `reset()` zeroes the buffers and the
+other counters; `droppedStrandedTailCount()` is deliberately left alone —
+both EOF doors discard through the very reset() that would erase the
+evidence, so it is counted over the decoder's whole session.
 
 ### When bytes are refused
 

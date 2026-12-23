@@ -290,14 +290,13 @@ final class ReactInputDriver implements ReadableStreamInterface
      * silent: discardStrandedTail() records it in the session-stable counter
      * before reset() runs, because droppedStrandedTailCount() survives the
      * reset that ends every other counter's epoch. reset() after the flush
-     * ends
-     * the decoder epoch (it also clears a paste left open by a missing 201~,
-     * whose body must never become keys either); the counters it zeroes are
-     * documented as since-last-reset, so the stream-end epoch boundary is
-     * their defined meaning. Both legs run exactly once: the closed guard at
-     * the top swallows a second 'end', and flushDeferredEscape()/reset() are
-     * no-ops on an already-drained decoder, so a clean stream emits nothing
-     * extra.
+     * ends the decoder epoch (it also clears a paste left open by a missing
+     * 201~, whose body must never become keys either); the counters it
+     * zeroes are documented as since-last-reset, so the stream-end epoch
+     * boundary is their defined meaning. Both legs run exactly once: the
+     * closed guard at the top swallows a second 'end', and
+     * flushDeferredEscape()/reset() are no-ops on an already-drained
+     * decoder, so a clean stream emits nothing extra.
      */
     private function handleEnd(): void
     {
