@@ -6,9 +6,11 @@ namespace SugarCraft\Dashboard\Layout;
 
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
+use SugarCraft\Core\Util\Width;
 use SugarCraft\Charts\Plot\Foundation\ColorMode;
 use SugarCraft\Charts\Plot\Foundation\Drawable;
 use SugarCraft\Charts\Plot\Foundation\Theme;
+use SugarCraft\Dashboard\Output\Truncate;
 
 /**
  * A container that splits the available space between multiple components.
@@ -40,7 +42,55 @@ final class Split implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         private readonly ?Color $dividerColor = null,
         private readonly bool $showDividers = true,
         private readonly int $dividerSize = 1,
-    ) {}
+    ) {
+        self::assertRatiosValid($panes, $ratios);
+    }
+
+    /**
+     * Fail loud at the door (finding sugar-dashboard-079): a non-empty ratio
+     * list must line up one-per-pane and describe a positive distribution. A
+     * short list used to reach `null` math (undefined-key warning, then
+     * `floor($available * null)` = zero-sized panes) and an all-zero list
+     * divided by 0.0, so `INF` clamped to PHP_INT_MIN allocations. An empty
+     * list is the "split evenly" sentinel and stays legal. Every wither
+     * rebuilds through this constructor, so `withRatios()` inherits the same
+     * door rather than deferring the fault to render time.
+     *
+     * @param list<Sizer> $panes
+     * @param list<float> $ratios
+     */
+    private static function assertRatiosValid(array $panes, array $ratios): void
+    {
+        if ($ratios === []) {
+            return;
+        }
+
+        $count = count($panes);
+        if (count($ratios) !== $count) {
+            throw new \InvalidArgumentException(
+                'Split ratios need one entry per pane: ' . $count . ' pane(s) but '
+                . count($ratios) . ' ratio(s).'
+            );
+        }
+
+        foreach ($ratios as $index => $ratio) {
+            if (!is_float($ratio) && !is_int($ratio)) {
+                throw new \InvalidArgumentException("Split ratio #{$index} must be a number.");
+            }
+            if (!is_finite((float) $ratio) || $ratio < 0) {
+                throw new \InvalidArgumentException(
+                    "Split ratio #{$index} must be a finite non-negative number, got "
+                    . var_export($ratio, true) . '.'
+                );
+            }
+        }
+
+        if (array_sum($ratios) <= 0.0) {
+            throw new \InvalidArgumentException(
+                'Split ratios must sum to a positive value; every ratio was zero.'
+            );
+        }
+    }
 
     /**
      * Create a new horizontal split (side-by-side panes).
@@ -106,21 +156,31 @@ final class Split implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             return [0, 0];
         }
 
-        $useWidth = $this->width ?? 80;
-        $useHeight = $this->height ?? 24;
-
-        // Propagate size to panes
-        $paneSizes = $this->computePaneSizes($useWidth, $useHeight);
-
         $natural = [];
-        foreach ($this->panes as $index => $pane) {
-            [$pW, $pH] = $paneSizes[$index] ?? [$useWidth, $useHeight];
-            $pane = $pane->setSize($pW, $pH);
-            // A plain Sizer without an intrinsic-size contract keeps the
-            // exact box it was just allocated (third-party-safe, E-audit #2).
-            $natural[] = $pane instanceof \SugarCraft\Charts\Plot\Foundation\SizedItem
-                ? $pane->innerSize()
-                : [$pW, $pH];
+        if ($this->width !== null && $this->height !== null) {
+            // Allocated: report how the real box fits. Split it, then let each
+            // pane answer for its own slice — a plain Sizer keeps the exact
+            // box it was handed (third-party-safe, E-audit #2).
+            $paneSizes = $this->computePaneSizes($this->width, $this->height);
+            foreach ($this->panes as $index => $pane) {
+                [$pW, $pH] = $paneSizes[$index];
+                $sized = $pane->setSize($pW, $pH);
+                $natural[] = $sized instanceof \SugarCraft\Charts\Plot\Foundation\SizedItem
+                    ? $sized->innerSize()
+                    : [$pW, $pH];
+            }
+        } else {
+            // Never allocated: the natural box is content, not a fabricated
+            // fallback (finding sugar-dashboard-200). The old code split a
+            // phantom 80x24 and presented the result as a measured size, so a
+            // pane with no intrinsic size reported the phantom slice back at
+            // its parent. Ask each pane for its OWN natural instead; a plain
+            // Sizer that declares none contributes nothing but the gutter.
+            foreach ($this->panes as $pane) {
+                $natural[] = $pane instanceof \SugarCraft\Charts\Plot\Foundation\SizedItem
+                    ? $pane->innerSize()
+                    : [0, 0];
+            }
         }
 
         // computePaneSizes subtracts the divider gutter from the pane
@@ -207,27 +267,56 @@ final class Split implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         $sizes = [];
         if ($this->direction === SplitDirection::Horizontal) {
             $dividerSpace = $this->showDividers ? ($count - 1) * $this->dividerSize : 0;
-            $availableWidth = $totalWidth - $dividerSpace;
-
-            $offset = 0;
+            $widths = $this->distribute($totalWidth - $dividerSpace, $ratios, $count);
             for ($i = 0; $i < $count; $i++) {
-                $paneWidth = (int) floor($availableWidth * $ratios[$i]);
-                $sizes[$i] = [$paneWidth, $totalHeight];
-                $offset += $paneWidth;
+                $sizes[$i] = [$widths[$i], $totalHeight];
             }
         } else {
             $dividerSpace = $this->showDividers ? ($count - 1) * $this->dividerSize : 0;
-            $availableHeight = $totalHeight - $dividerSpace;
-
-            $offset = 0;
+            $heights = $this->distribute($totalHeight - $dividerSpace, $ratios, $count);
             for ($i = 0; $i < $count; $i++) {
-                $paneHeight = (int) floor($availableHeight * $ratios[$i]);
-                $sizes[$i] = [$totalWidth, $paneHeight];
-                $offset += $paneHeight;
+                $sizes[$i] = [$totalWidth, $heights[$i]];
             }
         }
 
         return $sizes;
+    }
+
+    /**
+     * Split an integer budget across panes by ratio with cumulative rounding —
+     * the Tile/Resolver `distributeFlexWithClamping` pattern, proven in this
+     * library (finding sugar-dashboard-078). The old loop floored each pane
+     * independently and accumulated a dead `$offset` nothing read, so every
+     * remainder fell on the floor and the panes under-filled the box by up to
+     * count-1 cells. Here each pane takes the delta between two rounded
+     * running totals and the last closes the exact remainder, so the parts
+     * always sum to `$available`. A budget no larger than the gutter clamps
+     * every part to zero rather than emitting a negative allocation.
+     *
+     * @param list<float> $ratios already normalised and one-per-pane
+     * @return list<int>
+     */
+    private static function distribute(int $available, array $ratios, int $count): array
+    {
+        if ($available <= 0) {
+            return array_fill(0, $count, 0);
+        }
+
+        $parts = [];
+        $assigned = 0;
+        $cumulative = 0.0;
+        for ($i = 0; $i < $count; $i++) {
+            if ($i === $count - 1) {
+                $parts[$i] = $available - $assigned;
+                break;
+            }
+            $cumulative += $ratios[$i] * $available;
+            $pos = min($available, (int) round($cumulative));
+            $parts[$i] = $pos - $assigned;
+            $assigned = $pos;
+        }
+
+        return $parts;
     }
 
     /**
@@ -270,18 +359,19 @@ final class Split implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             for ($col = 0; $col < $paneLineCount; $col++) {
                 $line = $paneLines[$col][$row] ?? '';
                 [$width] = $paneSizes[$col] ?? [80];
-                // Truncate or pad line to pane width
-                if (mb_strlen($line, 'UTF-8') > $width) {
-                    $line = mb_substr($line, 0, $width, 'UTF-8');
-                } elseif (mb_strlen($line, 'UTF-8') < $width) {
-                    $line = str_pad($line, $width, ' ');
-                }
-                $rowParts[] = $line;
+                // Fit the line to exactly $width DISPLAY CELLS, ANSI-aware.
+                // mb_strlen counted escape-sequence bytes as columns (an SGR
+                // run inflated the measure, so styled content was cut short
+                // and the severed tail leaked literal `31m` garbage), str_pad
+                // padded bytes, and neither knew a CJK/emoji cluster is two
+                // cells — so every divider column landed wrong (finding
+                // sugar-dashboard-014). The canonical cut + cell pad is the
+                // same fitter GridLayout composes with.
+                $rowParts[] = Width::padRight(Truncate::truncate($line, $width, ''), $width);
 
                 // Add divider
                 if ($col < $paneLineCount - 1 && $this->showDividers) {
-                    $divider = $this->renderVerticalDivider($width, $row, $maxHeight);
-                    $rowParts[] = $divider;
+                    $rowParts[] = $this->renderVerticalDivider();
                 }
             }
             $result[] = implode('', $rowParts);
@@ -309,14 +399,11 @@ final class Split implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         for ($i = 0; $i < $paneCount; $i++) {
             $paneLines = explode("\n", $panes[$i]);
 
-            // Pad/truncate each line to total width
+            // Fit each line to exactly $totalWidth display cells — ANSI- and
+            // wide-cluster-aware, the same fitter as joinHorizontal (finding
+            // sugar-dashboard-014).
             foreach ($paneLines as $line) {
-                if (mb_strlen($line, 'UTF-8') > $totalWidth) {
-                    $line = mb_substr($line, 0, $totalWidth, 'UTF-8');
-                } elseif (mb_strlen($line, 'UTF-8') < $totalWidth) {
-                    $line = str_pad($line, $totalWidth, ' ');
-                }
-                $result[] = $line;
+                $result[] = Width::padRight(Truncate::truncate($line, $totalWidth, ''), $totalWidth);
             }
 
             // Add horizontal divider (except after last pane)
@@ -330,9 +417,12 @@ final class Split implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     }
 
     /**
-     * Render a vertical divider between horizontal panes.
+     * Render a vertical divider between horizontal panes. The gutter is a
+     * fixed `dividerSize` columns of box-drawing, identical on every row, so
+     * the former $paneWidth/$row/$maxHeight parameters were never consulted
+     * (finding sugar-dashboard-199) — they are removed, not faked into use.
      */
-    private function renderVerticalDivider(int $paneWidth, int $row, int $maxHeight): string
+    private function renderVerticalDivider(): string
     {
         return $this->paintDivider(str_repeat('│', $this->dividerSize));
     }
