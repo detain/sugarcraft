@@ -24,11 +24,12 @@ use SugarCraft\Log\Logger;
  * Bridging rules (both deliberate, both pinned here):
  *  - table stems alias onto ctor params: `withMinLevel()` drives the `level`
  *    param (the property is named minLevel), `withOutput()` drives `stream`;
- *  - `errorStreamAt` has no table row by design; `rotation` has one since
- *    sugar-log-STEP-08 (`withRotation()`/`setRotation()` survive together
- *    under a dated exemption) and is also spelled as a named argument in the
- *    Error and Rotation fences — they stay covered through the named-argument
- *    surface and the documented exception list below;
+ *  - `errorStreamAt` has no table row by design and sits in the documented
+ *    exception list below; `rotation` has one since sugar-log-STEP-08
+ *    (`withRotation()`/`setRotation()` survive together under a dated
+ *    exemption), so the table-row arm pins it, and its named-argument
+ *    spelling in the Error and Rotation fences stays pinned too — rotation
+ *    must keep both README surfaces (NAMED_ARG_REQUIRED below);
  *  - `styles` is a table knob outside the ctor roster (a rendering-process
  *    knob, not construction state) — Arm C keeps that exception from going
  *    stale in either direction.
@@ -38,10 +39,16 @@ final class LoggerKnobRosterTest extends TestCase
     /** Table stems that intentionally name a ctor parameter differently. */
     private const STEM_ALIASES = ['minLevel' => 'level', 'output' => 'stream'];
 
-    /** Ctor knobs carried through the named-argument surface: `errorStreamAt`
-     *    is table-less by design; `rotation` keeps its STEP-08 table row too,
-     *    and stays listed so its named-argument spelling stays pinned. */
-    private const NAMED_ARG_ONLY = ['errorStreamAt', 'rotation'];
+    /** Ctor knobs carried through the named-argument surface only:
+     *    `errorStreamAt` is table-less by design. `rotation` is NOT listed —
+     *    since sugar-log-STEP-08 it carries a table row and the table-row arm
+     *    must pin it. */
+    private const NAMED_ARG_ONLY = ['errorStreamAt'];
+
+    /** Ctor knobs that must keep their named-argument README spelling
+     *    alongside a table row: `rotation` since sugar-log-STEP-08 — both
+     *    README surfaces document it, so neither may go stale silently. */
+    private const NAMED_ARG_REQUIRED = ['rotation'];
 
     /** README table knobs that intentionally live outside the ctor roster. */
     private const OUT_OF_ROSTER = ['styles'];
@@ -91,6 +98,10 @@ final class LoggerKnobRosterTest extends TestCase
                 $carried || in_array($param, $table, true),
                 sprintf('Ctor param "%s" lost its README "Configuration mutators" table row — restore the row or document it as named-argument-only in LoggerKnobRosterTest::NAMED_ARG_ONLY.', $param)
             );
+        }
+
+        foreach (self::NAMED_ARG_REQUIRED as $param) {
+            self::assertContains($param, $this->namedArgumentKnobs(), sprintf('Knob "%s" lost its Logger::new() named-argument README spelling — sugar-log-STEP-08 pins it alongside its table row.', $param));
         }
     }
 
