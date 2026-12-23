@@ -277,12 +277,15 @@ final class Hint implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withText(string $text): self
     {
-        return new self(
+        $next = new self(
             text: $text,
             color: $this->color,
             style: $this->style,
             icon: $this->icon,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -290,12 +293,15 @@ final class Hint implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             text: $this->text,
             color: $color,
             style: $this->style,
             icon: $this->icon,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -305,12 +311,15 @@ final class Hint implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withStyle(string $style): self
     {
-        return new self(
+        $next = new self(
             text: $this->text,
             color: $this->color,
             style: $style,
             icon: $this->icon,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -318,11 +327,14 @@ final class Hint implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withIcon(string $icon): self
     {
-        return new self(
+        $next = new self(
             text: $this->text,
             color: $this->color,
             style: $this->style,
             icon: $icon,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

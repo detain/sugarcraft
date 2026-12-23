@@ -241,13 +241,16 @@ final class Tooltip implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withText(string $text): self
     {
-        return new self(
+        $next = new self(
             text: $text,
             position: $this->position,
             backgroundColor: $this->backgroundColor,
             foregroundColor: $this->foregroundColor,
             borderColor: $this->borderColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -255,13 +258,16 @@ final class Tooltip implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withPosition(string $position): self
     {
-        return new self(
+        $next = new self(
             text: $this->text,
             position: $position,
             backgroundColor: $this->backgroundColor,
             foregroundColor: $this->foregroundColor,
             borderColor: $this->borderColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -269,13 +275,16 @@ final class Tooltip implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBackgroundColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             text: $this->text,
             position: $this->position,
             backgroundColor: $color,
             foregroundColor: $this->foregroundColor,
             borderColor: $this->borderColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -283,13 +292,16 @@ final class Tooltip implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withForegroundColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             text: $this->text,
             position: $this->position,
             backgroundColor: $this->backgroundColor,
             foregroundColor: $color,
             borderColor: $this->borderColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -297,12 +309,15 @@ final class Tooltip implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBorderColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             text: $this->text,
             position: $this->position,
             backgroundColor: $this->backgroundColor,
             foregroundColor: $this->foregroundColor,
             borderColor: $color,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

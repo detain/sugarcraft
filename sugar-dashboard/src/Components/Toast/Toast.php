@@ -425,7 +425,7 @@ final class Toast implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withMessage(string $message): self
     {
-        return new self(
+        $next = new self(
             message: $message,
             title: $this->title,
             backgroundColor: $this->backgroundColor,
@@ -435,6 +435,9 @@ final class Toast implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             maxWidth: $this->maxWidth,
             type: $this->type,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -442,7 +445,7 @@ final class Toast implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTitle(?string $title): self
     {
-        return new self(
+        $next = new self(
             message: $this->message,
             title: $title,
             backgroundColor: $this->backgroundColor,
@@ -452,6 +455,9 @@ final class Toast implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             maxWidth: $this->maxWidth,
             type: $this->type,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -459,7 +465,7 @@ final class Toast implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBackgroundColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             message: $this->message,
             title: $this->title,
             backgroundColor: $color,
@@ -469,6 +475,9 @@ final class Toast implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             maxWidth: $this->maxWidth,
             type: $this->type,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -476,7 +485,7 @@ final class Toast implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withForegroundColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             message: $this->message,
             title: $this->title,
             backgroundColor: $this->backgroundColor,
@@ -486,6 +495,9 @@ final class Toast implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             maxWidth: $this->maxWidth,
             type: $this->type,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -493,7 +505,7 @@ final class Toast implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBorderColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             message: $this->message,
             title: $this->title,
             backgroundColor: $this->backgroundColor,
@@ -503,6 +515,9 @@ final class Toast implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             maxWidth: $this->maxWidth,
             type: $this->type,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -553,7 +568,7 @@ final class Toast implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withIcon(string $icon): self
     {
-        return new self(
+        $next = new self(
             message: $this->message,
             title: $this->title,
             backgroundColor: $this->backgroundColor,
@@ -563,6 +578,9 @@ final class Toast implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             maxWidth: $this->maxWidth,
             type: $this->type,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -570,7 +588,7 @@ final class Toast implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withMaxWidth(int $maxWidth): self
     {
-        return new self(
+        $next = new self(
             message: $this->message,
             title: $this->title,
             backgroundColor: $this->backgroundColor,
@@ -580,5 +598,8 @@ final class Toast implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             maxWidth: $maxWidth,
             type: $this->type,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }
