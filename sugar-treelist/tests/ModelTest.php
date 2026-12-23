@@ -3888,30 +3888,41 @@ final class ModelTest extends TestCase
     public function testRepairGlyphIsGuaranteedNotAmbient(): void
     {
         // sugar-treelist-035: the '?'-per-invalid-subsequence contract must
-        // hold whatever the host's mbstring substitute setting is. Arm the
-        // hostile ambient value FIRST — 'entity' turns one invalid
-        // subsequence into the 8-cell '&#65533;' text that would overrun the
-        // one-cell clamp math — and the documented '?' still comes out,
-        // with the host's own setting restored afterwards.
-        $previous = \mb_substitute_character();
-        \ini_set('mbstring.substitute_character', 'entity');
+        // hold whatever the host's mbstring substitute setting is, so the test
+        // arms a hostile ambient FIRST — one that ACTUALLY reshapes output.
+        // Measured on PHP 8.3.38 the former '=entity' (and '=long') substitute
+        // '?' themselves, so that pin was vacuous: reverting repairUtf8's
+        // set-and-restore left it green. '=none' drops the invalid subsequence
+        // ('az') and a numeric codepoint replaces it with that glyph ('a☃z') —
+        // either is a real mutation catcher. Under both the documented '?'
+        // still comes out, with the host's own setting restored afterwards.
+        $hostileAmbients = ['=none' => 'none', '=snowman' => 0x2603];
 
-        try {
-            $this->assertSame('entity', \mb_substitute_character(), 'the ambient setting is the hostile one');
+        foreach ($hostileAmbients as $label => $ambient) {
+            $previous = \mb_substitute_character();
+            \mb_substitute_character($ambient);
 
-            $short = $this->decoratedLines("a\xFFz", height: 1, wrap: 1);
-            $this->assertSame(
-                ['╭ 1 > a?z          <'],
-                $short,
-                'the repair still emits one ? cell per invalid subsequence under =entity',
-            );
-            $this->assertSame(
-                'entity',
-                \mb_substitute_character(),
-                'repairUtf8 restored the host setting instead of overwriting it',
-            );
-        } finally {
-            \mb_substitute_character($previous === false ? null : $previous);
+            try {
+                $this->assertSame(
+                    $ambient,
+                    \mb_substitute_character(),
+                    "the ambient setting is the hostile one ($label)",
+                );
+
+                $short = $this->decoratedLines("a\xFFz", height: 1, wrap: 1);
+                $this->assertSame(
+                    ['╭ 1 > a?z          <'],
+                    $short,
+                    "the repair still emits one ? cell per invalid subsequence under the $label ambient",
+                );
+                $this->assertSame(
+                    $ambient,
+                    \mb_substitute_character(),
+                    'repairUtf8 restored the host setting instead of overwriting it',
+                );
+            } finally {
+                \mb_substitute_character($previous === false ? null : $previous);
+            }
         }
     }
 
