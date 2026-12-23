@@ -39,6 +39,7 @@ use SugarCraft\Code\Server\Http\StaticFiles;
 use SugarCraft\Code\Server\Server;
 use SugarCraft\Code\Server\ServerConfig;
 use SugarCraft\Code\Session\EnhancedSessionStore;
+use SugarCraft\Code\Support\ProcessContainment;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 use SugarCraft\Code\Tests\Server\Support\TcpRelay;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
@@ -106,8 +107,13 @@ final class AttachWorkflowRunTest extends TestCase
             $this->server->stop();
             $this->dispatcher->stop('test over');
             $this->hub->closeAll();
-            Loop::futureTick(static fn () => Loop::stop());
-            Loop::run();
+            // On a busy host an agent of a cancelled run may still be in the
+            // grace before its kill, which has a timer on this loop.
+            $kills = new \ReflectionProperty(ProcessContainment::class, 'pendingTreeKills');
+            do {
+                Loop::addTimer(0.005, static fn () => Loop::stop());
+                Loop::run();
+            } while ($kills->getValue() !== []);
         }
         $this->restoreHomeSandbox();
         ProtocolFixture::removeTree($this->dir);
