@@ -48,6 +48,21 @@ final class StreamRepliesTest extends TestCase
         self::assertSame(['working…'], $this->sentTexts('POST'), 'the placeholder is the only POST; no second message carries the answer');
     }
 
+    /** A `!` line runs no turn, so nothing but its output would ever close the placeholder. */
+    public function testShellOutputReplacesThePlaceholderOfItsMessage(): void
+    {
+        $this->startServe();
+        $this->serveFace(['dmPolicy' => 'pairing', 'streamReplies' => true], $this->frozenClock());
+        $this->face->handleActivity($this->activity('u1', '!ls'));
+        $this->awaitPostText('working…');
+
+        $this->served->pushEvent(['sessionId' => 'sess_fixture_1', 'type' => 'message.created', 'seq' => 12, 'durable' => true, 'data' => ['chatReply' => 'shell_output', 'content' => 'a.txt']]);
+        $this->awaitCall('PUT', '/activities/act_out_1');
+
+        self::assertSame(["```\na.txt\n```"], $this->sentTexts('PUT'));
+        self::assertSame(['working…'], $this->sentTexts('POST'));
+    }
+
     public function testALongReplyReplacesThePlaceholderThenPostsTheRest(): void
     {
         $this->startServe();

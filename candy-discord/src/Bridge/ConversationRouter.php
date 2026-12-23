@@ -236,6 +236,7 @@ final class ConversationRouter extends ConversationRouterCore
             'approval.refused' => 'channels.discord.approval.refused',
             'approval.not_yours' => 'channels.discord.approval.not_yours',
             'replay.gap' => 'channels.discord.replay.gap',
+            'reply.cut' => 'channels.discord.reply.cut',
             'media.refused' => 'channels.discord.media.refused',
             'prompt.failed' => 'channels.discord.prompt.failed',
             default => 'channels.discord.' . $key,

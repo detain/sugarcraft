@@ -78,6 +78,7 @@ return [
     'channels.msteams.prompt.refused' => '⛔ Tu mensaje nunca llegó al agente: fue rechazado. Inténtalo de nuevo; si sigue pasando, la sesión puede necesitar /new.',
     'channels.msteams.queue.usage' => 'Uso: `/queue <text>`',
     'channels.msteams.replay.gap' => '⚠ El registro del servidor no pudo reproducir las secuencias {from}–{to} mientras este puente estuvo ausente; se descartaron {count} fila(s) de instantánea y puede faltar alguna respuesta aquí.',
+    'channels.msteams.reply.cut' => '… recortado: se muestran {shown} de {total} caracteres. El resto está en la sesión.',
     'channels.msteams.router.dropped_queued' => 'Se descartaron {count} mensaje(s) en cola por encima del límite.',
     'channels.msteams.session.could_not_create' => 'No se pudo crear una sesión: {error}',
     'channels.msteams.session.could_not_open' => 'No se pudo abrir una sesión: {error}',

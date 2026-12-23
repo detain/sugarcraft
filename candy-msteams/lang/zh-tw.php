@@ -78,6 +78,7 @@ return [
     'channels.msteams.prompt.refused' => '⛔ 您的訊息未能送達代理，已被拒絕。請重試；若持續發生，工作階段可能需要 /new。',
     'channels.msteams.queue.usage' => '用法：`/queue <text>`',
     'channels.msteams.replay.gap' => '⚠ 橋接離線期間，serve 日誌無法重播序號 {from}–{to}；已捨棄 {count} 筆快照紀錄，此處可能缺少部分回覆。',
+    'channels.msteams.reply.cut' => '… 已截斷：顯示 {shown} / {total} 個字元。其餘內容在工作階段中。',
     'channels.msteams.router.dropped_queued' => '已捨棄超出上限的 {count} 則排隊提示。',
     'channels.msteams.session.could_not_create' => '無法建立工作階段：{error}',
     'channels.msteams.session.could_not_open' => '無法開啟工作階段：{error}',

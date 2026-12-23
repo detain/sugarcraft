@@ -69,6 +69,7 @@ return [
     'channels.discord.pairing.heading' => 'Pairing required.',
     'channels.discord.queue.usage' => 'Usage: `/queue <text>`',
     'channels.discord.replay.gap' => '⚠ The serve log could not replay seq {from}–{to} while this bridge was away — {count} snapshot row(s) were discarded; some replies may be missing here.',
+    'channels.discord.reply.cut' => '… cut: {shown} of {total} characters shown. The rest is in the session.',
     'channels.discord.router.dropped_queued' => 'Dropped {count} queued prompt(s) over the cap.',
     'channels.discord.session.could_not_create' => 'Could not create a session: {error}',
     'channels.discord.session.could_not_open' => 'Could not open a session: {error}',

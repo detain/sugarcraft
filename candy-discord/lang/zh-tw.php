@@ -69,6 +69,7 @@ return [
     'channels.discord.pairing.heading' => '需要配對。',
     'channels.discord.queue.usage' => '用法：`/queue <text>`',
     'channels.discord.replay.gap' => '⚠ 橋接離線期間，serve 日誌無法重播序號 {from}–{to}；已捨棄 {count} 筆快照紀錄，此處可能缺少部分回覆。',
+    'channels.discord.reply.cut' => '… 已截斷：顯示 {shown} / {total} 個字元。其餘內容在工作階段中。',
     'channels.discord.router.dropped_queued' => '已捨棄超出上限的 {count} 則排隊提示。',
     'channels.discord.session.could_not_create' => '無法建立工作階段：{error}',
     'channels.discord.session.could_not_open' => '無法開啟工作階段：{error}',

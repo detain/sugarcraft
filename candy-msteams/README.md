@@ -334,6 +334,10 @@ turn that ends without a reply edits the placeholder to `No reply was produced.`
 
 With it off (the default), each reply is one or more posts, as before.
 
+The output of a `!` line, and the answer to a command that had to wait, arrive
+the same way and are visible to everyone in the conversation. Output longer than
+40 lines or 4000 characters is cut, with a note.
+
 ## Proactive notify
 
 `MsTeamsChannel::notifyConversation(array $conversationRef, string $text)`

@@ -299,6 +299,9 @@ approver      /approve ask_17 once -> the pending permission is answered
 Replies are posted as normal Discord messages, split by the outbound chunker
 to fit `outbound` limits and with secrets redacted. The bundle does **not**
 stream partial output; each reply arrives as finished message chunks.
+The output of a `!` line, and the answer to a command that had to wait, arrive
+the same way and are visible to everyone in the conversation. Output longer than
+40 lines or 4000 characters is cut, with a note.
 `outbound.typing` (default true) shows the typing indicator while a turn runs.
 `outbound.suppressEmbeds` (default true) stops link previews from cluttering
 replies. Verify how your client shows typing.

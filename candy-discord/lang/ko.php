@@ -69,6 +69,7 @@ return [
     'channels.discord.pairing.heading' => '페어링이 필요합니다.',
     'channels.discord.queue.usage' => '사용법: `/queue <text>`',
     'channels.discord.replay.gap' => '⚠ 이 브리지가 없는 동안 serve 로그 seq {from}–{to}를 재생할 수 없었습니다. 스냅샷 행 {count}개를 버려서 일부 응답이 여기에 없을 수 있습니다.',
+    'channels.discord.reply.cut' => '… 잘림: {shown}자 표시(전체 {total}자). 나머지는 세션에 있습니다.',
     'channels.discord.router.dropped_queued' => '한도를 넘은 대기 중 프롬프트 {count}개를 버렸습니다.',
     'channels.discord.session.could_not_create' => '세션을 만들 수 없습니다: {error}',
     'channels.discord.session.could_not_open' => '세션을 열 수 없습니다: {error}',

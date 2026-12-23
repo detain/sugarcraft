@@ -78,6 +78,7 @@ return [
     'channels.msteams.prompt.refused' => '⛔ 您的消息未能到达代理，已被拒绝。请重试；如果持续出现，会话可能需要 /new。',
     'channels.msteams.queue.usage' => '用法：`/queue <text>`',
     'channels.msteams.replay.gap' => '⚠ 桥接离线期间，serve 日志无法回放序号 {from}–{to}；已丢弃 {count} 条快照记录，此处可能缺少部分回复。',
+    'channels.msteams.reply.cut' => '… 已截断：显示 {shown} / {total} 个字符。其余内容在会话中。',
     'channels.msteams.router.dropped_queued' => '已丢弃超出上限的 {count} 条排队提示。',
     'channels.msteams.session.could_not_create' => '无法创建会话：{error}',
     'channels.msteams.session.could_not_open' => '无法打开会话：{error}',

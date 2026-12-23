@@ -78,6 +78,7 @@ return [
     'channels.msteams.prompt.refused' => '⛔ Votre message n\'a jamais atteint l\'agent : il a été refusé. Réessayez ; si cela se reproduit, la session peut devoir être relancée avec /new.',
     'channels.msteams.queue.usage' => 'Utilisation : `/queue <text>`',
     'channels.msteams.replay.gap' => '⚠ Le journal du serveur n\'a pas pu rejouer les séquences {from}–{to} pendant l\'absence de ce pont ; {count} ligne(s) d\'instantané ont été écartées, certaines réponses peuvent manquer ici.',
+    'channels.msteams.reply.cut' => '… tronqué : {shown} caractères affichés sur {total}. Le reste est dans la session.',
     'channels.msteams.router.dropped_queued' => '{count} invite(s) en file d\'attente ont été écartées au-delà de la limite.',
     'channels.msteams.session.could_not_create' => 'Impossible de créer une session : {error}',
     'channels.msteams.session.could_not_open' => 'Impossible d\'ouvrir une session : {error}',

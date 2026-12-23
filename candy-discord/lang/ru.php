@@ -69,6 +69,7 @@ return [
     'channels.discord.pairing.heading' => 'Требуется сопряжение.',
     'channels.discord.queue.usage' => 'Использование: `/queue <text>`',
     'channels.discord.replay.gap' => '⚠ Журнал serve не смог воспроизвести seq {from}–{to}, пока мост был недоступен; отброшено строк снимка: {count}, часть ответов здесь может отсутствовать.',
+    'channels.discord.reply.cut' => '… сокращено: показано символов: {shown} из {total}. Остальное — в сессии.',
     'channels.discord.router.dropped_queued' => 'Отброшено подсказок в очереди сверх лимита: {count}.',
     'channels.discord.session.could_not_create' => 'Не удалось создать сеанс: {error}',
     'channels.discord.session.could_not_open' => 'Не удалось открыть сеанс: {error}',

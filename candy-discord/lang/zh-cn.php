@@ -69,6 +69,7 @@ return [
     'channels.discord.pairing.heading' => '需要配对。',
     'channels.discord.queue.usage' => '用法：`/queue <text>`',
     'channels.discord.replay.gap' => '⚠ 桥接离线期间，serve 日志无法回放序号 {from}–{to}；已丢弃 {count} 条快照记录，此处可能缺少部分回复。',
+    'channels.discord.reply.cut' => '… 已截断：显示 {shown} / {total} 个字符。其余内容在会话中。',
     'channels.discord.router.dropped_queued' => '已丢弃超出上限的 {count} 条排队提示。',
     'channels.discord.session.could_not_create' => '无法创建会话：{error}',
     'channels.discord.session.could_not_open' => '无法打开会话：{error}',

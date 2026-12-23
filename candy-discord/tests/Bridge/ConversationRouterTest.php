@@ -276,6 +276,43 @@ final class ConversationRouterTest extends TestCase
         self::assertStringNotContainsString('touch marker', $log, 'the sentence quotes the message, so the log only names the kind');
     }
 
+    /** Answers that come after the message was taken ride the transcript row the host marks. */
+    public function testLateAnswersOfTheHostReachTheWholeConversation(): void
+    {
+        $this->boot();
+        $this->inboundDm('bind me', false, 'm-1');
+        $this->face->delivered = [];
+
+        $this->pushSettled($this->envelope('message.created', 90, ['chatReply' => 'shell_output', 'content' => "Exit code: 0\n```\n@everyone <at>Jane</at>"]));
+        $this->pushSettled($this->envelope('message.created', 91, ['chatReply' => 'command_output', 'content' => 'Context cleared.']));
+        $this->pushSettled($this->envelope('message.created', 92, ['chatReply' => 'refused', 'content' => 'Did not run `touch marker`.']));
+        $this->pushSettled($this->envelope('message.created', 93, ['content' => 'typed in the terminal']));
+
+        self::assertSame([
+            "```\nExit code: 0\n`\u{200B}``\n@everyone <at>Jane</at>\n```",
+            'Context cleared.',
+            'Did not run `touch marker`.',
+        ], $this->face->delivered);
+    }
+
+    public function testLongShellOutputIsCutAndEveryPieceIsAClosedBlock(): void
+    {
+        $this->boot();
+        $this->inboundDm('bind me', false, 'm-1');
+        $this->face->delivered = [];
+
+        $this->pushSettled($this->envelope('message.created', 90, ['chatReply' => 'shell_output', 'content' => \str_repeat("```\nline of output\n", 400)]));
+
+        self::assertGreaterThan(1, \count($this->face->delivered));
+        self::assertLessThan(6, \count($this->face->delivered), 'the room is not flooded');
+        foreach ($this->face->delivered as $chunk) {
+            self::assertStringStartsWith('```', $chunk);
+            self::assertSame(2, \substr_count($chunk, '```'), 'each message opens and closes its own block');
+        }
+        $last = $this->face->delivered[\array_key_last($this->face->delivered)];
+        self::assertMatchesRegularExpression('/\n```\n… cut: \d+ of \d+ characters shown\. The rest is in the session\.$/', $last);
+    }
+
     public function testTheRosterRefusesStrangers(): void
     {
         $this->boot(['approvals' => ['approvers' => ['boss']]]);

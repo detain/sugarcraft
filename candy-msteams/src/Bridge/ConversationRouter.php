@@ -518,6 +518,7 @@ final class ConversationRouter extends ConversationRouterCore
             'approval.refused' => 'channels.msteams.approval.refused',
             'approval.not_yours' => 'channels.msteams.approval.not_yours',
             'replay.gap' => 'channels.msteams.replay.gap',
+            'reply.cut' => 'channels.msteams.reply.cut',
             'media.refused' => 'channels.msteams.media.refused',
             'prompt.failed' => 'channels.msteams.prompt.failed',
             default => 'channels.msteams.' . $key,

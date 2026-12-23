@@ -69,6 +69,7 @@ return [
     'channels.discord.pairing.heading' => 'Pareamento necessário.',
     'channels.discord.queue.usage' => 'Uso: `/queue <text>`',
     'channels.discord.replay.gap' => '⚠ O log do serve não conseguiu reproduzir as sequências {from}–{to} enquanto esta ponte esteve ausente; {count} linha(s) de snapshot foram descartadas e algumas respostas podem faltar aqui.',
+    'channels.discord.reply.cut' => '… cortado: exibindo {shown} de {total} caracteres. O restante está na sessão.',
     'channels.discord.router.dropped_queued' => '{count} prompt(s) na fila foram descartados por exceder o limite.',
     'channels.discord.session.could_not_create' => 'Não foi possível criar uma sessão: {error}',
     'channels.discord.session.could_not_open' => 'Não foi possível abrir uma sessão: {error}',

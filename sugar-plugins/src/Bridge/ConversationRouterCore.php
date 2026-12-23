@@ -8,6 +8,7 @@ use React\EventLoop\LoopInterface;
 use React\Promise\Deferred;
 use React\Promise\PromiseInterface;
 use SugarCraft\Plugins\Host\ApprovalRight;
+use SugarCraft\Plugins\Host\ChatReply;
 use SugarCraft\Plugins\Host\HostRefusal;
 
 /**
@@ -464,6 +465,9 @@ abstract class ConversationRouterCore
                     $this->deliverReply($channel, $conversation['ref'], $content);
                 }
                 break;
+            case 'message.created':
+                $this->showChatReply($channel, $conversation['ref'], $data);
+                break;
             case 'permission.requested':
                 $this->presentApproval($sessionId, $data);
                 break;
@@ -493,6 +497,26 @@ abstract class ConversationRouterCore
                 break;
             default:
                 break;
+        }
+    }
+
+    /**
+     * A transcript row that answers the chat, shown to everyone in the room. Any other row is
+     * either on its way as an event of its own or was typed somewhere else.
+     *
+     * @param array<string,mixed> $ref
+     * @param array<string,mixed> $row
+     */
+    private function showChatReply(PlatformFace $channel, array $ref, array $row): void
+    {
+        $kind = ChatReply::on($row);
+        if ($kind === null || !\is_string($row['content'] ?? null)) {
+            return;
+        }
+        $text = ChatReplyText::of($kind, $row['content'], $this->safety, fn (int $shown, int $total): string => $this->t('reply.cut', ['shown' => (string) $shown, 'total' => (string) $total]));
+        if ($text !== '') {
+            // As a reply, so it takes over a progress line its message opened: no turn follows to close that.
+            $this->deliverReply($channel, $ref, $text);
         }
     }
 

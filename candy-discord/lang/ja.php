@@ -69,6 +69,7 @@ return [
     'channels.discord.pairing.heading' => 'ペアリングが必要です。',
     'channels.discord.queue.usage' => '使い方: `/queue <text>`',
     'channels.discord.replay.gap' => '⚠ このブリッジの不在中に serve ログ seq {from}–{to} を再生できませんでした。スナップショット行 {count} 件を破棄したため、一部の返信がここに無い可能性があります。',
+    'channels.discord.reply.cut' => '… 省略: {shown} 文字を表示（全 {total} 文字）。残りはセッションにあります。',
     'channels.discord.router.dropped_queued' => '上限を超えた待機中のプロンプト {count} 件を破棄しました。',
     'channels.discord.session.could_not_create' => 'セッションを作成できませんでした: {error}',
     'channels.discord.session.could_not_open' => 'セッションを開けませんでした: {error}',

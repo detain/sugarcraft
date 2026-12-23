@@ -78,6 +78,7 @@ return [
     'channels.msteams.prompt.refused' => '⛔ Deine Nachricht hat den Agenten nie erreicht — sie wurde abgelehnt. Versuche es erneut; falls das weiter passiert, muss die Sitzung eventuell mit /new neu gestartet werden.',
     'channels.msteams.queue.usage' => 'Verwendung: `/queue <text>`',
     'channels.msteams.replay.gap' => '⚠ Das Serve-Protokoll konnte Seq {from}–{to} während der Abwesenheit dieser Brücke nicht wiedergeben — {count} Snapshot-Zeile(n) wurden verworfen; hier können einige Antworten fehlen.',
+    'channels.msteams.reply.cut' => '… gekürzt: {shown} von {total} Zeichen gezeigt. Der Rest steht in der Sitzung.',
     'channels.msteams.router.dropped_queued' => '{count} wartende Eingabe(n) über dem Limit verworfen.',
     'channels.msteams.session.could_not_create' => 'Sitzung konnte nicht erstellt werden: {error}',
     'channels.msteams.session.could_not_open' => 'Sitzung konnte nicht geöffnet werden: {error}',

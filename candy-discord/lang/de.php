@@ -69,6 +69,7 @@ return [
     'channels.discord.pairing.heading' => 'Kopplung erforderlich.',
     'channels.discord.queue.usage' => 'Verwendung: `/queue <text>`',
     'channels.discord.replay.gap' => '⚠ Das Serve-Protokoll konnte Seq {from}–{to} während der Abwesenheit dieser Brücke nicht wiedergeben — {count} Snapshot-Zeile(n) wurden verworfen; hier können einige Antworten fehlen.',
+    'channels.discord.reply.cut' => '… gekürzt: {shown} von {total} Zeichen gezeigt. Der Rest steht in der Sitzung.',
     'channels.discord.router.dropped_queued' => '{count} wartende Eingabe(n) über dem Limit verworfen.',
     'channels.discord.session.could_not_create' => 'Sitzung konnte nicht erstellt werden: {error}',
     'channels.discord.session.could_not_open' => 'Sitzung konnte nicht geöffnet werden: {error}',

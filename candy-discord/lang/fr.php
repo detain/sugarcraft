@@ -69,6 +69,7 @@ return [
     'channels.discord.pairing.heading' => 'Appairage requis.',
     'channels.discord.queue.usage' => 'Utilisation : `/queue <text>`',
     'channels.discord.replay.gap' => '⚠ Le journal du serveur n\'a pas pu rejouer les séquences {from}–{to} pendant l\'absence de ce pont ; {count} ligne(s) d\'instantané ont été écartées, certaines réponses peuvent manquer ici.',
+    'channels.discord.reply.cut' => '… tronqué : {shown} caractères affichés sur {total}. Le reste est dans la session.',
     'channels.discord.router.dropped_queued' => '{count} invite(s) en file d\'attente ont été écartées au-delà de la limite.',
     'channels.discord.session.could_not_create' => 'Impossible de créer une session : {error}',
     'channels.discord.session.could_not_open' => 'Impossible d\'ouvrir une session : {error}',
