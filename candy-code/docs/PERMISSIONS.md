@@ -1469,8 +1469,26 @@ refused as soon as it says it, also where it means another file or prints a text
 in a shell of your own. So is one that would put another file in its place without
 naming it: `cp`, `mv`, `install`, `rsync`, `scp` or `ln` into the directory of the file
 (or one above it) when a source has the name, or it cannot be told, as with `*.json` or
-`"$FILE"`. That holds for the
+`"$FILE"`. And so is one that says the name with a wildcard: `sed -i s/a/b/ *.json`,
+`for f in *.json; do …`, `find . -name '*.json' -exec sed -i …`, also where a shell reads
+it from a here-document. That holds for the
 session, its sub-agents and what it runs in the background.
+
+The line is read, not run, so what it does not show is not caught. These can still
+replace or change a `--config` file that lies where they write:
+
+- a download or an unpacked archive: `curl -O`, `wget`, `tar x`, `unzip`;
+- a change of the checkout: `git checkout`, `restore`, `stash`, `reset`, `clean`, `apply`,
+  `pull`, `merge`, and `patch`;
+- a formatter, a code generator or any other program or script that picks its files itself
+  (`prettier --write .`), and a command run on every file (`find . -type f -exec …`,
+  `git ls-files | xargs …`);
+- a name put together from variables or written into a script line by line;
+- the project directory, or one above the file, moved away and another put in its place.
+
+**Keep the file you give to `--config` outside the project**, in a directory the agent has no
+reason to write to, such as one below `~/.config`. A file of the repository is as safe
+as the repository's own content. It is read again when a background run starts.
 
 `composer.json` and `composer.lock` are deliberately absent: they are committed
 project files, neither secrets nor policy, and guarding them (as this table once

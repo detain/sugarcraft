@@ -95,7 +95,7 @@ final readonly class LinkedPolicyPaths
      *
      * @param list<string> $paths
      * @param list<string> $lines the shell lines $paths were read from, which may
-     *        put a file in the place of the `--config` one without naming it ({@see LaunchConfigLine})
+     *        change the `--config` file, or put another in its place, without naming it ({@see LaunchConfigLine})
      * @param bool $whole whether they are all that is run: they may then name it when they only read
      * @return list<string>
      */
@@ -111,7 +111,7 @@ final readonly class LinkedPolicyPaths
             $line = LaunchConfigLine::of($this->config, $this->root);
             if ($launch !== [] && $whole && array_filter($lines, static fn (string $said): bool => !$line::onlyReads($said)) === []) {
                 $names = array_diff($names, $launch);
-            } elseif ($launch === [] && array_filter($lines, $line->mayCopyOver(...)) !== []) {
+            } elseif ($launch === [] && array_filter($lines, $line->mayReach(...)) !== []) {
                 $names[] = LaunchConfigFile::JUDGED_AS;
             }
         }

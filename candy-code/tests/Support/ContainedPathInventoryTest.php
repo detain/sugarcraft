@@ -619,8 +619,9 @@ final class ContainedPathInventoryTest extends TestCase
                 // realpath leaves the session media anchor.
                 'Host/TranscriptProjector.php' => 1,
                 // Whether a copy goes into a directory the `--config` file
-                // lies in: both sides are resolved, and a yes only refuses.
-                'Permissions/LaunchConfigLine.php' => 1,
+                // lies in, or `find` looks through one: both sides are
+                // resolved, and a yes only refuses.
+                'Permissions/LaunchConfigLine.php' => 2,
                 // No gate either: it names a path that lies where a link of
                 // a policy directory leads, so that the question is asked.
                 'Permissions/LinkedPolicyPaths.php' => 1,
@@ -690,7 +691,7 @@ final class ContainedPathInventoryTest extends TestCase
         );
 
         unset($counts['Permissions/LinkedPolicyPaths.php'], $counts['Workflows/Queue/LockSet.php'], $counts['Agents/AgentPresetRegistry.php'], $counts['Agents/WorktreeManager.php'], $counts['Chat.php'], $counts['Permissions/PolicyPathGrants.php'], $counts['Diagnostics/TuiErrorLog.php'], $counts['Renderer.php'], $counts['Server/Http/Router.php'], $counts['Server/Http/SharePageController.php'], $counts['Skills/SkillLoader.php'], $counts['Tui/SessionPicker.php'], $counts['Tools/Concerns/BuildsUnifiedDiff.php'], $counts['Tools/FileToolConfinement.php'], $counts['Support/StartupSummary.php'], $counts['Agents/AgentRunProfile.php'], $counts['Permissions/ListedNames.php'], $counts['Permissions/RunStageFiles.php']);
-        $this->assertSame(22, array_sum($counts), 'containment spellings still by hand');
+        $this->assertSame(23, array_sum($counts), 'containment spellings still by hand');
         $this->assertCount(19, $counts, 'files still holding one');
     }
 

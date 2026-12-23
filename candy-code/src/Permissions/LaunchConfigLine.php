@@ -16,8 +16,10 @@ use SugarCraft\Code\Support\HomeDirectory;
  * or a script that is run (`echo "rm config.json" > s; sh s`), and a line that
  * can write is not read closely enough here to know better.
  *
- * A LINE CAN ALSO REPLACE THE FILE WITHOUT NAMING IT ({@see mayCopyOver()}):
- * `cp other/config.json .`.
+ * A LINE CAN ALSO CHANGE THE FILE WITHOUT SAYING ITS NAME ({@see mayReach()}):
+ * `cp other/config.json .` puts another one there, and `sed -i s/a/b/ *.json`
+ * says it with a wildcard. What no line shows, such as what an archive holds or
+ * what a checkout brings, is not found here; docs/PERMISSIONS.md lists it.
  */
 final readonly class LaunchConfigLine
 {
@@ -29,6 +31,12 @@ final readonly class LaunchConfigLine
         'sudo', 'doas', 'env', 'command', 'builtin', 'exec', 'nohup', 'setsid', 'nice', 'ionice', 'time', 'timeout', 'stdbuf', 'busybox',
         'xargs', 'parallel', 'find', 'fd', 'git', 'if', 'then', 'else', 'elif', 'while', 'until', 'do', '{', '!',
     ];
+
+    /** Commands that find files by a pattern of their own, which is quoted from the shell. */
+    private const FINDERS = ['find', 'fd', 'fdfind', 'git', 'rg'];
+
+    /** A shell that is started, as a word of a line: what is written or fed there may be what it runs. */
+    private const RUNS_A_SHELL = '/(?<![\w.-])(?:sh|bash|dash|zsh|ksh|ash|eval|source)(?![\w.-])/';
 
     /** Lines in lines are read this far. */
     private const DEPTH = 4;
@@ -58,21 +66,30 @@ final readonly class LaunchConfigLine
     }
 
     /**
-     * Whether $command may put a file in the place of this one: it copies,
-     * moves or links into a directory the file lies in, and a source has the
-     * name in question, or it cannot be told what it is called.
+     * Whether $command, which does not say the name, may still change this
+     * file. It copies, moves or links into a directory the file lies in, and a
+     * source has the name in question, or it cannot be told what it is called.
+     * Or it does not only read, and a wildcard in it stands for the name.
      */
-    public function mayCopyOver(string $command): bool
+    public function mayReach(string $command): bool
     {
-        return $this->lineCopiesOver($command, [$this->root], false, self::DEPTH);
+        return !self::onlyReads($command)
+            && $this->lineReaches($command, [$this->root], false, self::DEPTH, preg_match(self::RUNS_A_SHELL, $command) === 1);
     }
 
     /**
      * @param list<string> $places where the line may start
      * @param bool $anywhere whether it may start in any other directory too
+     * @param bool $runs whether a text in the line may be run, and is not only one
      */
-    private function lineCopiesOver(string $command, array $places, bool $anywhere, int $depth): bool
+    private function lineReaches(string $command, array $places, bool $anywhere, int $depth, bool $runs): bool
     {
+        // A shell reads its lines from a here-document as well.
+        foreach ($depth > 0 && $runs ? self::fedTexts($command) : [] as $text) {
+            if ($this->lineReaches($text, $places, $anywhere, $depth - 1, true)) {
+                return true;
+            }
+        }
         $line = ShellWords::parse($command);
         foreach ($line->commands as $i => $words) {
             $flags = $line->expandable[$i] ?? [];
@@ -80,9 +97,12 @@ final readonly class LaunchConfigLine
             $name = basename($words[$head] ?? '');
             // `sh -c '…'`, and a script that is written and run in one line.
             foreach ($depth > 0 ? $words : [] as $word) {
-                if (preg_match('/\s/', trim($word)) === 1 && $this->lineCopiesOver($word, $places, $anywhere, $depth - 1)) {
+                if (preg_match('/\s/', trim($word)) === 1 && $this->lineReaches($word, $places, $anywhere, $depth - 1, $runs)) {
                     return true;
                 }
+            }
+            if ($this->wildcardStandsForIt($words, $flags, $places, $anywhere, $runs || $depth === self::DEPTH)) {
+                return true;
             }
             if ($name === 'cd' || $name === 'pushd') {
                 $to = $words[$head + 1] ?? '~';
@@ -110,6 +130,169 @@ final readonly class LaunchConfigLine
         return ($line->substitutions !== [] || !$line->complete || str_contains($command, '<<'))
             && $this->saysName($command)
             && preg_match('/(?<![\w.-])(?:' . implode('|', self::COPIES) . ')\s/', $command) === 1;
+    }
+
+    /**
+     * What $command feeds as a text of its own: here-documents and here-strings.
+     *
+     * @return list<string>
+     */
+    private static function fedTexts(string $command): array
+    {
+        preg_match_all('/(?<!<)<<-?[ \t]*([\'"\\\\]?)(\w+)\1[^\n]*\n(.*?)(?:\n[ \t]*\2[ \t]*(?=\n|$)|\z)/s', $command, $documents);
+        preg_match_all('/<<<[ \t]*(?:\'([^\']*)\'|"([^"]*)")/', $command, $strings, PREG_SET_ORDER);
+
+        return [...$documents[3], ...array_map(static fn (array $string): string => $string[2] ?? $string[1], $strings)];
+    }
+
+    /**
+     * Whether a wildcard among $words matches the file: one the shell puts the
+     * names in for, or one a command that finds files is given.
+     *
+     * @param list<string> $words
+     * @param list<bool> $flags for each of them, whether bash may still rewrite it
+     * @param list<string> $places where the command may run
+     * @param bool $anywhere whether it may run in any other directory too
+     * @param bool $sure whether this is a command, and not only a text that may be one
+     */
+    private function wildcardStandsForIt(array $words, array $flags, array $places, bool $anywhere, bool $sure): bool
+    {
+        $finds = array_intersect(array_map(basename(...), $words), self::FINDERS) !== [];
+        $starts = self::findStarts($words);
+        foreach ($words as $k => $word) {
+            $before = $words[$k - 1] ?? '';
+            $quoted = !($flags[$k] ?? false);
+            if (preg_match('/^--([\w-]+)=(.+)$/s', $word, $option) === 1) {
+                // `--include='*.json'`, and not `--exclude`.
+                if (preg_match('/exclude|ignore/', $option[1]) === 1) {
+                    continue;
+                }
+                $word = $option[2];
+                $quoted = true;
+            } elseif ($quoted && !$finds) {
+                continue;
+            }
+            if (preg_match('/[*?\[{]/', $word) !== 1 || str_contains($word, '{}')
+                || preg_match('/^-+(?:exclude|ignore|prune)/', $before) === 1 || \in_array($words[$k - 2] ?? '', ['!', '-not'], true)) {
+                continue;
+            }
+            foreach (self::alternatives($this->expanded($word)) as $pattern) {
+                // A bare `*` in a text is most often no wildcard.
+                if (!$sure && preg_match('/[A-Za-z0-9]/', basename($pattern)) !== 1) {
+                    continue;
+                }
+                if ($quoted ? $this->isFound($pattern, $starts, $places, $anywhere) : $this->isMatched($pattern, $places, $anywhere)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /** @param list<string> $places */
+    private function isMatched(string $pattern, array $places, bool $anywhere): bool
+    {
+        $last = basename($pattern);
+        // In a directory nobody knows, everything that ends in `/*` would match.
+        if (($anywhere || str_contains(\dirname($pattern), '$')) && preg_match('/[A-Za-z0-9]/', $last) === 1
+            && array_filter($this->names, static fn (string $name): bool => fnmatch($last, $name, FNM_PERIOD)) !== []) {
+            return true;
+        }
+        if (str_contains($pattern, '**/') && $this->isMatched(str_replace('**/', '', $pattern), $places, false)) {
+            return true; // no directory between is one of what it stands for
+        }
+        $flags = str_contains($pattern, '**') ? 0 : FNM_PATHNAME | FNM_PERIOD;
+        foreach ($places as $place) {
+            $path = self::lexical(($pattern[0] ?? '') === '/' ? $pattern : $place . '/' . $pattern);
+            foreach ($this->files as $file) {
+                // `rm -r con*` takes what is below along.
+                for ($at = $file; \strlen($at) > 1; $at = \dirname($at)) {
+                    if (fnmatch($path, $at, $flags)) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether a command that looks through $starts by $pattern finds the file.
+     *
+     * @param list<string> $starts
+     * @param list<string> $places
+     */
+    private function isFound(string $pattern, array $starts, array $places, bool $anywhere): bool
+    {
+        foreach ($this->files as $file) {
+            foreach ($starts as $start) {
+                $start = $this->expanded($start);
+                $unknown = $anywhere || self::isUnknown($start, true);
+                foreach ($places as $place) {
+                    $directory = self::lexical(str_starts_with($start, '/') ? $start : $place . '/' . $start);
+                    $real = rtrim(PolicyAskScope::canonical($directory, $this->root, false) ?? $directory, '/');
+                    if (($unknown || str_starts_with($file, $real . '/'))
+                        && (array_filter([basename($file), './' . substr($file, \strlen($real) + 1), substr($file, \strlen($real) + 1)], static fn (string $name): bool => fnmatch($pattern, $name, FNM_CASEFOLD)) !== [])) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The directories `find` looks through; the one it runs in for any other command.
+     *
+     * @param list<string> $words
+     *
+     * @return non-empty-list<string>
+     */
+    private static function findStarts(array $words): array
+    {
+        $starts = [];
+        $at = array_search('find', array_map(basename(...), $words), true);
+        foreach ($at === false ? [] : array_slice($words, $at + 1) as $word) {
+            if ($word === '' || preg_match('/^(?:-(?![HLP]$)|[(!])/', $word) === 1) {
+                break;
+            }
+            if ($word[0] !== '-') {
+                $starts[] = $word;
+            }
+        }
+
+        return $starts === [] ? ['.'] : $starts;
+    }
+
+    /**
+     * What the braces in $pattern stand for: `{a,b}.json` is `a.json` and `b.json`.
+     *
+     * @return list<string>
+     */
+    private static function alternatives(string $pattern): array
+    {
+        $patterns = [$pattern];
+        for ($i = 0; $i < 6 && \count($patterns) < 64; $i++) {
+            $next = [];
+            foreach ($patterns as $one) {
+                if (preg_match('/^(.*?)\{([^{}]*,[^{}]*)\}(.*)$/s', $one, $m) !== 1) {
+                    $next[] = $one;
+                    continue;
+                }
+                foreach (explode(',', $m[2]) as $part) {
+                    $next[] = $m[1] . $part . $m[3];
+                }
+            }
+            if ($next === $patterns) {
+                break;
+            }
+            $patterns = $next;
+        }
+
+        return $patterns;
     }
 
     /**

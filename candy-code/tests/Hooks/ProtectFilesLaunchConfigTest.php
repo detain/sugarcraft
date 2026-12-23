@@ -136,6 +136,10 @@ final class ProtectFilesLaunchConfigTest extends TestCase
             'cp other/config.json other/config.bak', 'cat other/config.json > notes.txt', 'tee {base}/project/other/config.json', 'cp other/config.json other/inner', 'cp other/config.json /tmp/elsewhere/',
             'cd other && cp inner/notes.txt .', 'cp other/notes.txt .', 'mv other/a.txt other/b.txt ./', 'ln -sf other/notes.txt', 'cp -r other sub', 'cp "$A" "$B"', 'rsync -a other/ sub/', 'npm install .',
             'cp *.txt other', 'cd other && cp inner/config.json inner/x.json', 'install -m 644 notes.txt other/config.json', 'git mv notes.txt sub', 'find other -name "*.txt" -exec cp {} sub ;', 'ls other | xargs -I{} cp other/{} sub',
+            // A wildcard that is another file's, or a line that only reads.
+            'cat *.json', 'ls *', 'wc -l c*.json', "find . -name '*.json'", "grep -rn --include='*.json' x .", 'sed -i s/a/b/ *.txt', 'sed -i s/a/b/ other/*.json', 'rm -rf sub/*', 'cd other && sed -i s/a/b/ *.txt', 'touch {a,b}.json',
+            'for f in other/*.json; do sed -i s/a/b/ $f; done', 'for f in *.txt; do tee $f; done', "find . -name '*.txt' -exec sed -i s/a/b/ {} +", "find other -name '*.json' -exec sed -i s/a/b/ {} +", "find . ! -name '*.json' -delete",
+            "git add '*.txt'", "git commit -m 'one *  two'", "printf '* a\n* b\n' > notes.txt", "grep -rl --exclude='*.json' x . | xargs sed -i s/a/b/", "grep 'c.*g' notes.txt > other/x", 'rm -rf "$BUILD"/*', "sh <<X\nsed -i s/a/b/ *.txt\nX", "cat <<X > notes.txt\nsed -i s/a/b/ *.json\nX",
         ] as $line) {
             yield $line => [$line, true];
         }
@@ -149,6 +153,13 @@ final class ProtectFilesLaunchConfigTest extends TestCase
             'echo config.json | xargs rm', 'printf config.json | xargs tee', 'ls | grep config.json | xargs rm', 'git ls-files | grep config.json | xargs sed -i s/a/b/', 'find other | grep config.json | xargs rm',
             'grep config.json list.txt | sh', 'echo config.json > l.txt; xargs rm < l.txt', 'echo config.json > l.txt && cat l.txt | xargs rm', 'echo "rm config.json" > s.sh && sh s.sh', 'printf "rm config.json" > s.sh; sh s.sh',
             'sh -c "rm config.json"', 'find . -name config.json -delete', 'find . -name config.json -exec rm {} +', 'find . -name config.json | xargs rm', 'rm $(ls | grep config.json)',
+            // A wildcard stands for its name.
+            'sed -i s/a/b/ *.json', 'sed -i s/a/b/ ./*.json', 'sed -i s/a/b/ c*', 'sed -i s/a/b/ conf?g.json', 'sed -i s/a/b/ [a-d]onfig.json', 'sed -i s/a/b/ {config,x}.json', 'sed -i s/a/b/ {base}/project/*.json', 'sed -i s/a/b/ "$PWD"/*.json', 'rm *', 'rm -rf ../*',
+            'sed -i s/a/b/ **/*.json', 'cd other && sed -i s/a/b/ ../*.json', 'cd "$DIR" && sed -i s/a/b/ *.json', 'sed -i s/a/b/ "$DIR"/*.json', 'for f in *.json; do sed -i s/a/b/ $f; done', 'for f in *.json; do tee "$f"; done', 'prettier --write *.json && make', "sh -c 'sed -i s/a/b/ *.json'",
+            "find . -name '*.json' -exec sed -i s/a/b/ {} +", "find -name '*.json' -exec sed -i s/a/b/ {} ;", "find . -name '*.json' -delete", "find . -name '*.json' | xargs sed -i s/a/b/", "find .. -path '*/project/*.json' -delete", 'find . -iname \\*.json -delete', "find . -name '*' -delete",
+            "git ls-files '*.json' | xargs sed -i s/a/b/", "rg -l x -g '*.json' | xargs sed -i s/a/b/", "grep -rl --include='*.json' x . | xargs sed -i s/a/b/", 'ls *.json | xargs rm',
+            // A shell is fed its lines.
+            "sh <<X\nsed -i s/a/b/ *.json\nX", "bash <<'EOF'\ncd other\ncp *.json ..\nEOF", "sh <<-X\n\trm *.json\n\tX", "cat <<X | sh\ncp other/*.json .\nX", "cat <<X > s.sh\nsed -i s/a/b/ *.json\nX\nsh s.sh", "sh <<< 'sed -i s/a/b/ *.json'", 'echo "sed -i s/a/b/ *.json" | sh', "sh <<X\nrm *.json",
             // In doubt.
             'cd other && printf x > config.json', 'echo "config.json is read" > notes.txt', 'git commit -m "config.json: another default"',
             // Another file takes its place.
