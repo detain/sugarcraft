@@ -111,6 +111,12 @@ final class FakeTeamsApi
         $this->members[$teamsId] = [$status, (string) \json_encode($body), $retryAfter];
     }
 
+    /** How many member lookups wait now. */
+    public function heldMembers(): int
+    {
+        return \count($this->heldMembers);
+    }
+
     /** Answers the member lookups that wait, all of them or one person's. Returns how many. */
     public function answerMembers(?string $teamsId = null): int
     {

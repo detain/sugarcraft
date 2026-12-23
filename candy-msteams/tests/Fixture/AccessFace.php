@@ -17,6 +17,7 @@ use CandyCode\Bundles\MsTeams\Support\PairingCodes;
 use CandyCode\Bundles\MsTeams\Support\SessionMap;
 use CandyCode\Bundles\MsTeams\Support\TextSafety;
 use CandyCode\Bundles\MsTeams\Tests\Support\FileCredentialWriter;
+use CandyCode\Bundles\MsTeams\Tests\Support\Settle;
 use React\EventLoop\Loop;
 use React\EventLoop\LoopInterface;
 use React\Http\Browser;
@@ -59,6 +60,8 @@ trait AccessFace
     protected AccessDoor $door;
     protected ConversationRouter $router;
     protected MsTeamsAccount $face;
+    protected Rest $wire;
+    protected TokenBroker $tokens;
     protected PairingCodes $pairing;
     protected SessionMap $map;
     protected string $tempDir;
@@ -107,8 +110,8 @@ trait AccessFace
         $this->watch = new ManualLoop();
         $this->people = new PeopleServeClient($this->host, $this->gate, $log, $this->watch, $config->cacheSeconds, ServeError::fromHost(...));
         $safety = new TextSafety();
-        $tokens = new TokenBroker(['appId' => self::APP_ID, 'appPassword' => 'p', 'tenantId' => Members::TENANT], $log, $this->serviceUrl());
-        $rest = new Rest($tokens, $log, true, $this->loop, $safety, $graph === [] ? null : $this->browser($graph), $tokens);
+        $this->tokens = $tokens = new TokenBroker(['appId' => self::APP_ID, 'appPassword' => 'p', 'tenantId' => Members::TENANT], $log, $this->serviceUrl());
+        $this->wire = $rest = new Rest($tokens, $log, true, $this->loop, $safety, $graph === [] ? null : $this->browser($graph), $tokens);
         $this->map = new SessionMap($this->tempDir . '/sessions.db');
         $this->router = new ConversationRouter($this->people, $this->map, $log, $safety, $this->loop, []);
         $this->door = new AccessDoor(
@@ -212,14 +215,20 @@ trait AccessFace
         $this->rest();
     }
 
-    /** Runs the loop until the network has been quiet for a moment. */
+    /**
+     * Runs the loop until nothing is on its way to Teams or back, but for the lookups a test
+     * holds. The directory and the host answer at once, so then everything is done: what has
+     * not happened by now does not happen, however slow the machine is.
+     */
     protected function rest(): void
     {
-        do {
-            $before = [\count($this->api->calls), \count($this->host->calls)];
-            $this->loop->addTimer(0.03, fn () => $this->loop->stop());
-            $this->loop->run();
-        } while ($before !== [\count($this->api->calls), \count($this->host->calls)]);
+        $inFlight = new \ReflectionProperty($this->wire, 'inFlight');
+        $token = new \ReflectionProperty($this->tokens, 'pending');
+        self::assertTrue(Settle::await(
+            $this->loop,
+            20_000,
+            fn (): bool => $inFlight->getValue($this->wire) === $this->api->heldMembers() && $token->getValue($this->tokens) === null,
+        ), 'something is on its way for too long');
     }
 
     /** @return list<string> what was done for somebody, without the authorizations and the fences around their words */

@@ -10,6 +10,7 @@ use CandyCode\Bundles\MsTeams\MsTeams\MsTeamsAccount;
 use CandyCode\Bundles\MsTeams\Tests\Fixture\AccessFace;
 use CandyCode\Bundles\MsTeams\Tests\Fixture\FaceHarness;
 use CandyCode\Bundles\MsTeams\Tests\Fixture\Members;
+use CandyCode\Bundles\MsTeams\Tests\Support\Settle;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -165,13 +166,15 @@ final class AccessContextTest extends TestCase
             use FaceHarness;
 
             /** @param array<string, mixed> $activity */
-            public function outcome(array $activity): array
+            public function outcome(array $activity, int $lines): array
             {
                 $this->bootFixtures();
                 $this->startServe();
                 $this->store->writeMsteamsPairing('default', [], [Members::ALICE]);
                 $this->buildFace(['dmPolicy' => MsTeamsAccount::DM_DIRECTORY, 'allowFrom' => [Members::ALICE], 'approvalRoster' => [Members::ALICE]], null, $this->bridge);
                 $this->face->handleActivity(['serviceUrl' => $this->serviceUrl()] + $activity);
+                // What is to be said is waited for; that nothing else happens has only time to show it.
+                self::assertTrue(Settle::await($this->loop, 20_000, fn (): bool => \count($this->sentTexts()) >= $lines));
                 $this->settle(100);
                 $notice = $this->face->notifyConversation(['conversationId' => 'a:dm-01'], 'the job is done');
                 $notice?->then(null, static fn () => null);
@@ -184,6 +187,6 @@ final class AccessContextTest extends TestCase
         };
 
         $said = ($changes['type'] ?? '') === 'invoke' ? [Lang::t('channels.msteams.invoke.not_permitted')] : [];
-        self::assertSame([0, 0, 0, $said], $serve->outcome($this->dm(Members::ALICE, 'hello', $changes)));
+        self::assertSame([0, 0, 0, $said], $serve->outcome($this->dm(Members::ALICE, 'hello', $changes), \count($said)));
     }
 }
