@@ -290,7 +290,7 @@ $ring = FocusRing::fromJson($json)
 
     <h2 id="theme-and-styling" style="margin-top: 40px;">Theme and styling</h2>
     <p>The ring has no colors. The consumer paints the focused region with an accent border in <code>view()</code>, and the paint must follow <code>isFocused() &amp;&amp; isEnabled()</code>. Pair the accent with a non-color cue, because a border is invisible to a user who cannot tell the hue apart. The example prints a text status per panel (<code>&gt; FOCUS</code>, <code>&gt; parked</code>, <code>idle</code>, <code>off</code>) and a footer that names the focused region. This follows WCAG 1.4.1 (Use of Color). Border strength falls under 1.4.11 (Non-text Contrast).</p>
-    <p>Screen readers never see the paint. Announce <code>current()</code> by name whenever it changes. For a "region k of n" position, use <code>enabledIndex() + 1</code> over <code>enabledCount()</code>, because it counts what Tab can reach. When <code>enabledIndex()</code> is <code>null</code>, announce the region name alone.</p>
+    <p>Screen readers never see the paint. Announce <code>current()</code> by name whenever it changes. For a "region k of n" position, pair <code>enabledIndex() + 1</code> with <code>enabledCount()</code> instead of the raw <code>index()</code>/<code>count()</code> pair: it reflects what Tab can actually reach. When <code>enabledIndex()</code> is <code>null</code>, announce the region name alone.</p>
 
     <h2 id="configuration" style="margin-top: 40px;">Configuration</h2>
     <p>The ring has no runtime options. Its behavior is set by the constructor you choose and by the snapshot you restore.</p>
