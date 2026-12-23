@@ -633,11 +633,17 @@ the same verb: each old envelope is opened through the read arm and
 re-sealed fresh (the auth tag still decides, so a tampered row aborts the
 pass loudly). Reads work either way, so upgrading is never urgent.
 
-**Envelope detection is unconditional.** A text value whose bytes match the
-exact `KVENC2:` (or dual-read `KVENC1:`) + strict-base64 envelope shape is
-treated as sealed even in mode `off` — reading it fails loud (no secret
-configured) rather than echo back envelope bytes as content. Do not
-hand-author values in that shape.
+**Envelope detection is cipher-gated.** The envelope question is asked only
+when a cipher is present. On a store configured with a secret, a text value
+whose bytes match the exact `KVENC2:` (or dual-read `KVENC1:`) +
+strict-base64 envelope shape is opened on read — and a frame that fails its
+auth tag fails loud, so a tampered or transplanted envelope can never
+silently substitute content. A store **without** a cipher never interprets
+the shape: envelope-shaped bytes are plaintext there and read back
+byte-identical. The old unconditional (shape-only) detection was a
+self-inflicted read-DoS amplifier — one planted or hand-authored value in
+that shape aborted every `get`/`list`/`export` walk forever on a mode-`off`
+store, and the poisonous row could not even be located to be deleted.
 
 **Losing the key loses the values.** There is no recovery path, no backdoor
 reset. Export a plaintext backup (`candy-kv export json > backup.json`, or
