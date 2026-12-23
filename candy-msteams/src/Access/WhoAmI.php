@@ -9,16 +9,29 @@ use SugarCraft\Plugins\Authorization\ApproveLevel;
 use SugarCraft\Plugins\Authorization\Place;
 use SugarCraft\Plugins\Bridge\Speaker;
 
-/** The answer to `/whoami`: who the bot takes somebody for, and what they may do where they ask. */
+/**
+ * The answer to `/whoami`: who the bot takes somebody for, and what they may do where they ask.
+ * Others read along in a room, so it names no more than the profiles there: the account, the
+ * paths and the tools are nobody else's business.
+ */
 final class WhoAmI
 {
     public static function text(Speaker $who): string
     {
+        $profiles = Lang::t('channels.msteams.whoami.profiles', ['list' => self::listed($who->decision->profiles)]);
+        if ($who->place !== Place::Dm) {
+            return \implode("\n", [
+                Lang::t('channels.msteams.whoami.person_only', ['name' => $who->principal->label]),
+                Lang::t('channels.msteams.whoami.in_room'),
+                $profiles,
+                Lang::t('channels.msteams.whoami.details'),
+            ]);
+        }
         $policy = $who->policy;
         $lines = [
             Lang::t('channels.msteams.whoami.person', ['name' => $who->principal->label, 'account' => $who->principal->account]),
-            $who->place === Place::Dm ? Lang::t('channels.msteams.whoami.in_dm') : Lang::t('channels.msteams.whoami.in_room'),
-            Lang::t('channels.msteams.whoami.profiles', ['list' => self::listed($who->decision->profiles)]),
+            Lang::t('channels.msteams.whoami.in_dm'),
+            $profiles,
             Lang::t('channels.msteams.whoami.tools', ['list' => self::listed($policy->tools)]),
         ];
         if ($policy->deny !== []) {

@@ -121,6 +121,8 @@ return [
     'channels.msteams.access.stopped' => '⛔ 依頼した人のアクセス権が変わったか確認できなかったため、実行中の回答を停止しました。',
     'channels.msteams.help.cmd.whoami' => 'ボットがあなたを誰と認識しているか、ここで何ができるか',
     'channels.msteams.whoami.person' => 'あなたは {name}、アカウント {account} です。',
+    'channels.msteams.whoami.person_only' => 'あなたは {name} です。',
+    'channels.msteams.whoami.details' => '詳しくは、ダイレクトメッセージで /whoami と送ってください。',
     'channels.msteams.whoami.in_dm' => 'ボットとのダイレクトメッセージでは:',
     'channels.msteams.whoami.in_room' => 'このようなルームでは:',
     'channels.msteams.whoami.profiles' => 'プロファイル: {list}',

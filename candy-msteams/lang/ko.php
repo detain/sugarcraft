@@ -121,6 +121,8 @@ return [
     'channels.msteams.access.stopped' => '⛔ 요청한 사람의 접근 권한이 바뀌었거나 확인되지 않아 진행 중이던 답변을 중지했습니다.',
     'channels.msteams.help.cmd.whoami' => '봇이 나를 누구로 인식하는지, 여기서 무엇을 할 수 있는지',
     'channels.msteams.whoami.person' => '당신은 {name}, 계정 {account} 입니다.',
+    'channels.msteams.whoami.person_only' => '당신은 {name} 입니다.',
+    'channels.msteams.whoami.details' => '자세한 내용은 다이렉트 메시지로 /whoami를 보내 확인하세요.',
     'channels.msteams.whoami.in_dm' => '봇과의 다이렉트 메시지에서:',
     'channels.msteams.whoami.in_room' => '이와 같은 대화방에서:',
     'channels.msteams.whoami.profiles' => '프로필: {list}',

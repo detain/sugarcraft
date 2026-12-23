@@ -121,6 +121,8 @@ return [
     'channels.msteams.access.stopped' => '⛔ 正在生成的回答已停止，因为请求者的访问权限已更改或无法确认。',
     'channels.msteams.help.cmd.whoami' => '机器人把你识别为谁，以及你在此可以做什么',
     'channels.msteams.whoami.person' => '你是 {name}，账户 {account}。',
+    'channels.msteams.whoami.person_only' => '你是 {name}。',
+    'channels.msteams.whoami.details' => '如需详情，请在私信中向我发送 /whoami。',
     'channels.msteams.whoami.in_dm' => '在与机器人的私信中：',
     'channels.msteams.whoami.in_room' => '在此类聊天室中：',
     'channels.msteams.whoami.profiles' => '配置档案：{list}',

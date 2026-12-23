@@ -121,6 +121,8 @@ return [
     'channels.msteams.access.stopped' => '⛔ The running answer was stopped, because the access of the person it was for has changed or could not be confirmed.',
     'channels.msteams.help.cmd.whoami' => 'who the bot takes you for, and what you may do here',
     'channels.msteams.whoami.person' => 'You are {name}, account {account}.',
+    'channels.msteams.whoami.person_only' => 'You are {name}.',
+    'channels.msteams.whoami.details' => 'For the details, write /whoami to me in a direct message.',
     'channels.msteams.whoami.in_dm' => 'In direct messages with the bot:',
     'channels.msteams.whoami.in_room' => 'In rooms like this one:',
     'channels.msteams.whoami.profiles' => 'Profiles: {list}',

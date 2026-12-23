@@ -121,6 +121,8 @@ return [
     'channels.msteams.access.stopped' => '⛔ A resposta em curso foi interrompida, porque o acesso da pessoa a quem se destinava mudou ou não pôde ser confirmado.',
     'channels.msteams.help.cmd.whoami' => 'quem o bot considera que é e o que pode fazer aqui',
     'channels.msteams.whoami.person' => 'É {name}, conta {account}.',
+    'channels.msteams.whoami.person_only' => 'É {name}.',
+    'channels.msteams.whoami.details' => 'Para ver os detalhes, escreva-me /whoami numa mensagem direta.',
     'channels.msteams.whoami.in_dm' => 'Nas mensagens diretas com o bot:',
     'channels.msteams.whoami.in_room' => 'Em salas como esta:',
     'channels.msteams.whoami.profiles' => 'Perfis: {list}',

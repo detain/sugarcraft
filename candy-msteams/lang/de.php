@@ -121,6 +121,8 @@ return [
     'channels.msteams.access.stopped' => '⛔ Die laufende Antwort wurde abgebrochen, weil sich der Zugriff der Person, für die sie war, geändert hat oder nicht bestätigt werden konnte.',
     'channels.msteams.help.cmd.whoami' => 'für wen der Bot dich hält und was du hier darfst',
     'channels.msteams.whoami.person' => 'Du bist {name}, Konto {account}.',
+    'channels.msteams.whoami.person_only' => 'Du bist {name}.',
+    'channels.msteams.whoami.details' => 'Für die Einzelheiten schreib mir /whoami in einer Direktnachricht.',
     'channels.msteams.whoami.in_dm' => 'In Direktnachrichten mit dem Bot:',
     'channels.msteams.whoami.in_room' => 'In Räumen wie diesem:',
     'channels.msteams.whoami.profiles' => 'Profile: {list}',

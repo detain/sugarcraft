@@ -121,6 +121,8 @@ return [
     'channels.msteams.access.stopped' => '⛔ Выполнявшийся ответ остановлен: доступ человека, для которого он готовился, изменился или не был подтверждён.',
     'channels.msteams.help.cmd.whoami' => 'за кого бот вас принимает и что вам здесь можно',
     'channels.msteams.whoami.person' => 'Вы — {name}, учётная запись {account}.',
+    'channels.msteams.whoami.person_only' => 'Вы — {name}.',
+    'channels.msteams.whoami.details' => 'Подробности — по команде /whoami в личном сообщении мне.',
     'channels.msteams.whoami.in_dm' => 'В личных сообщениях с ботом:',
     'channels.msteams.whoami.in_room' => 'В комнатах, таких как эта:',
     'channels.msteams.whoami.profiles' => 'Профили: {list}',

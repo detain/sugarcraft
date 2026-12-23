@@ -121,6 +121,8 @@ return [
     'channels.msteams.access.stopped' => '⛔ La réponse en cours a été arrêtée, car l\'accès de la personne concernée a changé ou n\'a pas pu être confirmé.',
     'channels.msteams.help.cmd.whoami' => 'qui vous êtes pour le bot et ce que vous pouvez faire ici',
     'channels.msteams.whoami.person' => 'Vous êtes {name}, compte {account}.',
+    'channels.msteams.whoami.person_only' => 'Vous êtes {name}.',
+    'channels.msteams.whoami.details' => 'Pour les détails, écrivez-moi /whoami en message direct.',
     'channels.msteams.whoami.in_dm' => 'Dans les messages directs avec le bot :',
     'channels.msteams.whoami.in_room' => 'Dans les salons comme celui-ci :',
     'channels.msteams.whoami.profiles' => 'Profils : {list}',

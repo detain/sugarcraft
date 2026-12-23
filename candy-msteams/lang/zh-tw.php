@@ -121,6 +121,8 @@ return [
     'channels.msteams.access.stopped' => '⛔ 正在產生的回答已停止，因為提出請求者的存取權限已變更或無法確認。',
     'channels.msteams.help.cmd.whoami' => '機器人將你識別為誰，以及你在此可以做什麼',
     'channels.msteams.whoami.person' => '你是 {name}，帳戶 {account}。',
+    'channels.msteams.whoami.person_only' => '你是 {name}。',
+    'channels.msteams.whoami.details' => '如需詳細資訊，請在私訊中傳送 /whoami 給我。',
     'channels.msteams.whoami.in_dm' => '在與機器人的私訊中：',
     'channels.msteams.whoami.in_room' => '在此類聊天室中：',
     'channels.msteams.whoami.profiles' => '設定檔：{list}',

@@ -41,8 +41,7 @@ final class WhoAmITest extends TestCase
         self::assertStringContainsString("You are Alice Example, account acc-01.\nIn direct messages with the bot:\nProfiles: admin, reader\nTools: Read, Bash\nNever allowed: Write\nCommands: ", $said[0]);
         self::assertStringContainsString('/model', $said[0]);
         self::assertStringContainsString(Lang::t('channels.msteams.whoami.approve_any'), $said[0]);
-        self::assertStringContainsString("In rooms like this one:\nProfiles: reader\nTools: Read\nCommands: ", $said[1]);
-        self::assertStringNotContainsString('/model', $said[1]);
+        self::assertSame("You are Alice Example.\nIn rooms like this one:\nProfiles: reader\nFor the details, write /whoami to me in a direct message.", $said[1], 'the others in the room read along');
         self::assertStringNotContainsString('@example.com', \implode('', $said));
         self::assertSame([], $this->host->calls, 'the host has nothing to do with it');
     }
