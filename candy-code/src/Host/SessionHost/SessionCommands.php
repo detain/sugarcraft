@@ -7,6 +7,8 @@ namespace SugarCraft\Code\Host\SessionHost;
 use SugarCraft\Code\Host\ChatApproval;
 use SugarCraft\Code\Host\ChatCommandPolicy;
 use SugarCraft\Code\Host\ChatReply;
+use SugarCraft\Code\Host\ChatTextJudge;
+use SugarCraft\Code\Host\ChatTextRefused;
 use SugarCraft\Code\Host\CompactionService;
 use SugarCraft\Code\Host\SessionEvent;
 use SugarCraft\Code\Host\SubmitOptions;
@@ -213,7 +215,8 @@ trait SessionCommands
      * is {@see CommandResult::clientOnly()}.
      *
      * Every way to a built-in comes through here, so this is where a chat's
-     * sender is held to {@see ChatCommandPolicy}.
+     * sender is held to {@see ChatCommandPolicy}, and the command to what it
+     * finds only on its way ({@see CommandContext::$chat}).
      */
     private function dispatchCommand(string $text, ?ChatApproval $approval = null): ?CommandResult
     {
@@ -244,7 +247,11 @@ trait SessionCommands
             return CommandResult::refused($this->turns()->bangRefusedNotice($text, $refused));
         }
 
-        $result = $command->run($this->commandContext($approval !== null), $text);
+        try {
+            $result = $command->run($this->commandContext($judge), $text);
+        } catch (ChatTextRefused $late) {
+            return CommandResult::refused($this->turns()->bangRefusedNotice($text, $late->reason));
+        }
         $mode = $result->effect(CommandEffectKind::SetPermissionMode)?->permissionMode();
         $refusal = $this->permissionModeRefusal($mode);
         if ($mode !== null && $refusal !== null) {
@@ -689,7 +696,7 @@ trait SessionCommands
     }
 
     /** The session as a host command reads it ({@see CommandContext}). */
-    private function commandContext(bool $fromChat = false): CommandContext
+    private function commandContext(?ChatTextJudge $chat = null): CommandContext
     {
         // The session's own view of its backend: an override this host's
         // `/model` stored must be what the bodies measure and switch from
@@ -728,7 +735,7 @@ trait SessionCommands
                 default => new \SugarCraft\Code\Backend\EchoBackend(),
             },
             onQuestion: $this->hearRunQuestion(...),
-            fromChat: $fromChat,
+            chat: $chat,
         );
     }
 }

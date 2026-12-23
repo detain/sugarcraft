@@ -67,6 +67,13 @@ final class SendToHostCommand implements HostCommand
             return CommandResult::failure($text, $plan['error'], 1);
         }
 
+        // Trimmed as the reader trims them, so that what is judged is what is opened.
+        foreach (['path', 'mask'] as $file) {
+            if ($plan[$file] !== null) {
+                $plan[$file] = $context->fileToRead(trim($plan[$file]));
+            }
+        }
+
         return $this->send($text, $plan);
     }
 

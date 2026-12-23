@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Host;
 
-use SugarCraft\Code\CommandParser;
 use SugarCraft\Code\Host\Commands\CommandText;
 use SugarCraft\Code\Host\Commands\GoalHostCommand;
 use SugarCraft\Code\Host\Commands\McpAuthHostCommand;
@@ -26,6 +25,11 @@ use SugarCraft\Code\ToolCall;
  *   left. Where a command also has a form that only shows, that form
  *   is free ({@see SHOWS}).
  * - A tool call: it does on its own what the model would need a tool for.
+ *
+ * What only the command itself can tell is judged there, and a command that
+ * names a file, a workflow or somebody's work has to: a `~`, a default name or
+ * a quote makes something else of a word than it says here. It asks its
+ * {@see \SugarCraft\Code\Host\Commands\CommandContext} and uses the answer.
  *
  * Every form that is not known to be free takes the stricter side, and so does
  * a command this class has never heard of; `ChatCommandPolicyTest` fails when a
@@ -105,16 +109,12 @@ final class ChatCommandPolicy
         return match ($name) {
             'commit' => $judge->shell('git commit -m ' . escapeshellarg($argument)),
             'diff' => $judge->shell('git diff'),
-            'export' => self::writes($words, 'export.txt', $judge),
-            'share' => match ($verb) {
-                // A link gives whoever has it the conversation.
-                'serve', 'list', 'revoke' => $judge->needsNamed(),
-                default => self::writes($words, 'share.md', $judge),
-            },
-            'context' => $verb === '--raw' ? self::writes(\array_slice($words, 1), 'context.txt', $judge) : null,
+            // Judged by the command, which alone knows the file it will open or write.
+            'export', 'context', 'sendto', 'play' => null,
+            // A link gives whoever has it the conversation.
+            'share' => \in_array($verb, ['serve', 'list', 'revoke'], true) ? $judge->needsNamed() : null,
             'memory' => match ($words[0] ?? '') {
-                '', 'help', 'list', 'search', 'log', 'open' => null,
-                'export' => self::writes(\array_slice($words, 1), 'memory.md', $judge),
+                '', 'help', 'list', 'search', 'log', 'open', 'export' => null,
                 // It copies another program's memory from anywhere on this machine.
                 'import' => $judge->needsNamed(),
                 default => $judge->refusal(new ToolCall('Memory', ['action' => $words[0], 'content' => $argument])),
@@ -123,7 +123,8 @@ final class ChatCommandPolicy
             'undo', 'redo' => $judge->write('.'),
             'websearch' => $judge->refusal(new ToolCall('WebSearch', ['query' => $argument])),
             'generate' => $judge->refusal(new ToolCall('GenerateImage', ['prompt' => $argument])),
-            'workflow' => WorkflowCommand::answersAtOnce($text) || \in_array($verb, ['pause', 'lint'], true)
+            // `run` and `lint` are judged by the command, which parses the name and the files.
+            'workflow' => WorkflowCommand::answersAtOnce($text) || \in_array($verb, ['pause', 'lint', 'run'], true)
                 ? null
                 : $judge->refusal(new ToolCall('Workflow', ['workflow' => $words[1] ?? ''])),
             'bg', 'fork' => self::detaches($name, $argument, $judge),
@@ -140,7 +141,6 @@ final class ChatCommandPolicy
                     'keys' => implode(' ', \array_slice($words, 2)),
                 ])),
             },
-            'sendto', 'play' => self::reads((new CommandParser())->parse($text)->args ?? [], $judge),
         };
     }
 
@@ -157,56 +157,5 @@ final class ChatCommandPolicy
 
         return $judge->refusal(new ToolCall('Task', ['description' => $name, 'prompt' => $task]))
             ?? (preg_match('~^[!/]|(?<!\S)[@$]\S~', $task) === 1 ? $judge->needsNamed() : null);
-    }
-
-    /**
-     * Why a file named by $words may not be written, or null. Every word is
-     * taken for a path but a flag: a word that is a format instead is one more
-     * name inside the root, which gets the answer the default file gets.
-     *
-     * @param list<string> $words
-     */
-    private static function writes(array $words, string $default, ChatTextJudge $judge): ?string
-    {
-        $paths = self::paths($words);
-        foreach ($paths === [] ? [$default] : $paths as $path) {
-            $refused = $judge->write($path);
-            if ($refused !== null) {
-                return $refused;
-            }
-        }
-
-        return null;
-    }
-
-    /** @param list<string> $words */
-    private static function reads(array $words, ChatTextJudge $judge): ?string
-    {
-        foreach (self::paths($words) as $path) {
-            $refused = $judge->file($path);
-            if ($refused !== null) {
-                return $refused;
-            }
-        }
-
-        return null;
-    }
-
-    /**
-     * @param list<string> $words
-     *
-     * @return list<string>
-     */
-    private static function paths(array $words): array
-    {
-        $paths = [];
-        foreach ($words as $word) {
-            $path = str_starts_with($word, '-') ? (explode('=', $word, 2)[1] ?? '') : $word;
-            if ($path !== '') {
-                $paths[] = $path;
-            }
-        }
-
-        return $paths;
     }
 }

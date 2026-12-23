@@ -66,12 +66,14 @@ final class PlayHostCommand implements HostCommand
 
         $target = (string) $plan['path'];
 
-        return str_contains($target, '/')
-            ? $this->fromPath($text, $target)
+        // A bare name is an artifact, kept outside the project, so from a chat
+        // it can only mean a file of the project.
+        return $context->chat !== null || str_contains($target, '/')
+            ? $this->fromPath($text, $context->fileToRead($target))
             : $this->fromStore($context, $text, $target);
     }
 
-    /** A typed path: real, readable, done. No jail — the words are the consent. */
+    /** A typed path: real, readable, done. No jail but a chat's — the words are the consent. */
     private function fromPath(string $text, string $target): CommandResult
     {
         if (!is_file($target) || !is_readable($target)) {

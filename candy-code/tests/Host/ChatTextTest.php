@@ -27,6 +27,7 @@ use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Role;
 use SugarCraft\Code\Skills\Skill;
 use SugarCraft\Code\Skills\SkillRegistry;
+use SugarCraft\Code\Support\HomeDirectory;
 use SugarCraft\Code\Tests\Server\Support\EngineFixture;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
@@ -273,6 +274,30 @@ final class ChatTextTest extends TestCase
         self::assertIsArray($this->exec($name, '', 'none'), 'its show form is free');
         self::assertIsArray($this->exec($name, $args, $enough));
         self::assertSame([], $this->replies(), 'every call answered itself');
+    }
+
+    /** A rule on the home holds for a `~`, and no approver lifts it; the answer is a refused command's, however it was sent. */
+    #[TestWith(['export', 'md --path ~/%s.md'])]
+    #[TestWith(['export', 'md ~/.candy-code/%s.md'])]
+    #[TestWith(['context', '--raw ~/.candy-code/%s.md'])]
+    public function testACommandWritesNoFileOfTheHome(string $name, string $args): void
+    {
+        $home = (string) HomeDirectory::owned();
+        $file = 'chat-' . bin2hex(random_bytes(4));
+        $args = sprintf($args, $file);
+        $this->open(new PermissionGate(PermissionMode::Default, [
+            new PermissionRule('Write(' . $home . '/**)', PermissionAction::Deny),
+            new PermissionRule('Write', PermissionAction::Allow),
+        ]));
+        $this->send('hello');
+        $this->settle();
+
+        foreach (['none', 'open', 'named'] as $approval) {
+            self::assertSame('command_refused', $this->exec($name, $args, $approval)->kind ?? null);
+            self::assertSame('refused', $this->send("/{$name} {$args}", $approval)->kind ?? null);
+        }
+        self::assertSame([], $this->replies(), 'every call answered itself');
+        self::assertSame([], [...glob($home . '/' . $file . '*') ?: [], ...glob($home . '/.candy-code/' . $file . '*') ?: []]);
     }
 
     public function testWhatACommandAnswersIsToldWhenItsCallDidNotSayIt(): void

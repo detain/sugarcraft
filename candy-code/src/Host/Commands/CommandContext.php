@@ -13,6 +13,8 @@ use SugarCraft\Code\Context\Pruning\PruningMode;
 use SugarCraft\Code\Context\RulesState;
 use SugarCraft\Code\Events\PermissionAsked;
 use SugarCraft\Code\Events\PermissionResolved;
+use SugarCraft\Code\Host\ChatTextJudge;
+use SugarCraft\Code\Host\ChatTextRefused;
 use SugarCraft\Code\Host\TitleService;
 use SugarCraft\Code\Host\TranscriptStore;
 use SugarCraft\Code\Host\TurnRunner;
@@ -100,8 +102,8 @@ final class CommandContext
         public readonly ?Backend $runBackend = null,
         /** @var (\Closure(PermissionAsked|PermissionResolved): void)|null where a run that holds the turn puts its permission questions; null when nobody can answer */
         public readonly ?\Closure $onQuestion = null,
-        /** Whether somebody typed the command in a chat ({@see \SugarCraft\Code\Host\ChatApproval}), so that text it keeps for later stays a chat's. */
-        public readonly bool $fromChat = false,
+        /** Who judges what the command does when somebody typed it in a chat; null when nobody did. */
+        public readonly ?ChatTextJudge $chat = null,
     ) {
     }
 
@@ -140,7 +142,7 @@ final class CommandContext
         ?PolicyPathGrants $policyGrants = null,
         ?Backend $runBackend = null,
         ?\Closure $onQuestion = null,
-        bool $fromChat = false,
+        ?ChatTextJudge $chat = null,
     ): self {
         return new self(
             history: array_values($history),
@@ -174,7 +176,7 @@ final class CommandContext
             policyGrants: $policyGrants,
             runBackend: $runBackend ?? $backend,
             onQuestion: $onQuestion,
-            fromChat: $fromChat,
+            chat: $chat,
         );
     }
 
@@ -194,6 +196,36 @@ final class CommandContext
     public function currentSessionId(): ?string
     {
         return $this->sessionId;
+    }
+
+    /**
+     * The file to read when a command was given $path: $path itself, and for a
+     * command from a chat the file of the root it leads to, once that is
+     * judged. A command asks this once, with the path it would open, and opens
+     * the answer.
+     *
+     * @throws ChatTextRefused
+     */
+    public function fileToRead(string $path): string
+    {
+        return $this->chat === null ? $path : $this->chat->fileToRead($path);
+    }
+
+    /**
+     * {@see fileToRead()} for a file to write: with the name, the directory
+     * and the extension it will have.
+     *
+     * @throws ChatTextRefused
+     */
+    public function fileToWrite(string $path): string
+    {
+        return $this->chat === null ? $path : $this->chat->fileToWrite($path);
+    }
+
+    /** Whether the command may show and stop only what this session started: a chat's sender who is no named approver. */
+    public function onlyOwn(): bool
+    {
+        return $this->chat !== null && !$this->chat->isNamed();
     }
 
     public function cols(): int

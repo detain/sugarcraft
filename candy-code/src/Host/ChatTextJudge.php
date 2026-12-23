@@ -10,6 +10,7 @@ use SugarCraft\Code\Lang;
 use SugarCraft\Code\Permissions\PermissionDecision;
 use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\Tools\PathJail;
+use SugarCraft\Core\Util\PathJail as CorePathJail;
 
 /**
  * Whether a shortcut in a chat's text may run: each is held to the tool call
@@ -21,8 +22,9 @@ use SugarCraft\Code\Tools\PathJail;
  *
  * What the session allows runs, what it refuses does not, and what it would
  * ask about runs for a sender who may answer that question
- * ({@see ChatApproval::answersAsk()}). Every method answers the reason why not,
- * to be put into a sentence, or null.
+ * ({@see ChatApproval::answersAsk()}). A method answers the reason why not, to
+ * be put into a sentence, or null; the ones for a command that is already
+ * running throw it.
  */
 final class ChatTextJudge
 {
@@ -57,6 +59,12 @@ final class ChatTextJudge
         };
     }
 
+    /** Whether the sender is a named approver, who may see and change what is not this conversation's. */
+    public function isNamed(): bool
+    {
+        return $this->approval->isNamed();
+    }
+
     /** Why the sender may not change permissions or settings, or null. */
     public function needsNamed(): ?string
     {
@@ -75,32 +83,110 @@ final class ChatTextJudge
         return $this->refusal(new ToolCall('Skill', ['name' => $name]));
     }
 
-    /**
-     * Why the file $path may not be read, or null. It has to be inside the
-     * root, as for the `Read` tool, and is judged as it is written and as the
-     * file it leads to: a rule may name either.
-     */
+    /** Why the file $path may not be read, or null. */
     public function file(string $path): ?string
     {
-        $resolved = PathJail::resolve($this->root, $path);
-        if ($resolved === null) {
-            return Lang::t('host.chat.reason.outside');
+        try {
+            $this->fileToRead($path);
+        } catch (ChatTextRefused $refused) {
+            return $refused->reason;
         }
 
-        return $this->refusal(new ToolCall('Read', ['file_path' => $path]))
-            ?? $this->refusal(new ToolCall('Read', ['file_path' => $resolved]));
+        return null;
     }
 
     /** Why the file $path may not be written, or null. */
     public function write(string $path): ?string
     {
-        $resolved = PathJail::resolveForCreate($this->root, $path);
-        if ($resolved === null) {
-            return Lang::t('host.chat.reason.outside');
+        try {
+            $this->fileToWrite($path);
+        } catch (ChatTextRefused $refused) {
+            return $refused->reason;
         }
 
-        return $this->refusal(new ToolCall('Write', ['file_path' => $path]))
-            ?? $this->refusal(new ToolCall('Write', ['file_path' => $resolved]));
+        return null;
+    }
+
+    /**
+     * Where the file $path is that may be read, links followed. Whoever reads
+     * it uses this answer and not $path again, so that the file that was
+     * judged is the file that is opened.
+     *
+     * It has to be inside the root, whoever asks, and is judged as it is
+     * written and as the file it leads to: a rule may name either.
+     *
+     * @throws ChatTextRefused
+     */
+    public function fileToRead(string $path): string
+    {
+        return $this->located('Read', $path, $this->inside($path, PathJail::resolve(...)));
+    }
+
+    /**
+     * {@see fileToRead()} for a file that may be written, or a directory that
+     * may be written to.
+     *
+     * @throws ChatTextRefused
+     */
+    public function fileToWrite(string $path): string
+    {
+        return $this->located('Write', $path, $this->inside($path, PathJail::resolveForCreate(...)));
+    }
+
+    /**
+     * Hold the sender to $call, for a command that knows only on its way what
+     * it is about to do.
+     *
+     * @throws ChatTextRefused
+     */
+    public function hold(ToolCall $call): void
+    {
+        self::refuse($this->refusal($call));
+    }
+
+    /** @throws ChatTextRefused unless the sender is a named approver */
+    public function holdToNamed(): void
+    {
+        self::refuse($this->needsNamed());
+    }
+
+    /** @throws ChatTextRefused */
+    private function located(string $tool, string $path, ?string $resolved): string
+    {
+        if ($resolved === null) {
+            throw ChatTextRefused::because(Lang::t('host.chat.reason.outside'));
+        }
+        $this->hold(new ToolCall($tool, ['file_path' => $path]));
+        $this->hold(new ToolCall($tool, ['file_path' => $resolved]));
+
+        return $resolved;
+    }
+
+    /**
+     * $path as $resolve finds it inside the root, or null.
+     *
+     * A leading `~` is somebody's home to whoever expands it and a plain name
+     * to everybody else, so it is never taken for a file of the root. And the
+     * jail lets a tool read back its own saved output from outside the root,
+     * which is nothing a person in a chat has been given.
+     *
+     * @param \Closure(string, string): ?string $resolve
+     */
+    private function inside(string $path, \Closure $resolve): ?string
+    {
+        $resolved = str_starts_with($path, '~') ? null : $resolve($this->root, $path);
+        $real = $resolved === null ? false : realpath($resolved);
+        $root = realpath($this->root);
+
+        return $real === false || ($root !== false && CorePathJail::within($real, $root)) ? $resolved : null;
+    }
+
+    /** @throws ChatTextRefused */
+    private static function refuse(?string $reason): void
+    {
+        if ($reason !== null) {
+            throw ChatTextRefused::because($reason);
+        }
     }
 
     /**

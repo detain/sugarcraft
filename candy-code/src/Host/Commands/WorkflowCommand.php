@@ -15,6 +15,7 @@ use SugarCraft\Code\Cli\LaunchContext;
 use SugarCraft\Code\Host\Runs\HostRuns;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
+use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\Tools\BuiltIn\WorkflowTool;
 use SugarCraft\Code\Tui\WorkflowChip;
 use SugarCraft\Code\Workflows\PlanSurroundings;
@@ -285,7 +286,7 @@ final class WorkflowCommand implements HostCommand
      */
     public static function start(WorkflowEngineInterface $engine, string $inputText, string $args, ?CommandContext $commandContext = null): CommandResult
     {
-        [$workflowName, $context, $problems, $wait] = self::parseRunArguments($args, $commandContext?->root, $commandContext?->runBackend instanceof EngineBackend ? $commandContext->runBackend->permissionGate() : null);
+        [$workflowName, $context, $problems, $wait] = self::parseRunArguments($args, $commandContext?->root, $commandContext?->runBackend instanceof EngineBackend ? $commandContext->runBackend->permissionGate() : null, $commandContext?->chat === null ? null : $commandContext->fileToRead(...));
 
         if ($problems !== []) {
             // Loud refusal, not silent drop: the old whitespace split quietly
@@ -303,6 +304,8 @@ final class WorkflowCommand implements HostCommand
         if ($workflowName === '') {
             return self::help($inputText, Lang::t('host.workflow.usage.run'));
         }
+        // The name as it was parsed: the text may put a flag or a quote before it.
+        $commandContext?->chat?->hold(new ToolCall('Workflow', ['workflow' => $workflowName]));
 
         // P0-4: lint before the first dispatch. Errors refuse the run with
         // nothing spent; warnings ride the report under its heading.
@@ -460,7 +463,7 @@ final class WorkflowCommand implements HostCommand
      *
      * @return array{0: string, 1: array<string, mixed>, 2: list<string>, 3: bool}
      */
-    public static function parseRunArguments(string $args, ?string $root = null, ?\SugarCraft\Code\Permissions\PermissionGate $gate = null): array
+    public static function parseRunArguments(string $args, ?string $root = null, ?\SugarCraft\Code\Permissions\PermissionGate $gate = null, ?\Closure $fileToRead = null): array
     {
         $tokens = [];
         $current = '';
@@ -532,7 +535,7 @@ final class WorkflowCommand implements HostCommand
             // `from: {context: key}`, a number, an object. Quote it so the
             // JSON's own quotes survive: files:='["a.php","b.php"]'.
             try {
-                $context[$key] = RunContextValue::decode($key, $raw, $root, $gate);
+                $context[$key] = RunContextValue::decode($key, $raw, $root, $gate, $fileToRead);
             } catch (\InvalidArgumentException $e) {
                 $problems[] = $e->getMessage();
             }
@@ -1113,8 +1116,11 @@ final class WorkflowCommand implements HostCommand
             return self::help($inputText, Lang::t('host.workflow.usage.lint'));
         }
 
+        // A path is one by its extension as typed; what it leads to may have another.
+        $file = \in_array(self::extension($target), ['yaml', 'yml'], true) ? $context->fileToRead($target) : null;
+
         try {
-            $workflow = self::lintTarget($target, $context);
+            $workflow = self::lintTarget($target, $file, $context);
         } catch (\Throwable $e) {
             return self::respond($inputText, Lang::t('host.workflow.error', ['error' => 'cannot-load — ' . $e->getMessage()]), true);
         }
@@ -1141,23 +1147,28 @@ final class WorkflowCommand implements HostCommand
         return self::respond($inputText, implode("\n", $lines), $report->hasErrors());
     }
 
+    private static function extension(string $target): string
+    {
+        return strtolower(pathinfo($target, PATHINFO_EXTENSION));
+    }
+
     /**
      * Resolve the lint target: a `<file>.yaml`/`.yml` path loads through the
      * same fail-closed YAML parser the registry uses (a path lint cannot
      * consult tiers it was not asked about); anything else is a NAME and
      * loads through the registry tiers, project before user. A `.php` path
      * is refused loudly — requiring it would EXECUTE the file.
+     *
+     * @param ?string $file the file to open when $target is a path to one
      */
-    private static function lintTarget(string $target, CommandContext $context): Workflow
+    private static function lintTarget(string $target, ?string $file, CommandContext $context): Workflow
     {
-        $extension = strtolower(pathinfo($target, PATHINFO_EXTENSION));
-
-        if ($extension === 'php') {
+        if (self::extension($target) === 'php') {
             throw new \RuntimeException('a PHP workflow file executes at load; lint it by NAME (the registry tiers load it) instead');
         }
 
-        if ($extension === 'yaml' || $extension === 'yml') {
-            $contents = is_file($target) ? @file_get_contents($target) : false;
+        if ($file !== null) {
+            $contents = is_file($file) ? @file_get_contents($file) : false;
             if ($contents === false) {
                 throw new \RuntimeException("no workflow file at {$target}");
             }

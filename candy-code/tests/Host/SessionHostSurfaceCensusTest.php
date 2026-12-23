@@ -291,7 +291,7 @@ final class SessionHostSurfaceCensusTest extends TestCase
             "  public clearQueue(): int public\n",
             "  private clientCallSink(): Closure hidden\n",
             "  private command(string \$text, ?SugarCraft\\Code\\Host\\ChatApproval \$approval = null): ?SugarCraft\\Code\\Host\\TurnTicket hidden\n",
-            "  private commandContext(bool \$fromChat = false): SugarCraft\\Code\\Host\\Commands\\CommandContext hidden\n",
+            "  private commandContext(?SugarCraft\\Code\\Host\\ChatTextJudge \$chat = null): SugarCraft\\Code\\Host\\Commands\\CommandContext hidden\n",
             "  private commandGate(): ?SugarCraft\\Code\\Permissions\\PermissionGate hidden\n",
             "  private compaction(): SugarCraft\\Code\\Host\\CompactionService hidden\n",
             "  public contextSources(): array public\n",

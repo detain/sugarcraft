@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Commands;
 use RuntimeException;
 use SugarCraft\Core\Util\Sanitize;
 use SugarCraft\Code\Chat;
+use SugarCraft\Code\Host\ChatTextRefused;
 use SugarCraft\Code\Host\Commands\CommandContext;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Share\ShareSession;
@@ -104,6 +105,8 @@ final class ExportCommand
      * @param list<string> $args Command arguments: [format] [file] or [format] --path <file>
      *
      * @return int 0 on success, 1 on a refused export or failed write
+     *
+     * @throws ChatTextRefused
      */
     public function execute(Chat|CommandContext $chat, array $args = []): int
     {
@@ -182,6 +185,9 @@ final class ExportCommand
 
         try {
             $target = $this->targetPath($chat, $session, $path, $viaFlag, $literalTokens);
+            if ($chat instanceof CommandContext) {
+                $target = $chat->fileToWrite($target);
+            }
             $body = $session->serializeRaw();
             if ($format === ShareSession::FORMAT_TEXT) {
                 // Display hygiene only — the raw-bytes promise is about
@@ -267,6 +273,9 @@ final class ExportCommand
             $target = $root === '' ? null : PathJail::resolveForCreate($root, $path);
             $target ??= $this->homeShelfTarget($path);
             if ($target === null) {
+                if ($chat instanceof CommandContext) {
+                    $chat->fileToWrite($path); // a chat's own answer, which names no directory
+                }
                 throw new RuntimeException(
                     Lang::t('cmd.export.outside-root', [
                         'path' => $path,

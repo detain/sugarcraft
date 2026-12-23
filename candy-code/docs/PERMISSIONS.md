@@ -1854,6 +1854,14 @@ in, or for a goal in a branch of it. One that does what the model needs a
 tool for (`/commit`, `/export`, `/undo`, `/bg`, `/workflow run`) is judged as
 that tool.
 
+A command that takes a file (`/export`, `/share`, `/context --raw`,
+`/memory export`, `/play`, `/sendto`, `/workflow lint`, `key:=@file` of
+`/workflow run`) uses only files of the project when a chat sends it, whoever
+sent it: after `~`, a default name and an added extension are worked out and
+links are followed. `~/.candy-code/exports` is outside too, so `/export` without
+a name is refused. The file it comes to is judged as `Read` or `Write`, and that
+very file is used.
+
 Text you type in the terminal or in the web page is yours and is not judged this
 way.
 

@@ -63,12 +63,13 @@ final class RunContextValue
      *
      * @param ?string $root the project root a file has to be inside of; null is the working directory
      * @param ?PermissionGate $gate the session's gate, whose Read rules hold for the file
+     * @param ?\Closure(string): string $fileToRead for somebody the gate alone does not decide about: where the file is, or a throw
      * @throws \InvalidArgumentException naming the key, when $json does not parse or its file cannot be used.
      */
-    public static function decode(string $key, string $json, ?string $root = null, ?PermissionGate $gate = null): mixed
+    public static function decode(string $key, string $json, ?string $root = null, ?PermissionGate $gate = null, ?\Closure $fileToRead = null): mixed
     {
         if (str_starts_with($json, self::FILE_MARK)) {
-            return self::decodeFile($key, substr($json, \strlen(self::FILE_MARK)), $root ?? (getcwd() ?: '.'), $gate);
+            return self::decodeFile($key, substr($json, \strlen(self::FILE_MARK)), $root ?? (getcwd() ?: '.'), $gate, $fileToRead);
         }
         try {
             return json_decode($json, true, 512, JSON_THROW_ON_ERROR);
@@ -84,13 +85,13 @@ final class RunContextValue
     }
 
     /** @throws \InvalidArgumentException */
-    private static function decodeFile(string $key, string $path, string $root, ?PermissionGate $gate): mixed
+    private static function decodeFile(string $key, string $path, string $root, ?PermissionGate $gate, ?\Closure $fileToRead): mixed
     {
         $refuse = static fn (string $why, ?\Throwable $previous = null): \InvalidArgumentException => new \InvalidArgumentException("`{$key}:=@{$path}` " . $why, 0, $previous);
         if ($path === '') {
             throw $refuse("needs a file name after the @ (e.g. {$key}:=@docs/{$key}.json)");
         }
-        $file = PathJail::resolve($root, $path);
+        $file = $fileToRead === null ? PathJail::resolve($root, $path) : $fileToRead($path);
         if ($file === null) {
             throw $refuse("names a file outside the project ({$root}); copy it inside");
         }

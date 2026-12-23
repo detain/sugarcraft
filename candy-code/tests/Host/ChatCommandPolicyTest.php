@@ -18,6 +18,10 @@ use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Permissions\PermissionRule;
 use SugarCraft\Code\ToolCall;
 
+/**
+ * The commands judged by their text. The ones that find out on their way what
+ * they are about to do are held to it there ({@see ChatCommandFilesTest}).
+ */
 final class ChatCommandPolicyTest extends TestCase
 {
     /** @var list<string> the calls the policy asked about, `Tool(first argument)` */
@@ -99,33 +103,19 @@ final class ChatCommandPolicyTest extends TestCase
 
     #[TestWith(['commit', '/commit a message', "Bash(git commit -m 'a message')"])]
     #[TestWith(['diff', '/diff', 'Bash(git diff)'])]
-    #[TestWith(['export', '/export', 'Write(export.txt)'])]
-    #[TestWith(['export', '/export out.md', 'Write(out.md)'])]
-    #[TestWith(['share', '/share --file=out.md', 'Write(out.md)'])]
-    #[TestWith(['context', '/context --raw dump.txt', 'Write(dump.txt)'])]
     #[TestWith(['memory', '/memory add likes tea', 'Memory(add)'])]
     #[TestWith(['rewind', '/rewind 1 --files', 'Write(.)'])]
     #[TestWith(['undo', '/undo', 'Write(.)'])]
     #[TestWith(['websearch', '/websearch tea', 'WebSearch(tea)'])]
     #[TestWith(['generate', '/generate a cat', 'GenerateImage(a cat)'])]
-    #[TestWith(['workflow', '/workflow run nightly', 'Workflow(nightly)'])]
     #[TestWith(['bg', '/bg count the files', 'Task(bg)'])]
     #[TestWith(['shells', '/shells stop 3', 'ShellStop(3)'])]
     #[TestWith(['shells', '/shells send 3 y', 'ShellSend(3)'])]
-    #[TestWith(['play', '/play clip.mp4', 'Read(clip.mp4)'])]
     public function testThisIsTheToolCallItStandsFor(string $name, string $text, string $call): void
     {
         self::assertNotNull($this->refusal($name, $text, ChatApproval::Named, PermissionAction::Deny));
         self::assertSame($call, $this->asked[0]);
         self::assertNull($this->refusal($name, $text, ChatApproval::None, PermissionAction::Allow));
-    }
-
-    #[TestWith(['export', '/export ../out.txt'])]
-    #[TestWith(['share', '/share /etc/out.md'])]
-    #[TestWith(['play', '/play ../clip.mp4'])]
-    public function testNoFileOutsideTheProject(string $name, string $text): void
-    {
-        self::assertNotNull($this->refusal($name, $text, ChatApproval::Named));
     }
 
     private function refusal(string $name, string $text, ChatApproval $approval, PermissionAction $answer = PermissionAction::Allow): ?string

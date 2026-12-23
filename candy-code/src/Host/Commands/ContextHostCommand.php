@@ -126,8 +126,8 @@ final class ContextHostCommand implements HostCommand
             }
 
             $base = $this->resolveBase($context, $args[0] ?? null, $literalTokens);
-            $jsonTarget = $base . '.json';
-            $txtTarget = $base . '.txt';
+            $jsonTarget = $context->fileToWrite($base . '.json');
+            $txtTarget = $context->fileToWrite($base . '.txt');
             AtomicTextFile::at($jsonTarget)->withPermissions(0600)->write($json);
             $jsonWritten = true;
             AtomicTextFile::at($txtTarget)->withPermissions(0600)->write($dump['prompt']);
@@ -183,6 +183,7 @@ final class ContextHostCommand implements HostCommand
         $target = $root === '' ? null : PathJail::resolveForCreate($root, $path);
         $target ??= $this->homeShelfTarget($path);
         if ($target === null) {
+            $context->fileToWrite($path); // a chat's own answer, which names no directory
             throw new RuntimeException(Lang::t('cmd.context.raw.outside-root', [
                 'path' => $path,
                 'root' => $root === '' ? '' : " ({$root})",

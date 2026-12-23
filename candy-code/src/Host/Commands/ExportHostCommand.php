@@ -17,8 +17,11 @@ final class ExportHostCommand implements HostCommand
     public function run(CommandContext $context, string $text): CommandResult
     {
         ob_start();
-        $exitCode = (new ExportCommand())->execute($context, CommandText::words($text));
-        $output = (string) ob_get_clean();
+        try {
+            $exitCode = (new ExportCommand())->execute($context, CommandText::words($text));
+        } finally {
+            $output = (string) ob_get_clean();
+        }
 
         return $exitCode === 0
             ? CommandResult::reply($text, trim($output))

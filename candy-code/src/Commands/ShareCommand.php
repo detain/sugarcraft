@@ -152,6 +152,9 @@ final class ShareCommand
 
         try {
             $target = $this->targetPath($chat, $session, $path);
+            if ($chat instanceof CommandContext) {
+                $target = $chat->fileToWrite($target);
+            }
             AtomicFileWriter::write($target, $session->serialize(), 0600);
         } catch (RuntimeException $e) {
             $this->printError($e->getMessage());
@@ -546,7 +549,12 @@ final class ShareCommand
 
         $root = $chat->projectRoot();
         $resolved = $root === '' ? null : PathJail::resolveForCreate($root, $path);
-        if ($resolved === null) {
+        // `~` is a plain name here, and a chat's `~/x` means a home it may not write to.
+        $fromChat = $chat instanceof CommandContext && $chat->chat !== null;
+        if ($resolved === null || ($fromChat && str_starts_with($path, '~'))) {
+            if ($fromChat) {
+                $chat->fileToWrite($path); // a chat's own answer, which names no directory
+            }
             throw new RuntimeException(
                 Lang::t('cmd.share.outside-root', [
                     'path' => $path,

@@ -79,7 +79,7 @@ final class MemoryCommand implements HostCommand
             // notice, never a silent success.
             'open' => self::respond($inputText, Lang::t('host.memory.open-needs-terminal')),
             'import' => self::import($home, $root, $inputText, $args),
-            'export' => self::export($home, $root, $inputText, $args, $context->currentSessionId()),
+            'export' => self::export($home, $context, $inputText, $args),
             'log' => self::respond($inputText, MemoryHistoryCommand::log($history, $args)),
             'restore' => self::respond($inputText, MemoryHistoryCommand::restore($history, $args)),
             default => self::help($inputText, Lang::t('host.memory.unknown_command', ['command' => $command])),
@@ -795,11 +795,12 @@ final class MemoryCommand implements HostCommand
      */
     private static function export(
         MemoryStore $home,
-        string $root,
+        CommandContext $context,
         string $inputText,
         string $args,
-        ?string $sessionId
     ): CommandResult {
+        $root = $context->projectRoot();
+        $sessionId = $context->currentSessionId();
         $stores = ['home' => $home];
         $repository = self::writer($home, $root)->repository();
         if ($repository !== null && $repository->path() !== $home->path()) {
@@ -850,6 +851,8 @@ final class MemoryCommand implements HostCommand
                 }
             }
             if ($target === null) {
+                $context->fileToWrite($probe); // a chat's own answer, which names no directory
+
                 return self::respond($inputText, Lang::t('host.memory.export.outside', [
                     'path' => $path,
                     'exports' => ShareCommand::EXPORTS_SUBDIR,
@@ -862,6 +865,7 @@ final class MemoryCommand implements HostCommand
             }
         }
 
+        $target = $context->fileToWrite($target);
         try {
             AtomicTextFile::at($target)->withPermissions(0600)->write($body);
         } catch (\Throwable $e) {

@@ -610,6 +610,7 @@ candy-code/tests/MCP/McpDenyPatternsTest.php	1.425	4
 candy-code/tests/Cli/RefusalStderrSurfaceTest.php	1.423	4
 candy-code/tests/Agents/WorktreeHandoffTest.php	1.422	13
 candy-code/tests/Backend/StopHookContinuesTurnTest.php	1.417	8
+candy-code/tests/Host/ChatCommandFilesTest.php	1.415	22
 candy-code/tests/Chat/AgentMentionRoutingTest.php	1.413	9
 candy-code/tests/Chat/PaletteNewSessionCommandTest.php	1.413	2
 candy-code/tests/Session/CheckpointIntegrityTest.php	1.409	9
