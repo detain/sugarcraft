@@ -48,7 +48,10 @@ final class FuzzCorpusTest extends TestCase
             $bytes = (string) file_get_contents($path);
             $terminal = Terminal::new(20, 6);
             $terminal->feed($bytes);
-            $title = $terminal->windowTitle();
+            // SV-04 made windowTitle() ?string on both facades; the
+            // oracle dump keeps its pre-unification shape — a fixture
+            // that never set a title still records `#title 0 <sha1("")>`.
+            $title = $terminal->windowTitle() ?? '';
             $titles[$name] = $title;
             $golden .= "## $name (" . strlen($bytes) . " bytes)\n"
                 . RenditionOracle::dumpGrid($terminal->grid())

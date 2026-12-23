@@ -170,8 +170,8 @@ is a `class_alias` shim resolving to the canonical root `Cell`.
 **Full emulator method surface** (`SugarCraft\Vterm\Terminal\Terminal`):
 
 - `new(cols, rows, ?scrollbackSize, ?buffer, ?cursor, ?mode, ?onFocusEvent)` — every param after `rows` is optional and named, so focus-event wiring or a pre-set DEC mode never needs positional fillers. `create()` is deprecated — use `new()`.
-- Ingest: `feed(bytes, ?respond)`, `feedAsync(bytes): PromiseInterface<string>`, `feedStream(ReadableStreamInterface, ?respond, ?cancellation): PromiseInterface<string>`, `replies()`, `flush()`.
-- State reads: `screen()`, `cursor()`, `cols()`/`rows()` (live grid dimensions read straight from the handler buffer — current after a `resize()`, no `screen()` rebuild), `mode()`, `windowTitle()` (null until the first title), `palette()`, `clipboardEvents()` and `focusEvents()` (both drain-on-read), `isWrapPending()`, `bells(): int` (emulator-only, monotonic across RIS).
+- Ingest: `feed(bytes, ?respond): self` (returns the chaining `$this`), `feedAsync(bytes): PromiseInterface<string>`, `feedStream(ReadableStreamInterface, ?respond, ?cancellation): PromiseInterface<string>`, `replies()`, `flush()`.
+- State reads: `screen()`, `cursor()`, `cols()`/`rows()` (live grid dimensions read straight from the handler buffer — current after a `resize()`, no `screen()` rebuild), `mode()`, `windowTitle(): ?string` (null until the first title — the same value contract the root facade keeps), `grid(): Buffer` (the LIVE mutable grid — a borrow, not a snapshot), `palette()`, `clipboardEvents()` and `focusEvents()` (both drain-on-read), `isWrapPending()`, `bells(): int` (emulator-only, monotonic across RIS).
 - Alt screen and DCS: `enableAltScreen()`/`disableAltScreen()`/`isAltScreen()`, `attachOnDcs(?\Closure)` (DCS passthrough sink; a string return is queued as a reply), `resize(cols, rows)`.
 - `with*()` builders: `withTabStops`, `withScrollbackSize` and `withCellPixels` are supported API (`withCellPixels($widthPx, $heightPx)` sizes the advisory XTWINOPS 14t/16t replies), while `withBuffer`, `withCursor`, `withMode` and `withWindowTitle` carry an `@internal` mark in `src/Terminal/Terminal.php`: they are composition seams for tests and the parser path, not supported entry points.
 - Grid intake is bounded by `MAX_COLS`/`MAX_ROWS` (4096 per axis) and `MAX_SCROLLBACK` (1 000 000 rows): `new`, `resize()` and `withScrollbackSize()` reject larger with `InvalidArgumentException` before allocating anything (see the grid-ceiling bullets under [Trust boundary and hostile input](#trust-boundary-and-hostile-input)).
@@ -180,14 +180,15 @@ is a `class_alias` shim resolving to the canonical root `Cell`.
 
 - `new(cols, rows, ?Theme)` factory (e.g. `Terminal::new(80, 24, $theme)` or named `theme:`), plus `theme()`.
 - `feed(bytes): self` mutates in place and returns `$this`; `snapshot(float $time = 0.0): Snapshot` deep-copies the grid; `flush(): void` drains the parser so trailing OSC side effects land before the next `snapshot()`.
-- State reads: `revision(): int` (counts `feed()`/`flush()` calls only — a direct `grid()` mutation does not bump it), `cursor(): Cursor`, `grid(): Buffer` (the LIVE mutable grid — a borrow, not a snapshot: `put()` through it changes the frame invisibly to `revision()`), `windowTitle(): string` (empty until the first title), `isWrapPending(): bool`.
+- State reads: `revision(): int` (counts `feed()`/`flush()` calls only — a direct `grid()` mutation does not bump it), `cursor(): Cursor`, `grid(): Buffer` (the LIVE mutable grid — a borrow, not a snapshot: `put()` through it changes the frame invisibly to `revision()`), `windowTitle(): ?string` (null until the first title), `cols(): int`/`rows(): int` (see the accessors paragraph below), `isWrapPending(): bool`.
 - `attachOnDcs(?\Closure)` is a DCS passthrough sink for sixel-style payloads: it fires for every DCS the parser consumes; a string return is ignored on this path; null restores the historical silent drop.
 - `enableAltScreen()`/`disableAltScreen()` exist for interface parity but always throw `\LogicException` — alt-screen machinery lives only on the full `Terminal\Terminal`.
 
-Grid dimensions read live on both facades; only the shape differs: the root
-exposes public readonly properties (`$term->cols`, `$term->rows`), the full
-emulator exposes accessors (`$term->cols()`, `$term->rows()`) that track its
-buffer across `resize()` without rebuilding a screen.
+Grid dimensions read through accessors on both facades (`$term->cols()`,
+`$term->rows()`): the emulator's are live — they track its buffer across
+`resize()` without rebuilding a screen; the root facade has no resize path,
+so its accessors echo its public readonly properties (`$term->cols`,
+`$term->rows`), which stay supported.
 
 ```php
 use SugarCraft\Vterm\Terminal;       // root — renderer path
@@ -205,9 +206,11 @@ grid, so a captured `Snapshot` never retro-mutates as later feeds land. The
 root path assembles its parser through `Parser::forSinks()` over the
 `CsiHandlerImpl` + `PenForwardingOscHandler` pair — the `HandlerAdapter`
 bridge over them, with the `RendererHandler` composite as fallback —
-internally. The full `Terminal\Terminal` also mutates in place
-(`feed(): void`) — it's optimised for byte-stream ingest rather than
-per-frame snapshots.
+internally. The full `Terminal\Terminal` mutates in place with the same
+`feed(): self` shape — one return type on both facades. Its focus is
+byte-stream ingest (queries, replies, scrollback), but `Snapshot::of()`
+captures it too, so either facade freezes into the same `Snapshot` value
+object.
 
 Constructor-shape detail (the factories above wrap real constructors
 whose positional signatures differ from the named-arg idiom):
@@ -288,9 +291,9 @@ Each handler translates parser actions into handler state mutations:
 ### Snapshot
 
 `SugarCraft\Vterm\Snapshot` is an immutable point-in-time grid + cursor +
-feed revision. Captures through `Snapshot::of()` or `Terminal::snapshot()`
-deep-copy the grid, so a snapshot keeps showing the frame as it was even
-after the terminal consumes more bytes:
+feed revision. Captures through `Snapshot::of()` — which accepts either
+facade — or `Terminal::snapshot()` deep-copy the grid, so a snapshot keeps
+showing the frame as it was even after the terminal consumes more bytes:
 
 ```php
 use SugarCraft\Vterm\Snapshot;
@@ -311,6 +314,14 @@ $replay = Snapshot::of($terminal, time: 1.234);
 
 $snap->equals($replay);          // false — the second feed changed the grid
 $snap->equalsWithTime($replay);  // false — grid + cursor + time strict check
+
+// Snapshot::of() accepts the full-emulator facade too, and its feed()
+// chains the same way (one contract on both facades):
+$fromFull = Snapshot::of(
+    \SugarCraft\Vterm\Terminal\Terminal::new(80, 24)->feed("emulator\r\n"),
+);
+$fromFull->grid->cell(0, 0)->grapheme;  // 'e' — frozen frame
+$fromFull->revision;                    // 0 — the emulator has no feed counter
 ```
 
 Build a `Snapshot` directly from its constructor only when you already own

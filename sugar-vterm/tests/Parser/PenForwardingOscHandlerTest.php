@@ -28,8 +28,13 @@ final class PenForwardingOscHandlerTest extends TestCase
         $this->assertSame('Hello Terminal', $this->osc->lastTitle());
     }
 
-    public function testTitleEmptyByDefault(): void
+    public function testTitleNullByDefault(): void
     {
+        // SV-04: never-set is null (the emulator's ScreenHandler shape);
+        // an explicit empty title still stores '' — set-but-empty below.
+        $this->assertNull($this->osc->lastTitle());
+
+        $this->osc->title('');
         $this->assertSame('', $this->osc->lastTitle());
     }
 
@@ -46,7 +51,7 @@ final class PenForwardingOscHandlerTest extends TestCase
         $this->assertSame('https://example.com', $link->uri);
         $this->assertSame('id123', $link->id);
         // Storing the link must not disturb the title channel.
-        $this->assertSame('', $this->osc->lastTitle());
+        $this->assertNull($this->osc->lastTitle());
     }
 
     public function testEmptyUriClosesLink(): void

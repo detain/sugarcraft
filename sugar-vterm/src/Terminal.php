@@ -209,6 +209,24 @@ final class Terminal
     }
 
     /**
+     * Grid width. The public readonly `$cols` property stays supported;
+     * this accessor is the façade-parity door — the emulator's `cols()`
+     * counterpart, so one call shape reads dimensions on either entry
+     * point (SV-04). The root facade has no resize path, so accessor and
+     * property can never diverge here.
+     */
+    public function cols(): int
+    {
+        return $this->cols;
+    }
+
+    /** Grid height; same parity contract as {@see self::cols()}. */
+    public function rows(): int
+    {
+        return $this->rows;
+    }
+
+    /**
      * Deferred-wrap (phantom-cell) state — mirrors the emulator's
      * {@see \SugarCraft\Vterm\Terminal\Terminal::isWrapPending()}.
      */
@@ -232,7 +250,13 @@ final class Terminal
         return $this->grid;
     }
 
-    public function windowTitle(): string
+    /**
+     * The OSC title stored verbatim, or null when no title has been set
+     * yet — the same value contract the emulator façade keeps, so a
+     * `null === $t->windowTitle()` title-check answers identically on
+     * either entry point (SV-04 façade-contract parity).
+     */
+    public function windowTitle(): ?string
     {
         return $this->osc->lastTitle();
     }
@@ -240,11 +264,14 @@ final class Terminal
     /**
      * The last OSC title with control bytes neutralized — the safe form for
      * display or onward propagation ({@see OscHandler::sanitizeControl()}).
-     * {@see self::windowTitle()} keeps the stored-verbatim contract.
+     * {@see self::windowTitle()} keeps the stored-verbatim contract; a
+     * never-set title stays null — there is nothing to sanitize.
      */
-    public function windowTitleSanitized(): string
+    public function windowTitleSanitized(): ?string
     {
-        return OscHandler::sanitizeControl($this->osc->lastTitle());
+        $title = $this->osc->lastTitle();
+
+        return $title === null ? null : OscHandler::sanitizeControl($title);
     }
 
     private function syncState(): void

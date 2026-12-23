@@ -248,7 +248,8 @@ final class TerminalTest extends TestCase
     {
         $t = Terminal::new();
         $t->feed("\x1b]0;Partial Title");
-        $this->assertSame('', $t->windowTitle());
+        // SV-04 parity: never-set is null on both facades, not ''.
+        $this->assertNull($t->windowTitle());
 
         $t->flush();
 
@@ -263,7 +264,7 @@ final class TerminalTest extends TestCase
 
         $this->assertSame('A', $t->grid()->cell(0, 0)->char);
         $this->assertSame('B', $t->grid()->cell(0, 1)->char);
-        $this->assertSame('', $t->windowTitle());
+        $this->assertNull($t->windowTitle());
     }
 
     public function testFlushThenFeedContinuesNormally(): void

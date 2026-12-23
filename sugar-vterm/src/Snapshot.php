@@ -30,11 +30,28 @@ final readonly class Snapshot
     }
 
     /**
-     * Capture a frozen frame from a live terminal: the grid is deep-copied
-     * so the Snapshot cannot retro-mutate as the terminal keeps consuming.
+     * Capture a frozen frame from either façade: the grid is deep-copied
+     * so the Snapshot cannot retro-mutate as the terminal keeps consuming
+     * (SV-04 — one capture door for both entry points).
+     *
+     * The emulator branch converts its `Cursor\Cursor` to the snapshot's
+     * root `Cursor` value object (row/col/shape/visible — the emulator's
+     * saved row/column pair is not snapshot state) and records revision
+     * 0: the emulator has no feed counter, so change detection on that
+     * path rides grid+cursor equality, not the counter.
      */
-    public static function of(Terminal $t, float $time = 0.0): self
+    public static function of(Terminal|Terminal\Terminal $t, float $time = 0.0): self
     {
+        if ($t instanceof Terminal\Terminal) {
+            $cursor = $t->cursor();
+
+            return new self(
+                clone $t->grid(),
+                new Cursor($cursor->row, $cursor->col, $cursor->shape, $cursor->visible),
+                $time,
+            );
+        }
+
         return new self(clone $t->grid(), $t->cursor(), $time, $t->revision());
     }
 

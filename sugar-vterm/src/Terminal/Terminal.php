@@ -189,8 +189,10 @@ final class Terminal
      * earlier ones still queued) is handed to it in request order as the
      * raw bytes a real terminal would write back to the application's
      * tty. Without a callback the answers queue for {@see replies()}
-     * draining, which keeps the original `feed(string): void` contract
-     * untouched for all existing callers. The undrained queue is a
+     * draining. `feed()` returns the chaining `$this` — one return shape
+     * on both façades (SV-04); the previous `void` had its (absent) value
+     * ignored by every caller, so returning `$this` is source-compatible.
+     * The undrained queue is a
      * drop-oldest ring; {@see replyOverflowCount()} tells a host whether
      * any answer was evicted before it could drain it.
      *
@@ -199,7 +201,7 @@ final class Terminal
      *
      * @param (callable(string): void)|null $respond
      */
-    public function feed(string $bytes, ?callable $respond = null): void
+    public function feed(string $bytes, ?callable $respond = null): self
     {
         $this->parser->feed($bytes);
         if ($respond !== null) {
@@ -208,6 +210,8 @@ final class Terminal
             }
             $this->handler->replies = [];
         }
+
+        return $this;
     }
 
     /**
@@ -222,9 +226,9 @@ final class Terminal
      *
      * @param (callable(string): void)|null $respond
      */
-    public function feedCaptured(string $bytes, ?callable $respond = null): void
+    public function feedCaptured(string $bytes, ?callable $respond = null): self
     {
-        $this->feed(self::expandNewlines($bytes), $respond);
+        return $this->feed(self::expandNewlines($bytes), $respond);
     }
 
     /**
@@ -529,6 +533,20 @@ final class Terminal
     public function rowCells(int $row): array
     {
         return $this->handler->buffer->row($row);
+    }
+
+    /**
+     * The LIVE mutable grid — a borrow, not a snapshot. It is the very
+     * Buffer the handler writes into: mutating it directly changes the
+     * frame underneath every later cellAt()/rowCells()/screen() read
+     * (screen() rebuilds from this same buffer per call). Take a
+     * {@see \SugarCraft\Vterm\Snapshot} — its `of()` accepts this façade
+     * — for a frozen copy. Same borrow contract as the root facade's
+     * {@see \SugarCraft\Vterm\Terminal::grid()} (SV-04 parity).
+     */
+    public function grid(): Buffer
+    {
+        return $this->handler->buffer;
     }
 
     public function cursor(): Cursor

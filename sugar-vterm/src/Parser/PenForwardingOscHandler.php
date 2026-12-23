@@ -25,7 +25,14 @@ use SugarCraft\Vterm\Hyperlink\Hyperlink;
  */
 final class PenForwardingOscHandler implements OscHandler
 {
-    private string $lastTitle = '';
+    /**
+     * Null until the first OSC title — the emulator's
+     * `ScreenHandler::$windowTitle` shape, mirrored so `windowTitle()`
+     * answers "was a title ever set?" identically on both façades
+     * (SV-04). An explicit empty OSC title stores '' (set-but-empty),
+     * distinct from never-set.
+     */
+    private ?string $lastTitle = null;
 
     /**
      * Last OSC 8 link seen ('' URI closed it → null). Kept even without a
@@ -62,7 +69,8 @@ final class PenForwardingOscHandler implements OscHandler
         $this->sink?->setHyperlink($this->currentHyperlink);
     }
 
-    public function lastTitle(): string
+    /** The stored title verbatim, or null when none was ever set. */
+    public function lastTitle(): ?string
     {
         return $this->lastTitle;
     }

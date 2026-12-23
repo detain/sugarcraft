@@ -72,10 +72,14 @@ final class OscSanitizedTest extends TestCase
         $this->assertSame('x]52;c;pyz', $emulator->windowTitleSanitized());
     }
 
-    public function testUnsetTitleStaysNullOnTheEmulatorAndEmptyOnTheRootFacade(): void
+    public function testUnsetTitleStaysNullOnBothFacades(): void
     {
+        // SV-04 unified the value story: a never-set title is null on
+        // both entry points — no more null-vs-empty divergence.
         $this->assertNull(EmulatorTerminal::new(10, 3)->windowTitleSanitized());
-        $this->assertSame('', RootTerminal::new(10, 3)->windowTitleSanitized());
+        $this->assertNull(RootTerminal::new(10, 3)->windowTitleSanitized());
+        $this->assertNull(EmulatorTerminal::new(10, 3)->windowTitle());
+        $this->assertNull(RootTerminal::new(10, 3)->windowTitle());
     }
 
     public function testSanitizerNeverGrowsItsInput(): void
