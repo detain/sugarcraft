@@ -81,6 +81,8 @@ return [
     'help.ad_rw_filter' => 'переключить фильтр чтение/запись',
     'help.ad_search' => 'фокус на поиск',
     'help.ad_sleeping_filter' => 'скрывать спящие',
+    'help.ad_background_filter' => 'скрывать фоновые',
+    'help.ad_info_filter' => 'пропустить полную инфу',
     'help.ad_kill' => 'подготовить kill соединения/запроса',
     'help.ad_detail_tabs' => 'фокус на вкладки деталей; Tab / 1 - 3 переключают, Esc выходит',
     'help.ad_confirm' => 'выполнить подготовленное (иначе отменить)',

@@ -81,6 +81,8 @@ return [
     'help.ad_rw_filter' => 'toggle the read / write filter (Variables)',
     'help.ad_search' => 'focus the search input (Variables)',
     'help.ad_sleeping_filter' => 'toggle the hide-sleeping filter (Connections)',
+    'help.ad_background_filter' => 'toggle the hide-background filter (Connections)',
+    'help.ad_info_filter' => 'toggle the skip-full-info footer (Connections)',
     'help.ad_kill' => 'arm KILL CONNECTION / KILL QUERY (Connections)',
     'help.ad_detail_tabs' => 'focus the detail tabs; Tab / 1 - 3 switch, Esc leaves (Connections)',
     'help.ad_confirm' => 'fire an armed action; any other key cancels',

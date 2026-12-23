@@ -81,6 +81,8 @@ return [
     'help.ad_rw_filter' => '切换读/写过滤器',
     'help.ad_search' => '聚焦搜索输入',
     'help.ad_sleeping_filter' => '切换隐藏睡眠',
+    'help.ad_background_filter' => '切换隐藏后台',
+    'help.ad_info_filter' => '切换省略完整信息',
     'help.ad_kill' => '预置 kill 连接/查询',
     'help.ad_detail_tabs' => '聚焦详情标签；Tab / 1 - 3 切换，Esc 退出',
     'help.ad_confirm' => '触发预置操作（否则取消）',

@@ -207,6 +207,8 @@ than spraying unreadable bytes.
 | `[w]`              | Toggle read/write filter (Variables page)       |
 | `[s]`              | Focus search input (Variables page)              |
 | `[f]`              | Toggle hide-sleeping filter (Connections page)  |
+| `[b]`              | Toggle hide-background filter (Connections page)  |
+| `[i]`              | Toggle skip-full-info footer (Connections page)   |
 | `K` / `X`          | Connections page: arm `KILL CONNECTION` / `KILL QUERY` for the selected thread (background/system threads are refused outright) |
 | `[Enter]` / `[Esc]` | Connections page: `[Enter]` focuses the Details / Attributes / MDL detail-tab bar and opens a panel under it with the active tab's data for the selected thread; while it is focused `Tab` / `Shift+Tab` cycle the detail tabs and `1` – `3` jump to one (instead of cycling panes or picking an admin page), and `[Esc]` (or leaving the Admin pane) hands the keyboard back and closes the panel. A left click on a tab label activates that tab and opens its panel (candy-sql reports the mouse only while the Connections page is on screen, so every other pane keeps plain-drag text selection; on the Connections page most terminals still select text on Shift+drag). With the panel open the page stays inside the terminal height: the panel takes the rows the processlist leaves free, and when fewer than four are free the table shows fewer rows instead, so the key-hint line is never pushed off |
 | `y`                | Fire the armed kill / staged PerfSchema commit — any other key cancels (fail-safe: a stray keystroke never kills a session) |

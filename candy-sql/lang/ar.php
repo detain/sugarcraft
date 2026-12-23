@@ -81,6 +81,8 @@ return [
     'help.ad_rw_filter' => 'تبديل مرشّح القراءة/الكتابة',
     'help.ad_search' => 'الانتقال إلى حقل البحث',
     'help.ad_sleeping_filter' => 'تبديل إخفاء النائمين',
+    'help.ad_background_filter' => 'تبديل إخفاء الخلفية',
+    'help.ad_info_filter' => 'تبديل تخطي المعلومات الكاملة',
     'help.ad_kill' => 'تسليح قتل الاتصال/الاستعلام',
     'help.ad_detail_tabs' => 'تركيز ألسنة التفاصيل؛ Tab / 1 - 3 للتبديل، Esc للخروج',
     'help.ad_confirm' => 'تنفيذ الإجراء المسلح (وإلا إلغاء)',

@@ -226,6 +226,30 @@ final class ConnectionsPageTest extends TestCase
         $this->assertFalse($newPage->filters()->hideSleeping);
     }
 
+    public function testUpdateTogglesHideBackgroundForBKey(): void
+    {
+        $page = ConnectionsPage::new($this->context);
+        $this->assertFalse($page->filters()->hideBackground);
+
+        [$newPage, ] = $page->update(new KeyMsg(KeyType::Char, 'b'));
+        $this->assertTrue($newPage->filters()->hideBackground);
+
+        [$newPage, ] = $newPage->update(new KeyMsg(KeyType::Char, 'b'));
+        $this->assertFalse($newPage->filters()->hideBackground);
+    }
+
+    public function testUpdateTogglesSkipFullInfoForIKey(): void
+    {
+        $page = ConnectionsPage::new($this->context);
+        $this->assertFalse($page->filters()->skipFullInfo);
+
+        [$newPage, ] = $page->update(new KeyMsg(KeyType::Char, 'i'));
+        $this->assertTrue($newPage->filters()->skipFullInfo);
+
+        [$newPage, ] = $newPage->update(new KeyMsg(KeyType::Char, 'i'));
+        $this->assertFalse($newPage->filters()->skipFullInfo);
+    }
+
     public function testUpdateReturnsRefreshCmdForRKey(): void
     {
         $this->db->setQueryResult([

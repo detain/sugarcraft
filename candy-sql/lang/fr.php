@@ -81,6 +81,8 @@ return [
     'help.ad_rw_filter' => 'basculer le filtre lecture/écriture',
     'help.ad_search' => 'cibler le champ de recherche',
     'help.ad_sleeping_filter' => 'masquer les endormies',
+    'help.ad_background_filter' => 'masquer les tâches de fond',
+    'help.ad_info_filter' => 'ignorer les infos complètes',
     'help.ad_kill' => 'armer le kill connexion/requête',
     'help.ad_detail_tabs' => 'activer les onglets de détail ; Tab / 1 - 3 changent, Esc quitte',
     'help.ad_confirm' => 'déclencher l’action armée (sinon annuler)',

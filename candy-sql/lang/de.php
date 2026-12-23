@@ -81,6 +81,8 @@ return [
     'help.ad_rw_filter' => 'Lese-/Schreibfilter umschalten',
     'help.ad_search' => 'Suchfeld fokussieren',
     'help.ad_sleeping_filter' => 'schlafende ausblenden',
+    'help.ad_background_filter' => 'Hintergrund ausblenden',
+    'help.ad_info_filter' => 'vollständige Infos überspringen',
     'help.ad_kill' => 'Kill von Verbindung/Abfrage vorbereiten',
     'help.ad_detail_tabs' => 'Detail-Tabs fokussieren; Tab / 1 - 3 wechseln, Esc verlässt',
     'help.ad_confirm' => 'vorbereitete Aktion auslösen (sonst abbrechen)',

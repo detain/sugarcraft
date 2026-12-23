@@ -81,6 +81,8 @@ return [
     'help.ad_rw_filter' => '読み取り/書き込みフィルタ切替',
     'help.ad_search' => '検索入力へフォーカス',
     'help.ad_sleeping_filter' => 'スリープ表示切替',
+    'help.ad_background_filter' => 'バックグラウンド表示切替',
+    'help.ad_info_filter' => '完全情報フッタ切替',
     'help.ad_kill' => '接続/クエリの kill を待機',
     'help.ad_detail_tabs' => '詳細タブにフォーカス。Tab / 1 - 3 で切替、Esc で戻る',
     'help.ad_confirm' => '待機中の実行（なければ中止）',

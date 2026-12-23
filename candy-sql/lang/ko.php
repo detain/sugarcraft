@@ -81,6 +81,8 @@ return [
     'help.ad_rw_filter' => '읽기/쓰기 필터 전환',
     'help.ad_search' => '검색 입력으로 포커스',
     'help.ad_sleeping_filter' => 'sleeping 숨김 전환',
+    'help.ad_background_filter' => '백그라운드 숨김 전환',
+    'help.ad_info_filter' => '전체 정보 푸터 전환',
     'help.ad_kill' => '연결/쿼리 kill 대기',
     'help.ad_detail_tabs' => '세부 탭에 포커스; Tab / 1 - 3 전환, Esc 나가기',
     'help.ad_confirm' => '대기된 동작 실행 (아니면 취소)',

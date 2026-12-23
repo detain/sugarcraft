@@ -570,6 +570,21 @@ final class ConnectionsPage extends PageBase implements RowNavigable
             return [$this->withToggleHideSleeping()->withDetailFollowingSelection(), null];
         }
 
+        // b toggles hide-background filter (candy-sql-STEP-13: the
+        // hideBackground/skipFullInfo toggles were dead-shipped — the props
+        // and their consumption legs existed but no chord set them). Bound
+        // here so the filters are reachable, mirroring 'f' -> hideSleeping.
+        if ($ch === 'b') {
+            return [$this->withToggleHideBackground()->withDetailFollowingSelection(), null];
+        }
+
+        // i toggles the skip-full-info footer (candy-sql-STEP-13). Unlike the
+        // row filters this only drops the table footer, so the selection set
+        // is unchanged and there is nothing to re-follow.
+        if ($ch === 'i') {
+            return [$this->withToggleSkipFullInfo(), null];
+        }
+
         // r triggers async refresh
         if ($ch === 'r') {
             return $this->handleRefresh();
@@ -703,6 +718,28 @@ final class ConnectionsPage extends PageBase implements RowNavigable
         $current = $this->filters;
         return $this->withFilters(
             $current->withHideSleeping(!$current->hideSleeping),
+        );
+    }
+
+    /**
+     * Return a new instance with hide-background filter toggled.
+     */
+    private function withToggleHideBackground(): self
+    {
+        $current = $this->filters;
+        return $this->withFilters(
+            $current->withHideBackground(!$current->hideBackground),
+        );
+    }
+
+    /**
+     * Return a new instance with skip-full-info filter toggled.
+     */
+    private function withToggleSkipFullInfo(): self
+    {
+        $current = $this->filters;
+        return $this->withFilters(
+            $current->withSkipFullInfo(!$current->skipFullInfo),
         );
     }
 

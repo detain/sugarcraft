@@ -81,6 +81,8 @@ return [
     'help.ad_rw_filter' => 'lees/schrijf-filter wisselen',
     'help.ad_search' => 'zoekveld focussen',
     'help.ad_sleeping_filter' => 'slapende verbergen wisselen',
+    'help.ad_background_filter' => 'achtergrond verbergen wisselen',
+    'help.ad_info_filter' => 'volledige info overslaan',
     'help.ad_kill' => 'kill van verbinding/query voorbereiden',
     'help.ad_detail_tabs' => 'detailtabbladen focussen; Tab / 1 - 3 wisselen, Esc verlaat',
     'help.ad_confirm' => 'voorbereide actie uitvoeren (anders annuleren)',

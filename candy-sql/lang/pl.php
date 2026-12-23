@@ -81,6 +81,8 @@ return [
     'help.ad_rw_filter' => 'przełącz filtr odczyt/zapis',
     'help.ad_search' => 'skup pole wyszukiwania',
     'help.ad_sleeping_filter' => 'przełącz ukrywanie uśpionych',
+    'help.ad_background_filter' => 'przełącz ukrywanie w tle',
+    'help.ad_info_filter' => 'pomiń pełne informacje',
     'help.ad_kill' => 'narastuj kill połączenia/zapytania',
     'help.ad_detail_tabs' => 'aktywuj karty szczegółów; Tab / 1 - 3 przełącza, Esc wychodzi',
     'help.ad_confirm' => 'wykonaj przygotowaną akcję (inaczej anuluj)',

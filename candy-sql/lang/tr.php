@@ -81,6 +81,8 @@ return [
     'help.ad_rw_filter' => 'okuma/yazma filtresini değiştir',
     'help.ad_search' => 'arama alanına odaklan',
     'help.ad_sleeping_filter' => 'uyuyanları gizle değiştir',
+    'help.ad_background_filter' => 'arkadakileri gizle değiştir',
+    'help.ad_info_filter' => 'tam bilgiyi atla',
     'help.ad_kill' => 'bağlantı/sorgu kill silahlandır',
     'help.ad_detail_tabs' => 'ayrıntı sekmelerine odaklan; Tab / 1 - 3 geçiş, Esc çıkış',
     'help.ad_confirm' => 'silahlandırılanı ateşle (yoksa iptal)',

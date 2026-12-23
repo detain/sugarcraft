@@ -81,6 +81,8 @@ return [
     'help.ad_rw_filter' => 'přepnout filtr čtení/zápis',
     'help.ad_search' => 'zaměřit vyhledávací pole',
     'help.ad_sleeping_filter' => 'přepnout skrytí uspaných',
+    'help.ad_background_filter' => 'přepnout skrytí procesů na pozadí',
+    'help.ad_info_filter' => 'přepnout vynechání úplných informací',
     'help.ad_kill' => 'ozbrojit kill spojení/dotazu',
     'help.ad_detail_tabs' => 'zaměřit karty podrobností; Tab / 1 - 3 přepíná, Esc opouští',
     'help.ad_confirm' => 'spustit ozbrojenou akci (jinak zrušit)',

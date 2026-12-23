@@ -226,6 +226,8 @@ final class HelpOverlayTest extends TestCase
             '[w]' => ['tests/Admin/Variables/VariablesPageTest.php'],
             '[s]' => ['tests/Admin/Variables/VariablesPageTest.php'],
             '[f]' => ['tests/Admin/Connections/ConnectionsPageTest.php'],
+            '[b]' => ['tests/Admin/Connections/ConnectionsPageTest.php'],
+            '[i]' => ['tests/Admin/Connections/ConnectionsPageTest.php'],
             'K / X' => ['tests/Admin/Connections/ConnectionsPageTest.php'],
             '[Enter] / [Esc]' => ['tests/Admin/Connections/ConnectionDetailTabsRoutingTest.php'],
             'y' => ['tests/Admin/Connections/ConnectionsPageTest.php'],

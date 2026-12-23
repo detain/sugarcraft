@@ -81,6 +81,8 @@ return [
     'help.ad_rw_filter' => 'alternar filtro de leitura/escrita',
     'help.ad_search' => 'focar o campo de busca',
     'help.ad_sleeping_filter' => 'alternar ocultar dormentes',
+    'help.ad_background_filter' => 'alternar ocultar em segundo plano',
+    'help.ad_info_filter' => 'alternar omitir info completa',
     'help.ad_kill' => 'armar kill de conexão/consulta',
     'help.ad_detail_tabs' => 'focar as abas de detalhe; Tab / 1 - 3 alternam, Esc sai',
     'help.ad_confirm' => 'disparar a ação armada (senão cancelar)',

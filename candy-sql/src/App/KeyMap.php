@@ -70,6 +70,8 @@ final class KeyMap
         ['cell' => '[w]', 'text' => 'help.ad_rw_filter'],
         ['cell' => '[s]', 'text' => 'help.ad_search'],
         ['cell' => '[f]', 'text' => 'help.ad_sleeping_filter'],
+        ['cell' => '[b]', 'text' => 'help.ad_background_filter'],
+        ['cell' => '[i]', 'text' => 'help.ad_info_filter'],
         ['cell' => 'K / X', 'text' => 'help.ad_kill'],
         ['cell' => '[Enter] / [Esc]', 'text' => 'help.ad_detail_tabs'],
         ['cell' => 'y', 'text' => 'help.ad_confirm'],

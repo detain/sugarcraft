@@ -81,6 +81,8 @@ return [
     'help.ad_rw_filter' => 'attiva/filtra lettura/scrittura',
     'help.ad_search' => 'porta il focus sulla ricerca',
     'help.ad_sleeping_filter' => 'mostra/nascondi dormienti',
+    'help.ad_background_filter' => 'mostra/nascondi in background',
+    'help.ad_info_filter' => 'salta info complete',
     'help.ad_kill' => 'arma il kill della connessione/query',
     'help.ad_detail_tabs' => 'attiva le schede di dettaglio; Tab / 1 - 3 cambiano, Esc esce',
     'help.ad_confirm' => 'esegui l’azione armata (altrimenti annulla)',
