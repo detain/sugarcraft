@@ -1241,9 +1241,14 @@ no session row appears in `session list`, no transcript is written, and the
 turn-end memory passes (consolidation, the dream pass) are skipped, so no notes
 are added to memory either. That holds for its sub-agents and for what it starts in
 the background: none of them becomes a stored session. The files a run works with
-stay until they are cleaned up like any other run's: a workflow's records under
+are there while it works. The log a sub-agent is watched by, under
+`~/.candy-code/subagents/`, is removed when the agent ends, also when you stopped it,
+so its view cannot be opened after that. What a crash or a `kill -9` leaves there is
+removed at a later start: after an hour, that of a background run, which may outlive
+the launch, after seven days. A workflow's records under
 `~/.candy-code/workflows/.running/`, without which it could not be resumed, and the
-transcripts its agents are watched by under `~/.candy-code/subagents/`. What was stored *earlier* stays fully readable:
+transcripts of its agents stay until they are cleaned up like any other run's.
+What was stored *earlier* stays fully readable:
 saved memory still reaches the system prompt the way any fresh session reads
 it, and the status bar carries an `incognito` segment the whole launch, because
 a kept-looking session that keeps nothing is the one misunderstanding worth
@@ -1847,8 +1852,10 @@ it with `permissionRules` such as `{"pattern": "Bash(rm *)", "action":
 "deny"}`. `/permissions report` shows the live policy and the session's grants. At the modal,
 `y` allows once, `a` allows calls like this one for the session (`e` edits
 that scope first), `n` refuses, `r`
-refuses with a note the model reads, and `x` refuses and stops the turn (on
-a question relayed from a background run, `x` stops that run instead).
+refuses with a note the model reads, and `x` refuses and stops the turn. On
+a question relayed from a background run, `x` stops that run instead, and `a`
+counts for the session that started it; where only the run can remember it (a
+run in a worktree, a session that is not open), the choice says "for this run".
 Whatever you allow, `/undo` and `/rewind` can take the files back. On Linux,
 `"bashSandbox": "on"` (or `"no-network"`) additionally runs every `Bash`
 command inside bubblewrap, writable only in the project.

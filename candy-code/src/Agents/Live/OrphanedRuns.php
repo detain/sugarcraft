@@ -211,6 +211,7 @@ final class OrphanedRuns
     private static function end(AgentLiveRegistry $live, ?AgentManager $manager, AgentLiveState $state, string $outcome, string $why): void
     {
         $live->apply(self::closingFrame($state, $outcome, $why));
+        $manager?->unkeptRuns()->ended($state->parentSessionId, $state->transcriptLog);
         $row = $manager?->subAgent($state->id);
         if ($row !== null && $manager !== null && $manager->isProjected($state->id) && !$row->isComplete() && !$row->isStopped()) {
             $row->status = SubAgent::STATUS_STOPPED;

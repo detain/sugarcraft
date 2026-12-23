@@ -163,8 +163,8 @@ final class AgentManager
      */
     private ?\Closure $childSessionStore = null;
 
-    /** @var array<string, true> by session id: the incognito sessions of a server ({@see keepNothingOf()}) */
-    private array $unkept = [];
+    /** The runs of incognito sessions ({@see unkeptRuns()}). */
+    private ?Live\UnkeptRuns $unkeptRuns = null;
 
     /** The directory a run's transcript log must live under to be read back. */
     private ?string $transcriptRoot = null;
@@ -556,6 +556,7 @@ final class AgentManager
                 $activity = $activity->withChildSessionId($childSessionId);
             }
         }
+        $this->unkeptRuns()->hear($activity);
 
         if ($activity->op === SubAgentActivity::OP_STARTED || $activity->op === SubAgentActivity::OP_QUEUED) {
             $agent = $this->get($activity->name);
@@ -672,13 +673,12 @@ final class AgentManager
     }
 
     /**
-     * Session $sessionId is an incognito one: its runs are not stored, and
-     * that this is so is no failure to tell of. An incognito launch binds no
-     * store at all; a server has sessions of both kinds.
+     * The runs of the incognito sessions of this process: they are not stored,
+     * that this is so is no failure to tell of, and their logs go with them.
      */
-    public function keepNothingOf(string $sessionId): void
+    public function unkeptRuns(): Live\UnkeptRuns
     {
-        $this->unkept[$sessionId] = true;
+        return $this->unkeptRuns ??= new Live\UnkeptRuns();
     }
 
     /** The child session run $subAgentId was stored as, or null. */
@@ -713,7 +713,7 @@ final class AgentManager
     {
         $log = $finished->transcriptLog;
         $parent = $finished->parentSessionId;
-        if ($this->childSessionStore === null || $log === null || $parent === null || isset($this->unkept[$parent])
+        if ($this->childSessionStore === null || $log === null || $parent === null || $this->unkeptRuns()->covers($parent)
             || !\SugarCraft\Code\Agents\Live\SubAgentTranscriptLog::isLogPath($log, $this->transcriptRoot)) {
             return null;
         }

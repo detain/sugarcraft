@@ -117,6 +117,7 @@ final class BackgroundRunProjection
         ?string $fallback,
         ?string $logRoot = null,
         ?string $cardRoot = null,
+        ?UnkeptRuns $unkept = null,
     ): bool {
         if ($supervisor === null || ($this->runs === [] && $supervisor->activeSessions() === [])) {
             return false;
@@ -161,7 +162,12 @@ final class BackgroundRunProjection
             $settled = $session === null || !$session->isActive() || $session->isSettled();
             $registry->noteStalled($id, $session?->status === BackgroundSessionStatus::Stalled);
             $startedBy = $session?->parentSessionId();
+            $tail = $this->runs[$id]['tail']?->path();
             $items = $this->read($id, $logRoot, $cardRoot, $startedBy === null ? $scopes : [$startedBy]);
+            $log = $this->runs[$id]['tail']?->path();
+            if ($log !== null && $log !== $tail) {
+                $unkept?->laneWrites((string) $id, $log);
+            }
             $run = $this->runs[$id];
             $parent = $this->runs[$id]['home'] = RunHome::of($run['scope'], $run['home'], $scopes, $fallback);
             $first = $run['seq'] === 0;
@@ -479,7 +485,7 @@ final class BackgroundRunProjection
             return;
         }
         $this->reads++;
-        MailboxTurnInbox::undelivered($inbox, $run['runId'], SubAgentTranscriptLog::at($run['tail']->path()), read: false);
+        MailboxTurnInbox::undelivered($inbox, $run['runId'], SubAgentTranscriptLog::written($run['tail']->path()), read: false);
     }
 
     /** The frame that ends run $id, its session having settled (or gone), with the id that continues it. */

@@ -772,6 +772,9 @@ Opciones:
                          sesiones y notas guardadas ANTES siguen siendo legibles.
                          Rechazado junto a --continue o --resume, que reabren
                          sesiones guardadas.
+                         El registro de trabajo de un subagente se elimina cuando el
+                         agente termina. Lo que deja un cierre inesperado se elimina en un
+                         inicio posterior: tras una hora; el de una ejecución en segundo plano, tras siete días.
       --restricted       Inicio que no puede ejecutar código: Bash, PtyRun, Task,
                          Workflow, Script, ShellStop, las herramientas MCP y tus
                          propias herramientas de script se eliminan de

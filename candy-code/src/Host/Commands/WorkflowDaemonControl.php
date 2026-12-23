@@ -206,8 +206,9 @@ final class WorkflowDaemonControl
     private static function spawn(BackgroundSupervisor $supervisor, string $inputText, array $arguments, ?object $held = null): CommandEffect
     {
         $name = (string) $arguments['name'];
-        // $held is only kept, so that what waits for this ends with it ({@see BackgroundSupervisor::expectTag()}).
         $thunk = static function () use ($supervisor, $arguments, $name, $inputText, $held): PromiseInterface {
+            // It was only kept, so that what waits for this ends with it ({@see BackgroundSupervisor::expectTag()}).
+            unset($held);
             $command = trim($inputText);
             try {
                 $spawned = $supervisor->spawnSessionAsync(...$arguments);

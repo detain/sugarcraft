@@ -42,6 +42,9 @@ use SugarCraft\Code\Support\LineAppends;
  * with the last item of its kind: what a run says is written while it is
  * being said ({@see TranscriptRecorder}).
  *
+ * REMOVED IS REMOVED. A log that is removed while its run still writes, as an
+ * incognito session's is after an Esc ({@see UnkeptRuns}), is not begun again.
+ *
  * BEST EFFORT, NEVER FATAL. A log that cannot be written costs the stored
  * session, not the delegated run: every append answers false instead of
  * throwing.
@@ -83,14 +86,22 @@ final class SubAgentTranscriptLog
      */
     private static ?string $pinnedRoot = null;
 
+    /** @param bool $begun whether the file was there once: one that is gone since was removed, and is not begun again */
     private function __construct(
         private readonly string $path,
+        private bool $begun = false,
     ) {}
 
     /** The log at $path — an existing run's, e.g. one a resume continues. */
     public static function at(string $path): self
     {
         return new self($path);
+    }
+
+    /** The log at $path of a run that wrote it: a note is added to it as long as it is there. */
+    public static function written(string $path): self
+    {
+        return new self($path, true);
     }
 
     /**
@@ -250,7 +261,16 @@ final class SubAgentTranscriptLog
             return false;
         }
 
-        return LineAppends::append($this->path, $line);
+        if ($this->begun) {
+            clearstatcache(true, $this->path);
+            if (!is_file($this->path)) {
+                return false;
+            }
+        }
+        $appended = LineAppends::append($this->path, $line);
+        $this->begun = $this->begun || $appended;
+
+        return $appended;
     }
 
     /**

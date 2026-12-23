@@ -130,7 +130,7 @@ final class SentMessages
     /** @param array{message: AgentMessage, inbox: AgentInbox, mailbox: string, tail: ?AgentTranscriptTail, ...} $sent */
     private static function note(array $sent, bool $kept): void
     {
-        $log = $sent['tail'] === null ? null : SubAgentTranscriptLog::at($sent['tail']->path());
+        $log = $sent['tail'] === null ? null : SubAgentTranscriptLog::written($sent['tail']->path());
         if (!$kept) {
             MailboxTurnInbox::undelivered($sent['inbox'], $sent['mailbox'], $log, read: false);
 

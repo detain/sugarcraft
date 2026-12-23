@@ -771,6 +771,9 @@ Opções:
                          sessões e notas guardadas ANTERIORMENTE permanecem legíveis.
                          Recusado com --continue ou --resume, que reabrem
                          sessões guardadas.
+                         O registo de trabalho de um subagente é removido quando o agente
+                         termina. O que uma falha deixa é removido num arranque posterior:
+                         após uma hora; o de uma execução em segundo plano, após sete dias.
       --restricted       Arranque que não pode executar código: Bash, PtyRun, Task,
                          Workflow, Script, ShellStop, as ferramentas MCP e as suas
                          próprias ferramentas de script são removidos de

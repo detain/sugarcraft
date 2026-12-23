@@ -106,7 +106,10 @@ final class LaneTail
         if ($lines === []) {
             $lines[] = 'Its transcript records no message or tool call yet.';
         }
-        $lines[] = 'Its transcript: ' . $path;
+        if (!\SugarCraft\Code\Cli\LaunchContext::incognito()) {
+            // Of an incognito launch it is gone by the time this is read ({@see \SugarCraft\Code\Agents\Live\UnkeptRuns}).
+            $lines[] = 'Its transcript: ' . $path;
+        }
         $lines[] = self::resumability($session, basename($path, '.jsonl'));
 
         return implode("\n", $lines);

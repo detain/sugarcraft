@@ -1255,10 +1255,10 @@ final class Bootstrap
         // arming, lazy minting, the /branch and /rename refusals) ARE what
         // "keeps nothing" means to the running loop, and arming none of them
         // is the whole design — no new persistence branch inside Chat. The
-        // workspace store above is still built and used for this line's own
-        // resume lookups and prompt recall: incognito turns WRITES off, not
-        // READS of things already stored (BRIEF risk note).
+        // workspace store above is still built and used for resume lookups
+        // and prompt recall: incognito turns WRITES off, not READS.
         $keptStore = self::incognito() ? null : $sessionStore;
+        self::incognito() && $sessionId !== null && $sessionStore->session($sessionId) === null && $agentManager->unkeptRuns()->add($sessionId);
 
         // OBS-1: the OTLP event sink, dark unless the launch environment
         // names an OTLP endpoint. chat() and the headless `-p` path thread

@@ -131,6 +131,33 @@ final class SessionHubTest extends TestCase
         }
     }
 
+    /** What its runs were watched by goes with it, whether or not they said that they were over. */
+    public function testTheLogsOfAnEphemeralSessionsRunsGoWithIt(): void
+    {
+        $manager = new AgentManager(new ScriptedProvider([]), new SkillRegistry());
+        $hub = SessionHub::new(WorkspaceContext::new(sessionStore: $this->store, agentManager: $manager), maxOpen: 1);
+        $begin = static function (SessionHost $host): string {
+            $log = SubAgentTranscriptLog::forRun($host->sessionId(), 'run_a');
+            $log->user('look');
+
+            return $log->path();
+        };
+        $closed = $hub->create(ephemeral: true);
+        $log = $begin($closed);
+        self::assertTrue($hub->close($closed->sessionId()));
+        self::assertDirectoryDoesNotExist(\dirname($log));
+
+        $evicted = $begin($hub->create(ephemeral: true));
+        $kept = $hub->create();
+        self::assertDirectoryDoesNotExist(\dirname($evicted), 'one that had to make room is closed as well');
+
+        $stored = $begin($kept);
+        $hub->closeAll();
+        self::assertFileExists($stored);
+        \unlink($stored);
+        \rmdir(\dirname($stored));
+    }
+
     /**
      * C-SES-7.e: the drop-on-close behaviour above proves the HOST is gone;
      * this proves the GATES — every persistence channel an ephemeral host

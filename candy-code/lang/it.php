@@ -771,6 +771,9 @@ Opzioni:
                          sessioni e note salvate PRIMA restano leggibili.
                          Rifiutato accanto a --continue o --resume, che riaprono
                          sessioni conservate.
+                         Il log di lavoro di un sub-agente viene rimosso quando l'agente
+                         termina. Ciò che resta dopo un crash viene rimosso a un avvio
+                         successivo: dopo un'ora, quello di un'esecuzione in background dopo sette giorni.
       --restricted       Avvio che non può eseguire codice: Bash, PtyRun, Task,
                          Workflow, Script, ShellStop, i tool MCP e i tuoi
                          tool di script vengono rimossi da

@@ -774,6 +774,10 @@ Options :
                          le processus ; les sessions et notes stockées
                          ANTÉRIEUREMENT restent lisibles. Refusé avec --continue
                          ou --resume, qui rouvrent des sessions conservées.
+                         Le journal de travail d'un sous-agent est supprimé à la fin
+                         de l'agent. Ce que laisse un plantage est supprimé à un
+                         lancement ultérieur : après une heure, celui d'une
+                         exécution en arrière-plan après sept jours.
       --restricted       Lancement qui ne peut pas exécuter de code : Bash,
                          PtyRun, Task, Workflow, Script, ShellStop, les outils MCP
                          et vos propres outils de script sont retirés

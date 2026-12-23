@@ -108,7 +108,7 @@ In `default` mode a `Write` waits for your reply. The keys are bound in
 | `p` | persist | Saves the allowance as a rule in your user `permissionRules`, so the next launch answers it too. Offered only where a rule can reproduce the grant: a pipeline's per-part grant and an exact-call grant have no `p` (`src/Commands/KeyBindingRegistry.php:1419-1421`). |
 | `n` | `Reject` | Refuses this call, so it does not run (`src/Chat.php:3555`). |
 | `r` | `Reject` with a note | Refuses this call with words the model reads (`src/Chat.php:3528`, `src/Commands/KeyBindingRegistry.php:1431`). |
-| `x` | `Reject` with a fixed note | Refuses this call and stops the turn at the next step boundary. The note reads "The user refused this call and stopped the turn." (`src/Chat/Handlers/HandlesSessionSurface.php:783`, `src/Commands/KeyBindingRegistry.php:1432`). On a question relayed from a background run it stops that run instead, never the foreground turn. |
+| `x` | `Reject` with a fixed note | Refuses this call and stops the turn at the next step boundary. The note reads "The user refused this call and stopped the turn." (`src/Chat/Handlers/HandlesSessionSurface.php:832`, `src/Commands/KeyBindingRegistry.php:1432`). On a question relayed from a background run it stops that run instead, never the foreground turn. |
 
 The reply enum is `src/Permissions/PermissionReply.php`. Esc stops the running
 turn (`chat.stop`, `src/Commands/KeyBindingRegistry.php:1219`).

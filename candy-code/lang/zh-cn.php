@@ -764,6 +764,9 @@ CandyCode — 终端 AI 编程助手。
                          此前已存储的会话和笔记仍可读。
                          不可与 --continue 或 --resume 同时使用（它们会重新打开
                          已保存的会话）。
+                         子代理的工作日志在该代理结束时删除。
+                         崩溃遗留的日志在之后的启动时删除：
+                         一小时后；后台运行的日志在七天后。
       --restricted       受限启动：无法执行代码。Bash、PtyRun、Task、
                          Workflow、Script、ShellStop、MCP 工具和
                          您自己的脚本工具从整个会话的

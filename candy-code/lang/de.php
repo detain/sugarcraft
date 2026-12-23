@@ -770,6 +770,9 @@ Optionen:
                          ZUVOR gespeicherte Sitzungen und Notizen bleiben lesbar.
                          Verweigert neben --continue oder --resume, die gespeicherte
                          Sitzungen wieder öffnen.
+                         Das Arbeitsprotokoll eines Sub-Agenten wird entfernt, wenn der
+                         Agent endet. Was ein Absturz hinterlässt, entfernt ein späterer
+                         Start: nach einer Stunde, das eines Hintergrundlaufs nach sieben Tagen.
       --restricted       Start, der keinen Code ausführen kann: Bash, PtyRun, Task,
                          Workflow, Script, ShellStop, die MCP-Tools und Ihre
                          eigenen Skript-Tools werden aus

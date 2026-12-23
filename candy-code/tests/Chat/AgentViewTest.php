@@ -116,6 +116,27 @@ final class AgentViewTest extends TestCase
         $this->assertStringContainsString('audit everything', self::plain($closed), 'the main transcript is back');
     }
 
+    /** An incognito session keeps no log of a run that is over; the view that is open on it has read it to its end. */
+    public function testAnOpenViewHasTheEndOfAnIncognitoRunWhoseLogIsRemoved(): void
+    {
+        $manager = new AgentManager($this->createMock(ProviderInterface::class), new SkillRegistry());
+        $manager->unkeptRuns()->add('incog');
+        $app = $this->app($manager)->openAgentView('run-2');
+        foreach (range(1, 60) as $i) {
+            SubAgentTranscriptLog::at($this->logs[1])->toolResult('c' . $i, 'Read', true, str_repeat('line ' . $i . "\n", 300));
+        }
+        SubAgentTranscriptLog::at($this->logs[1])->assistant('And that was all.');
+        self::assertGreaterThan(65536, filesize($this->logs[1]), 'more than one read of it');
+        $finished = new SubAgentActivity(SubAgentActivity::OP_FINISHED, 'run-2', 'explore', 'a task', 9, '', parentCallId: 'call_1', outcome: SubAgentActivity::OUTCOME_COMPLETE, transcriptLog: $this->logs[1], parentSessionId: 'incog');
+        (new \ReflectionProperty(Chat::class, 'liveToolEvents'))->getValue($app->chat)[] = [1, $finished];
+        [$next] = $app->update(new \SugarCraft\Code\App\ToolEventPumpMsg());
+
+        self::assertFileDoesNotExist($this->logs[1]);
+        self::assertFileExists($this->logs[0], 'the other run still works');
+        self::assertStringContainsString('And that was all.', self::plain($next));
+        self::assertSame('run-2', $next->agentViewTarget);
+    }
+
     /** The chat's own line for an empty transcript asks for a question; the run already has its work. */
     #[\PHPUnit\Framework\Attributes\TestWith([true, 'Waiting for the agent\'s first step'])]
     #[\PHPUnit\Framework\Attributes\TestWith([false, 'No transcript was recorded for this run'])]
@@ -340,13 +361,14 @@ final class AgentViewTest extends TestCase
      * A shell over a chat whose turn runs two delegated runs of one Task
      * batch (`run-1`, `run-2` under `call_1`), each with its own log.
      */
-    private function app(): App
+    private function app(?AgentManager $manager = null): App
     {
         $chat = (new Chat(
             history: [Message::user('audit everything'), Message::toolRunning(new ToolCall('Task', [], 'call_1'))],
             backend: new EchoBackend(),
             inFlight: true,
             generation: 1,
+            agentManager: $manager,
         ))->withSize(self::VIEW_COLS, self::VIEW_ROWS);
 
         $tasks = ['run-1' => ['map the login flow', 'Login goes through AuthManager.'], 'run-2' => ['look at the session layer', 'The store keeps sessions in SQLite.']];

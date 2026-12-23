@@ -770,6 +770,9 @@ Opções:
                          sessões e notas armazenadas ANTERIORMENTE permanecem legíveis.
                          Recusado junto com --continue ou --resume, que reabrem
                          sessões guardadas.
+                         O log de trabalho de um subagente é removido quando o agente
+                         termina. O que uma falha deixa é removido em um início posterior:
+                         após uma hora; o de uma execução em segundo plano, após sete dias.
       --restricted       Execução que não pode rodar código: Bash, PtyRun, Task,
                          Workflow, Script, ShellStop, as ferramentas MCP e suas
                          próprias ferramentas de script são removidos de

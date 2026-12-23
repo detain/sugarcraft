@@ -160,7 +160,7 @@ final class SessionHub
             ephemeralName: $name,
         );
         $this->hosts[$sessionId] = $host;
-        $this->workspace->agentManager?->keepNothingOf($sessionId);
+        $this->workspace->agentManager?->unkeptRuns()->add($sessionId);
         $this->evictIdle($sessionId);
 
         return $host;
@@ -212,6 +212,7 @@ final class SessionHub
 
         unset($this->hosts[$sessionId]);
         $host->release();
+        $this->workspace->agentManager?->unkeptRuns()->closed($sessionId);
 
         return true;
     }
@@ -368,6 +369,7 @@ final class SessionHub
             }
             unset($this->hosts[$sessionId]);
             $host->release();
+            $this->workspace->agentManager?->unkeptRuns()->closed((string) $sessionId);
         }
     }
 }

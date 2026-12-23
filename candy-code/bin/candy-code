@@ -786,6 +786,8 @@ if ($finalChat !== null) {
     // sane first) and before the detached SessionEnd funnel below, so the
     // announce rides the channel the dying process still owns.
     $finalChat->abandonActiveBackendChildren();
+    // After it: nothing writes the logs of an incognito session's runs any more.
+    $finalModel instanceof \SugarCraft\Code\App\App ? $finalModel->closeUnkeptRuns() : $finalChat->agentManager()?->unkeptRuns()->closeAll();
 
     // x1102: handed to a detached daemon rather than run here. The chain is
     // bounded by the SUM of what its entries asked for — a minute of `caliber`

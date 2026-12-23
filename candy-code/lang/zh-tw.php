@@ -764,6 +764,9 @@ CandyCode — 終端機 AI 程式碼助理。
                          先前已儲存的會話與筆記仍可讀取。
                          搭配 --continue 或 --resume 時拒絕，
                          因為它們會重新開啟已儲存的會話。
+                         子代理的工作記錄檔在該代理結束時刪除。
+                         當機遺留的記錄檔在之後的啟動時刪除：
+                         一小時後；背景執行的記錄檔在七天後。
       --restricted       無法執行程式碼的啟動：Bash、PtyRun、Task、
                          Workflow、Script、ShellStop、MCP 工具與
                          您自己的指令碼工具從

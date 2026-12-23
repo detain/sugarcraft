@@ -10,6 +10,7 @@ use SugarCraft\Code\Agents\Live\AgentLiveState;
 use SugarCraft\Code\Agents\Live\AgentMessage;
 use SugarCraft\Code\Agents\Live\AgentRunCards;
 use SugarCraft\Code\Agents\Live\BackgroundRunProjection;
+use SugarCraft\Code\Agents\Live\UnkeptRuns;
 use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
 use SugarCraft\Code\Agents\Live\WorkflowRunProjection;
 use SugarCraft\Code\Events\SubAgentActivity;
@@ -461,8 +462,11 @@ final class HostRuns
     {
         $supervisor = $this->workspace->backgroundSupervisor;
         // A run names the session that started it, so no session is guessed for one that does not.
-        BackgroundRunProjection::of($this->registry)->sync($this->registry, $supervisor, [], null);
+        $unkept = $this->workspace->agentManager?->unkeptRuns();
+        BackgroundRunProjection::of($this->registry)->sync($this->registry, $supervisor, [], null, unkept: $unkept);
         WorkflowRunProjection::of($this->registry)->sync($this->registry, $supervisor);
+        $unkept?->lookAtLanes($supervisor);
+        $unkept?->drop(UnkeptRuns::VIEW_SECONDS);
     }
 
     /** Whether $sessionId started run $runId, by the run's own files or by the row of the process running it. */

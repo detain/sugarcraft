@@ -843,6 +843,9 @@ Options:
                          sessions and notes stored EARLIER stay readable.
                          Refused beside --continue or --resume, which reopen
                          kept sessions.
+                         A sub-agent's working log is removed when the agent
+                         ends. What a crash leaves is removed at a later start:
+                         after an hour, a background run's after seven days.
       --restricted       Launch that cannot run code: Bash, PtyRun, Task,
                          Workflow, Script, ShellStop, the MCP tools and your
                          own script tools are dropped from

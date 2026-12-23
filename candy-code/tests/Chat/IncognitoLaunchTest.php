@@ -153,6 +153,13 @@ final class IncognitoLaunchTest extends TestCase
                 'a --incognito tab minted a real session row on its first prompt',
             );
 
+            // The logs of its sub-agents go with them; a stored session that
+            // is opened beside it keeps its own.
+            self::assertTrue($tab->agentManager()?->unkeptRuns()->covers($tab->currentSessionId()));
+            $reopened = Bootstrap::tabChat($this->dir . '/root', 'aged-empty');
+            self::assertSame('aged-empty', $reopened->currentSessionId());
+            self::assertFalse($reopened->agentManager()?->unkeptRuns()->covers('aged-empty'));
+
             // A second incognito tab open is the sweep's own probe: with the
             // MAJOR-1 cure the open is read-only and the aged row stands;
             // with `!self::incognito()` dropped from the prune gate, this is
@@ -167,6 +174,7 @@ final class IncognitoLaunchTest extends TestCase
             Bootstrap::useIncognito(false);
             $kept = Bootstrap::tabChat($this->dir . '/root', null);
             self::assertFalse($kept->incognito(), 'the control tab is a plain keeping tab');
+            self::assertFalse($kept->agentManager()?->unkeptRuns()->covers($kept->currentSessionId()));
             self::assertNull($store->getSession('aged-empty'), 'the keeping tab ran the sweep the incognito one skipped — the arm above is the gate, not a dead path');
             self::assertNotNull((new \ReflectionProperty(Chat::class, 'sessionMint'))->getValue($kept), 'the keeping fresh tab still carries its minter');
             $kept->update(new InitialPromptMsg('first words on a keeping tab'));

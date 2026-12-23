@@ -1105,6 +1105,40 @@ final class App implements Model, RevisionCapable
         return array_values($tabs);
     }
 
+    /**
+     * The logs of an incognito session's runs that are over are removed, once
+     * the open view has read its run's to the end.
+     */
+    private function withoutUnkeptLogs(): self
+    {
+        $next = $this;
+        foreach ($this->tabsByRegistry() as $tab) {
+            $unkept = $tab->agentManager()?->unkeptRuns();
+            if ($unkept?->waiting() !== true) {
+                continue;
+            }
+            // A read takes a window of the log; a run cannot say more than this many hold.
+            for ($i = 0; $i < 256 && $next->workflowView === null; $i++) {
+                $read = $next->refreshAgentView();
+                if ($read === $next) {
+                    break;
+                }
+                $next = $read;
+            }
+            $unkept->drop();
+        }
+
+        return $next;
+    }
+
+    /** The session of every tab is over: nothing of an incognito one is left. */
+    public function closeUnkeptRuns(): void
+    {
+        foreach ($this->tabsByRegistry() as $tab) {
+            $tab->agentManager()?->unkeptRuns()->closeAll();
+        }
+    }
+
     /** @return array<string, Chat> the tabs behind the front one that hold a stored conversation, by tab key */
     private function parkedConversations(): array
     {
@@ -4462,6 +4496,7 @@ final class App implements Model, RevisionCapable
             $next->projectBackgroundRuns();
             $next = $next->tailAgentView();
         }
+        $next = $next->withoutUnkeptLogs();
         if ($msg instanceof BackgroundTickMsg) {
             $handOver = $next->handRunsToTheirTabs();
             $cmd = $handOver === [] ? $cmd : CoreCmd::batch($cmd, ...$handOver);
@@ -4536,11 +4571,12 @@ final class App implements Model, RevisionCapable
         }
         $registry = $chat->agentLive();
         \SugarCraft\Code\Agents\Live\BackgroundRunProjection::of($registry)
-            ->sync($registry, $chat->backgroundSupervisor(), $scopes, $fallback);
+            ->sync($registry, $chat->backgroundSupervisor(), $scopes, $fallback, unkept: $chat->agentManager()?->unkeptRuns());
         \SugarCraft\Code\Agents\Live\WorkflowRunProjection::of($registry)
             ->sync($registry, $chat->backgroundSupervisor(), $scopes, $fallback);
         foreach ($this->tabsByRegistry() as $tab) {
             \SugarCraft\Code\Agents\Live\AgentLinger::of($tab->agentLive())->stampSettled($tab->agentLive(), $tab->backgroundSupervisor());
+            $tab->agentManager()?->unkeptRuns()->lookAtLanes($tab->backgroundSupervisor());
         }
     }
 

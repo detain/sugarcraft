@@ -7,9 +7,12 @@ namespace SugarCraft\Code\Tests\Chat;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
+use SugarCraft\Code\Agents\AgentManager;
 use SugarCraft\Code\Agents\Live\AgentLinger;
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Code\Agents\Live\OrphanedRuns;
+use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
+use SugarCraft\Code\App\App;
 use SugarCraft\Code\App\AssistantMsg;
 use SugarCraft\Code\App\ToolEventPumpMsg;
 use SugarCraft\Code\Backend\EchoBackend;
@@ -17,6 +20,8 @@ use SugarCraft\Code\Chat;
 use SugarCraft\Code\Events\SubAgentActivity;
 use SugarCraft\Code\Events\ToolStarted;
 use SugarCraft\Code\Message;
+use SugarCraft\Code\Providers\ProviderInterface;
+use SugarCraft\Code\Skills\SkillRegistry;
 use SugarCraft\Code\Tui\AgentStrip;
 
 /**
@@ -64,6 +69,27 @@ final class TurnEndClosesOrphanedRunsTest extends TestCase
         self::assertNull($chat->subscriptions(), 'and nothing keeps a clock armed');
     }
 
+    /** Stopped with Esc, a run of an incognito session leaves its log no more than one that ended. */
+    public function testTheLogOfAnIncognitoRunGoesWhenItsTurnIsCancelled(): void
+    {
+        $manager = new AgentManager($this->createMock(ProviderInterface::class), new SkillRegistry());
+        $manager->unkeptRuns()->add('incog');
+        $log = SubAgentTranscriptLog::forRun('incog', 'run_a');
+        $log->user('map it');
+        [$chat, $inbox] = $this->running(manager: $manager);
+        $inbox[] = [self::GENERATION, new SubAgentActivity(SubAgentActivity::OP_STARTED, 'run_a', 'explore', 'map it', 1, '', parentCallId: 'tc_1', transcriptLog: $log->path(), parentSessionId: 'incog')];
+        $chat = $this->pump($chat, 1);
+        $app = App::new($this->createMock(ProviderInterface::class), 'm')->withChat($chat);
+        [$app] = $app->update(new KeyMsg(KeyType::Escape, ''));
+        self::assertFileExists($log->path());
+        [$app] = $app->update(new KeyMsg(KeyType::Escape, ''));
+
+        self::assertFalse($app->chat?->inFlight, 'precondition: the turn was cancelled');
+        self::assertDirectoryDoesNotExist(\dirname($log->path()));
+        self::assertFalse($log->assistant('what its process says while it is stopped'));
+        self::assertFileDoesNotExist($log->path());
+    }
+
     public function testATurnThatEndsWithEveryRunReportedClosesNothing(): void
     {
         [$chat, $inbox] = $this->running();
@@ -99,12 +125,12 @@ final class TurnEndClosesOrphanedRunsTest extends TestCase
      * @param list<string> $queued
      * @return array{0: Chat, 1: \ArrayObject<int, array{0: int, 1: object}>}
      */
-    private function running(array $queued = []): array
+    private function running(array $queued = [], ?AgentManager $manager = null): array
     {
         $inbox = new \ArrayObject();
         AgentLiveRegistry::of($inbox, fn (): float => $this->now);
 
-        return [new Chat(history: [Message::user('go')], backend: new EchoBackend(), inFlight: true, generation: self::GENERATION, liveToolEvents: $inbox, queuedPrompts: $queued), $inbox];
+        return [new Chat(history: [Message::user('go')], backend: new EchoBackend(), inFlight: true, generation: self::GENERATION, liveToolEvents: $inbox, queuedPrompts: $queued, agentManager: $manager), $inbox];
     }
 
     private function pump(Chat $chat, int $ticks): Chat

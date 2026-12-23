@@ -1107,6 +1107,7 @@ final class SessionHost
         $this->workflowTurn = false;
         $this->generation++;
         $this->inbox->exchangeArray([]);
+        $this->workspace->agentManager?->unkeptRuns()->turnCancelled(AgentLiveRegistry::of($this));
         $this->settleOpenAsks('the turn was cancelled');
         $this->history = array_map(static function (Message $message): Message {
             if ($message->pendingToolCallId === null) {
@@ -1989,6 +1990,7 @@ final class SessionHost
         if ($event instanceof SubAgentActivity) {
             // Which runs are going, to say whose question comes up below.
             AgentLiveRegistry::of($this)->apply($event);
+            $this->workspace->agentManager?->unkeptRuns()->hear($event);
         }
 
         if ($event instanceof PermissionAsked) {

@@ -576,6 +576,12 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
      */
     public function getSession(string $sessionId): ?BackgroundSession { return $this->session($sessionId); }
 
+    /** @return array<string, BackgroundSession> every session known here, the ended ones too */
+    public function sessions(): array
+    {
+        return $this->sessions;
+    }
+
     /**
      * Return all active (non-terminal) sessions.
      *
