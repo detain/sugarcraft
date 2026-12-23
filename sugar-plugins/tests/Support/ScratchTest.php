@@ -27,4 +27,17 @@ final class ScratchTest extends TestCase
             Scratch::remove($target);
         }
     }
+
+    public function testANamedPipeDoesNotKeepTheTreeAlive(): void
+    {
+        if (!\function_exists('posix_mkfifo')) {
+            self::markTestSkipped('needs ext-posix');
+        }
+        $tree = Scratch::dir('tree');
+        \posix_mkfifo($tree . '/pipe', 0600);
+        Scratch::remove($tree);
+        \clearstatcache();
+
+        self::assertDirectoryDoesNotExist($tree);
+    }
 }
