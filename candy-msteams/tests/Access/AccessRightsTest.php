@@ -110,13 +110,55 @@ final class AccessRightsTest extends TestCase
         // The roster names nobody, and nobody is paired yet.
         $this->take($this->dm(Members::BOB, 'hello'));
         self::assertSame([], $this->host->calls);
-        self::assertSame(0, $this->memberLookups(), 'somebody unpaired gets a code, and is not looked up');
         $code = (string) $this->pairing->pending('default')[0]['code'];
 
         $this->take($this->dm(Members::ALICE, "/pair approve {$code}"));
         self::assertTrue($this->pairing->isPaired('default', Members::BOB));
         $this->take($this->dm(Members::BOB, 'hello again'));
         self::assertSame(['create', 'send s1 queue hello again for acc-02'], $this->done());
+    }
+
+    public function testOnlySomebodyWhoIsLetInGetsACode(): void
+    {
+        $this->boot(['dmPolicy' => 'pairing']);
+        $this->take($this->dm(Members::CAROL, 'hello'), $this->dm(Members::DAVE, 'hello'));
+
+        self::assertSame([], $this->pairing->pending('default'));
+        self::assertSame([Lang::t('channels.msteams.access.refused'), Lang::t('channels.msteams.access.unavailable')], $this->said());
+    }
+
+    /** @return iterable<string, array{array<string, mixed>, bool, int}> settings, whether refusals are answered, how many lines */
+    public static function turnedAwayBeforeTheLookup(): iterable
+    {
+        yield 'an answer' => [[], true, 1];
+        yield 'silence' => [['onRefused' => 'silent'], false, 0];
+    }
+
+    /** @param array<string, mixed> $authorization */
+    #[DataProvider('turnedAwayBeforeTheLookup')]
+    public function testAClickWhereNobodyIsServedIsRefusedOnceAnHour(array $authorization, bool $answers, int $lines): void
+    {
+        $this->boot(['groups' => []], $authorization);
+        $click = fn (): array => $this->room(Members::ALICE, '', changes: ['type' => 'invoke', 'name' => 'adaptiveCard/action', 'value' => [Cards::DATA_KEY => 'ask-1', 'verdict' => 'once', 'nonce' => 'x']]);
+        $this->take($click(), $click(), $click());
+        self::assertSame(\array_fill(0, $lines, Lang::t('channels.msteams.invoke.not_permitted')), $this->said());
+        self::assertSame([], $this->host->calls);
+
+        $this->now += 3600.0;
+        $this->take($click());
+        self::assertCount(2 * $lines, $this->said());
+    }
+
+    /** What the bot does not serve, and why, is for the log and not for whoever is there. */
+    public function testARoomThatIsNotServedHearsNothingAboutSettings(): void
+    {
+        $this->boot(['groups' => []]);
+        $added = ['type' => 'conversationUpdate', 'membersAdded' => [['id' => '28:' . self::APP_ID]]];
+        $this->take($this->room(Members::CAROL, '', changes: $added), $this->room(Members::CAROL, 'hello'), $this->room(Members::CAROL, 'hello?'));
+
+        self::assertSame([Lang::t('channels.msteams.welcome.connected')], $this->said());
+        self::assertSame(2, \substr_count($this->logged, 'msteams_group_not_enabled'), 'once for the greeting, once for the mentions');
+        self::assertStringContainsString(self::ROOM, $this->logged);
     }
 
     public function testNobodyPairsThemselves(): void

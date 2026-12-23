@@ -81,6 +81,9 @@ In `~/.candy-code/config.json` of the user the bot runs as:
 
 A person gets every profile that one of their grants matches. Jane has two.
 
+You find the id of a room in the channel log: mention the bot there, and look for `msteams_group_not_enabled`.
+With access control on, the bot doesn't say it in the room.
+
 ### 3. Try it with `authorizer-check`
 
 The program is in `vendor/bin`. It asks your directory as the bot would, and shows the result. Nobody has to write
@@ -148,7 +151,7 @@ Do this with people you know before you open it to everybody:
 
 | Setting | With access control on |
 |---|---|
-| `access.dmPolicy` | `directory` lets everybody write whom your directory allows, without pairing. The other values stay a second door in front: somebody must pass both. |
+| `access.dmPolicy` | `directory` lets everybody write whom your directory allows, without pairing. The other values stay a second door: somebody must pass both. With `pairing`, only people whom your directory allows get a code. |
 | `groups.rows` | A room still needs its row, and `allowFrom` in it still counts. |
 | `access.dmScope` | `main` is refused at start: all direct messages would share one session. |
 | `access.allowBots` | Has no effect. Other bots aren't people in your directory and are ignored. |
@@ -175,6 +178,7 @@ log after a try: `msteams_access_refused` and `msteams_access_unavailable` give 
 | What | How to check | If it is different |
 |---|---|---|
 | The member answer has `objectId` or `aadObjectId`, `email`, `userPrincipalName` and `tenantId` | Write `/whoami` in a direct message, a group chat and a channel | `no email`, `no tenantId` and so on in `why` |
+| Messages from Teams have the `channelId` `msteams`, a `conversationType`, and a token whose `serviceurl` is the message's `serviceUrl` | Write to the bot in a direct message, a group chat and a channel | No answer at all, and `msteams_channel_refused`, `msteams_conversation_type_missing` or `service_url_refused` in the log |
 | Channels are asked about through their team | Write `/whoami` in a standard, a private and a shared channel | `Teams could not be asked` in `why` |
 | Guests are marked, in `userRole`, `role` or `userType` | Have a guest of your tenant write to the bot, with `allowGuests: false` | The guest isn't refused as a guest. Then don't rely on `allowGuests`, and allow only your own `emailDomains`. |
 | A click on an approval card arrives | Click a button in the desktop, web and phone clients | The card doesn't change. `/approve` still works. |
@@ -187,6 +191,9 @@ log after a try: `msteams_access_refused` and `msteams_access_unavailable` give 
 | The channel doesn't start, `the access control settings are wrong` | A key, type or profile name is wrong. The message names the place. |
 | `access control is on and cannot work` | The authorizer's program or file is missing, or others can write the file with the ties. |
 | `cannot hold a session to the permissions of each person` | candy-code is older than the plugin. Update it. |
+| The channel doesn't start, `is not read` | The settings are in the wrong place or under a misspelled name. They belong in `"channels.msteams"`, directly under `"authorization"`. |
+| Somebody gets "Teams does not confirm who you are here" | Teams answered the question about them with 403 or 404. `msteams_rest_error` in the log has its answer; `why` has the status. Often the bot isn't installed in that team or chat, or the person isn't a member any more. |
+| The bot doesn't answer in a room at all | `msteams_group_not_enabled` in the log: the room has no row in `groups.rows`. |
 | Everybody gets "could not be checked" | `msteams_access_unavailable` in the log. Teams or your directory doesn't answer; try `authorizer-check`. |
 | One person is refused and `authorizer-check` allows them | Compare the address with the one in Teams, and look for `why`. The person may be tied to another account: `--forget`. |
 | `dm_policy_directory_without_access_control` in the log | `dmPolicy` is `directory` and access control is off, so nobody can write a direct message. |

@@ -440,7 +440,7 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
         $degraded = $this->degraded();
 
         if ($isDm) {
-            if (!$this->handleDmPolicy($authorId, $serviceUrl, $conversationId, $content)) {
+            if (!$this->handleDmPolicy($authorId, $serviceUrl, $conversationId, $content, $activity)) {
                 return;
             }
         } elseif (!$this->allowedGroup($conversationId, $authorId, $isMention, $degraded, $serviceUrl)) {
@@ -675,6 +675,16 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
 
         if (!$this->invokeActorAllowed($isDm, $authorId, $conversationId)) {
             $this->log->warn('msteams_invoke_refused', ['ask' => $answer['askId'], 'user' => $authorId]);
+            if ($this->door !== null) {
+                $this->door->tell(
+                    $conversationId,
+                    $activity,
+                    Lang::t('channels.msteams.invoke.not_permitted'),
+                    fn (string $line) => $this->sendRaw($serviceUrl, $conversationId, $line, 'msteams_invoke_refuse_failed'),
+                );
+
+                return;
+            }
             if ($conversationId !== '' && $serviceUrl !== '') {
                 $this->rest->sendActivity($serviceUrl, $conversationId, [
                     'type' => 'message',
@@ -752,9 +762,12 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
      * to the discord bundle's pairing (alphabet, length 8, hour TTL, three
      * pending, one reminder per hour). Returns true when the message may
      * proceed. Pairing is a GATE, not a prompt: an unpaired peer gets its
-     * code notice (one per reminder window) and never reaches the model.
+     * code notice (one per reminder window) and never reaches the model. With
+     * access control on, a code is only for somebody who is let in otherwise.
+     *
+     * @param array<string,mixed> $activity
      */
-    private function handleDmPolicy(string $authorId, string $serviceUrl, string $conversationId, string $content): bool
+    private function handleDmPolicy(string $authorId, string $serviceUrl, string $conversationId, string $content, array $activity): bool
     {
         $dmPolicy = $this->strCfg('dmPolicy', 'pairing');
         if ($dmPolicy === 'open') {
@@ -786,6 +799,24 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
         if (\trim($content) === '') {
             return false; // an empty unpaired DM gets nothing to answer with
         }
+        if ($this->door === null) {
+            $this->offerPairing($authorId, $serviceUrl, $conversationId);
+        } else {
+            $this->door->enterInOrder(
+                $conversationId,
+                $activity,
+                Place::Dm,
+                fn () => $this->offerPairing($authorId, $serviceUrl, $conversationId),
+                fn (string $line) => $this->sendRaw($serviceUrl, $conversationId, $line, 'access_line_failed'),
+            );
+        }
+
+        return false;
+    }
+
+    /** Gives somebody unpaired their code, or says why there is none. */
+    private function offerPairing(string $authorId, string $serviceUrl, string $conversationId): void
+    {
         $outcome = $this->pairing->request($this->account, $authorId);
         $notice = match ($outcome['kind']) {
             'new', 'pending' => Lang::t('channels.msteams.pairing.heading') . "\n"
@@ -807,8 +838,6 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
             ])->then(null, fn (\Throwable $e) => $this->log->warn('pairing_notice_failed', ['error' => $e->getMessage()]));
             $this->log->info('pairing_requested', ['account' => $this->account, 'kind' => $outcome['kind']]);
         }
-
-        return false;
     }
 
     /**
@@ -1060,6 +1089,12 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
             unset($this->revealedGroups[\array_key_first($this->revealedGroups)]);
         }
         $this->revealedGroups[$conversationId] = true;
+        if ($this->door !== null) {
+            // Nobody asked the directory about whoever is there, so the way to let a room in is for the log only.
+            $this->log->warn('msteams_group_not_enabled', ['conversationId' => $conversationId]);
+
+            return;
+        }
         // Rides raw REST like the pairing notice, NOT safety->outbound: nothing secret in it.
         $text = Lang::t('channels.msteams.group.not_enabled', ['conversationId' => $conversationId]);
         $this->rest->sendActivity($serviceUrl, $conversationId, [
@@ -1300,10 +1335,12 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
             if ($this->strCfg('dmPolicy', 'pairing') === 'pairing' && !$this->pairing->isPaired($this->account, $authorId)) {
                 $lines[] = Lang::t('channels.msteams.welcome.pairing_required');
             }
+        } elseif ($this->groupServed($conversationId)) {
+            $lines[] = Lang::t('channels.msteams.welcome.group_mention');
+        } elseif ($this->door === null) {
+            $lines[] = Lang::t('channels.msteams.welcome.group_not_allowlisted', ['path' => 'channels.msteams.groups']);
         } else {
-            $lines[] = $this->groupServed($conversationId)
-                ? Lang::t('channels.msteams.welcome.group_mention')
-                : Lang::t('channels.msteams.welcome.group_not_allowlisted', ['path' => 'channels.msteams.groups']);
+            $this->log->warn('msteams_group_not_enabled', ['conversationId' => $conversationId]);
         }
 
         $this->rest->sendActivity($serviceUrl, $conversationId, [

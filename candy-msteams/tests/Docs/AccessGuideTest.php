@@ -45,6 +45,21 @@ final class AccessGuideTest extends TestCase
         }
     }
 
+    /** The section is one flat key; settings in a tree of `channels` and `msteams` are read by nobody. */
+    public function testEveryExampleOfSettingsIsWhereTheBotReadsIt(): void
+    {
+        $examples = 0;
+        foreach (['ACCESS.md', 'SECURITY.md', 'SPEC.md', '../README.md'] as $page) {
+            \preg_match_all('/```json\n(.*?)```/s', (string) \file_get_contents(self::DOCS . $page), $blocks);
+            foreach ($blocks[1] as $json) {
+                $settings = \json_decode($json, true, flags: \JSON_THROW_ON_ERROR);
+                self::assertArrayNotHasKey('channels', $settings, $page);
+                $examples += (int) isset($settings['channels.msteams']);
+            }
+        }
+        self::assertGreaterThanOrEqual(3, $examples);
+    }
+
     /** What an operator is told to look for in the log has to be what is written there. */
     #[DataProvider('events')]
     public function testTheGuideNamesLogEventsThatExist(string $event, string $file): void
@@ -58,6 +73,11 @@ final class AccessGuideTest extends TestCase
     {
         yield ['msteams_access_refused', 'Access/AccessDoor.php'];
         yield ['msteams_access_unavailable', 'Access/AccessDoor.php'];
+        yield ['msteams_channel_refused', 'MsTeams/MsTeamsAccount.php'];
+        yield ['msteams_conversation_type_missing', 'MsTeams/MsTeamsAccount.php'];
+        yield ['service_url_refused', 'MsTeamsChannel.php'];
+        yield ['msteams_group_not_enabled', 'MsTeams/MsTeamsAccount.php'];
+        yield ['msteams_rest_error', 'MsTeams/Rest.php'];
         yield ['approvers_not_used', 'MsTeamsChannel.php'];
         yield ['dm_policy_directory_without_access_control', 'MsTeamsChannel.php'];
     }

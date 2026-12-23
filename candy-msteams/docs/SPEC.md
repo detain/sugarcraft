@@ -161,17 +161,24 @@ With `authorization.enabled`, who may do what comes from the operator's own dire
 
 - **One way in.** Every inbound activity of a person passes `AccessDoor` before anything of it is stored,
   claimed, shown or sent: messages, commands, card answers in both shapes Teams may send them in. The
-  greeting on install is the one exception, and says nothing.
+  greeting on install is the one exception. It names no setting, and neither does anything else the chat
+  hears: that a room isn't served, and its id, is only in the log. A pairing code is for people who are let in.
+- **From Teams only.** Whoever has the bot's other channels, such as a web chat, can claim to be anybody there.
+  So `channelId` has to be `msteams`, the conversation has to have a type (only `personal` is a direct
+  message), and the token's `serviceurl` has to be the activity's `serviceUrl`, because that is where the bot
+  asks who the sender is. Anything else is dropped and logged.
 - **One way out.** The router reaches the host only through `PeopleServeClient`, which makes a call for a
   named speaker with a current allowed decision, or not at all. A host call added later that names nobody
   is refused.
 - **Order.** Messages of a conversation are handled in the order they arrived, however long a lookup
   takes. Card answers don't wait in that line. At most 20 messages wait for one conversation.
 - **Identity.** A person is the Entra object id of a signed activity plus what Teams answers about that
-  member. Missing fields, another object id or tenant, anonymous members and guests (unless allowed) are
+  member. The answer counts for the Teams user and the service it was asked about, and for nobody else who
+  names the same object id. Missing fields, another object id or tenant, anonymous members and guests (unless allowed) are
   refused. A display name decides nothing.
 - **No is the default.** Unknown, unclear, late and failed all refuse. The chat gets one sentence without a
-  reason, at most one per person, conversation and hour; the reason goes to the log.
+  reason, at most one per person, conversation and hour, or none with `onRefused: silent`; the reason goes to
+  the log. This includes clicks where the bot serves nobody.
 - **Rights end.** While a session works, everybody with rights in it is checked again every `cacheSeconds`.
   Somebody refused, changed or not confirmed loses what runs for them, and the chat is told.
 - **No start without it.** Wrong settings, an unusable authorizer, a ties file that others can write, a host that can't hold a session to a

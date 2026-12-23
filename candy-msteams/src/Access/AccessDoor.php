@@ -231,6 +231,21 @@ final class AccessDoor
             'user' => Sender::of($activity)->objectId ?? '',
             'why' => $why->getMessage(),
         ]);
+        $this->tell($conversationId, $activity, Lang::t(match (true) {
+            $isRefused => 'channels.msteams.access.refused',
+            $why instanceof MemberException && $why->isUnconfirmed => 'channels.msteams.access.unconfirmed',
+            default => 'channels.msteams.access.unavailable',
+        }), $say);
+    }
+
+    /**
+     * Says no to somebody as often as the settings allow, wherever they were turned away.
+     *
+     * @param array<mixed>             $activity
+     * @param \Closure(string): void $say
+     */
+    public function tell(string $conversationId, array $activity, string $line, \Closure $say): void
+    {
         $key = self::key($conversationId, $activity);
         $now = ($this->clock)();
         if (!$this->answersRefused || (isset($this->told[$key]) && $now - $this->told[$key] < self::QUIET_SECONDS)) {
@@ -241,7 +256,7 @@ final class AccessDoor
         if (\count($this->told) > self::MAX_TOLD) {
             unset($this->told[\array_key_first($this->told)]);
         }
-        $say($isRefused ? Lang::t('channels.msteams.access.refused') : Lang::t('channels.msteams.access.unavailable'));
+        $say($line);
     }
 
     /** @param array<mixed> $activity */

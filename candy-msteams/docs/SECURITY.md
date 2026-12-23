@@ -59,6 +59,7 @@ directory being down therefore means the bot being down.
 
 ## What isn't checked
 
-- The greeting when the bot is added to a conversation. It says nothing about your settings.
+- The greeting when the bot is added to a conversation. It names no setting. If the bot doesn't serve that
+  conversation, only the log says so.
 - Texts that the bot's owner sends into a room (`notifyConversation`). In a direct message, the person is checked first.
 - What somebody does with an answer they were allowed to get.

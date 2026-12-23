@@ -119,10 +119,22 @@ final class MemberLookupTest extends TestCase
 
         self::assertInstanceOf(MemberException::class, $outcome);
         self::assertTrue($outcome->unavailable);
+        self::assertSame(\in_array($status, [403, 404], true), $outcome->isUnconfirmed);
+        self::assertStringContainsString("HTTP {$status}", $outcome->getMessage());
         self::assertNull($this->lookup->lastKnown(Members::ALICE));
 
         $this->api->setMember(Members::teamsId(Members::ALICE), Members::answer());
         self::assertInstanceOf(PersonIdentity::class, $this->outcome($this->lookup->identify($this->sender())), 'a failure is not kept');
+    }
+
+    public function testABotThatMayNotSignInSaysNothingAboutThePerson(): void
+    {
+        $this->api->failNextWith = 403;
+        $outcome = $this->outcome($this->lookup->identify($this->sender()));
+
+        self::assertInstanceOf(MemberException::class, $outcome);
+        self::assertSame(0, $this->memberCalls(), 'it was the token that was refused');
+        self::assertFalse($outcome->isUnconfirmed);
     }
 
     public function testAnAnswerThatWillNotDoIsRefusedAndEndsWhatWasKnown(): void

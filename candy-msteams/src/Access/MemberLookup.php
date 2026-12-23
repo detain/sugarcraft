@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace CandyCode\Bundles\MsTeams\Access;
 
 use CandyCode\Bundles\MsTeams\MsTeams\Rest;
+use CandyCode\Bundles\MsTeams\MsTeams\RestException;
 use React\EventLoop\LoopInterface;
 use React\Promise\Deferred;
 use React\Promise\PromiseInterface;
@@ -96,7 +97,7 @@ final class MemberLookup
             function (\Throwable $e) use ($id, $asked, $deferred): void {
                 unset($this->running[$asked]);
                 if (!$e instanceof MemberException) {
-                    $e = MemberException::unavailable('Teams could not be asked', $e);
+                    $e = self::failure($e);
                 } elseif (!$e->unavailable) {
                     // What Teams says now replaces what it said before.
                     unset($this->people[$id]);
@@ -121,6 +122,17 @@ final class MemberLookup
     public function unnamed(Sender $sender): PersonIdentity
     {
         return new PersonIdentity(TeamsMember::PLATFORM, $this->tenantId, $sender->objectId, null);
+    }
+
+    /** A failed request in words for the log, where the request itself is logged as `msteams_rest_error`. */
+    private static function failure(\Throwable $e): MemberException
+    {
+        $status = $e instanceof RestException ? $e->status() : 0;
+
+        // Without a path it is the bot's own sign-in that failed, which says nothing about the person.
+        return $e instanceof RestException && $e->path() !== '' && \in_array($status, [403, 404], true)
+            ? MemberException::unconfirmed("Teams does not show this member (HTTP {$status})", $e)
+            : MemberException::unavailable('Teams could not be asked' . ($status > 0 ? " (HTTP {$status})" : ''), $e);
     }
 
     private function remember(PersonIdentity $person, string $asked, float $until): void

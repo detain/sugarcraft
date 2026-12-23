@@ -116,6 +116,7 @@ return [
     'channels.msteams.welcome.pairing_required' => 'ボットが応答する前にペアリングが必要です。任意のメッセージを送ると、承認者にコードが届きます。',
     'channels.msteams.access.refused' => '⛔ このボットを利用する権限がありません。',
     'channels.msteams.access.unavailable' => '⏳ 現在アクセス権を確認できません。数分後にもう一度お試しください。',
+    'channels.msteams.access.unconfirmed' => '⛔ Teams がここであなたが誰であるかを確認できません。',
     'channels.msteams.access.command' => '⛔ ここでは /{name} を使用できません。',
     'channels.msteams.access.ended' => '⛔ このボットへのアクセス権が変わったため、実行されませんでした。',
     'channels.msteams.access.stopped' => '⛔ 依頼した人のアクセス権が変わったか確認できなかったため、実行中の回答を停止しました。',

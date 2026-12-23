@@ -116,6 +116,7 @@ return [
     'channels.msteams.welcome.pairing_required' => '機器人回覆前需要先配對。傳送任何訊息後，核准者會收到你的代碼。',
     'channels.msteams.access.refused' => '⛔ 你沒有使用此機器人的權限。',
     'channels.msteams.access.unavailable' => '⏳ 目前無法檢查你的存取權限，請過幾分鐘再試。',
+    'channels.msteams.access.unconfirmed' => '⛔ Teams 在此處未確認你的身分。',
     'channels.msteams.access.command' => '⛔ 你不能在此使用 /{name}。',
     'channels.msteams.access.ended' => '⛔ 未執行，因為你對此機器人的存取權限已變更。',
     'channels.msteams.access.stopped' => '⛔ 正在產生的回答已停止，因為提出請求者的存取權限已變更或無法確認。',

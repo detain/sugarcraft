@@ -239,6 +239,27 @@ final class AccessEntryTest extends TestCase
         self::assertSame(['send s1 queue first for acc-02', 'send s1 queue second for acc-01', 'send s1 queue fourth for acc-02'], \array_slice($this->done(), 2));
     }
 
+    /** Teams can be asked and does not say who it is, which another try in a few minutes hardly changes. */
+    #[DataProvider('unconfirmed')]
+    public function testSomebodyTeamsDoesNotConfirmIsToldSo(int $status): void
+    {
+        $this->boot();
+        $this->api->setMember(Members::teamsId(Members::ALICE), ['error' => ['code' => 'Nope']], $status);
+        $this->take($this->room(Members::ALICE, 'hello'));
+
+        self::assertSame([], $this->done());
+        self::assertSame([Lang::t('channels.msteams.access.unconfirmed')], $this->said());
+        self::assertMatchesRegularExpression('/msteams_access_unavailable.*HTTP ' . $status . '/', $this->logged);
+        self::assertStringContainsString('msteams_rest_error', $this->logged);
+    }
+
+    /** @return iterable<string, array{int}> */
+    public static function unconfirmed(): iterable
+    {
+        yield 'not a member' => [404];
+        yield 'not to be told' => [403];
+    }
+
     public function testAtMostTwentyMessagesOfAConversationWait(): void
     {
         $this->boot();

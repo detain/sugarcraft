@@ -159,17 +159,15 @@ override policy under `channels.msteams.accounts.<name>` in settings.
 ## Enable the channel
 
 Policy goes in the **user** config, `~/.candy-code/config.json`, under
-`channels.msteams`. The project tier cannot set it: a checked-out repository
+the key `channels.msteams`, written in one piece with its dot. The project tier cannot set it: a checked-out repository
 cannot widen a channel's reach. The bundle is dark until `enabled` is `true`.
 
 ```json
 {
-  "channels": {
-    "msteams": {
-      "enabled": true,
-      "access": { "dmPolicy": "pairing" },
-      "approvals": { "approvers": ["<aadObjectId of an approver>"] }
-    }
+  "channels.msteams": {
+    "enabled": true,
+    "access": { "dmPolicy": "pairing" },
+    "approvals": { "approvers": ["<aadObjectId of an approver>"] }
   }
 }
 ```
@@ -244,7 +242,8 @@ is not consulted; only paired users pass.
   If you @-mention the bot in a conversation it does not serve, it answers
   **once** with that conversation's full id — copy that into a
   `groups.rows` key. The reveal is once per conversation per process; a
-  non-mention blocked message is never answered.
+  non-mention blocked message is never answered. With access control on, the id
+  goes to the log instead (`msteams_group_not_enabled`).
 - Per row: `policy: "disabled"` closes it; `requireMention` (default `true`)
   decides whether a plain message needs an @mention; `allowFrom` (new, see
   below) restricts who may prompt.
@@ -262,18 +261,16 @@ Example: one channel, mention-only, and only two people may prompt there.
 
 ```json
 {
-  "channels": {
-    "msteams": {
-      "enabled": true,
-      "groups": {
-        "groupPolicy": "allowlist",
-        "degraded": false,
-        "rows": {
-          "19:<channel-thread-id>@thread.v2": {
-            "policy": "allowlist",
-            "requireMention": true,
-            "allowFrom": ["<aadObjectId A>", "<aadObjectId B>"]
-          }
+  "channels.msteams": {
+    "enabled": true,
+    "groups": {
+      "groupPolicy": "allowlist",
+      "degraded": false,
+      "rows": {
+        "19:<channel-thread-id>@thread.v2": {
+          "policy": "allowlist",
+          "requireMention": true,
+          "allowFrom": ["<aadObjectId A>", "<aadObjectId B>"]
         }
       }
     }
