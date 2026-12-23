@@ -291,7 +291,7 @@ final class TableZebra implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withColumns(array $columns): self
     {
-        return new self(
+        $next = new self(
             columns: $columns,
             rows: $this->rows,
             oddRowColor: $this->oddRowColor,
@@ -301,6 +301,9 @@ final class TableZebra implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             showHeader: $this->showHeader,
             showSeparators: $this->showSeparators,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -310,7 +313,7 @@ final class TableZebra implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withRows(array $rows): self
     {
-        return new self(
+        $next = new self(
             columns: $this->columns,
             rows: $rows,
             oddRowColor: $this->oddRowColor,
@@ -320,6 +323,9 @@ final class TableZebra implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             showHeader: $this->showHeader,
             showSeparators: $this->showSeparators,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -329,7 +335,7 @@ final class TableZebra implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withAddedRow(array $row): self
     {
-        return new self(
+        $next = new self(
             columns: $this->columns,
             rows: [...$this->rows, $row],
             oddRowColor: $this->oddRowColor,
@@ -339,6 +345,9 @@ final class TableZebra implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             showHeader: $this->showHeader,
             showSeparators: $this->showSeparators,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -346,7 +355,7 @@ final class TableZebra implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withOddRowColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             columns: $this->columns,
             rows: $this->rows,
             oddRowColor: $color,
@@ -356,6 +365,9 @@ final class TableZebra implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             showHeader: $this->showHeader,
             showSeparators: $this->showSeparators,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -363,7 +375,7 @@ final class TableZebra implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withEvenRowColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             columns: $this->columns,
             rows: $this->rows,
             oddRowColor: $this->oddRowColor,
@@ -373,6 +385,9 @@ final class TableZebra implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             showHeader: $this->showHeader,
             showSeparators: $this->showSeparators,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -380,7 +395,7 @@ final class TableZebra implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withHeaderColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             columns: $this->columns,
             rows: $this->rows,
             oddRowColor: $this->oddRowColor,
@@ -390,6 +405,9 @@ final class TableZebra implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             showHeader: $this->showHeader,
             showSeparators: $this->showSeparators,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -397,7 +415,7 @@ final class TableZebra implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withHeaderBackgroundColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             columns: $this->columns,
             rows: $this->rows,
             oddRowColor: $this->oddRowColor,
@@ -407,6 +425,9 @@ final class TableZebra implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             showHeader: $this->showHeader,
             showSeparators: $this->showSeparators,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -414,7 +435,7 @@ final class TableZebra implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withShowHeader(bool $show): self
     {
-        return new self(
+        $next = new self(
             columns: $this->columns,
             rows: $this->rows,
             oddRowColor: $this->oddRowColor,
@@ -424,6 +445,9 @@ final class TableZebra implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             showHeader: $show,
             showSeparators: $this->showSeparators,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -431,7 +455,7 @@ final class TableZebra implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withShowSeparators(bool $show): self
     {
-        return new self(
+        $next = new self(
             columns: $this->columns,
             rows: $this->rows,
             oddRowColor: $this->oddRowColor,
@@ -441,5 +465,8 @@ final class TableZebra implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             showHeader: $this->showHeader,
             showSeparators: $show,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

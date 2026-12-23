@@ -402,7 +402,7 @@ final class TableChart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withRows(array $rows): self
     {
-        return new self(
+        $next = new self(
             columnHeaders: $this->columnHeaders,
             rows: $rows,
             columnWidths: $this->columnWidths,
@@ -414,6 +414,9 @@ final class TableChart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             zebraColor: $this->zebraColor,
             borderStyle: $this->borderStyle,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -421,7 +424,7 @@ final class TableChart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withShowHeader(bool $show): self
     {
-        return new self(
+        $next = new self(
             columnHeaders: $this->columnHeaders,
             rows: $this->rows,
             columnWidths: $this->columnWidths,
@@ -433,6 +436,9 @@ final class TableChart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             zebraColor: $this->zebraColor,
             borderStyle: $this->borderStyle,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -440,7 +446,7 @@ final class TableChart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withZebraStriping(bool $zebra): self
     {
-        return new self(
+        $next = new self(
             columnHeaders: $this->columnHeaders,
             rows: $this->rows,
             columnWidths: $this->columnWidths,
@@ -452,6 +458,9 @@ final class TableChart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             zebraColor: $this->zebraColor,
             borderStyle: $this->borderStyle,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -459,7 +468,7 @@ final class TableChart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBorderStyle(string $style): self
     {
-        return new self(
+        $next = new self(
             columnHeaders: $this->columnHeaders,
             rows: $this->rows,
             columnWidths: $this->columnWidths,
@@ -471,6 +480,9 @@ final class TableChart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             zebraColor: $this->zebraColor,
             borderStyle: $style,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -478,7 +490,7 @@ final class TableChart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withHeaderColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             columnHeaders: $this->columnHeaders,
             rows: $this->rows,
             columnWidths: $this->columnWidths,
@@ -490,5 +502,8 @@ final class TableChart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             zebraColor: $this->zebraColor,
             borderStyle: $this->borderStyle,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

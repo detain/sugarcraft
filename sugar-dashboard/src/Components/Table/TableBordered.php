@@ -345,7 +345,7 @@ final class TableBordered implements \SugarCraft\Charts\Plot\Foundation\SizedIte
      */
     public function withColumns(array $columns): self
     {
-        return new self(
+        $next = new self(
             columns: $columns,
             rows: $this->rows,
             borderColor: $this->borderColor,
@@ -353,6 +353,9 @@ final class TableBordered implements \SugarCraft\Charts\Plot\Foundation\SizedIte
             headerBackgroundColor: $this->headerBackgroundColor,
             showHeader: $this->showHeader,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -362,7 +365,7 @@ final class TableBordered implements \SugarCraft\Charts\Plot\Foundation\SizedIte
      */
     public function withRows(array $rows): self
     {
-        return new self(
+        $next = new self(
             columns: $this->columns,
             rows: $rows,
             borderColor: $this->borderColor,
@@ -370,6 +373,9 @@ final class TableBordered implements \SugarCraft\Charts\Plot\Foundation\SizedIte
             headerBackgroundColor: $this->headerBackgroundColor,
             showHeader: $this->showHeader,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -379,7 +385,7 @@ final class TableBordered implements \SugarCraft\Charts\Plot\Foundation\SizedIte
      */
     public function withAddedRow(array $row): self
     {
-        return new self(
+        $next = new self(
             columns: $this->columns,
             rows: [...$this->rows, $row],
             borderColor: $this->borderColor,
@@ -387,6 +393,9 @@ final class TableBordered implements \SugarCraft\Charts\Plot\Foundation\SizedIte
             headerBackgroundColor: $this->headerBackgroundColor,
             showHeader: $this->showHeader,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -394,7 +403,7 @@ final class TableBordered implements \SugarCraft\Charts\Plot\Foundation\SizedIte
      */
     public function withBorderColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             columns: $this->columns,
             rows: $this->rows,
             borderColor: $color,
@@ -402,6 +411,9 @@ final class TableBordered implements \SugarCraft\Charts\Plot\Foundation\SizedIte
             headerBackgroundColor: $this->headerBackgroundColor,
             showHeader: $this->showHeader,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -409,7 +421,7 @@ final class TableBordered implements \SugarCraft\Charts\Plot\Foundation\SizedIte
      */
     public function withHeaderColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             columns: $this->columns,
             rows: $this->rows,
             borderColor: $this->borderColor,
@@ -417,6 +429,9 @@ final class TableBordered implements \SugarCraft\Charts\Plot\Foundation\SizedIte
             headerBackgroundColor: $this->headerBackgroundColor,
             showHeader: $this->showHeader,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -424,7 +439,7 @@ final class TableBordered implements \SugarCraft\Charts\Plot\Foundation\SizedIte
      */
     public function withHeaderBackgroundColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             columns: $this->columns,
             rows: $this->rows,
             borderColor: $this->borderColor,
@@ -432,6 +447,9 @@ final class TableBordered implements \SugarCraft\Charts\Plot\Foundation\SizedIte
             headerBackgroundColor: $color,
             showHeader: $this->showHeader,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -439,7 +457,7 @@ final class TableBordered implements \SugarCraft\Charts\Plot\Foundation\SizedIte
      */
     public function withShowHeader(bool $show): self
     {
-        return new self(
+        $next = new self(
             columns: $this->columns,
             rows: $this->rows,
             borderColor: $this->borderColor,
@@ -447,5 +465,8 @@ final class TableBordered implements \SugarCraft\Charts\Plot\Foundation\SizedIte
             headerBackgroundColor: $this->headerBackgroundColor,
             showHeader: $show,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }
