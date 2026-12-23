@@ -208,8 +208,9 @@ The key table is fixed in the player model; keys are not rebindable.
   engine's wording relayed verbatim — `candy-gifview: could not play
   '<file>': total cell budget exceeded (maximum 2000000 cells)` on stderr,
   exit 1. The app's own resident-cell budget (`Cli::MAX_RESIDENT_CELLS`,
-  6 million frame cells for the current viewport) is checked while draining
-  and is defense-in-depth below that gate: any well-formed file the engine
+  6 million frame cells for the current viewport) is checked on the walk the
+  one-pass intake returns and is defense-in-depth below that gate: any
+  well-formed file the engine
   accepts has already passed the smaller 2,000,000-cell ceiling, so the
   6 million figure never binds first. The engine separately bounds the
   requested output grid at 100,000 cells (`Decoder::MAX_CELLS`) and gates the

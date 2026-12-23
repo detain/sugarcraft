@@ -38,7 +38,8 @@ use SugarCraft\Releases\PharVersion;
  * (Player::withMaxSeconds — a model-side deadline, never a wall-clock kill).
  *
  * The authored NETSCAPE loop count is honored: the audited intake answers
- * [frames, loops] (loopCount over the bytes it just read — null = play
+ * [frames, loops] from ONE walk of the bytes it just read (the
+ * decodeBytesWithMeta() meta path, candy-gifview-STEP-36) — null = play
  * forever, the absent-extension answer chosen over libnsgif's gif.c:1601
  * single-play default). --watch binds chicle's run_watch rebind
  * (chafa.c:908-955) to Player::withWatch behind a host-probe seam, so CI
@@ -76,11 +77,12 @@ final class Cli
 
     /**
      * Frame-count × viewport-cells budget for the resident frame list,
-     * checked while draining the decoder. On well-formed input this check
-     * never binds first: the engine's eager preflight — Decoder::MAX_TOTAL_CELLS,
-     * 2,000,000 cells across the whole decoded window, refused from the header
-     * before any frame drains — dominates it, since 2,000,000 < 6,000,000. It
-     * stands as defense-in-depth for the drain path itself. The arithmetic is
+     * checked on the walk the one-pass intake returns. On well-formed input
+     * this check never binds first: the engine's eager preflight —
+     * Decoder::MAX_TOTAL_CELLS, 2,000,000 cells across the whole decoded
+     * window, refused from the header before any frame drains — dominates
+     * it, since 2,000,000 < 6,000,000. It stands as defense-in-depth for
+     * the walk itself. The arithmetic is
      * illustrative, not reachable: 6 million cells cover the engine's full
      * 256-frame window only up to about 23,437 cells per frame (256 × 23,438
      * crosses the budget), and at a 60,000-cell viewport a 256-frame file
@@ -717,14 +719,15 @@ final class Cli
     /**
      * Default intake: read the file ONCE with a bounded read — never more
      * than {@see MAX_INPUT_BYTES} + 1 bytes are pulled, and the length
-     * actually seen decides the refusal — then materialise its frames for
-     * the given grid, bounded by {@see MAX_FRAMES} and
-     * {@see MAX_RESIDENT_CELLS} (fail-loud: the drain stops one item past
-     * each cap instead of buffering the whole stream).
+     * actually seen decides the refusal — then answer the frames AND the
+     * authored loop count from ONE walk of those bytes
+     * ({@see Decoder::decodeBytesWithMeta}, candy-gifview-STEP-36),
+     * refused fail-loud against {@see MAX_FRAMES} and
+     * {@see MAX_RESIDENT_CELLS} on the materialised list.
      *
      * @return array{list<\SugarCraft\Animation\Frame>, ?int} [frames, loops]
-     *         — the loop count is audited over the same bytes inside this
-     *         call, so the raw bytes never leave the scope (gifview-006/007).
+     *         — the loop count is the same walk's byproduct, so the raw
+     *         bytes never leave the scope (gifview-006/007).
      */
     private static function decodeFrames(string $path, int $cellsW, int $cellsH): array
     {
@@ -758,47 +761,51 @@ final class Cli
             ]));
         }
 
-        // The loop-count audit runs HERE, inside the intake, not in the
-        // caller: a 'not a GIF' throw from loopCount() is then absorbed by
-        // main()/watchProbe()'s rescue catches through the single exit-1
-        // channel instead of fataling past them (a future gate divergence
-        // between decodeBytes() and loopCount() cannot produce a mid-run
-        // 255), and the raw bytes die at this return — a forever-looping
-        // animation no longer carries up to MAX_INPUT_BYTES of dead RAM.
-        return [self::collectFrames(
-            Decoder::decodeBytes($bytes, $cellsW, $cellsH),
-            self::MAX_FRAMES,
-            $cellsW * $cellsH,
-        ), Decoder::loopCount($bytes)];
+        // The loop-count audit still runs HERE, inside the intake, not in
+        // the caller — but on the SAME walk as the frames: the meta decode
+        // captures the NETSCAPE count as a byproduct of the header pass
+        // that builds the list (candy-gifview-STEP-36, the undelivered
+        // rider leg of sugar-animation-STEP-08). A 'not a GIF' throw rides
+        // the identical gate, so it is still absorbed by main()/watchProbe()'s
+        // rescue catches through the single exit-1 channel instead of
+        // fataling past them, and the raw bytes die at this return — a
+        // forever-looping animation no longer carries up to MAX_INPUT_BYTES
+        // of dead RAM.
+        $animation = Decoder::decodeBytesWithMeta($bytes, $cellsW, $cellsH);
+
+        return [
+            self::refuseOverCaps($animation->frames(), self::MAX_FRAMES, $cellsW * $cellsH),
+            $animation->loopPlays(),
+        ];
     }
 
     /**
-     * Drain a decoder generator into a list, refusing anything longer than
-     * $max frames or whose $cells-tall footprint passes MAX_RESIDENT_CELLS.
-     * Throws RuntimeExceptions (not Errors) so both rescue catches report
-     * them through the normal exit-1 / keep-stale channels.
+     * Refuse a materialised walk longer than $max frames or whose
+     * $cells-tall footprint passes MAX_RESIDENT_CELLS, and hand back the
+     * list unchanged. Both ceilings are defense-in-depth behind the
+     * engine's eager preflight (see the constants' docblocks): the meta
+     * path materialises the whole walk in one pass, so they check the
+     * returned list rather than a live drain. Throws RuntimeExceptions
+     * (not Errors) so both rescue catches report them through the normal
+     * exit-1 / keep-stale channels.
      *
-     * @param \Traversable<\SugarCraft\Animation\Frame> $frames
+     * @param list<\SugarCraft\Animation\Frame> $frames
      *
      * @return list<\SugarCraft\Animation\Frame>
      */
-    private static function collectFrames(\Traversable $frames, int $max, int $cells): array
+    private static function refuseOverCaps(array $frames, int $max, int $cells): array
     {
-        $out = [];
-        foreach ($frames as $frame) {
-            $out[] = $frame;
-            $count = \count($out);
-            if ($count > $max) {
-                throw new \RuntimeException(Lang::t('cli.reason_frames_over', ['max' => (string) $max]));
-            }
-            if ($cells > 0 && $count * $cells > self::MAX_RESIDENT_CELLS) {
-                throw new \RuntimeException(Lang::t('cli.reason_cells_over', [
-                    'max' => (string) self::MAX_RESIDENT_CELLS,
-                ]));
-            }
+        $count = \count($frames);
+        if ($count > $max) {
+            throw new \RuntimeException(Lang::t('cli.reason_frames_over', ['max' => (string) $max]));
+        }
+        if ($cells > 0 && $count * $cells > self::MAX_RESIDENT_CELLS) {
+            throw new \RuntimeException(Lang::t('cli.reason_cells_over', [
+                'max' => (string) self::MAX_RESIDENT_CELLS,
+            ]));
         }
 
-        return $out;
+        return $frames;
     }
 
     /**

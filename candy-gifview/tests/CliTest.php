@@ -1011,49 +1011,42 @@ final class CliTest extends TestCase
     }
 
     /**
-     * collectFrames() drains lazily and refuses one frame past the cap, so
-     * an over-cap file never buffers its full stream. Driven directly with
-     * generators: the cap logic is value-generic, only the walk matters.
+     * refuseOverCaps() refuses one frame past the cap on the materialised
+     * walk. Driven directly with lists: the cap logic is value-generic,
+     * only the count matters. (The one-pass meta decode hands the intake a
+     * list, not a generator — candy-gifview-STEP-36.)
      */
-    public function testCollectFramesRefusesOneFramePastTheCap(): void
+    public function testRefuseOverCapsRefusesOneFramePastTheCap(): void
     {
-        $collect = new \ReflectionMethod(Cli::class, 'collectFrames');
-        $collect->setAccessible(true);
+        $check = new \ReflectionMethod(Cli::class, 'refuseOverCaps');
+        $check->setAccessible(true);
 
-        $five = static function (): \Generator {
-            for ($i = 0; $i < 5; $i++) {
-                yield new \stdClass();
-            }
-        };
+        $five = array_fill(0, 5, new \stdClass());
 
-        $this->assertCount(5, $collect->invoke(null, $five(), 5, 16), 'at the cap the walk succeeds');
+        $this->assertCount(5, $check->invoke(null, $five, 5, 16), 'at the cap the walk succeeds');
 
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('exceeds the 4-frame intake cap');
-        $collect->invoke(null, $five(), 4, 16);
+        $check->invoke(null, $five, 4, 16);
     }
 
     /**
-     * The resident-memory gate is frames × viewport cells, checked during
-     * the drain (fail-loud, not buffered-past): five 3M-cell frames pass the
-     * 6M budget's line and refuse before the fifth lands.
+     * The resident-memory gate is frames × viewport cells, refused
+     * fail-loud on the materialised walk: five frames at 1,000 cells pass
+     * the budget's line, five at 3M cells cross it and the walk is refused.
      */
-    public function testCollectFramesEnforcesTheResidentCellBudget(): void
+    public function testRefuseOverCapsEnforcesTheResidentCellBudget(): void
     {
-        $collect = new \ReflectionMethod(Cli::class, 'collectFrames');
-        $collect->setAccessible(true);
+        $check = new \ReflectionMethod(Cli::class, 'refuseOverCaps');
+        $check->setAccessible(true);
 
-        $five = static function (): \Generator {
-            for ($i = 0; $i < 5; $i++) {
-                yield new \stdClass();
-            }
-        };
+        $five = array_fill(0, 5, new \stdClass());
 
-        $this->assertCount(5, $collect->invoke(null, $five(), 10, 1_000), 'a small grid never trips the budget');
+        $this->assertCount(5, $check->invoke(null, $five, 10, 1_000), 'a small grid never trips the budget');
 
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('resident budget');
-        $collect->invoke(null, $five(), 10, 3_000_000);
+        $check->invoke(null, $five, 10, 3_000_000);
     }
 
     /**
@@ -1166,21 +1159,29 @@ final class CliTest extends TestCase
     }
 
     /**
-     * Structural law behind gifview-007: the raw intake bytes are a secret of
-     * decodeFrames() alone. main() must bind withLoops() from the audited
-     * tuple and must never hold a $bytes reference — otherwise a forever-
-     * looping animation parks up to MAX_INPUT_BYTES of dead RAM again, and a
-     * re-appearing second Decoder::loopCount() call site would re-open the
-     * un-rescued-audit hole (it would have to be the bytes).
+     * Structural laws behind gifview-007 and its STEP-36 one-walk rider:
+     * the raw intake bytes are a secret of decodeFrames() alone, and main()
+     * must bind withLoops() from the audited tuple and never hold a $bytes
+     * reference — otherwise a forever-looping animation parks up to
+     * MAX_INPUT_BYTES of dead RAM again. The loop count is no longer a
+     * second walk of those bytes at all: Decoder::loopCount() keeps ZERO
+     * call sites here, and the one-pass meta decode exactly one — a
+     * re-appearing loopCount() site would re-open the two-walk ritual
+     * candy-gifview-STEP-36 retired.
      */
     public function testTheAuditedTupleReleasesTheRawBytes(): void
     {
         $src = (string) file_get_contents(__DIR__ . '/../src/Cli.php');
 
         $this->assertSame(
-            1,
+            0,
             substr_count($src, 'Decoder::loopCount('),
-            'loopCount is audited at exactly one place — inside the intake',
+            'the loop count rides the single meta walk — a re-appearing loopCount() call site pays a second walk of the buffer',
+        );
+        $this->assertSame(
+            1,
+            substr_count($src, 'Decoder::decodeBytesWithMeta('),
+            'the intake answers frames and loop policy from exactly one meta walk',
         );
 
         $mainStart = strpos($src, 'public static function main(');
