@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Host;
 
 use SugarCraft\Async\CancellationSource;
+use SugarCraft\Code\Backend\PendingAsk;
 use SugarCraft\Code\Commands\Specs\BuiltInCommands;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Permissions\AccessScope;
 use SugarCraft\Code\Session\EnhancedSessionStore;
 use SugarCraft\Code\Session\SessionStore;
+use SugarCraft\Code\Tools\BuiltIn\PlanExitTool;
 use SugarCraft\Plugins\Authorization\AccessPolicy;
+use SugarCraft\Plugins\Authorization\ApproveLevel;
 use SugarCraft\Plugins\Authorization\Principal;
 
 /**
@@ -42,6 +45,14 @@ final class SessionAccess
      */
     private \WeakMap $turns;
 
+    /**
+     * In whose turn each open question came up. One that is not here came up
+     * in nobody's, and only somebody who may answer for all answers it.
+     *
+     * @var \WeakMap<PendingAsk, string>
+     */
+    private \WeakMap $questions;
+
     /** For whom the live goal is pursued. Not stored: after a restart nobody pursues it. */
     private ?string $goalOwner = null;
 
@@ -56,6 +67,7 @@ final class SessionAccess
     ) {
         $this->people = new SessionAuthorizations();
         $this->turns = new \WeakMap();
+        $this->questions = new \WeakMap();
     }
 
     public static function of(string $sessionId, SessionStore|EnhancedSessionStore|null $store, bool $ephemeral): self
@@ -179,6 +191,50 @@ final class SessionAccess
     public function runsFor(?CancellationSource $turn, SessionAuthorization $person): bool
     {
         return $turn !== null && ($this->turns[$turn] ?? null) === $person->id;
+    }
+
+    /** $ask came up in $turn. */
+    public function raise(PendingAsk $ask, ?CancellationSource $turn): void
+    {
+        $person = $this->ownerOf($turn);
+        if ($person !== null) {
+            $this->questions[$ask] = $person->id;
+            $ask->raisedFor($person->principal->id);
+        }
+    }
+
+    /** The authorization id of the person in whose turn $ask came up. */
+    public function askedFor(PendingAsk $ask): ?string
+    {
+        return $this->questions[$ask] ?? null;
+    }
+
+    /**
+     * Why $authorizationId may not give $reply to $ask, or null. Saying no
+     * takes the same right as saying yes, or anybody could end what somebody
+     * else is waiting for.
+     *
+     * $lasting says that the answer is meant for more than this one call,
+     * $saved that it is meant to outlive the conversation, which no answer
+     * from a chat does.
+     */
+    public function answerRefusal(PendingAsk $ask, ?string $authorizationId, bool $lasting, bool $saved): ?AccessRefusal
+    {
+        if (!$this->isGuarded()) {
+            return null;
+        }
+        $level = $this->person($authorizationId)?->policy->approve ?? ApproveLevel::None;
+        $reason = match (true) {
+            $level === ApproveLevel::None => 'host.access.answer_none',
+            $saved => 'host.access.answer_saved',
+            $level === ApproveLevel::Any => null,
+            $this->askedFor($ask) !== $authorizationId => 'host.access.answer_own',
+            // Leaving plan mode is for everybody in the conversation, as an answer for good is.
+            $lasting || $ask->tool === PlanExitTool::NAME => 'host.access.answer_always',
+            default => null,
+        };
+
+        return $reason === null ? null : AccessRefusal::denied(Lang::t($reason));
     }
 
     /**

@@ -11,8 +11,10 @@ use SugarCraft\Code\Agents\EngineExecutor;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Backend\PendingAsk;
 use SugarCraft\Code\Chat;
+use SugarCraft\Code\Host\ChatApproval;
 use SugarCraft\Code\Host\SessionEvent;
 use SugarCraft\Code\Host\SessionHost;
+use SugarCraft\Code\Host\SubmitOptions;
 use SugarCraft\Code\Host\TurnTicket;
 use SugarCraft\Code\Host\WorkspaceContext;
 use SugarCraft\Code\Hooks\BuiltIn\PermissionGateHook;
@@ -28,6 +30,8 @@ use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Renderer;
 use SugarCraft\Code\Session\EnhancedSessionStore;
+use SugarCraft\Code\Tests\Host\Support\GuardedSession;
+use SugarCraft\Code\Tests\Host\Support\MarkerTool;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
 use SugarCraft\Code\Tools\Tool;
@@ -39,6 +43,7 @@ use SugarCraft\Code\Workflows\WorkflowRegistry;
 use SugarCraft\Core\AsyncCmd;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
+use SugarCraft\Plugins\Authorization\ApproveLevel;
 
 /**
  * `/workflow run --wait` in a session a server holds: its stages run on the
@@ -174,6 +179,26 @@ final class WorkflowRunInTheSessionTest extends TestCase
 
             return !$host->isBusy();
         });
+
+        self::assertSame(['touched', 'touched'], $this->touched());
+    }
+
+    public function testInAGuardedSessionTheRunIsThePersonsWhoStartedIt(): void
+    {
+        $this->save(self::TWO);
+        $host = $this->host('a', self::asking());
+        $nothing = $host->authorize(GuardedSession::person('John'), GuardedSession::policy(['Workflow'], commands: ['workflow'], approve: ApproveLevel::Any));
+        self::assertSame(TurnTicket::HANDLED, $host->submit('/workflow run --wait ship', SubmitOptions::new()->withApproval(ChatApproval::Named)->withAuthorization($nothing))->admitted);
+        $this->until($host, static fn (): bool => !$host->isBusy());
+        self::assertSame([], $this->touched());
+
+        $jane = $host->authorize(GuardedSession::person('Jane'), GuardedSession::policy(['*'], commands: ['workflow'], approve: ApproveLevel::Any));
+        self::assertSame(TurnTicket::HANDLED, $host->submit('/workflow run --wait ship', SubmitOptions::new()->withApproval(ChatApproval::Named)->withAuthorization($jane))->admitted);
+        $this->until($host, static fn (): bool => $host->pendingAsks() !== []);
+        self::assertSame('user-jane', $host->pendingAsks()[0]->principalId());
+        self::assertSame($jane, $host->access()->askedFor($host->pendingAsks()[0]));
+        $host->answer($host->pendingAsks()[0]->askId, PermissionReply::Always, byUser: true);
+        $this->until($host, static fn (): bool => !$host->isBusy() || $host->pendingAsks() !== []);
 
         self::assertSame(['touched', 'touched'], $this->touched());
     }
@@ -519,7 +544,7 @@ final class WorkflowRunInTheSessionTest extends TestCase
             ->withHooks($hooks)
             ->withPermissionGate($gate)
             ->withRoot($this->dir . '/project')
-            ->withTools([self::tool($this->dir . '/touched')]);
+            ->withTools([self::tool($this->dir . '/touched'), MarkerTool::named('Workflow', $this->dir)]);
     }
 
     private function host(string $session, ScriptedProvider $provider): SessionHost

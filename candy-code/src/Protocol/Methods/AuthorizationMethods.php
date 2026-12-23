@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Protocol\Methods;
 
 use SugarCraft\Code\Host\AccessRefusal;
 use SugarCraft\Code\Host\ChatApproval;
+use SugarCraft\Code\Host\SessionAccess;
 use SugarCraft\Code\Host\SessionHost;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Protocol\CallContext;
@@ -62,6 +63,23 @@ final class AuthorizationMethods
             : $host->access()->refusal($id, $call->client->isInProcess() || ChatApproval::ofCall($call->client, $params) !== null));
 
         return $id;
+    }
+
+    /**
+     * Refuse a chat plugin the questions of a background run that the
+     * conversation $parentId started: a run belongs to no person, so in a
+     * guarded conversation there is nobody whose policy could allow it.
+     *
+     * @throws RpcError when it is refused
+     */
+    public static function checkRelayed(CallContext $call, ?string $parentId): void
+    {
+        if ($parentId === null || !self::isPlugin($call->client)) {
+            return;
+        }
+        $hub = $call->server->hub();
+        $access = $hub->get($parentId)?->access() ?? SessionAccess::of($parentId, $hub->workspace()->sessionStore, false);
+        self::refuse($access->refusal(null, true));
     }
 
     /**

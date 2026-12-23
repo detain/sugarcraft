@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Host\SessionHost;
 use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Backend\EngineBackend;
+use SugarCraft\Code\Backend\PendingAsk;
 use SugarCraft\Code\Background\Schedule;
 use SugarCraft\Code\Background\ScheduleRegistry;
 use SugarCraft\Code\Host\AccessRefusal;
@@ -74,6 +75,12 @@ trait SessionPeople
         return $this->access->refusal($authorizationId, $approval !== null)?->message;
     }
 
+    /** Why $authorizationId may not stop what the session does now, or null. */
+    public function stopRefusal(?string $authorizationId): ?AccessRefusal
+    {
+        return $this->access->stopRefusal($this->turn, $authorizationId);
+    }
+
     /**
      * Stop what the session does, if $authorizationId may, and with
      * $clearQueue take out what waits for them; in a session nobody guards,
@@ -83,7 +90,7 @@ trait SessionPeople
      */
     public function stopFor(?string $authorizationId, ?string $turnId, bool $soft, bool $clearQueue): array|AccessRefusal
     {
-        $refusal = $this->access->refusal($authorizationId, false) ?? $this->access->stopRefusal($this->turn, $authorizationId);
+        $refusal = $this->access->refusal($authorizationId, false) ?? $this->stopRefusal($authorizationId);
         if ($refusal !== null) {
             return $refusal;
         }
@@ -147,6 +154,12 @@ trait SessionPeople
         return $this->access->isGuarded()
             ? $this->access->person($authorizationId)->policyGrants ?? PolicyPathGrants::new()
             : $this->policyGrants;
+    }
+
+    /** The "always" answers that count for a question like $ask: those given in the turns of the person it came up for. */
+    public function grantsFor(PendingAsk $ask): SessionPermissionMemo
+    {
+        return $this->grantsOf($this->access->askedFor($ask));
     }
 
     /** Keep what a person's own "always" answers cover now; there is nothing to store it in, on purpose. */

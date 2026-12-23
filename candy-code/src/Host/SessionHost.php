@@ -899,6 +899,8 @@ final class SessionHost
      */
     public function keepGrant(PendingAsk $ask, string $policyScope = '', string $pattern = ''): void
     {
+        $askedFor = $this->access->askedFor($ask);
+        $grants = $this->grantsFor($ask);
         if ($ask->isPolicyAsk()) {
             // The policy answer: session grants over the question's own
             // subjects, recorded exactly as the TUI records them
@@ -908,11 +910,22 @@ final class SessionHost
             // records nothing — a directory grant is never the default.
             // Never the memo, never the store — a served session's `always`
             // on a policy question saves nothing.
-            $this->policyGrants = $this->policyGrants->withSubjects($ask->policyScope ?? [], $policyScope);
+            $policyGrants = $this->policyGrantsOf($askedFor)->withSubjects($ask->policyScope ?? [], $policyScope);
+            if ($this->access->isGuarded()) {
+                $this->keepFor($askedFor, $grants, $policyGrants);
+            } else {
+                $this->policyGrants = $policyGrants;
+            }
         } elseif ($ask->isGateAlone()) {
-            $this->grants = $pattern === ''
-                ? $this->grants->withGrant($ask->tool, $ask->arguments, $this->root())
-                : $this->grants->withPattern($pattern, $ask->tool, $ask->arguments, $this->root()) ?? $this->grants;
+            $grants = $pattern === ''
+                ? $grants->withGrant($ask->tool, $ask->arguments, $this->root())
+                : $grants->withPattern($pattern, $ask->tool, $ask->arguments, $this->root()) ?? $grants;
+            if ($this->access->isGuarded()) {
+                $this->keepFor($askedFor, $grants, $this->policyGrantsOf($askedFor));
+
+                return;
+            }
+            $this->grants = $grants;
             if (!$this->ephemeral) {
                 $this->transcripts->savePermissionGrants($this->sessionId, $this->grants->grants());
             }
@@ -2053,6 +2066,7 @@ final class SessionHost
         }
 
         if ($event instanceof PermissionAsked) {
+            $this->access->raise($event->ask, $turn);
             if ($this->isGranted($event->ask)) {
                 $runner->recordEvent($turn, $event);
                 $event->ask->reply(PermissionReply::Once);
@@ -2083,10 +2097,10 @@ final class SessionHost
      */
     public function isGranted(PendingAsk $ask): bool
     {
-        return !$ask->isSettled() && (\SugarCraft\Code\Permissions\PolicyGrantDecision::patternAnswers($ask, $this->grants, $this->root())
+        return !$ask->isSettled() && (\SugarCraft\Code\Permissions\PolicyGrantDecision::patternAnswers($ask, $this->grantsFor($ask), $this->root())
             || \SugarCraft\Code\Permissions\PolicyGrantDecision::coversAsk(
-                $this->policyGrants,
-                $this->grants->grants(),
+                $this->policyGrantsOf($this->access->askedFor($ask)),
+                $this->grantsFor($ask)->grants(),
                 $ask,
                 $this->root(),
             ));

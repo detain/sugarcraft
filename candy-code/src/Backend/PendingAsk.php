@@ -80,6 +80,9 @@ final class PendingAsk
 
     private ?\SugarCraft\Code\Permissions\AskOrigin $attributed = null;
 
+    /** {@see raisedFor()} */
+    private ?string $principalId = null;
+
     /** {@see keepOnServer()} */
     private bool $keptOnServer = false;
 
@@ -591,6 +594,18 @@ final class PendingAsk
     public function attribute(\SugarCraft\Code\Permissions\AskOrigin $origin): void
     {
         $this->attributed = $this->origin ?? $origin;
+    }
+
+    /** Say in whose turn the question came up, by the id their chat platform knows them by. */
+    public function raisedFor(string $principalId): void
+    {
+        $this->principalId = $principalId;
+    }
+
+    /** {@see raisedFor()}; null where no person of a chat was named. Shown, and never what decides who may answer. */
+    public function principalId(): ?string
+    {
+        return $this->principalId;
     }
 
     /** The delegated run that asked, by the frame or by {@see attribute()}; null for the main turn's own question. */

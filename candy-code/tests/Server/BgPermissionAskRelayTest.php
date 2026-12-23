@@ -10,6 +10,7 @@ use SugarCraft\Code\Background\BackgroundSession;
 use SugarCraft\Code\Background\BackgroundSessionRunner;
 use SugarCraft\Code\Background\BackgroundSessionStatus;
 use SugarCraft\Code\Background\BackgroundSupervisor;
+use SugarCraft\Code\Host\ChatApproval;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 use SugarCraft\Code\Tests\Server\Support\WireClient;
 use SugarCraft\Code\Tests\Sessions\StoppableDaemonFixtureTrait;
@@ -391,6 +392,37 @@ final class BgPermissionAskRelayTest extends TestCase
             self::assertSame($same ? [$first => 'always', $second => 'once'] : [$first => 'always'], $replies, $case);
             self::assertSame($same ? [] : [$second], array_column($events->pendingAsks(), 'askId'), $case);
         }
+    }
+
+    /** A run belongs to no person, so in a conversation people are authorized in no chat answers for it. */
+    public function testNoChatAnswersForARunOfAGuardedConversation(): void
+    {
+        $id = 'sess_20261017000000_aaaa0013';
+        $askId = '4a0b0c0d0e0f1017';
+        [$fixture, , $supervisor] = $this->serveWithAskedQuestion($id, $this->askRow($askId, 'Bash'));
+        $client = $fixture->client();
+        $parent = $fixture->session($client);
+        $supervisor->addSession(new BackgroundSession(
+            id: $id,
+            name: 'ask relay job',
+            agent: $this->agent(),
+            task: 'hold a question',
+            workingDirectory: $this->tempRoot,
+            status: BackgroundSessionStatus::Running,
+            tags: ['parent:' . $parent],
+        ));
+        $fixture->context->background()?->poll();
+        $chat = WireClient::open($fixture->dispatcher, 'chat', ChatApproval::GATEWAY_PRINCIPAL);
+        $chat->hello();
+        $answer = ['sessionId' => $id, 'askId' => $askId, 'askToken' => self::token($askId), 'reply' => 'once'];
+
+        self::assertTrue($fixture->hub->open($parent)->access()->guard());
+        self::assertSame('authorization_required', $chat->request('permission.respond', $answer)['error']['data']['kind'] ?? null);
+        $fixture->hub->close($parent, force: true);
+        self::assertSame('authorization_required', $chat->request('permission.respond', $answer)['error']['data']['kind'] ?? null, 'nor when it is not open');
+        self::assertSame([], $this->answerRows($fixture, $id));
+
+        self::assertTrue($this->checked($client, 'permission.respond', $answer)['applied'], 'the owner of the machine does');
     }
 
     /** `remember: "user"` saves the rule the question offers, as it does for one of an open session. */

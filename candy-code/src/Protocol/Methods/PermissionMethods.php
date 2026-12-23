@@ -125,6 +125,14 @@ final class PermissionMethods
             }
         }
 
+        // Before anything is done about the question: whoever may not answer it
+        // leaves it open for somebody who may.
+        $stops = $reply === PermissionReply::Reject && $params->bool('cascade');
+        if ($asked !== null) {
+            AuthorizationMethods::refuse($host->access()->answerRefusal($asked, $authorizationId, $reply === PermissionReply::Always, $rememberUser)
+                ?? ($stops ? $host->stopRefusal($authorizationId) : null));
+        }
+
         // P1 core (approval-expiry parity): an aged question is never
         // honored silently. It settles on the existing answer path as an
         // honest reject — the blocked turn is released and every watcher
@@ -153,7 +161,6 @@ final class PermissionMethods
             $pattern = self::checkedPattern($pattern, $reply, $asked, $host->workspace()->root);
             self::assertOffersPaths($reply, $asked, $scope);
         }
-        $stops = $reply === PermissionReply::Reject && $params->bool('cascade');
         $resolution = $stops
             ? $host->rejectAndStop($askId, $note, $params->bool('byUser'))
             : $host->answer($askId, $reply, $note, $scope, $params->bool('byUser'), $pattern);
@@ -180,10 +187,9 @@ final class PermissionMethods
             // `git push`.
             // Gate-alone questions only: a protect-files policy question
             // offers `always` too, but an ordinary grant never answers one.
-            $grants = $host->grants();
             foreach ($host->pendingAsks() as $other) {
                 if (!$other->hasExpired()
-                    && \SugarCraft\Code\Permissions\PolicyGrantDecision::patternAnswers($other, $grants, $host->workspace()->root)
+                    && \SugarCraft\Code\Permissions\PolicyGrantDecision::patternAnswers($other, $host->grantsFor($other), $host->workspace()->root)
                     && $host->answer($other->askId, PermissionReply::Once) !== null) {
                     $cascaded[] = $other->askId;
                 }
@@ -314,6 +320,7 @@ final class PermissionMethods
             throw RpcError::invalidParams('an answer to a relayed background question names the asking it answers: echo the askToken of its permission.asked', 'ask_token_required');
         }
 
+        AuthorizationMethods::checkRelayed($call, $events->supervisor()->session($sessionId)?->parentSessionId());
         $asked = $events->question($sessionId, $askId, $askToken);
         $parent = $events->conversationOf($sessionId);
         $host = $parent === null ? null : $call->server->hub()->get($parent);

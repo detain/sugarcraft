@@ -44,6 +44,7 @@ final class AskWire
             'options' => $ask->suggestions,
             'alwaysScope' => $ask->alwaysScope,
         ] + ($origin === null ? [] : ['origin' => $origin->toArray()])
+            + ($ask->principalId() === null ? [] : ['principalId' => $ask->principalId()])
             // The diff the server computed against the real files.
             + ($ask->diff === null ? [] : ['diff' => $ask->diff])
             // AskUser's own choices, read off the typed accessor, so a hook's

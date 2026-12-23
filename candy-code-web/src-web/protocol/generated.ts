@@ -290,6 +290,8 @@ export interface PendingAsk {
     agentName?: string
     parentCallId?: string
   }
+  /** In a session people of a chat are authorized in (`session.authorize`): in whose turn the question came up, by the `id` their platform knows them by. Whether they or anybody else may answer it is decided by the policy of whoever answers. */
+  principalId?: string
   /** Why `always` is not among the options, in words to show; absent when it is, and for the model's own questions. */
   alwaysAsks?: string
   /** When the question was put, in epoch seconds of the server's clock. */
@@ -2824,6 +2826,8 @@ export interface Events {
       agentName?: string
       parentCallId?: string
     }
+    /** In a session people of a chat are authorized in (`session.authorize`): in whose turn the question came up, by the `id` their platform knows them by. Whether they or anybody else may answer it is decided by the policy of whoever answers. */
+    principalId?: string
     /** Why `always` is not among the options, in words to show; absent when it is, and for the model's own questions. */
     alwaysAsks?: string
     /** When the question was put, in epoch seconds of the server's clock. */

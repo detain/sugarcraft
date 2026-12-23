@@ -1118,6 +1118,10 @@
                     ],
                     "description": "The delegated run that asked, when a sub-agent's question was relayed; absent for the turn's own."
                 },
+                "principalId": {
+                    "type": "string",
+                    "description": "In a session people of a chat are authorized in (`session.authorize`): in whose turn the question came up, by the `id` their platform knows them by. Whether they or anybody else may answer it is decided by the policy of whoever answers."
+                },
                 "alwaysAsks": {
                     "type": "string",
                     "description": "Why `always` is not among the options, in words to show; absent when it is, and for the model's own questions."
@@ -9270,6 +9274,10 @@
                                     "agentId"
                                 ],
                                 "description": "The delegated run that asked, when a sub-agent's question was relayed; absent for the turn's own."
+                            },
+                            "principalId": {
+                                "type": "string",
+                                "description": "In a session people of a chat are authorized in (`session.authorize`): in whose turn the question came up, by the `id` their platform knows them by. Whether they or anybody else may answer it is decided by the policy of whoever answers."
                             },
                             "alwaysAsks": {
                                 "type": "string",

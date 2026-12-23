@@ -672,6 +672,7 @@ trait SessionCommands
 
             return;
         }
+        $this->access->raise($event->ask, $this->turn);
         $granted = $this->isGranted($event->ask);
         if (!$granted) {
             $this->putQuestion($event->ask);

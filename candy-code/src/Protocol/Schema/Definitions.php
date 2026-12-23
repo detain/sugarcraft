@@ -149,6 +149,7 @@ final class Definitions
                     'agentName' => Schema::string(),
                     'parentCallId' => Schema::string(),
                 ], ['agentId'])->describe('The delegated run that asked, when a sub-agent\'s question was relayed; absent for the turn\'s own.'),
+                'principalId' => Schema::string()->describe('In a session people of a chat are authorized in (`session.authorize`): in whose turn the question came up, by the `id` their platform knows them by. Whether they or anybody else may answer it is decided by the policy of whoever answers.'),
                 'alwaysAsks' => Schema::string()->describe('Why `always` is not among the options, in words to show; absent when it is, and for the model\'s own questions.'),
                 'askedAt' => Schema::integer(1)->describe('When the question was put, in epoch seconds of the server\'s clock.'),
                 'expiresAt' => Schema::integer(1)->describe('From when an answer is refused `ask_expired` and the call is rejected, in epoch seconds of the server\'s clock; absent on a relayed question that waits without limit.'),
