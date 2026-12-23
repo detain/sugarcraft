@@ -23,10 +23,13 @@ interface StreamingFace
      * it is this prompt's: false when streaming is off, or when the placeholder
      * of an earlier prompt is still open.
      */
-    public function beginReply(array $ref): bool;
+    public function beginReply(array $ref, AwaitedReply $for = AwaitedReply::Turn): bool;
 
-    /** True while a placeholder opened by beginReply() is still waiting for its reply. */
-    public function hasOpenReply(array $ref): bool;
+    /** What the open placeholder waits for, or null when none is open. */
+    public function openReply(array $ref): ?AwaitedReply;
+
+    /** Note what the open placeholder waits for from now on; without one, nothing happens. */
+    public function awaitReply(array $ref, AwaitedReply $for): void;
 
     /**
      * Settle the open placeholder with the final chunks: the first chunk

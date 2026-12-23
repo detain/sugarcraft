@@ -340,6 +340,8 @@ two seconds, and finally replaces it with the reply. Long replies are chunked
 as before; the first chunk replaces the placeholder, the rest post as new
 messages. If an edit is refused, the reply posts as a new message instead. A
 turn that ends without a reply edits the placeholder to `No reply was produced.`
+The placeholder belongs to the message that opened it: what a command somebody
+else sends meanwhile answers is a message of its own.
 
 With it off (the default), each reply is one or more posts, as before.
 

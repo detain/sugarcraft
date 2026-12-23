@@ -206,7 +206,7 @@ final class StreamRepliesTest extends TestCase
         $this->face->abandonReply($ref);
         $this->settle(100);
 
-        self::assertFalse($this->face->hasOpenReply($ref));
+        self::assertNull($this->face->openReply($ref));
         self::assertSame(['No reply was produced.'], $this->sentTexts('PUT'));
     }
 
@@ -224,7 +224,7 @@ final class StreamRepliesTest extends TestCase
         $this->settle(200);
 
         self::assertSame(['No reply was produced.'], $this->sentTexts('PUT'), 'the placeholder is closed, not left ticking');
-        self::assertFalse($this->face->hasOpenReply(['conversationId' => 'conv-1']));
+        self::assertNull($this->face->openReply(['conversationId' => 'conv-1']));
     }
 
     public function testARefusalOfTheHostTakesOverThePlaceholder(): void
@@ -265,6 +265,64 @@ final class StreamRepliesTest extends TestCase
         self::assertSame(['ANSWER text'], $this->sentTexts('PUT'));
     }
 
+    /** @return iterable<string, array{string, string, bool, string}> */
+    public static function answersDuringATurn(): iterable
+    {
+        yield 'the answer of a command' => ['look into it', 'started', false, 'command_output'];
+        yield 'a late refusal' => ['look into it', 'started', false, 'refused'];
+        yield 'the output of a command line' => ['look into it', 'started', false, 'shell_output'];
+        yield 'a command file, whose text is a prompt' => ['/deploy/staging', 'started', false, 'command_output'];
+        yield 'a turn that began late' => ['look into it', 'pending', true, 'refused'];
+        yield 'a command file whose turn began late' => ['/deploy/staging', 'queued', true, 'command_output'];
+        yield 'a turn that has not begun yet' => ['look into it', 'queued', false, 'command_output'];
+    }
+
+    /** Two people in one chat: the line of the first is not the place for what the second one is told. */
+    #[DataProvider('answersDuringATurn')]
+    public function testWhatIsAnsweredDuringATurnIsPostedBesideItsLine(string $prompt, string $admits, bool $beganLate, string $kind): void
+    {
+        $this->startServe();
+        $this->serveFace(['groups' => ['conv-1' => ['policy' => 'allowlist', 'requireMention' => false]], 'streamReplies' => true], $this->frozenClock());
+        $this->served->admits = $admits;
+        $this->face->handleActivity($this->activity('u1', $prompt, 'groupChat'));
+        $this->awaitPostText('working…');
+        if ($beganLate) {
+            $this->served->pushEvent(['sessionId' => 'sess_fixture_1', 'type' => 'turn.started', 'seq' => 12, 'durable' => true, 'data' => []]);
+        }
+        $this->served->admits = 'handled';
+        $this->face->handleActivity($this->activity('u2', '/btw what is new?', 'groupChat'));
+        $this->served->pushEvent(['sessionId' => 'sess_fixture_1', 'type' => 'message.created', 'seq' => 13, 'durable' => true, 'data' => ['chatReply' => $kind, 'content' => 'for the second']]);
+        $this->awaitPostText('for the second');
+
+        self::assertSame([], $this->sentTexts('PUT'));
+        $this->served->pushEvent(['sessionId' => 'sess_fixture_1', 'type' => 'assistant.completed', 'seq' => 14, 'durable' => true, 'data' => ['content' => 'for the first']]);
+        $this->awaitCall('PUT', '/activities/act_out_1');
+        self::assertSame(['for the first'], $this->sentTexts('PUT'));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function admissionsWithoutATurnYet(): iterable
+    {
+        yield 'behind a hook' => ['pending'];
+        yield 'in the queue' => ['queued'];
+    }
+
+    /** No turn follows, so nothing else would ever close the line. */
+    #[DataProvider('admissionsWithoutATurnYet')]
+    public function testALateRefusalTakesOverTheLineOfAPromptWhoseTurnNeverBegan(string $admits): void
+    {
+        $this->startServe();
+        $this->serveFace(['dmPolicy' => 'pairing', 'streamReplies' => true], $this->frozenClock());
+        $this->served->admits = $admits;
+        $this->face->handleActivity($this->activity('u1', 'hello there'));
+        $this->awaitPostText('working…');
+        $this->served->pushEvent(['sessionId' => 'sess_fixture_1', 'type' => 'message.created', 'seq' => 12, 'durable' => true, 'data' => ['chatReply' => 'refused', 'content' => 'Not sent.']]);
+        $this->awaitCall('PUT', '/activities/act_out_1');
+
+        self::assertSame(['Not sent.'], $this->sentTexts('PUT'));
+        self::assertSame(['working…'], $this->sentTexts('POST'));
+    }
+
     public function testStreamingDefaultsOff(): void
     {
         $this->buildFace([], $this->frozenClock());
@@ -272,7 +330,7 @@ final class StreamRepliesTest extends TestCase
         $this->face->beginReply($ref);
         $this->settle(100);
 
-        self::assertFalse($this->face->hasOpenReply($ref));
+        self::assertNull($this->face->openReply($ref));
         self::assertSame([], $this->callsTo('POST', '/activities'), 'no placeholder with the default');
     }
 

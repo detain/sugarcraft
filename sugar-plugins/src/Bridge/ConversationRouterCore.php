@@ -529,6 +529,9 @@ abstract class ConversationRouterCore
             case 'session.status':
                 $this->busy[$sessionId] = (string) ($data['status'] ?? 'idle');
                 break;
+            case 'turn.started':
+                $this->turnStarted($channel, $conversation['ref']);
+                break;
             case 'turn.completed':
                 $stop = (string) ($data['stopReason'] ?? '');
                 if ($stop === 'error') {
@@ -557,13 +560,13 @@ abstract class ConversationRouterCore
         if ($kind === null || !\is_string($row['content'] ?? null)) {
             return;
         }
-        // As a reply, so it takes over a progress line its message opened: no turn follows to close that.
+        // No turn follows that would close the progress line of its message.
         if ($kind === ChatReply::Refused) {
-            $this->sayLiterally($channel, $ref, $row['content'], true);
+            $this->sayLiterally($channel, $ref, $row['content'], ProgressLine::WithoutATurn);
 
             return;
         }
-        $this->sayAnswer($channel, $ref, $kind, $row['content'], true);
+        $this->sayAnswer($channel, $ref, $kind, $row['content'], ProgressLine::OfACommand);
     }
 
     /**
@@ -571,9 +574,9 @@ abstract class ConversationRouterCore
      * a host command is literal, since it repeats what was typed (the title of a `/rename`).
      *
      * @param array<string,mixed> $ref
-     * @param bool $asReply whether it takes over an open progress line, as a turn's reply does
+     * @param ?ProgressLine $line the open progress line it takes over; null posts it beside any
      */
-    private function sayAnswer(PlatformFace $channel, array $ref, ChatReply $kind, string $content, bool $asReply = false): void
+    private function sayAnswer(PlatformFace $channel, array $ref, ChatReply $kind, string $content, ?ProgressLine $line = null): void
     {
         $text = ChatReplyText::of($kind, $content, $this->safety, fn (int $shown, int $total): string => $this->t('reply.cut', ['shown' => (string) $shown, 'total' => (string) $total]));
         if ($text === '') {
@@ -581,7 +584,7 @@ abstract class ConversationRouterCore
         }
         $limit = $channel->textChunkLimit();
         if ($kind === ChatReply::ShellOutput) {
-            $this->deliverChunks($channel, $this->codeBlockAddress($ref), $this->chunker->chunk($text, $limit, $channel->maxLinesPerMessage()), $asReply);
+            $this->deliverChunks($channel, $this->codeBlockAddress($ref), $this->chunker->chunk($text, $limit, $channel->maxLinesPerMessage()), $line);
 
             return;
         }
@@ -594,7 +597,7 @@ abstract class ConversationRouterCore
                 $this->chunker->chunk($text, \max(1, \intdiv($limit, 2) - 16), $channel->maxLinesPerMessage()),
             );
         }
-        $this->deliverChunks($channel, $to, $chunks, $asReply);
+        $this->deliverChunks($channel, $to, $chunks, $line);
     }
 
     /**
@@ -1293,11 +1296,11 @@ abstract class ConversationRouterCore
      *
      * @param array<string,mixed> $ref
      * @param list<string> $chunks already redacted
-     * @param bool $asReply whether they take over an open progress line
+     * @param ?ProgressLine $line the open progress line they take over; null posts them beside any
      *
      * @return PromiseInterface<?\Throwable> why a chunk did not arrive, null when all did; never rejected
      */
-    protected function deliverChunks(PlatformFace $channel, array $ref, array $chunks, bool $asReply = false): PromiseInterface
+    protected function deliverChunks(PlatformFace $channel, array $ref, array $chunks, ?ProgressLine $line = null): PromiseInterface
     {
         $sequence = \React\Promise\resolve(null);
         $failed = null;
@@ -1331,16 +1334,25 @@ abstract class ConversationRouterCore
         );
     }
 
-    /** Say $text, in as many messages as it takes. */
-    protected function deliver(PlatformFace $channel, array $ref, string $text): void
+    /**
+     * Say $text, in as many messages as it takes.
+     *
+     * @param ?ProgressLine $line the open progress line it takes over; null posts it beside any
+     */
+    protected function deliver(PlatformFace $channel, array $ref, string $text, ?ProgressLine $line = null): void
     {
-        $this->deliverChunks($channel, $ref, $this->chunker->chunk($this->safety->outbound($text), $channel->textChunkLimit(), $channel->maxLinesPerMessage()));
+        $this->deliverChunks($channel, $ref, $this->chunker->chunk($this->safety->outbound($text), $channel->textChunkLimit(), $channel->maxLinesPerMessage()), $line);
     }
 
     /** {@see deliver()} for the final reply of a turn. */
     protected function deliverReply(PlatformFace $channel, array $ref, string $text): void
     {
-        $this->deliverChunks($channel, $ref, $this->chunker->chunk($this->safety->outbound($text), $channel->textChunkLimit(), $channel->maxLinesPerMessage()), true);
+        $this->deliver($channel, $ref, $text, ProgressLine::Any);
+    }
+
+    /** Hook when a turn begins: from here on its reply is what an open progress line waits for. */
+    protected function turnStarted(PlatformFace $channel, array $ref): void
+    {
     }
 
     /**
@@ -1394,17 +1406,17 @@ abstract class ConversationRouterCore
      * Pass on the sentence the host wrote for the person it refused, if $error carries one. It
      * may quote what they typed, so the log gets the kind only.
      *
-     * @param bool $asReply whether it takes over an open progress line, as a turn's reply does
+     * @param ?ProgressLine $line the open progress line it takes over; null posts it beside any
      * @return bool whether there was one; if not, the caller says something general
      */
-    protected function saysWhatTheHostSaid(PlatformFace $channel, array $ref, \Throwable $error, bool $asReply = false): bool
+    protected function saysWhatTheHostSaid(PlatformFace $channel, array $ref, \Throwable $error, ?ProgressLine $line = null): bool
     {
         $refusal = HostRefusal::in($error);
         if ($refusal === null) {
             return false;
         }
         $this->log->info('host_refused', ['channel' => $channel->name(), 'kind' => $refusal->kind]);
-        $this->sayLiterally($channel, $ref, $refusal->sentence, $asReply);
+        $this->sayLiterally($channel, $ref, $refusal->sentence, $line);
 
         return true;
     }
@@ -1417,9 +1429,9 @@ abstract class ConversationRouterCore
      * before the character.
      *
      * @param array<string,mixed> $ref
-     * @param bool $asReply whether it takes over an open progress line, as a turn's reply does
+     * @param ?ProgressLine $line the open progress line it takes over; null posts it beside any
      */
-    protected function sayLiterally(PlatformFace $channel, array $ref, string $text, bool $asReply = false): void
+    protected function sayLiterally(PlatformFace $channel, array $ref, string $text, ?ProgressLine $line = null): void
     {
         $text = HostRefusal::plain($this->safety->outbound(HostRefusal::plain($text, \PHP_INT_MAX)));
         if ($text === '') {
@@ -1431,7 +1443,7 @@ abstract class ConversationRouterCore
             $keep = \intdiv($keep * 3, 4);
         } while ($keep > 0 && \count($this->chunker->chunk($literal, $channel->textChunkLimit(), $channel->maxLinesPerMessage())) > 1);
 
-        $asReply ? $this->deliverReply($channel, $to, $literal) : $this->deliver($channel, $to, $literal);
+        $this->deliver($channel, $to, $literal, $line);
     }
 
     /**

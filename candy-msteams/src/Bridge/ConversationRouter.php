@@ -15,7 +15,9 @@ use CandyCode\Bundles\MsTeams\Support\TextSafety;
 use CandyCode\Bundles\MsTeams\Lang;
 use React\EventLoop\LoopInterface;
 use React\Promise\PromiseInterface;
+use SugarCraft\Plugins\Bridge\CommandLine;
 use SugarCraft\Plugins\Bridge\ConversationRouterCore;
+use SugarCraft\Plugins\Bridge\ProgressLine;
 use SugarCraft\Plugins\Bridge\ServeClient;
 use SugarCraft\Plugins\Host\ApprovalRight;
 
@@ -66,6 +68,13 @@ final class ConversationRouter extends ConversationRouterCore
     protected function confirmsInboundFirst(): bool
     {
         return true;
+    }
+
+    protected function turnStarted(\SugarCraft\Plugins\Bridge\PlatformFace $channel, array $ref): void
+    {
+        if ($channel instanceof StreamingFace) {
+            $channel->awaitReply($ref, AwaitedReply::Turn);
+        }
     }
 
     /**
@@ -249,15 +258,15 @@ final class ConversationRouter extends ConversationRouterCore
      * completion can never reorder the answer. Chains are per conversation,
      * so unrelated conversations never queue behind each other.
      *
-     * A face with an open progressive placeholder takes a reply through
-     * finishReply(), whose first chunk replaces the placeholder.
+     * A face with an open progressive placeholder that waits for this text
+     * takes it through finishReply(), whose first chunk replaces the placeholder.
      */
-    protected function deliverChunks(\SugarCraft\Plugins\Bridge\PlatformFace $channel, array $ref, array $chunks, bool $asReply = false): PromiseInterface
+    protected function deliverChunks(\SugarCraft\Plugins\Bridge\PlatformFace $channel, array $ref, array $chunks, ?ProgressLine $line = null): PromiseInterface
     {
         $failed = null;
         $chain = $channel->name() . '|' . (string) ($ref['conversationId'] ?? '');
         $tail = $this->deliveryTails[$chain] ?? \React\Promise\resolve(null);
-        $sends = $asReply && $channel instanceof StreamingFace && $channel->hasOpenReply($ref)
+        $sends = $line !== null && $channel instanceof StreamingFace && $channel->openReply($ref)?->yieldsTo($line)
             ? [static fn () => $channel->finishReply($ref, $chunks)]
             : \array_map(static fn (string $chunk): \Closure => static fn () => $channel->deliver($ref, $chunk), $chunks);
         foreach ($sends as $send) {
@@ -286,7 +295,8 @@ final class ConversationRouter extends ConversationRouterCore
     protected function sendPrompt(\SugarCraft\Plugins\Bridge\PlatformFace $channel, array $ref, string $sessionId, string $fenced, string $delivery, array $images = [], array $documents = [], ApprovalRight $approval = ApprovalRight::None): PromiseInterface
     {
         // The placeholder of an earlier message stays open: its turn still runs.
-        $isItsOwn = $channel instanceof StreamingFace && $channel->beginReply($ref);
+        $awaits = CommandLine::is($fenced) ? AwaitedReply::Answer : AwaitedReply::Turn;
+        $isItsOwn = $channel instanceof StreamingFace && $channel->beginReply($ref, $awaits);
 
         // A prompt the serve never admitted must NOT end as silence: the
         // placeholder closes (refresh tick stops) and the chat gets one
@@ -294,9 +304,13 @@ final class ConversationRouter extends ConversationRouterCore
         // user, else a generic one. Any other wire error text stays log-only.
         // Callers do not chain on this promise, so the rejection ends here.
         return $this->sendPromptOnWire($channel, $ref, $sessionId, $fenced, $delivery, $images, $documents, $approval)->then(
-            null,
+            static function (mixed $result) use ($channel, $ref, $awaits, $isItsOwn): void {
+                if ($isItsOwn && \is_string($result['admitted'] ?? null)) {
+                    $channel->awaitReply($ref, $awaits->admittedAs($result['admitted']));
+                }
+            },
             function (\Throwable $error) use ($channel, $ref, $sessionId, $isItsOwn): void {
-                if ($this->saysWhatTheHostSaid($channel, $ref, $error, $isItsOwn)) {
+                if ($this->saysWhatTheHostSaid($channel, $ref, $error, $isItsOwn ? ProgressLine::Any : null)) {
                     return;
                 }
                 if ($isItsOwn) {
@@ -312,13 +326,19 @@ final class ConversationRouter extends ConversationRouterCore
     private function sendPromptOnWire(\SugarCraft\Plugins\Bridge\PlatformFace $channel, array $ref, string $sessionId, string $fenced, string $delivery, array $images, array $documents, ApprovalRight $approval): PromiseInterface
     {
         if ($images === [] && $documents === []) {
-            return $this->serve->send($sessionId, $fenced, $delivery, approval: $approval)->then(
-                fn () => $this->log->info('prompt_admitted', ['session' => $sessionId, 'delivery' => $delivery]),
-            );
+            return $this->serve->send($sessionId, $fenced, $delivery, approval: $approval)->then(function (mixed $result) use ($sessionId, $delivery): mixed {
+                $this->log->info('prompt_admitted', ['session' => $sessionId, 'delivery' => $delivery]);
+
+                return $result;
+            });
         }
 
         return $this->serve->send($sessionId, $fenced, $delivery, null, $images, $documents, $approval)->then(
-            fn () => $this->log->info('prompt_admitted', ['session' => $sessionId, 'delivery' => $delivery, 'media' => 1]),
+            function (mixed $result) use ($sessionId, $delivery): mixed {
+                $this->log->info('prompt_admitted', ['session' => $sessionId, 'delivery' => $delivery, 'media' => 1]);
+
+                return $result;
+            },
             function (\Throwable $error) use ($channel, $ref, $sessionId, $fenced, $delivery, $approval): PromiseInterface {
                 if (!$this->isMediaRefusal($error)) {
                     throw $error;

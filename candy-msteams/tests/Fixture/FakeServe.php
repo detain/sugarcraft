@@ -18,6 +18,7 @@ use CandyCode\Bundles\MsTeams\Candy\ServeError;
 use React\EventLoop\LoopInterface;
 use React\Promise\PromiseInterface;
 use SugarCraft\Plugins\Bridge\HostServicesServeClient;
+use SugarCraft\Plugins\Bridge\CommandLine;
 use SugarCraft\Plugins\Host\HostServices;
 
 use function React\Promise\reject;
@@ -38,6 +39,9 @@ final class FakeServe implements HostServices
     public int $subscribeSeen = 0;
 
     public int $sendSeen = 0;
+
+    /** How the next texts are admitted; null: a command is handled, and anything else starts a turn. */
+    public ?string $admits = null;
 
     public int $respondSeen = 0;
 
@@ -273,7 +277,7 @@ final class FakeServe implements HostServices
             return reject(new FakeRefusal('image_mime_mismatch', 'invalid params'));
         }
 
-        return resolve(['admitted' => 'started', 'turnId' => 'turn_fixture_1']);
+        return resolve(['admitted' => $this->admits ?? (CommandLine::is($text) ? 'handled' : 'started')]);
     }
 
     public function cancelSession(string $sessionId, string $mode): PromiseInterface

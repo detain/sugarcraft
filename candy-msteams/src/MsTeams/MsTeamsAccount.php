@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace CandyCode\Bundles\MsTeams\MsTeams;
 
+use CandyCode\Bundles\MsTeams\Bridge\AwaitedReply;
 use CandyCode\Bundles\MsTeams\Bridge\ConversationRouter;
 use SugarCraft\Plugins\Bridge\ApprovalPrompt;
 use SugarCraft\Plugins\Bridge\CommandLine;
@@ -68,7 +69,7 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
      * conversationId → open progressive reply. At most one per conversation:
      * a second prompt while a turn runs rides the same placeholder.
      *
-     * @var array<string, array{token: int, ref: array<string,mixed>, open: PromiseInterface, activityId: ?string, startedAt: float, lastAt: float, shown: string, timer: TimerInterface}>
+     * @var array<string, array{token: int, for: AwaitedReply, ref: array<string,mixed>, open: PromiseInterface, activityId: ?string, startedAt: float, lastAt: float, shown: string, timer: TimerInterface}>
      */
     private array $replies = [];
 
@@ -1291,7 +1292,7 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
      * The post is asynchronous, so a reply that lands first still finds the
      * placeholder through the pending `open` promise.
      */
-    public function beginReply(array $ref): bool
+    public function beginReply(array $ref, AwaitedReply $for = AwaitedReply::Turn): bool
     {
         if (!$this->boolCfg('streamReplies', false)) {
             return false;
@@ -1314,6 +1315,7 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
         $timer = $this->loop->addPeriodicTimer(self::PROGRESS_TICK_SECONDS, fn () => $this->refreshReply($ref));
         $this->replies[$conversationId] = [
             'token' => $token,
+            'for' => $for,
             'ref' => $ref,
             'open' => $open,
             'activityId' => null,
@@ -1331,9 +1333,16 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
         return true;
     }
 
-    public function hasOpenReply(array $ref): bool
+    public function openReply(array $ref): ?AwaitedReply
     {
-        return isset($this->replies[(string) ($ref['conversationId'] ?? '')]);
+        return $this->replies[(string) ($ref['conversationId'] ?? '')]['for'] ?? null;
+    }
+
+    public function awaitReply(array $ref, AwaitedReply $for): void
+    {
+        if ($this->openReply($ref) !== null) {
+            $this->replies[(string) $ref['conversationId']]['for'] = $for;
+        }
     }
 
     /**
