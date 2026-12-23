@@ -53,6 +53,8 @@ final class NonInteractiveOtelExportTest extends TestCase
     {
         $this->headlessCollector?->close();
         $this->headlessCollector = null;
+        // The pump stops when the request is here; its answer is still on its way.
+        Loop::get()->run();
         $this->wireBodies = [];
 
         foreach ($this->envPriors as $name => $prior) {
@@ -70,10 +72,12 @@ final class NonInteractiveOtelExportTest extends TestCase
         $base = $this->startHeadlessCollector();
         $this->dialHeadlessOtelEnv($base . '/v1/traces', '2');
 
-        $code = $this->runExportingHeadlessTurn();
+        // The loop runs while the turn is still on, as it does behind a real
+        // provider. The exporter gives a connection one second, and on a busy
+        // host the rest of the run can take longer than that; a real run then
+        // sends the batch again as it exits, which this one never does.
+        $code = $this->runExportingHeadlessTurn(fn () => $this->pumpOtelWireUntil(count: 1, budgetSeconds: 20.0));
         self::assertSame(NonInteractive::EXIT_OK, $code, 'the export changed the one-shot exit status');
-
-        $this->pumpOtelWireUntil(count: 1, budgetSeconds: 3.0);
 
         self::assertCount(1, $this->wireBodies, 'a lit `-p` run did not land its batch on the wire');
         $decoded = json_decode($this->wireBodies[0], true, 512, JSON_THROW_ON_ERROR);
@@ -117,13 +121,13 @@ final class NonInteractiveOtelExportTest extends TestCase
      * One in-process `-p` run whose stub backend folds the real turn shape:
      * step opened, step billed (100 in / 40 out / 140 total), answer settled.
      */
-    private function runExportingHeadlessTurn(): int
+    private function runExportingHeadlessTurn(?\Closure $beforeTheAnswer = null): int
     {
         $usage = Usage::new(totalTokens: 140, costUsd: 0.02, inputTokens: 100, outputTokens: 40);
         $backend = $this->exportingBackend(Message::assistant('spanned answer')->withUsage($usage), [
             new StepStarted(1, 30),
             new UsageUpdated(1, $usage, $usage),
-        ]);
+        ], $beforeTheAnswer);
 
         ob_start();
         try {
@@ -144,13 +148,14 @@ final class NonInteractiveOtelExportTest extends TestCase
      *
      * @param list<object> $events
      */
-    private function exportingBackend(Message $answer, array $events): Backend
+    private function exportingBackend(Message $answer, array $events, ?\Closure $beforeTheAnswer): Backend
     {
-        return new class($answer, $events) implements Backend {
+        return new class($answer, $events, $beforeTheAnswer) implements Backend {
             /** @param list<object> $replayed */
             public function __construct(
                 private readonly Message $settled,
                 private readonly array $replayed,
+                private readonly ?\Closure $beforeTheAnswer,
             ) {
             }
 
@@ -159,6 +164,7 @@ final class NonInteractiveOtelExportTest extends TestCase
                 foreach ($this->replayed as $event) {
                     $onEvent?->__invoke($event);
                 }
+                $this->beforeTheAnswer?->__invoke();
 
                 return $this->settled;
             }
