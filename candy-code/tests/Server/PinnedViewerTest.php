@@ -63,7 +63,8 @@ final class PinnedViewerTest extends TestCase
         );
         $root = $this->fixture->root;
         $this->schedules = ScheduleRegistry::atPath($this->fixture->dir . '/schedules.json', $root);
-        $this->schedules->add(new Schedule('nightly', 86_400, 'run the suite', root: $root));
+        // Not due: a poll would start a background session for it.
+        $this->schedules->add(new Schedule('nightly', 86_400, 'run the suite', nextDue: time() + 86_400, root: $root));
         $workspace = $this->fixture->hub->workspace()->withService(ScheduleRegistry::class, $this->schedules);
         $this->dispatcher = Dispatcher::new(ServerContext::new(SessionHub::new($workspace), ServerConfig::new($this->fixture->dir)->withRoot($root), 'test', Loop::get()));
         $this->owner = $this->client('owner', 'bearer', null);
