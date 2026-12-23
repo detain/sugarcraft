@@ -45,8 +45,11 @@ composer require sugarcraft/sugar-dashboard
 > through the same types. The thirteen `SugarCraft\Dashboard\Foundation\`
 > spellings are `@deprecated` `class_alias` transition shims (P3-12 identity
 > fusion, owner GAP-2 ruling 2026-12-10) that keep old `use` lines resolving
-> unchanged; new code names the canonical FQN, and the shims are scheduled for
-> removal at 2.0. The identity roster is fail-closed guarded by
+> unchanged; new code names the canonical FQN. Removing this alias layer is the
+> **still-pending half of the 2.0 cleanup**: the 2026-12-09 wave deleted the accessor
+> forwarders and the `Color`/tick/`State` shims and left these thirteen riding by
+> decision — see *What "2.0" means in this README* under Accessor cleanup. The
+> identity roster is fail-closed guarded by
 > `tests/FoundationIdentityFusionTest.php`. Foundation types that remain
 > genuinely dashboard-local: `Measurable`, `EnumCoerce`, `EdgeStyle`,
 > `DivergingScale`, `Segment`, `StyleParser`.
@@ -60,7 +63,8 @@ composer require sugarcraft/sugar-dashboard
 > `class_alias` literals in the shim files themselves. `examples/` and `tests/`
 > keep the dash spelling on purpose — they are the compatibility surface the
 > shims exist for. New downstream code names the canonical FQN from the map
-> below; the dash spelling keeps resolving unchanged until the 2.0 removal.
+> below; the dash spelling keeps resolving unchanged until that pending 2.0 alias
+> wave.
 
 | Dash name (`SugarCraft\Dashboard\Foundation\`) | Type in new code | Status |
 |---|---|---|
@@ -93,10 +97,10 @@ named as survivors by the ownership decision above.
 
 | Type | Description | Key Methods |
 |------|-------------|-------------|
-| `Item` | Anything that can be rendered as a string | `render(): string` |
-| `Sizer` | An Item that knows its own dimensions (extends Item) | `setSize(int $width, int $height): Sizer`, `render(): string` |
-| `SizedItem` | A `Sizer` that can also report its intrinsic (unconstrained) size — the measurement contract every layout container in the library uses to size its children (extends `Sizer`) | `innerSize(): array` |
-| `Drawable` | Universal draw contract with rect/setRect/draw | `rect(): Rect`, `setRect(Rect): void`, `draw(Buffer): void` |
+| `Item` | Anything that can be rendered as a string — canonical `\SugarCraft\Charts\Plot\Foundation\Item`; the dash name is a deprecated alias (see the ownership decision above) | `render(): string` |
+| `Sizer` | An Item that knows its own dimensions (extends Item) — canonical `\SugarCraft\Charts\Plot\Foundation\Sizer`; the dash name is a deprecated alias (see the ownership decision above) | `setSize(int $width, int $height): Sizer`, `render(): string` |
+| `SizedItem` | A `Sizer` that can also report its intrinsic (unconstrained) size — the measurement contract every layout container in the library uses to size its children (extends `Sizer`) — canonical `\SugarCraft\Charts\Plot\Foundation\SizedItem`; the dash name is a deprecated alias (see the ownership decision above) | `innerSize(): array` |
+| `Drawable` | Universal draw contract with rect/setRect/draw — canonical `\SugarCraft\Charts\Plot\Foundation\Drawable`; the dash name is a deprecated alias (see the ownership decision above) | `rect(): Rect`, `setRect(Rect): void`, `draw(Buffer): void` |
 | `Measurable` | A box whose natural (chrome-inclusive) extent can be measured without first being allocated. | |
 
 ### Low-Level Primitives
@@ -105,17 +109,17 @@ named as survivors by the ownership decision above.
 |------|-------------|-------------|
 | `Cell` | Single terminal cell (rune + Style) — canonical `\SugarCraft\Charts\Plot\Foundation\Cell`; the dash name is a deprecated alias (see the ownership decision above); distinct from `\SugarCraft\Vterm\Cell\Cell` | |
 | `Buffer` | Cell grid buffer for drawing — canonical `\SugarCraft\Charts\Plot\Foundation\Buffer`; the dash name is a deprecated alias (see the ownership decision above); distinct from `\SugarCraft\Vterm\Buffer\Buffer` | `cell(x,y)`, `setCell(x,y,Cell)`, `fill(rect,Cell)` |
-| `Rect` | Rectangle geometry (rectmath bounds model: minX/minY/maxX/maxY) — distinct from `\SugarCraft\Core\Rect` (offset+size model) | `contains()`, `intersect()`, `dx()`, `dy()` |
+| `Rect` | Rectangle geometry (rectmath bounds model: minX/minY/maxX/maxY) — canonical `\SugarCraft\Charts\Plot\Foundation\Rect`; the dash name is a deprecated alias (see the ownership decision above); distinct from `\SugarCraft\Core\Rect` (offset+size model) | `contains()`, `intersect()`, `dx()`, `dy()` |
 | `Style` | Terminal styling (inline foreground/background Color slots) — canonical `\SugarCraft\Charts\Plot\Foundation\Style`; the dash name is a deprecated alias (see the ownership decision above); distinct from `\SugarCraft\Style\Style` (padding/margin/borders) | `withForeground()`, `withBackground()`, `withBold()`, `toAnsi()` |
 | `StyleParser` | Parses `[text](fg:red,bg:blue)` into Dash Cell arrays — the package's own single source of truth, NOT drop-in compatible with `\SugarCraft\Style\StyleParser` | |
 | `Theme` | Pre-defined theme palettes (9 color slots + helpers; `fg()`/`bg()` emit at the process-wide `ColorMode` capability, `NO_COLOR` → empty string) — canonical `\SugarCraft\Charts\Plot\Foundation\Theme`; the dash name is a deprecated alias (see the ownership decision above); distinct from `\SugarCraft\Style\Theme` (13 slots, readonly properties, immutable `with*()` builders, no render helpers) | `dark()`, `dracula()`, `oneDark()`, `githubDark()`, `light()` |
-| `ColorMode` | Process-wide color capability gate for every renderer in the library — charts, gauges and chrome route through it instead of each deciding on its own — the one capability authority; it deliberately diverges from `ColorProfile::detect()` in three documented, probe-pinned places, see Color Environment | `use(?ColorProfile): void`, `profile(): ColorProfile` |
-| `Threshold` | Maps a numeric value (typically a 0..1 ratio) to a `Color` via ordered stops — the shared "green below 60%, yellow below 80%, red above" pattern that gauges, meters and status indicators would otherwise each reinvent; `health()` is the preset triple | `of(array $stops)`, `health(?ok, ?warn, ?critical)`, `colorFor(float): Color`, `stops()` |
+| `ColorMode` | Process-wide color capability gate for every renderer in the library — charts, gauges and chrome route through it instead of each deciding on its own — the one capability authority; canonical `\SugarCraft\Charts\Plot\Foundation\ColorMode`, the dash name a deprecated alias (see the ownership decision above); it deliberately diverges from `ColorProfile::detect()` in three documented, probe-pinned places, see Color Environment | `use(?ColorProfile): void`, `profile(): ColorProfile` |
+| `Threshold` | Maps a numeric value (typically a 0..1 ratio) to a `Color` via ordered stops — the shared "green below 60%, yellow below 80%, red above" pattern that gauges, meters and status indicators would otherwise each reinvent; `health()` is the preset triple — canonical `\SugarCraft\Charts\Plot\Foundation\Threshold`; the dash name is a deprecated alias (see the ownership decision above) | `of(array $stops)`, `health(?ok, ?warn, ?critical)`, `colorFor(float): Color`, `stops()` |
 | `EnumCoerce` | Accept-both coercion for knobs converging from a stringly vocabulary onto the enum that already models it (D-147): enum cases pass through, legacy case-value strings resolve with an `E_USER_DEPRECATED` notice, unknown values throw at the boundary instead of silently defaulting; string-backed enums only | `from(BackedEnum\|string, class-string, string): BackedEnum` |
 | `EdgeStyle` | String enum `Solid`/`Dashed`/`Dotted`/`Bold` — currently dormant: no consumers in the library (the live tree-edge variant is `Components\Tree\EdgeStyle`, which carries `Double` in place of `Bold` and is consumed by `Network`) | |
 | `Segment` | 7-segment display component (digital-clock/calculator style) — renders characters from horizontal and vertical segments | `new(string)`, `withDigitWidth()`, `withShowColon()`, `withOnColor()`, `withOffColor()`, `withContent()` | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/segment.gif) |
 
-> **Dual-source-of-truth (SSOT) note.** The Foundation family (`Style`/`Theme`/`Rect`/`Buffer`/`Cell` among the thirteen names fused by the ownership decision above) is canonical in `sugar-charts`; that charts-side family stays intentionally distinct from the same-named types in `sugar-style`/`sugar-core`/`sugar-vterm` — distinct design lineages, diverging API shapes. `StyleParser` is dashboard-local and NOT drop-in compatible with `\SugarCraft\Style\StyleParser`. `Color` was a true duplicate of `\SugarCraft\Core\Util\Color`; unlike the thirteen fused Foundation shims (which ride to 2.0), its `class_alias` was removed outright in the 2.0 cleanup — import `\SugarCraft\Core\Util\Color` directly. See `CALIBER_LEARNINGS.md` entries `[pattern:dual-foundation-ssot]`, `[pattern:presentation-contract-charts-owned]`, `[pattern:dual-style-ssot]`, `[pattern:dual-theme-ssot]`, `[pattern:dual-rect-models]`, `[pattern:dual-buffer-roles]`, `[pattern:dual-cell-shapes]`.
+> **Dual-source-of-truth (SSOT) note.** The Foundation family (`Style`/`Theme`/`Rect`/`Buffer`/`Cell` among the thirteen names fused by the ownership decision above) is canonical in `sugar-charts`; that charts-side family stays intentionally distinct from the same-named types in `sugar-style`/`sugar-core`/`sugar-vterm` — distinct design lineages, diverging API shapes. `StyleParser` is dashboard-local and NOT drop-in compatible with `\SugarCraft\Style\StyleParser`. `Color` was a true duplicate of `\SugarCraft\Core\Util\Color`; unlike the thirteen fused Foundation shims (which ride to the pending 2.0 alias wave), its `class_alias` was removed outright by the 2026-12-09 cleanup wave — import `\SugarCraft\Core\Util\Color` directly. See `CALIBER_LEARNINGS.md` entries `[pattern:dual-foundation-ssot]`, `[pattern:presentation-contract-charts-owned]`, `[pattern:dual-style-ssot]`, `[pattern:dual-theme-ssot]`, `[pattern:dual-rect-models]`, `[pattern:dual-buffer-roles]`, `[pattern:dual-cell-shapes]`.
 
 ---
 
@@ -220,7 +224,10 @@ its `Layout\Grid\` option value parts.
 The Plot family was absorbed by `sugar-charts` (P3-11, 2026-12-09). What remains here is a
 compatibility shim surface only: every `SugarCraft\Dashboard\Plot\...` name still resolves via
 `class_alias`, so existing `use` lines keep working unchanged; new code names the canonical
-`SugarCraft\Charts\Plot\...` class (full tables below). The shims are scheduled for removal at 2.0.
+`SugarCraft\Charts\Plot\...` class (full tables below). Removing this alias layer is the
+still-pending half of the 2.0 cleanup — the 2026-12-09 wave removed other legacy surfaces and
+left these shims in place by decision (see *What "2.0" means in this README* under Accessor
+cleanup).
 
 ### Still-exported shims
 
@@ -232,6 +239,14 @@ compatibility shim surface only: every `SugarCraft\Dashboard\Plot\...` name stil
 | `Foundation\GradientStore` | Named 101-entry ramps — `at('cpu', 73)` is btop `Theme::g("cpu")[73]` | `new()`, `fromStops()`, `ramp()`, `withGradient()`, `at()`, `gradient()`, `has()`, `names()` |
 | `Plot\DistanceFade` | btop proc-list distance fade (text dims, metrics blend to grey away from the selection; value redundancy aid — see **Value redundancy** above) | `ramp()`, `distance()`, `fadeIndex()`, `fadeColor()`, `metricPosition()`, `metricColor()`, `flatMetricColor()`, `metricValues()` |
 | `RingBuffer` | Indexed ring buffer for time-series data. | | |
+
+> **That table is the headline subset, not the roster.** `src/Plot/` ships 64 files: 37
+> one-literal `class_alias` shims (pinned pair-by-pair by `tests/Plot/AliasesTest.php`) and
+> 27 files that re-materialize a type locally (`tests/Plot/PlotComponentRosterTest.php`
+> rosters each with its owning test). The two `Foundation\` rows above are two of the
+> thirteen fused names — every alias, and the name to type instead, is in the namespace map
+> under *Foundation Namespace*. A `SugarCraft\Dashboard\Plot\...` spelling not listed
+> above still resolves through the same layer.
 
 ## Chart & graph types — canonical homes in sugar-charts
 
@@ -1216,21 +1231,86 @@ contract, unchanged. The four non-get `@deprecated` holdovers
 `Stopwatch::withElapsed()`, `Timer::withElapsed()`) are scheduled for
 the follow-up removal pass.
 
+### What "2.0" means in this README
+
+"2.0" names a cleanup milestone that has been **executed in waves**, not a release that
+has shipped, so the README's two 2.0 tenses are two halves of one milestone:
+
+- **The executed wave (2026-12-09, lane C1) is done and closed.** It deleted all 88
+  `get*()` BC forwarders and 9 `class_alias` shims — `Foundation\Color`, the five
+  per-module tick markers (`Modules\{Clock,Uptime,Weather,Generic}\TickMsg` and
+  `Modules\System\RefreshMsg`) and the three `State\` re-exports. Text that says a
+  surface "was removed in the 2.0 legacy-surface cleanup" refers to this wave.
+- **The alias wave is still pending.** The 37 `SugarCraft\Dashboard\Plot\*` shims and
+  the thirteen fused `SugarCraft\Dashboard\Foundation\*` names keep resolving today, and
+  their removal waits on an owner call. Text that says a shim is "scheduled for removal at
+  2.0" refers to this wave — it is not a date promise, and it is not already done.
+
+The four non-get `@deprecated` holdovers above sit in the pending half with the alias
+layer. Nothing in this section should be read as "2.0 shipped": the shipped surface is
+what `src/` declares today, guarded by `tests/FoundationIdentityFusionTest.php`,
+`tests/Plot/AliasesTest.php` and `tests/AccessorDeprecationTest.php`.
+
 ## Dependencies
 
 - PHP **8.3+** (`^8.3`).
-- Composer runtime deps (spelled as the committed manifest does):
-  - `sugarcraft/sugar-cellbuffer` `dev-master` — the cell-grid surface the renderers emit into.
+- Composer runtime deps — this list **is** the committed manifest's `require` block:
+  eleven `sugarcraft/*` packages plus `react/promise`, nothing more and nothing less.
+  - `sugarcraft/sugar-animation` `dev-master` — the schedule/decoder/frame types
+    `Components\Media\AnimationPresenter` plays GIFs through.
+  - `sugarcraft/sugar-async` `dev-master` — `ChildRun`/`ChildResult` behind
+    `Module\BoundedCommand`, and the `ForkChannel`/`ForkedTask` doors the weather module
+    fetches through off-loop.
+  - `sugarcraft/sugar-cellbuffer` `dev-master` — the cell-grid `Buffer` the chart render
+    context composes its frames into.
+  - `sugarcraft/sugar-charts` `dev-master` — load-bearing since the P3-11/P3-12 fusions:
+    the canonical `SugarCraft\Charts\Plot\*` declarations this package's Plot and
+    Foundation aliases target, and the interfaces its own classes implement directly.
+  - `sugarcraft/sugar-colorprofile` `dev-master` — require-only wiring, spelled out in the
+    manifest's `extra.sugarcraft.deferred-wiring` row: sugar-core's `ColorProfile::detect()`
+    hands the environment ladder to this package's `DetectionChain` behind a `class_exists`
+    guard, so `src/` never names the namespace; without the require, detection falls back to
+    `Ascii` (no color capability negotiated, text kept).
   - `sugarcraft/sugar-core` `dev-master` — the TEA runtime: `Model`/`Msg`/`Cmd`, `Width`, `Truncate`, and `Util\Sanitize` this lib's trust posture leans on (see Security below).
-  - `sugarcraft/sugar-focus` `dev-master` — focus traversal for the interactive components.
+  - `sugarcraft/sugar-focus` `dev-master` — focus traversal for the interactive components (`Layout\FocusManager` drives sugar-focus's `FocusRing`).
   - `sugarcraft/sugar-fuzzy` `dev-master` — the `FuzzyMatcher`/`MatchResult` contract the command palette's ranker implements.
   - `sugarcraft/sugar-quickpick` `dev-master` — the filter-list engine backing `Components\Form\CommandPalette`.
   - `sugarcraft/sugar-style` `dev-master` — the SGR style value objects every styled cell routes through.
   - `sugarcraft/sugar-toast` `dev-master` — transient notification surface shared with the host app.
   - `react/promise` `^3.3` — the promise adapter `Cmd::promise` results are handed back on (the weather fetch door resolves through it).
-- Dev-only: `phpunit/phpunit` `^10.5`, `sugarcraft/candy-vcr` (`@dev`), `sugarcraft/sugar-pty` — recording/PTY test support, never a runtime need.
+- Dev-only (manifest `require-dev`): `phpunit/phpunit` `^10.5`, `brianium/paratest` `~7.4.9` (the parallel PHPUnit front-end, for local shard runs), `sugarcraft/candy-vcr` (`@dev`), `sugarcraft/sugar-pty` — recording/PTY test support, never a runtime need.
 - Sibling deps are `require` entries only: standalone installs resolve them from Packagist, and CI injects the monorepo path-repo closure before each install (no path repositories are committed to this manifest).
-- Optional integrations (inbound consumers, not deps): **candy-top** imports the plot and foundation vocabulary (`Plot\Braille\DualSampleGraph`, `Plot\DistanceFade`, `Plot\ProcRow\*`, `Foundation\NetAutoScale`, `Foundation\GradientStore`) across its `Panel/` family — `NetPanel`, `ProcPanel`, and the Cpu/Mem/Gpu/Proc/Vms/Ctr views; **candy-sql** imports the card components and chart primitives (`Components\Card\*`, `Plot\Chart\AreaChart`, `Plot\Braille\BrailleMatrix`, `Foundation\Threshold`) in its `Admin/ServerStatus/` pages — `SidebarGauge`, `StatusGraphCell`, `ServerInfoCard`.
+- Optional integrations (inbound consumers, not deps) — every clause below is a grep
+  against the tree, not an era recollection:
+  - **candy-top imports nothing from this namespace.** `grep -rn 'SugarCraft\Dashboard' candy-top/src`
+    is empty; the plot and foundation vocabulary it draws with — `DualSampleGraph`,
+    `DistanceFade`, the `ProcRow\*` family, `NetAutoScale`, `GradientStore`, across
+    `Panel/Net/NetPanel.php`, `Panel/Proc/ProcView.php`, the Cpu/Mem/Gpu/Proc/Vms/Ctr views and
+    `Theme/ThemeConfig.php` — is imported from the canonical `sugar-charts` declarations
+    (`SugarCraft\Charts\Plot\...`), never from the dash spellings. That posture
+    is enforced fail-closed by `candy-top/tests/Support/PlotImportCensusTest.php`, which reddens
+    on any fresh `SugarCraft\Dashboard\Plot` import and rosters its own dated exceptions; the two
+    surviving dash-spelling seats are `candy-top/tests/Panel/Net/NetPanelTest.php` and
+    `candy-top/tests/Theme/ThemeConfigTest.php`, both riding the Foundation alias window, which
+    is why candy-top still carries `sugarcraft/sugar-dashboard` — as a `require-dev` entry only.
+  - **candy-sql is the one runtime consumer here, and only of the card components**:
+    `Components\Card\{Card, Badge, DefinitionList, Divider}`, imported in
+    `Admin/ServerStatus/ServerStatusPage.php`, `Admin/ServerStatus/ServerInfoCard.php` and
+    `Admin/PerfSchema/PerfSchemaPage.php`. Its chart primitives are not this package's
+    either: `Chart\AreaChart`, `Chart\Gauge`, `Chart\Donut`, `Chart\Meter`,
+    `Braille\BrailleMatrix` (in `Admin/Dashboard/MultiSeriesCell.php`) and
+    `Foundation\Threshold` all arrive as `SugarCraft\Charts\Plot\...` imports, so no live
+    consumer depends on the deprecated shim surface at all. Tree-wide, the only other
+    `SugarCraft\Dashboard` spellings outside this package are the two rostered candy-top
+    test seats above, a sugar-charts resolution probe and README guard (see the next
+    bullet), and one docblock pointer from `sugar-core/src/Util/Width.php` to
+    `Components\Card\Highlight` — prose, not a dependency.
+  - **sugar-charts consumes none of this package's aliases in `src/`.** It names no
+    `SugarCraft\Dashboard` type there, declares `sugarcraft/sugar-dashboard` in `require-dev`
+    plus a `suggest` pairing only, and its `tests/ReadmeCanvasBridgeTest.php` fails closed if
+    a `use SugarCraft\Dashboard` import ever appears in its own README — the P3-11 law that
+    the runtime edge runs one way, from here to charts. Its only dev-side use is that test's
+    resolution probe, which checks both spellings answer the same class.
 
 ## Security & trust boundaries
 
