@@ -11,7 +11,8 @@ use SugarCraft\Plugins\Host\ChatReply;
  * refusal is no such answer: it quotes the sender and goes out literally.
  *
  * A shell command prints what it likes, so its row goes out as one code block that nothing in it
- * can close. Long output is cut here: whole, it would fill a room with dozens of messages.
+ * can close. A direction mark in it is written out, since it would show the text in another order.
+ * Long output is cut here: whole, it would fill a room with dozens of messages.
  */
 final class ChatReplyText
 {
@@ -33,6 +34,11 @@ final class ChatReplyText
         if (\trim($text) === '') {
             return '';
         }
+        $text = (string) \preg_replace_callback(
+            '/[\x{061C}\x{200E}\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}]/u',
+            static fn (array $mark): string => \sprintf('\u%04x', \mb_ord($mark[0], 'UTF-8')),
+            $text,
+        );
 
         $shown = \rtrim(\mb_substr(\implode("\n", \array_slice(\explode("\n", $text), 0, self::MAX_LINES)), 0, self::MAX_CHARS));
         $isCut = $shown !== \rtrim($text);

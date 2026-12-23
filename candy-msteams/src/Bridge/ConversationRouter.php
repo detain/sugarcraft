@@ -451,6 +451,12 @@ final class ConversationRouter extends ConversationRouterCore
         return [LiteralText::address($ref), LiteralText::of($text)];
     }
 
+    /** Teams documents code blocks for this format alone, and that it takes no HTML. In `markdown` a link or a picture in the output would be live. */
+    protected function codeBlockAddress(array $ref): array
+    {
+        return [LiteralText::FORMAT => 'extendedmarkdown'] + $ref;
+    }
+
     /**
      * The catalog key a core-relative key names. Each key is spelled out here, so the
      * catalog guard sees every key the router asks for; an unlisted key falls back to

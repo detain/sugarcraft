@@ -73,6 +73,14 @@ final class ChatReplyRowsTest extends TestCase
         $this->assertSame(\str_replace(["\x01", "\x02"], '', $output), \str_replace("\u{200B}", '', $inside), 'nothing of the output is lost');
     }
 
+    public function testADirectionMarkIsWrittenOut(): void
+    {
+        $this->row(['chatReply' => 'shell_output', 'content' => "a\u{202E}b\u{2066}c\u{200F}d\u{061C}é\u{200D}"]);
+        $this->row(['chatReply' => 'command_output', 'content' => "renamed to '\u{202E}x'"]);
+
+        $this->assertSame(["```\na\\u202eb\\u2066c\\u200fd\\u061cé\u{200D}\n```", "renamed to '\\u202ex'"], $this->face->delivered);
+    }
+
     public function testACommandAnswerAndARefusalAreLiteral(): void
     {
         $this->row(['chatReply' => 'command_output', 'content' => "Context cleared.\n\n- `one`"]);

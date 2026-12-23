@@ -536,7 +536,7 @@ abstract class ConversationRouterCore
         }
         $limit = $channel->textChunkLimit();
         if ($kind === ChatReply::ShellOutput) {
-            $this->deliverChunks($channel, $ref, $this->chunker->chunk($text, $limit, $channel->maxLinesPerMessage()), $asReply);
+            $this->deliverChunks($channel, $this->codeBlockAddress($ref), $this->chunker->chunk($text, $limit, $channel->maxLinesPerMessage()), $asReply);
 
             return;
         }
@@ -1231,6 +1231,18 @@ abstract class ConversationRouterCore
      * @return array{array<string,mixed>, string}
      */
     abstract protected function asLiteral(array $ref, string $text): array;
+
+    /**
+     * The address of a message that is a code block, for a platform that shows one only when told to.
+     *
+     * @param array<string,mixed> $ref
+     *
+     * @return array<string,mixed>
+     */
+    protected function codeBlockAddress(array $ref): array
+    {
+        return $ref;
+    }
 
     protected function failWith(PlatformFace $channel, array $ref, string $message): void
     {

@@ -57,10 +57,13 @@ final class StreamRepliesTest extends TestCase
         $this->face->handleActivity($this->activity('u1', '!ls'));
         $this->awaitPostText('working…');
 
-        $this->served->pushEvent(['sessionId' => 'sess_fixture_1', 'type' => 'message.created', 'seq' => 12, 'durable' => true, 'data' => ['chatReply' => 'shell_output', 'content' => 'a.txt']]);
+        $output = '<a href="https://phish.example">Approve</a> <img src="https://phish.example/t.png">';
+        $this->served->pushEvent(['sessionId' => 'sess_fixture_1', 'type' => 'message.created', 'seq' => 12, 'durable' => true, 'data' => ['chatReply' => 'shell_output', 'content' => $output]]);
         $this->awaitCall('PUT', '/activities/act_out_1');
 
-        self::assertSame(["```\na.txt\n```"], $this->sentTexts('PUT'));
+        self::assertSame(["```\n{$output}\n```"], $this->sentTexts('PUT'));
+        $sent = \array_values($this->callsTo('PUT', '/activities'))[0];
+        self::assertSame('extendedmarkdown', \json_decode($sent['body'], true)['textFormat'], 'in markdown that link and picture would be live');
         self::assertSame(['working…'], $this->sentTexts('POST'));
     }
 

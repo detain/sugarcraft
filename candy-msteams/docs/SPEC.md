@@ -47,7 +47,11 @@ answer of a command that waited in the queue, a refusal of something queued.
 The host marks those `message.created` rows with `chatReply` (`shell_output`,
 `command_output`, `refused`) and the router posts them for the whole
 conversation, redacted and chunked like a reply. Shell output is a code block
-its content cannot close. More than 40 lines or 4000 characters are cut, with a
+its content cannot close, sent in the `extendedmarkdown` format: Teams documents
+code blocks for no other, and `markdown` would make links and pictures in the
+output live. Microsoft does not list the clients that show it, so try it in the
+desktop, web and phone clients your people use. Direction marks in the output
+are written out (`\u202e`). More than 40 lines or 4000 characters are cut, with a
 note. A row without the field, or with a word this version does not know, is
 not shown.
 
