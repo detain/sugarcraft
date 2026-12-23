@@ -15,6 +15,7 @@ use SugarCraft\Code\Support\ProcessContainment;
 use SugarCraft\Code\Support\ProcessTree;
 use SugarCraft\Code\Support\SafeDelete;
 use SugarCraft\Code\Support\ToolIpcFiles;
+use SugarCraft\Code\Support\UnixSocketPath;
 use SugarCraft\Code\Tui\StallDetector;
 use SugarCraft\Code\Tui\StallWarning;
 use React\Promise\Deferred;
@@ -493,6 +494,7 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
         ?SessionNotificationInterface $listener = null,
         ?StallDetector $stallDetector = null,
         ?string $tempRoot = null,
+        private readonly ?int $socketPathLimit = null,
     ) {
         $this->listener = $listener;
         $this->stallDetector = $stallDetector ?? new StallDetector();
@@ -1090,7 +1092,7 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
         // foreign uid, and the token below is what makes the session
         // un-hijackable even by a same-uid process that somehow reads them.
         $dir = $this->ensurePrivateIpcDir();
-        $socketPath = $dir . '/' . $sessionId . '.sock';
+        $socketPath = UnixSocketPath::prepare(UnixSocketPath::for($dir . '/' . $sessionId . '.sock', $this->socketPathLimit));
         $bufferPath = $dir . '/' . $sessionId . '.buffer';
         $tokenPath = $dir . '/' . $sessionId . '.token';
         // Daemon stdout/stderr go to a sidecar log rather than the session
@@ -1983,7 +1985,7 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
         }
 
         $ownPath = static fn (string $path): bool => $path !== '' && dirname($path) === $dir;
-        if ($ownPath($ipc['socketPath'])) {
+        if ($ownPath($ipc['socketPath']) || UnixSocketPath::isFor($ipc['socketPath'], $dir . '/' . $id . self::IPC_FILE_SUFFIXES['socketPath'])) {
             @unlink($ipc['socketPath']);
         }
         // The relay channel rides the same graveyard: a settled session's
@@ -3145,7 +3147,10 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
             'tags' => $session->tags,
             'createdAt' => $session->createdAt->getTimestamp(),
             'agent' => $agent->toArray(),
-            'socketPath' => $ipc['socketPath'],
+            // By its long name, also when that is not the socket's own: an earlier
+            // candy-code deletes a record that has another here. `socket` is where it is.
+            'socketPath' => \dirname($ipc['bufferPath']) . '/' . $id . self::IPC_FILE_SUFFIXES['socketPath'],
+            'socket' => $ipc['socketPath'],
             'bufferPath' => $ipc['bufferPath'],
             'tokenPath' => $ipc['tokenPath'] ?? '',
             // F1: absent ('') means no relay was armed at spawn, which is
@@ -3648,6 +3653,16 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
         ) {
             return null;
         }
+
+        // A record of an earlier candy-code has no `socket`. Its daemon listens
+        // under the long name, or under what PHP left of that.
+        $socket = $record['socket'] ?? UnixSocketPath::cut($ipc['socketPath'], $this->socketPathLimit) ?? $ipc['socketPath'];
+        if (!is_string($socket) || (isset($record['socket']) && !UnixSocketPath::isFor($socket, $ipc['socketPath']))) {
+            return null;
+        }
+        // Where another user could have put a socket the token is not sent; the
+        // daemon can still be stopped by a signal, and its answer read.
+        $ipc['socketPath'] = UnixSocketPath::isTrusted($socket) ? $socket : $ipc['socketPath'];
 
         // F1: the minted answer path rides the record so a restarted server
         // reads and answers at the path the spawn established. A record with

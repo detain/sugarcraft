@@ -340,7 +340,8 @@ final class ToolIpcFiles
         // idle pool's results), also invisible to every other reaper until now.
         return self::sweep($dir)
             + BackgroundSupervisor::sweepStaleIpcDirs($dir)
-            + self::sweepStalePoolDirs($dir);
+            + self::sweepStalePoolDirs($dir)
+            + UnixSocketPath::sweep();
     }
 
     /**

@@ -21,6 +21,7 @@ use SugarCraft\Code\Support\Log;
 use SugarCraft\Code\Support\OpcacheFlags;
 use SugarCraft\Code\Support\PrivateDir;
 use SugarCraft\Code\Support\ProcessContainment;
+use SugarCraft\Code\Support\UnixSocketPath;
 use SugarCraft\Core\Util\Proc\BoundedShutdown;
 
 /**
@@ -113,7 +114,11 @@ final class WorkspaceHostClient
         }
 
         $tag = \substr(\hash('sha256', $root), 0, 12);
-        $socketPath = $runDir . '/ws-' . $tag . '-' . \bin2hex(\random_bytes(4)) . '.sock';
+        try {
+            $socketPath = UnixSocketPath::prepare(UnixSocketPath::for($runDir . '/ws-' . $tag . '-' . \bin2hex(\random_bytes(4)) . '.sock'));
+        } catch (\RuntimeException $e) {
+            return \React\Promise\reject($e);
+        }
         $logPath = $runDir . '/workspace-' . $tag . '.log';
         $token = \bin2hex(\random_bytes(32));
 

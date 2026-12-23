@@ -414,7 +414,13 @@ trait ServeManagement
      */
     private static function controlRequest(StateDir $state, string $line): ?array
     {
-        $socket = @\stream_socket_client('unix://' . $state->controlSocketPath(), $errno, $errstr, 5.0);
+        $socket = false;
+        foreach ($state->controlSocketPaths() as $path) {
+            $socket = @\stream_socket_client('unix://' . $path, $errno, $errstr, 5.0);
+            if ($socket !== false) {
+                break;
+            }
+        }
         if ($socket === false) {
             return null;
         }

@@ -1684,6 +1684,13 @@ final class ReadPathCensusTest extends TestCase
                 . 'regular-file mtimes and unlink targets; nothing is read '
                 . 'through this listing',
         ],
+        'Support/UnixSocketPath.php|scandir' => [
+            // Asked only of a directory that is this user's own, 0700 and no
+            // link; each name feeds an lstat (a socket, and old), a connect
+            // that must be refused, and an unlink.
+            'NAMES_ONLY — sweep() enumerates its own short directory for '
+                . 'sockets nobody listens on; nothing is read through this listing',
+        ],
         'Support/WindowsShell.php|file_get_contents' => [
             'PROCESS_DERIVED — npmShimTarget(): an 8 KiB head of the installed npm cmd-shim that '
                 . 'locateRunnable() found on PATH for a bare program name the caller spawns (Windows '

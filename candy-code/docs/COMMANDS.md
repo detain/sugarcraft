@@ -518,7 +518,10 @@ that started it, so a TUI that exits first leaves its directory behind; the next
 launch removes any such directory once everything in it has gone untouched for
 a day (`BackgroundSupervisor::STALE_IPC_DIR_SECONDS`). A running daemon writes a
 heartbeat to its buffer every few seconds, so a live session's directory never
-reaches that age.
+reaches that age. The path of a Unix socket may have 107 bytes on Linux and 103 on
+macOS. Where a long `TMPDIR` leaves too little room, the session's socket gets a
+short name, in its own directory or in the owner-only `/tmp/candy-code-<uid>`; when
+that one belongs to somebody else or is a link, the session is refused with what to do.
 
 The answer comes back. When a session settles (completed, failed, timed out) its
 result reaches the model as a user-role message: a

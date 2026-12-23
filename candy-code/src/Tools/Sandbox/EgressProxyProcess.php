@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tools\Sandbox;
 use RuntimeException;
 use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Support\ProcessContainment;
+use SugarCraft\Code\Support\UnixSocketPath;
 use SugarCraft\Core\Util\Proc\BoundedShutdown;
 
 /**
@@ -30,7 +31,8 @@ use SugarCraft\Core\Util\Proc\BoundedShutdown;
  * Paths stay deliberately short: the unix socket lives at `<tmp>/cceXXXXXX/s`
  * (mkdtemp-style name under sys_get_temp_dir()), because unix socket paths cap
  * at ~104–108 bytes and a deep `$HOME`-based directory would fail to bind on
- * macOS.
+ * macOS. Under a temporary directory that is itself too deep it goes where
+ * {@see UnixSocketPath} puts it.
  */
 final class EgressProxyProcess
 {
@@ -103,8 +105,13 @@ final class EgressProxyProcess
             throw new RuntimeException('Failed to create the egress proxy socket directory');
         }
         // Keep the FULL path short (design risk): socket 's', log 'e.log'.
-        $this->socketPath = $this->directory . '/s';
         $this->logPath = $this->directory . '/e.log';
+        try {
+            $this->socketPath = UnixSocketPath::prepare(UnixSocketPath::for($this->directory . '/s'));
+        } catch (RuntimeException $e) {
+            $this->discardScaffold();
+            throw $e;
+        }
         $logSeed = @fopen($this->logPath, 'ab');
         if (is_resource($logSeed)) {
             fclose($logSeed);

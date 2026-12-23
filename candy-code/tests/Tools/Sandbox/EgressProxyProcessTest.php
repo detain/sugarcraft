@@ -8,6 +8,7 @@ use PhpToken;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use SugarCraft\Code\Background\BackgroundSupervisor;
+use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tools\Sandbox\EgressProxyProcess;
 use SugarCraft\Code\Tests\Support\HostFs;
@@ -45,6 +46,33 @@ final class EgressProxyProcessTest extends TestCase
         } finally {
             $proxy->stop();
         }
+    }
+
+    /** Regression: PHP cut the path of its socket below a long TMPDIR, and the jail waited for one that never came. */
+    public function testItServesBelowALongTemporaryDirectory(): void
+    {
+        self::requireUnixSockets();
+        $base = '/tmp/ecl' . bin2hex(random_bytes(3));
+        $long = $base . '/' . str_repeat('t', 100 - strlen($base) - 1);
+        mkdir($long, 0700, true);
+        $script = $base . '/serve.php';
+        file_put_contents($script, '<?php require ' . var_export((string) BackgroundSupervisor::autoloadPath(), true) . ';'
+            . '\\SugarCraft\\Code\\Support\\UnixSocketPath::pinShortRootForTesting(' . var_export($base, true) . ');'
+            . '$proxy = new \\SugarCraft\\Code\\Tools\\Sandbox\\EgressProxyProcess(["github.com"]);'
+            . '$proxy->start(); echo $proxy->socketPath(), "\n"; fgets(STDIN); $proxy->stop();');
+        $process = proc_open([PHP_BINARY, $script], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['file', $base . '/err', 'w']], $pipes, null, ['TMPDIR' => $long] + getenv());
+        self::assertIsResource($process);
+        try {
+            $socket = trim((string) fgets($pipes[1]));
+            self::assertTrue(self::socketAppears($socket), 'no socket at ' . $socket . ': ' . self::tail($base . '/err'));
+            self::assertStringStartsWith('HTTP/1.1 403', self::askProxy($socket, "CONNECT blocked.internal:443 HTTP/1.1\r\n\r\n"));
+        } finally {
+            fclose($pipes[0]);
+            proc_close($process);
+        }
+        self::assertFileDoesNotExist($socket);
+        self::assertSame([], glob($long . '/*'));
+        ProtocolFixture::removeTree($base);
     }
 
     public function testStopKillsTheRecordedGroupAndDiscardsTheScaffold(): void

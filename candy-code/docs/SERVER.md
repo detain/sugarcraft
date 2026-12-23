@@ -157,7 +157,7 @@ holds:
 | `token` | the owner token, `0600` |
 | `server.json` | the discovery record: `{pid, procStartTime, version, protocol: {min, max}, url, host, port, root, startedAt, detached, log}`, `0600`, replaced atomically. Never the token. |
 | `server.lock` | the singleton lock: `flock()` held for the server's whole life, so the kernel releases it however the server dies |
-| `control.sock` | the local socket `serve url` and `serve token --rotate` reach the running server on; every request carries the owner token |
+| `control.sock` | the local socket `serve url` and `serve token --rotate` reach the running server on; every request carries the owner token. When the path of this directory is too long for a socket (107 bytes on Linux, 103 on macOS) it is in `/tmp/candy-code-<uid>/`, `0700`, under a short name |
 | `server.log` | a detached server's stdout and stderr, rotated past 10 MiB into `server.log.1` and `server.log.2` |
 
 One server runs per state directory: a second `serve` finds the lock held and

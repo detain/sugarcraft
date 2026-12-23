@@ -16,6 +16,7 @@ use SugarCraft\Code\Server\Workspace\WorkspaceHostClient;
 use SugarCraft\Code\Server\Workspace\WorkspaceHostProcess;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 use SugarCraft\Code\Support\OpcacheFlags;
+use SugarCraft\Code\Support\UnixSocketPath;
 use SugarCraft\Code\Tests\Server\Support\WireClient;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 
@@ -88,6 +89,34 @@ final class WorkspaceHostTest extends TestCase
         self::assertSame((string) \realpath($this->fixture->root), $items[0]['root']);
         self::assertTrue($items[0]['primary']);
         self::assertSame('root_not_found', $client->request('workspace.open', ['root' => $this->fixture->dir . '/nope'])['error']['data']['kind']);
+    }
+
+    /** Regression: PHP cut the path of the host's socket, and it had no room of its own. */
+    public function testAHostIsReachedBelowAStateDirectoryWithALongPath(): void
+    {
+        $short = '/tmp/wsl' . \bin2hex(\random_bytes(3));
+        \mkdir($short, 0o700);
+        UnixSocketPath::pinShortRootForTesting($short);
+        $gateway = $this->gateway;
+        $this->gateway = Gateway::new(
+            $this->fixture->dispatcher,
+            ServerConfig::new($this->fixture->dir)->withRoot($this->fixture->root),
+            'test',
+            Loop::get(),
+            // What PHP leaves of the path is this directory itself.
+            \str_pad($this->fixture->dir . '/', UnixSocketPath::limit(), 'r'),
+            ['HOME' => $this->fixture->dir . '/home', 'CANDY_CODE_PROVIDER' => 'echo'],
+        );
+        try {
+            $this->gateway->start();
+            $opened = $this->call($this->client(), 'workspace.open', ['root' => $this->other]);
+            self::assertIsInt($opened['pid']);
+            $this->gateway->stop('test over');
+        } finally {
+            $this->gateway = $gateway;
+            UnixSocketPath::pinShortRootForTesting(null);
+            ProtocolFixture::removeTree($short);
+        }
     }
 
     public function testARequestWithoutAnotherRootIsTheServersOwn(): void

@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Server;
 use SugarCraft\Code\Support\ForkedChild;
 use SugarCraft\Code\Support\PrivateDir;
 use SugarCraft\Code\Support\ProcessContainment;
+use SugarCraft\Code\Support\UnixSocketPath;
 use SugarCraft\ServeProtocol\Discovery\StateDirReader;
 
 /**
@@ -105,9 +106,25 @@ final class StateDir
         return $this->path . '/' . self::LOG_FILE;
     }
 
+    /** Elsewhere under a short name when the path of this directory is too long for a socket. */
     public function controlSocketPath(): string
     {
-        return $this->path . '/' . self::CONTROL_SOCKET;
+        return UnixSocketPath::for($this->path . '/' . self::CONTROL_SOCKET);
+    }
+
+    /**
+     * Where the running server may listen: as {@see controlSocketPath()} says,
+     * or, for one of an earlier candy-code, under what PHP left of a too long
+     * path. None that another user could have put there.
+     *
+     * @return list<string>
+     */
+    public function controlSocketPaths(): array
+    {
+        return \array_values(\array_filter(
+            [$this->controlSocketPath(), UnixSocketPath::cut($this->path . '/' . self::CONTROL_SOCKET)],
+            static fn (?string $path): bool => $path !== null && UnixSocketPath::isTrusted($path),
+        ));
     }
 
     /**

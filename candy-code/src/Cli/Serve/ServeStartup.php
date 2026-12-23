@@ -55,6 +55,7 @@ use SugarCraft\Code\Support\Directories\DirectoryBrowser;
 use SugarCraft\Code\Support\Directories\DirectoryBrowserException;
 use SugarCraft\Code\Server\ErrorLog;
 use SugarCraft\Code\Support\HomeDirectory;
+use SugarCraft\Code\Support\UnixSocketPath;
 
 /**
  * Part of the CWPD-14 split of Serve.php (lane G4-H, OD-30 guard-first).
@@ -723,7 +724,7 @@ trait ServeStartup
         }
 
         try {
-            $listener = Listener::bind('unix://' . $path, Loop::get());
+            $listener = Listener::bind('unix://' . UnixSocketPath::prepare($path), Loop::get());
         } catch (\RuntimeException $e) {
             $log('control socket unavailable (serve url will not reach this server): ' . $e->getMessage());
 

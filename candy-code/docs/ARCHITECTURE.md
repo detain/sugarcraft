@@ -1066,6 +1066,10 @@ completion can legitimately run for tens of minutes.
 | `<workflowsPath>/.running/` | `Workflows\WorkflowEngine` | pause files |
 | `<tmp>/candy_code_bg_<uid>_index/` | `Background\BackgroundSupervisor` | one record per running background session (`/bg`, `/fork`, background `Task`), so a restart re-adopts its daemon and the host adopts one its turn child spawned |
 
+A Unix socket whose directory has too long a path for one (a background session's,
+`serve`'s, a workspace host's, the egress proxy's) is in the owner-only
+`/tmp/candy-code-<uid>/` instead, which `Support\UnixSocketPath` makes only then.
+
 **The session schema has no version number; it is an idempotent sweep.**
 `SessionStore::initSchema()` runs on every open: `CREATE TABLE IF NOT EXISTS`,
 then a `PRAGMA table_info(sessions)` read, then one `ALTER TABLE sessions ADD
