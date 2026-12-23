@@ -158,7 +158,7 @@ final class WorkflowResumeReportingTest extends TestCase
 
         $response = $this->reply("/workflow resume {$id}");
 
-        $this->assertStringContainsString("**Workflow '{$id}' resumed and failed**", $response);
+        $this->assertStringContainsString("**Workflow 'three' resumed and failed**", $response);
         $this->assertStringNotContainsString('resumed and completed', $response);
         $this->assertStringContainsString('Status: failed', $response);
         $this->assertStringContainsString("Stage 'b': b broke", $response);
@@ -171,7 +171,7 @@ final class WorkflowResumeReportingTest extends TestCase
 
         $response = $this->reply("/workflow resume {$id}");
 
-        $this->assertStringContainsString("**Workflow '{$id}' resumed and completed**", $response);
+        $this->assertStringContainsString("**Workflow 'three' resumed and completed**", $response);
         $this->assertStringContainsString('Stages completed: 3', $response);
         // a's 10 from the paused leg carried over, plus b and c.
         $this->assertStringContainsString('Total tokens: 30', $response);
