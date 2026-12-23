@@ -2928,8 +2928,9 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
             }
 
             // A run the spend cap stopped outranks the blank policy: the
-            // finish below turns that stop into the cap refusal as-is.
-            if ($capStop !== null) {
+            // finish below turns that stop into the cap refusal as-is. So does
+            // the user's "Reject & stop", after which nothing more is asked.
+            if ($capStop !== null || StopAtRefusal::timesHeard() > $heard) {
                 break;
             }
 

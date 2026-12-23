@@ -3502,6 +3502,7 @@ final class Runtime
             }
             $origin ??= new \SugarCraft\Code\Permissions\AskOrigin('', '', $callId);
             foreach ($questions as $askId => $question) {
+                $heard = \SugarCraft\Code\Permissions\StopAtRefusal::timesHeard();
                 try {
                     $verdict = \SugarCraft\Code\Permissions\ApprovalVerdict::of(\SugarCraft\Code\Permissions\AskOrigin::during(
                         $origin,
@@ -3511,7 +3512,7 @@ final class Runtime
                     // An approver that throws has not consented.
                     $verdict = \SugarCraft\Code\Permissions\ApprovalVerdict::reject('the approver failed: ' . $e->getMessage());
                 }
-                $asks->reply((string) $askId, $verdict);
+                $asks->reply((string) $askId, $verdict, \SugarCraft\Code\Permissions\StopAtRefusal::timesHeard() > $heard);
             }
         }
     }

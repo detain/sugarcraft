@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Host;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use React\EventLoop\Loop;
+use SugarCraft\Code\Agents\AgentManager;
 use SugarCraft\Code\Agents\AgentWorkerPool;
 use SugarCraft\Code\Agents\EngineExecutor;
 use SugarCraft\Code\Backend\EngineBackend;
@@ -24,8 +26,11 @@ use SugarCraft\Code\Permissions\PermissionRule;
 use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Session\EnhancedSessionStore;
+use SugarCraft\Code\Skills\SkillRegistry;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
+use SugarCraft\Code\Tests\Support\RosterAgent;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
+use SugarCraft\Code\Tools\BuiltIn\TaskTool;
 use SugarCraft\Code\Tools\BuiltIn\WorkflowTool;
 use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Tools\ToolCall;
@@ -138,7 +143,31 @@ final class RejectAndStopTest extends TestCase
         self::assertStringContainsString(EngineExecutor::REFUSED_AND_STOPPED, $result);
     }
 
-    /** `ask <name>` calls `touch` once, `quiet <name>` does not, `plan it` calls the Workflow tool with $plan and `touch` after it. */
+    /** One sub-agent runs in the turn's process, two of a step in forks of it. */
+    #[TestWith([1])]
+    #[TestWith([2])]
+    public function testAStoppedSubAgentsModelIsNotAskedAgain(int $agents): void
+    {
+        $host = $this->host();
+        $host->submit("tasks {$agents}");
+        $this->until($host, static fn (): bool => $host->pendingAsks() !== []);
+        $host->rejectAndStop($host->pendingAsks()[0]->askId, byUser: true);
+        $this->until($host, static function () use ($host): bool {
+            self::assertSame([], $host->pendingAsks());
+
+            return !$host->isBusy();
+        });
+
+        $said = $this->lines('asked');
+        sort($said);
+        self::assertSame([...array_map(static fn (int $n): string => "ask {$n}", range(1, $agents)), "tasks {$agents}"], $said);
+        self::assertSame([], $this->lines('touched'));
+    }
+
+    /**
+     * `ask <name>` calls `touch` once, `quiet <name>` does not, `plan it` calls the Workflow tool with $plan and `touch` after it,
+     * `tasks <n>` hands `ask 1` to `ask <n>` to sub-agents.
+     */
     private function host(string $plan = ''): SessionHost
     {
         $asked = $this->dir . '/asked';
@@ -146,7 +175,7 @@ final class RejectAndStopTest extends TestCase
             $prompt = '';
             $results = 0;
             foreach ($request->messages as $message) {
-                if ($message->role() === 'user' && preg_match('/^(ask|quiet|plan) \w+$/m', $message->content(), $found) === 1) {
+                if ($message->role() === 'user' && preg_match('/^(ask|quiet|plan|tasks) \w+$/m', $message->content(), $found) === 1) {
                     [$prompt, $results] = [$found[0], 0];
                 }
                 $results += $message->role() === 'tool' ? 1 : 0;
@@ -157,16 +186,26 @@ final class RejectAndStopTest extends TestCase
                 return new CompleteResponse(content: 'done');
             }
 
+            if ($kind === 'tasks') {
+                return new CompleteResponse(content: '', toolCalls: array_map(
+                    static fn (int $n): ToolCall => new ToolCall("call_{$n}", 'Task', ['description' => 'ask', 'prompt' => "ask {$n}", 'agent' => 'coder']),
+                    range(1, (int) $name),
+                ));
+            }
+
             return new CompleteResponse(content: '', toolCalls: [
                 ...($kind === 'plan' ? [new ToolCall('call_plan', 'Workflow', ['plan' => $plan, 'background' => false])] : []),
                 new ToolCall("call_{$name}", 'touch', ['path' => $name]),
             ]);
         };
-        $gate = new PermissionGate(PermissionMode::Default, [new PermissionRule('Workflow', PermissionAction::Allow)]);
+        $gate = new PermissionGate(PermissionMode::Default, [new PermissionRule('Workflow', PermissionAction::Allow), new PermissionRule('Task', PermissionAction::Allow)]);
         $hooks = new HookManager(new HookRegistry());
         $hooks->register(new PermissionGateHook($gate));
         $store = new EnhancedSessionStore($this->dir . '/session.db');
         $store->createSession('a', 'p', 'm');
+        $touch = self::tool($this->dir . '/touched');
+        $manager = new AgentManager(new ScriptedProvider([]), new SkillRegistry(), toolRegistry: [$touch], toolUniverse: [$touch]);
+        $manager->register(RosterAgent::named('coder', ['touch'], maxTurns: 3));
 
         return SessionHost::new('a', WorkspaceContext::new(
             root: $this->dir . '/project',
@@ -175,7 +214,7 @@ final class RejectAndStopTest extends TestCase
                 ->withHooks($hooks)
                 ->withPermissionGate($gate)
                 ->withRoot($this->dir . '/project')
-                ->withTools([self::tool($this->dir . '/touched'), (new WorkflowTool($this->dir . '/project'))->withWorkflowsPath($this->dir . '/workflows')]),
+                ->withTools([$touch, new TaskTool($manager), (new WorkflowTool($this->dir . '/project'))->withWorkflowsPath($this->dir . '/workflows')]),
             workflowEngine: new WorkflowEngine(new WorkflowRegistry($this->dir . '/workflows'), new AgentWorkerPool(null, forkedExecutor: new EngineExecutor())),
         ), customCommands: []);
     }
