@@ -9,15 +9,19 @@ namespace SugarCraft\Code\Workflows;
  * resumed at all. The command line, the slash command and the engine ask here,
  * so all of them take the same runs.
  *
- * A run ID means that run, however it ended. A workflow's name means, in this
- * order:
+ * A run goes on in the directory it was started in: its commands and agents
+ * work there, and a workflow of the same name may be another one elsewhere.
  *
- *  1. the newest run of it that was stopped before its end: paused, or its
- *     process died. One that is running counts too, and is refused by whoever
- *     would go on with it.
- *  2. of its runs that ended, the last one started in this directory, and only
- *     when no other run of it was started here since. An old failure whose
- *     workflow has long run again must not start over for its name.
+ * A run ID means that run, however it ended; one of another directory is
+ * refused with the command to go on there. A workflow's name means, of its runs
+ * started in this directory and in this order:
+ *
+ *  1. the newest that was stopped before its end: paused, or its process died.
+ *     One that is running counts too, and is refused by whoever would go on
+ *     with it.
+ *  2. the last that ended, and only when no other run of it was started here
+ *     since. An old failure whose workflow has long run again must not start
+ *     over for its name.
  *
  * Else the runs to choose from are listed. The runs of a workflow are the ones
  * filed under its name and the ones handed to the daemon as a plan. Where a run
@@ -27,6 +31,9 @@ final class ResumableRuns
 {
     /** Runs a message lists. */
     private const LISTED = 10;
+
+    /** Seconds the journal of a run may begin after its record, on a loaded machine too. */
+    private const JOURNAL_LAG = 10.0;
 
     /** @param string $directory where a run meant by its workflow's name was started */
     private function __construct(private readonly string $recordDirectory, private readonly string $directory)
@@ -59,10 +66,13 @@ final class ResumableRuns
     public function named(string $identifier): string
     {
         if ($this->hasRecord($identifier) || $this->hasPlan($identifier)) {
+            $this->refuseElsewhere($identifier);
+
             return $identifier;
         }
         $runs = $this->runsOf($identifier);
-        $standing = array_filter($runs, static fn (array $run): bool => $run['ended'] === null);
+        $here = array_values(array_filter($runs, fn (array $run): bool => $this->isHere($run['directory'])));
+        $standing = array_filter($here, static fn (array $run): bool => $run['ended'] === null);
         if ($standing !== []) {
             usort($standing, static fn (array $a, array $b): int => $b['age'] <=> $a['age']);
 
@@ -71,13 +81,45 @@ final class ResumableRuns
         if ($runs === []) {
             throw new WorkflowNotRunningException($this->withoutRecord($identifier));
         }
-        $here = array_values(array_filter($runs, fn (array $run): bool => $this->isHere($run['directory'])));
         $later = $here === [] ? null : $this->laterThan($here[0]);
         if ($here !== [] && $later === null) {
             return $here[0]['id'];
         }
 
         throw new WorkflowNotRunningException($this->choice($identifier, $runs, $later));
+    }
+
+    /**
+     * Refuse run $runId when it was started in another directory.
+     *
+     * @throws WorkflowNotRunningException naming the directory and the command to go on there
+     */
+    public function refuseElsewhere(string $runId): void
+    {
+        $directory = $this->elsewhere($runId);
+        if ($directory !== null) {
+            throw new WorkflowNotRunningException(self::thereNote($runId, $directory));
+        }
+    }
+
+    /**
+     * The other directory that run $runId was started in and goes on in; null
+     * when that is this one, its journal does not say, or it is gone, as when
+     * the project was moved: who names the run then means this directory.
+     */
+    public function elsewhere(string $runId): ?string
+    {
+        $directory = WorkflowRunId::isRun($runId) ? WorkflowRunCatalog::in($this->recordDirectory)->run($runId)->directory : null;
+
+        return $this->isHere($directory) || !is_dir((string) $directory) ? null : $directory;
+    }
+
+    /** What to do about a run of another directory, $directory. */
+    public static function thereNote(string $runId, string $directory): string
+    {
+        $path = preg_match('#^[\w./+@%:,-]+$#', $directory) === 1 ? $directory : escapeshellarg($directory);
+
+        return "Workflow run {$runId} was started in {$directory} and goes on only there: cd {$path} && candy-code workflow resume {$runId}";
     }
 
     /**
@@ -194,7 +236,7 @@ final class ResumableRuns
             'id' => $id,
             'name' => ($entry->name ?? '') !== '' ? $entry->name : (is_string($facts['workflowPath'] ?? null) ? $facts['workflowPath'] : ''),
             'ended' => $status?->isTerminal() === true ? $status : null,
-            'startedAt' => $told > 0.0 && ($began === 0 || $told < $began + 1.0) ? $told : (float) $began,
+            'startedAt' => $told > 0.0 && ($began === 0 || $told < $began + self::JOURNAL_LAG) ? $told : (float) $began,
             'directory' => $entry?->directory,
             'done' => is_int($facts['stagesCompleted'] ?? null) ? $facts['stagesCompleted'] : 0,
             'stages' => $entry->stages ?? 0,
@@ -274,6 +316,18 @@ final class ResumableRuns
         };
     }
 
+    /** How run $runId, which has not ended, stands. */
+    private function standingAs(string $runId, string $workflow): string
+    {
+        $workflow = WorkflowRunId::isValid($runId) ? '' : $workflow;
+
+        return match (true) {
+            WorkflowEngine::isDriven($this->recordDirectory, $runId, $workflow) => WorkflowStatus::Running->value,
+            WorkflowEngine::leftAs($this->recordDirectory, $runId, $workflow) === WorkflowStatus::Paused => WorkflowStatus::Paused->value,
+            default => 'interrupted',
+        };
+    }
+
     /**
      * Why the name $name alone takes up none of $runs, and which there are.
      *
@@ -298,13 +352,19 @@ final class ResumableRuns
                 '- %s, started %s, %s%s%s',
                 $run['id'],
                 date('Y-m-d H:i', (int) $run['startedAt']),
-                $run['ended']->value ?? '',
+                $run['ended']->value ?? $this->standingAs($run['id'], $run['name']),
                 $run['stages'] > 0 ? " after {$run['done']} of {$run['stages']} stages" : '',
-                $run['directory'] === null || $run['directory'] === $this->directory ? '' : ", in {$run['directory']}",
+                $this->isHere($run['directory']) ? '' : ", in {$run['directory']}",
             );
         }
         $more = \count($runs) - self::LISTED;
 
-        return $why . ". Name the run to go on with by its ID:\n" . implode("\n", $lines) . ($more > 0 ? "\n- and {$more} older" : '');
+        $elsewhere = \count(array_filter($runs, fn (array $run): bool => !$this->isHere($run['directory']) && is_dir((string) $run['directory'])));
+
+        return $why . match ($elsewhere) {
+            0 => '. Name the run to go on with by its ID',
+            \count($runs) => '. Go on with one in its own directory, with its ID',
+            default => '. Name the run to go on with by its ID, one of another directory there',
+        } . ":\n" . implode("\n", $lines) . ($more > 0 ? "\n- and {$more} older" : '');
     }
 }

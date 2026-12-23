@@ -448,6 +448,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
      */
     private array $planRuns = [];
 
+    /** @var array<string, ?string> by plan run: the name its plan is saved under, null for one written in a call */
+    private array $savedPlans = [];
+
     /** The session this engine starts runs for ({@see setSession()}). */
     private ?string $session = null;
 
@@ -1233,7 +1236,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
     /**
      * The plan, as YAML, the Workflow-tool run $runId was last handed.
      *
-     * @throws WorkflowNotRunningException when there is none, saying why
+     * @throws WorkflowNotRunningException when there is none, or the run goes on in another directory, saying why
      */
     public function storedPlan(string $runId): string
     {
@@ -1243,6 +1246,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         if (!is_string($plan)) {
             throw new WorkflowNotRunningException("No Workflow-tool run found with ID '{$runId}' (no stored plan under " . $this->runRecordDirectory() . '); nothing was dispatched');
         }
+        ResumableRuns::in($this->runRecordDirectory(), $this->environmentRoot)->refuseElsewhere($runId);
 
         return $plan;
     }
@@ -1319,6 +1323,42 @@ final class WorkflowEngine implements WorkflowEngineInterface
         return WorkflowRunId::isValid($runId) && (self::readOwnJson($this->planFilePath($runId))['saved'] ?? null) === true;
     }
 
+    /** Why run $runId of the workflow whose file was called $name cannot go on, and what helps. */
+    private static function withoutFile(string $runId, string $name): string
+    {
+        return "Workflow run {$runId} cannot go on: its workflow's file was called \"{$name}\", and no workflow has that name here any more. The run is kept: put the file back, or give it that name again, and resume then";
+    }
+
+    /**
+     * What the user has to put right before run $runId, which could go on,
+     * does so from here: it was started in another directory, or its
+     * workflow's file is gone. Null when nothing is in the way.
+     */
+    public function resumeObstacle(string $runId): ?string
+    {
+        $directory = ResumableRuns::in($this->runRecordDirectory(), $this->environmentRoot)->elsewhere($runId);
+        if ($directory !== null) {
+            return ResumableRuns::thereNote($runId, $directory);
+        }
+        $file = $this->pauseFileFor($runId);
+        $facts = $file === null ? [] : WorkflowRecordFacts::of($file) ?? [];
+        $name = $facts[($facts['planRun'] ?? null) === true ? 'savedAs' : 'workflowPath'] ?? null;
+
+        if (!is_string($name) || $this->registry->fileOf($name) !== null) {
+            return null;
+        }
+        try {
+            // Reads no file: only a workflow this process registered is left.
+            $this->registry->load($name);
+        } catch (WorkflowNotFoundException) {
+            return self::withoutFile($runId, $name);
+        } catch (\Throwable) {
+            // The resume will say so.
+        }
+
+        return null;
+    }
+
     /**
      * What plan run $runId goes on with when nobody hands it a plan: for a
      * workflow the user saved its file as it is now, as for a run of the shell
@@ -1340,7 +1380,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         $name = is_string($stored['savedAs'] ?? null) ? $stored['savedAs'] : $this->registry->fromYamlString($plan, self::PLAN_SOURCE)->name;
         $file = $this->registry->loadsPhp($name) ? null : $this->registry->yamlDefinition($name);
         if ($file === null) {
-            throw new WorkflowNotRunningException("Workflow run {$runId} was not resumed: the YAML file of its workflow \"{$name}\" is not there any more under that name, or not in this project. The run's record is kept, so it can be resumed once the file is back");
+            throw new WorkflowNotRunningException(self::withoutFile($runId, $name));
         }
 
         return ['plan' => $file['text'], 'workflow' => $this->registry->fromYamlString($file['text'], $file['path']), 'saved' => $name, 'edited' => $file['text'] !== $plan];
@@ -3069,6 +3109,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
      */
     private function storePlan(string $runId, string $planYaml, array $context, ?string $saved): void
     {
+        $this->savedPlans[$runId] = $saved;
         // The plan once more as a file to edit and hand back. It is written only
         // when the plan is another one: a resume that says nothing of the plan
         // must not undo an edit nobody has sent yet.
@@ -3544,7 +3585,11 @@ final class WorkflowEngine implements WorkflowEngineInterface
             );
         }
 
-        $workflow = $this->registry->load($workflowPath);
+        try {
+            $workflow = $this->registry->load($workflowPath);
+        } catch (WorkflowNotFoundException $e) {
+            throw new WorkflowNotFoundException(rtrim($e->getMessage(), '.') . '. ' . self::withoutFile($workflowId, $workflowPath), previous: $e);
+        }
         [$stagesCompleted, $prior, $context] = $this->savedCredit($workflowId, $data, $workflow);
         $this->handBackClaims($data, $prior, fn (): array => $this->stagesAsRun($workflow));
 
@@ -4209,7 +4254,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         // its stored plan, never from the registry.
         if (isset($this->planRuns[$key])) {
             $data['planRun'] = true;
-            $data = array_replace($data, $this->planRuns[$key]);
+            $data = array_replace($data, $this->planRuns[$key], isset($this->savedPlans[$key]) ? ['savedAs' => $this->savedPlans[$key]] : []);
         }
 
         $currentStage = $slotToken === null || $clean ? null : ($this->liveRuns[$slotToken]['currentStage'] ?? null);

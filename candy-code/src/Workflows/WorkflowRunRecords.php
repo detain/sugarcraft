@@ -16,7 +16,8 @@ namespace SugarCraft\Code\Workflows;
  * - A workflow's name means the newest of its records: the one written last,
  *   and of two written in the same second the one whose run began last.
  *
- * A plan run's record is found by its ID only.
+ * A plan run's record is found by its ID, and by a name only when the plan is a
+ * workflow the user saved, as `/workflow run` hands it to the background.
  */
 final class WorkflowRunRecords
 {
@@ -44,7 +45,7 @@ final class WorkflowRunRecords
             if (($facts['workflowId'] ?? null) === $identifier) {
                 return $file;
             }
-            if ($file !== $named && (($facts['workflowPath'] ?? null) !== $identifier || ($facts['planRun'] ?? null) === true)) {
+            if ($file !== $named && ($facts[($facts['planRun'] ?? null) === true ? 'savedAs' : 'workflowPath'] ?? null) !== $identifier) {
                 continue;
             }
             // Beside a record named for its run, the one named for the

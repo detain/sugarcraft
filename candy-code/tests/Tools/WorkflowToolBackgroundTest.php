@@ -375,7 +375,7 @@ final class WorkflowToolBackgroundTest extends TestCase
         unlink($workflows . '/ship.yaml');
         $refused = $tool->execute(['resumeFrom' => $runId]);
         self::assertTrue($refused->isError());
-        self::assertStringContainsString('the YAML file of its workflow "ship" is not there any more', $refused->content());
+        self::assertStringContainsString('its workflow\'s file was called "ship", and no workflow has that name here any more', $refused->content());
         self::assertCount(3, $spawned);
     }
 

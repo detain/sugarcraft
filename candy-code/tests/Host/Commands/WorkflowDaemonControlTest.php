@@ -139,7 +139,7 @@ final class WorkflowDaemonControlTest extends TestCase
 
         unlink($this->workflows . '/ship.yaml');
         $result = (new WorkflowCommand())->run($context, '/workflow resume ship');
-        self::assertStringContainsString('the YAML file of its workflow "ship" is not there any more', self::lastRow($result));
+        self::assertStringContainsString('its workflow\'s file was called "ship", and no workflow has that name here any more', self::lastRow($result));
         self::assertSame([], $result->effects);
     }
 

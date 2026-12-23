@@ -2733,12 +2733,19 @@ read as a cache miss, never as corruption.
 name. The ID means that run and no other. For `pause` and `status` the name
 means the run in progress in this candy-code process, or else the newest record
 of the workflow, so name a run of another process by its ID. For `resume` it
-means the newest run that was **paused or killed**. Without one it means the
-last run started in this directory, if that one failed or was cancelled. When a
+means, of the runs started in this directory, the newest that was **paused or
+killed**, or without one the last, if that failed or was cancelled. When a
 newer run was started here since, or the runs that could go on were started
 elsewhere, nothing is resumed: the answer lists them with their ID, start time,
 how each ended and how far it was, and you name one by its ID. A failure of last
-week does not start again for its name. Several runs of one workflow can be
+week does not start again for its name.
+
+A run goes on only in the directory it was started in, where its commands and
+agents worked and its workflow's file is. Named by its ID somewhere else it is
+refused, with the directory and the command to go on there. Only when that
+directory is gone, as after the project was moved, does the ID take the run up
+where you are; so it does for a run of an older version, which does not say
+where it was started. Several runs of one workflow can be
 paused at once: a new run never takes over the record of one that can still be
 resumed. A `Workflow` tool run's ID
 (`plan-1a2b3c4d-1`, from its result) works here too: `status <runId>` reads

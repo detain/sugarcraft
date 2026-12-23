@@ -93,6 +93,17 @@ final class SavedRunResumeTest extends TestCase
         file_put_contents($journal, implode("\n", $lines));
     }
 
+    /** Let the journal of run $runId begin at $time. */
+    private function begin(string $runId, float $time): void
+    {
+        $journal = WorkflowProgressJournal::pathFor($this->root . '/workflows/.running', $runId);
+        $lines = explode("
+", (string) file_get_contents($journal));
+        $lines[0] = (string) json_encode(['t' => $time] + json_decode($lines[0], true), JSON_UNESCAPED_SLASHES);
+        file_put_contents($journal, implode("
+", $lines));
+    }
+
     /** @return iterable<string, array{bool}> */
     public static function spellings(): iterable
     {
@@ -292,7 +303,7 @@ final class SavedRunResumeTest extends TestCase
         $this->save(self::THREE);
         $this->answers = ['judge' => AgentStatus::Failed];
         $runId = $this->launch()->workflowId;
-        $this->move($runId, '/somewhere/else');
+        $this->move($runId, '/somewhere/else', 5);
 
         $said = $this->refusal('review');
         self::assertStringStartsWith("'review' was not resumed: none of its runs that can be was started in this directory. Name", $said);
@@ -301,6 +312,72 @@ final class SavedRunResumeTest extends TestCase
         // One from before a run said where it was started may be from here.
         $this->move($runId, null);
         self::assertSame($runId, $this->goOn('review')->workflowId);
+    }
+
+    /** @return iterable<string, array{bool, bool}> whether it was killed, not failed, and whether the daemon had it */
+    public static function runsElsewhere(): iterable
+    {
+        yield 'it failed' => [false, false];
+        yield 'it was killed' => [true, false];
+        yield 'the daemon had it' => [false, true];
+    }
+
+    /** Its first stages were done there, and a workflow of the same name may be another one here. */
+    #[DataProvider('runsElsewhere')]
+    public function testARunOfAnotherDirectoryGoesOnOnlyThere(bool $killed, bool $daemon): void
+    {
+        $this->save(self::THREE);
+        $this->answers = ['judge' => AgentStatus::Failed];
+        $runId = match (true) {
+            $daemon => $this->failedInTheDaemon(),
+            $killed => $this->killedIn('run judge ok'),
+            default => $this->launch()->workflowId,
+        };
+        $this->answers = [];
+        $there = $this->root . '/the other';
+        mkdir($there);
+        $this->move($runId, $there);
+
+        $said = $this->refusal('review');
+        self::assertStringStartsWith("'review' was not resumed: none of its runs that can be was started in this directory. Go on with one in its own directory, with its ID:", $said);
+        self::assertStringEndsWith(($killed ? ', interrupted' : ', failed') . " after 1 of 3 stages, in {$there}", $said);
+        $told = "Workflow run {$runId} was started in {$there} and goes on only there: cd '{$there}' && candy-code workflow resume {$runId}";
+        self::assertSame($told, $this->refusal($runId));
+        self::assertSame($told, $this->engine()->resumeObstacle($runId));
+
+        // The project was moved: whoever names the run means this directory.
+        rmdir($there);
+        self::assertStringContainsString('. Name the run to go on with by its ID:', $this->refusal('review'));
+        self::assertNull($this->engine()->resumeObstacle($runId));
+        self::assertSame($runId, $this->goOn($runId)->workflowId);
+        self::assertSame(['judge ok', 'tell ok'], $this->prompts());
+    }
+
+    public function testARunOfThisDirectoryIsTakenBeforeANewerOneOfAnother(): void
+    {
+        $this->save(self::THREE);
+        $here = $this->killedIn('run judge ok');
+        $this->childKilledAt(fn (): WorkflowResult => $this->launch(), 'run judge ok');
+        $there = array_values(array_diff($this->recordNames(), [$here, 'review']));
+        self::assertCount(1, $there);
+        $this->move($there[0], $this->root . '/workflows');
+
+        self::assertSame($here, $this->goOn('review')->workflowId);
+    }
+
+    /** A record has whole seconds only, and on a busy machine the journal begins a little after it. */
+    public function testARunIsNoOlderThanItIsBecauseItsJournalBeganLate(): void
+    {
+        $this->save(self::THREE);
+        $this->answers = ['judge' => AgentStatus::Failed];
+        $first = $this->launch()->workflowId;
+        $last = $this->launch()->workflowId;
+        $began = (int) strtotime(json_decode((string) file_get_contents($this->root . "/workflows/.running/{$last}.json"), true)['startedAt']);
+        $this->begin($first, $began + 0.95);
+        $this->begin($last, $began + 3.01);
+        $this->answers = [];
+
+        self::assertSame($last, $this->goOn('review')->workflowId);
     }
 
     public function testAStoppedRunComesBeforeAFailedOne(): void
@@ -354,8 +431,10 @@ final class SavedRunResumeTest extends TestCase
     {
         $plan = $this->failedInTheDaemon();
         $file = $this->root . '/workflows/review.yaml';
+        self::assertNull($this->engine()->resumeObstacle($plan));
         unlink($file);
-        self::assertStringContainsString('the YAML file of its workflow "review" is not there any more', $this->refusal($plan));
+        self::assertStringStartsWith("Workflow run {$plan} cannot go on: ", (string) $this->engine()->resumeObstacle($plan));
+        self::assertStringContainsString('its workflow\'s file was called "review", and no workflow has that name here any more', $this->refusal($plan));
 
         file_put_contents($file, "name: review\nstages: [\n");
         try {
@@ -397,6 +476,9 @@ final class SavedRunResumeTest extends TestCase
     public function testAWorkflowTheDaemonRanAsAPlanIsKnownByItsNameToo(): void
     {
         $plan = $this->failedInTheDaemon();
+        self::assertSame(WorkflowStatus::Failed, $this->engine()->status('review'));
+        self::assertSame($plan, $this->engine()->resumableAs('review'));
+        self::assertSame(1, $this->engine()->runProgress('review')?->failed);
 
         self::assertSame($plan, $this->goOn('review')->workflowId);
         self::assertSame(['judge ok', 'tell ok'], $this->prompts());
