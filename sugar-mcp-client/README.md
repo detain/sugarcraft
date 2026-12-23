@@ -165,6 +165,26 @@ $server = new StdioMcpServer(
 );
 ```
 
+**A stdio child inherits every non-CLOEXEC descriptor the parent holds.** The
+spawn maps exactly three descriptors — `0`, `1`, `2`, the stdio pipes this
+transport reads and writes — and the exec boundary closes nothing else: any
+descriptor the embedding process holds without `FD_CLOEXEC` rides into the
+server child. Measured on Linux (probe: the same argv-array `proc_open` form
+the transport uses, from a parent holding a plain `fopen` handle, a listening
+socket and a tty), the child's `/proc/self/fd` shows the file, the socket and
+`/dev/tty` beside its three pipes. What does not cross is anything opened with
+`O_CLOEXEC` — which is how this library opens its own handles: the
+`ExchangeLock` exchange file uses the `e` modes (`xe`/`r+e`/`c+e`), so a
+spawned server never holds a descriptor on your session's exchange state.
+PHP's `proc_open` exposes no descriptor set beyond the 0/1/2 map, so the
+ambient half of the boundary is the embedder's to contain, exactly like the
+ambient environment above: open what must not cross with an `e` mode (or
+close it) before `start()`. `StdioMcpServerFdInheritanceTest` pins the
+documented set from the child's own census — two probe handles straddling the
+CLOEXEC line, and the lock path absent — and
+`ExchangeLockTest::testLockDescriptorIsNotInheritedBySpawnedChildren` walks
+the child's table for the lock specifically.
+
 `cwd:` pins the spawn directory (see *Spawn directory*), and `lockDir:` pins
 where the `ExchangeLock` file lives — useful when `TMPDIR` moves or a janitor
 sweeps it; the directory must exist, and a lock that cannot be created there
