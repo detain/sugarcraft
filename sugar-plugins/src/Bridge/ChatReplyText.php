@@ -7,7 +7,8 @@ namespace SugarCraft\Plugins\Bridge;
 use SugarCraft\Plugins\Host\ChatReply;
 
 /**
- * A late answer of the host (see {@see ChatReply}) as the text a chat gets.
+ * An answer of the host, given at once or late (see {@see ChatReply}), as the text a chat gets. A
+ * refusal is no such answer: it quotes the sender and goes out literally.
  *
  * A shell command prints what it likes, so its row goes out as one code block that nothing in it
  * can close. Long output is cut here: whole, it would fill a room with dozens of messages.

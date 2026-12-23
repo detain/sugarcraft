@@ -10,6 +10,7 @@ use CandyCode\Bundles\MsTeams\Bridge\PlatformFace;
 use CandyCode\Bundles\MsTeams\Bridge\StreamingFace;
 use CandyCode\Bundles\MsTeams\Support\AmbientWindow;
 use CandyCode\Bundles\MsTeams\Support\Keys;
+use CandyCode\Bundles\MsTeams\Support\LiteralText;
 use CandyCode\Bundles\MsTeams\Support\Log;
 use CandyCode\Bundles\MsTeams\Support\MediaSniff;
 use CandyCode\Bundles\MsTeams\Support\OutboundChunker;
@@ -189,12 +190,7 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
         if ($conversationId === '' || $serviceUrl === '') {
             return \React\Promise\reject(new \RuntimeException('msteams deliver without a conversationReference ref'));
         }
-        $activity = [
-            'type' => 'message',
-            'from' => ['id' => $this->appId],
-            'textFormat' => 'markdown',
-            'text' => $chunk,
-        ];
+        $activity = $this->textActivity($chunk, $ref);
         $replyTo = (string) ($ref['activityId'] ?? '');
         if ($replyTo !== '') {
             $activity['replyToId'] = $replyTo;
@@ -1376,7 +1372,7 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
             if ($activityId === '') {
                 return $this->postChunks($ref, [$first, ...$chunks]);
             }
-            return $this->rest->updateActivity((string) ($ref['serviceUrl'] ?? ''), $conversationId, $activityId, $this->textActivity($first))
+            return $this->rest->updateActivity((string) ($ref['serviceUrl'] ?? ''), $conversationId, $activityId, $this->textActivity($first, $ref))
                 ->then(null, function (\Throwable $e) use ($ref, $first): PromiseInterface {
                     $this->log->warn('reply_stream_replace_failed', ['error' => $e->getMessage()]);
 
@@ -1431,13 +1427,17 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
         return $tail;
     }
 
-    /** @return array<string,mixed> */
-    private function textActivity(string $text): array
+    /**
+     * @param array<string,mixed> $ref
+     *
+     * @return array<string,mixed>
+     */
+    private function textActivity(string $text, array $ref = []): array
     {
         return [
             'type' => 'message',
             'from' => ['id' => $this->appId],
-            'textFormat' => 'markdown',
+            'textFormat' => (string) ($ref[LiteralText::FORMAT] ?? 'markdown'),
             'text' => $text,
         ];
     }

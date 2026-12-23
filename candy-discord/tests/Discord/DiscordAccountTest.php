@@ -14,6 +14,7 @@ use CandyCode\Bundles\Discord\Discord\Gateway;
 use CandyCode\Bundles\Discord\Discord\Rest;
 use CandyCode\Bundles\Discord\Support\CredentialStore;
 use CandyCode\Bundles\Discord\Support\Keys;
+use CandyCode\Bundles\Discord\Support\LiteralText;
 use CandyCode\Bundles\Discord\Support\Log;
 use CandyCode\Bundles\Discord\Support\PairingCodes;
 use CandyCode\Bundles\Discord\Tests\Support\Settle;
@@ -471,12 +472,12 @@ final class DiscordAccountTest extends TestCase
         $this->settled(1500, fn(): bool => $this->api->callsTo('/messages') >= 1);
         $notice = null;
         foreach ($this->api->calls as $call) {
-            if (\str_contains((string) ($call['body']['content'] ?? ''), 'Skipped 1 attachment(s)')) {
+            if (\str_contains((string) ($call['body']['content'] ?? ''), LiteralText::of('Skipped 1 attachment(s)'))) {
                 $notice = $call;
             }
         }
         self::assertNotNull($notice, 'the disclosed-drop notice never landed');
-        self::assertStringContainsString('big.bin', (string) $notice['body']['content']);
+        self::assertStringContainsString(LiteralText::of('big.bin'), (string) $notice['body']['content']);
     }
 
     public function testEachSkipReasonRendersItsCatalogTextWithTheLiveParameters(): void
@@ -499,7 +500,7 @@ final class DiscordAccountTest extends TestCase
             ['id' => 'x5', 'filename' => 'doc2.pdf', 'content_type' => 'application/pdf', 'url' => 'http://media.discordapp.net/doc2.pdf', 'size' => 10],
             ['id' => 'x6', 'content_type' => 'text/plain', 'url' => 'http://media.discordapp.net/notes.txt', 'size' => 10],
         ], 'discord:default:dm:u1', ['channelId' => 'c1', 'messageId' => 'm1'], 'look', false, 'm1', ['userId' => 'u1', 'name' => 'U']);
-        $isNotice = static fn (array $c): bool => \str_contains((string) ($c['body']['content'] ?? ''), 'Skipped 6 attachment(s)');
+        $isNotice = static fn (array $c): bool => \str_contains((string) ($c['body']['content'] ?? ''), LiteralText::of('Skipped 6 attachment(s)'));
         $this->settled(3000, fn(): bool => \count(\array_filter($this->api->calls, $isNotice)) > 0);
         $notices = \array_values(\array_filter($this->api->calls, $isNotice));
         self::assertCount(1, $notices, 'one disclosed notice must carry all six skip reasons');
@@ -512,7 +513,7 @@ final class DiscordAccountTest extends TestCase
             'img1.png (download failed)',
             'doc1.pdf (download failed)',
         ] as $expected) {
-            self::assertStringContainsString($expected, $content);
+            self::assertStringContainsString(LiteralText::of($expected), $content);
         }
         self::assertStringNotContainsString('{', $content, 'no catalog placeholder may ship unfilled');
     }
@@ -538,10 +539,10 @@ final class DiscordAccountTest extends TestCase
         $this->settle(1200);
         $cdn->stop();
         self::assertSame(4, $cdn->requests, 'exactly two dials per message may fit the 2 MB budget');
-        $skips = \array_values(\array_filter($this->api->calls, static fn (array $c): bool => \str_contains((string) ($c['body']['content'] ?? ''), 'Skipped 1 attachment(s)')));
+        $skips = \array_values(\array_filter($this->api->calls, static fn (array $c): bool => \str_contains((string) ($c['body']['content'] ?? ''), LiteralText::of('Skipped 1 attachment(s)'))));
         self::assertCount(2, $skips, 'each message must disclose exactly one budget skip');
-        self::assertStringContainsString('three-one.png (past the 2 MB batch budget)', (string) $skips[0]['body']['content']);
-        self::assertStringContainsString('three-two.png (past the 2 MB batch budget)', (string) $skips[1]['body']['content'],
+        self::assertStringContainsString(LiteralText::of('three-one.png (past the 2 MB batch budget)'), (string) $skips[0]['body']['content']);
+        self::assertStringContainsString(LiteralText::of('three-two.png (past the 2 MB batch budget)'), (string) $skips[1]['body']['content'],
             'a stranded in-flight reservation would skip ALL of message two, not just its third row');
     }
 
@@ -565,7 +566,7 @@ final class DiscordAccountTest extends TestCase
         self::assertSame(2, $cdn->requests, 'the second concurrent message must not dial past the shared budget');
         $notice = null;
         foreach ($this->api->calls as $call) {
-            if (\str_contains((string) ($call['body']['content'] ?? ''), 'Skipped 3 attachment(s)')) {
+            if (\str_contains((string) ($call['body']['content'] ?? ''), LiteralText::of('Skipped 3 attachment(s)'))) {
                 $notice = $call;
             }
         }
@@ -599,7 +600,7 @@ final class DiscordAccountTest extends TestCase
         self::assertSame(3, $cdn->requests, 'all three declared-small rows may dial');
         $notice = null;
         foreach ($this->api->calls as $call) {
-            if (\str_contains((string) ($call['body']['content'] ?? ''), 'Skipped 2 attachment(s)')) {
+            if (\str_contains((string) ($call['body']['content'] ?? ''), LiteralText::of('Skipped 2 attachment(s)'))) {
                 $notice = $call;
             }
         }

@@ -131,6 +131,12 @@ final class DiscordAdapter implements ChannelInterface
         return $this->rest->send($channelId, $chunk, $extra + ['allowed_mentions' => ['parse' => []]]);
     }
 
+    /** A backslash takes the meaning from the character behind it and is not shown. */
+    public function literal(array $ref, string $text): array
+    {
+        return [$ref, (string) \preg_replace('/[\\\\`*_~|<>#@\[\]():.+-]/', '\\\\$0', $text)];
+    }
+
     public function promptApproval(array $ref, string $sessionId, array $ask): void
     {
         $channelId = (string) ($ref['channelId'] ?? '');

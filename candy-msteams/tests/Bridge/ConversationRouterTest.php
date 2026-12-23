@@ -193,7 +193,7 @@ final class ConversationRouterTest extends TestCase
             'error' => Lang::t('channels.msteams.session.no_id'),
         ]);
         $reply = \implode("\n", $this->face->delivered);
-        self::assertStringContainsString($expected, $reply);
+        self::assertStringContainsString($expected, \str_replace("\u{200B}", '', $reply));
         self::assertStringNotContainsString('returned no id', $reply, 'the English exception message must never reach the chat');
     }
 

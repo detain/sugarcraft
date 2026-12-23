@@ -45,9 +45,10 @@ use SugarCraft\Plugins\Host\HostRefusal;
  * {@see deliverReply()} for the reply path, {@see sendPrompt()} for the prompt
  * door, and the event and command hooks. The hooks default to the shared
  * behavior, so a bundle overrides only where its platform differs.
- * {@see channelFaces()} and {@see commandResultText()} have no shared default:
- * each bundle supplies its own, so the user-facing fallback text ('Done.') rides
- * that bundle's catalog review and never lives in this package.
+ * {@see channelFaces()}, {@see commandResultText()} and {@see asLiteral()} have
+ * no shared default: each bundle supplies its own, so the user-facing fallback
+ * text ('Done.') rides that bundle's catalog review and never lives in this
+ * package, and no platform goes without its own way to show text as typed.
  *
  * MUTABLE ON PURPOSE: it mirrors live session state.
  */
@@ -389,7 +390,12 @@ abstract class ConversationRouterCore
                     $params['args'] = $argText;
                 }
                 $this->serve->call('command.exec', $params)->then(
-                    fn (array $result) => $this->deliver($channel, $ref, $this->commandResultText($result)),
+                    function (array $result) use ($channel, $ref): void {
+                        $text = $this->chatReplyText(ChatReply::CommandOutput, $this->commandResultText($result));
+                        if ($text !== '') {
+                            $this->deliver($channel, $ref, $text);
+                        }
+                    },
                     function (\Throwable $e) use ($channel, $ref): void {
                         if (!$this->saysWhatTheHostSaid($channel, $ref, $e)) {
                             $this->failWith($channel, $ref, $this->t('model.failed', ['error' => $this->failureReason($e)]));
@@ -488,7 +494,7 @@ abstract class ConversationRouterCore
             case 'turn.completed':
                 $stop = (string) ($data['stopReason'] ?? '');
                 if ($stop === 'error') {
-                    $this->deliver($channel, $conversation['ref'], $this->t('turn.error', ['error' => (string) ($data['error'] ?? $this->t('turn.error_unknown'))]));
+                    $this->sayLiterally($channel, $conversation['ref'], $this->t('turn.error', ['error' => (string) ($data['error'] ?? $this->t('turn.error_unknown'))]));
                 }
                 $this->turnCompleted($channel, $conversation['ref']);
                 break;
@@ -513,16 +519,28 @@ abstract class ConversationRouterCore
         if ($kind === null || !\is_string($row['content'] ?? null)) {
             return;
         }
-        $text = ChatReplyText::of($kind, $row['content'], $this->safety, fn (int $shown, int $total): string => $this->t('reply.cut', ['shown' => (string) $shown, 'total' => (string) $total]));
+        // As a reply, so it takes over a progress line its message opened: no turn follows to close that.
+        if ($kind === ChatReply::Refused) {
+            $this->sayLiterally($channel, $ref, $row['content'], true);
+
+            return;
+        }
+        $text = $this->chatReplyText($kind, $row['content']);
         if ($text !== '') {
-            // As a reply, so it takes over a progress line its message opened: no turn follows to close that.
             $this->deliverReply($channel, $ref, $text);
         }
     }
 
+    /** What the host answered, now or late, as the chat gets it. */
+    private function chatReplyText(ChatReply $kind, string $content): string
+    {
+        return ChatReplyText::of($kind, $content, $this->safety, fn (int $shown, int $total): string => $this->t('reply.cut', ['shown' => (string) $shown, 'total' => (string) $total]));
+    }
+
     private function resolvedLine(string $verdict, array $data): string
     {
-        $who = isset($data['note']) && \is_string($data['note']) && $data['note'] !== '' ? " ({$data['note']})" : '';
+        // The note is a name its owner chose.
+        $who = isset($data['note']) && \is_string($data['note']) && $data['note'] !== '' ? ' (' . $this->asLiteral([], HostRefusal::plain($data['note']))[1] . ')' : '';
 
         return match ($verdict) {
             'once' => $this->t('approve.resolved_once', ['who' => $who]),
@@ -1129,15 +1147,50 @@ abstract class ConversationRouterCore
             return false;
         }
         $this->log->info('host_refused', ['channel' => $channel->name(), 'kind' => $refusal->kind]);
-        $this->deliver($channel, $ref, $refusal->sentence);
+        $this->sayLiterally($channel, $ref, $refusal->sentence);
 
         return true;
     }
 
+    /**
+     * Say $text with nothing in it live: no link, mention, heading or formatting. A refusal or an
+     * error quotes what somebody typed, and in the bot's voice their link would be the bot's.
+     *
+     * It is always one message. Split, the escape of a character could end up in the message
+     * before the character.
+     *
+     * @param array<string,mixed> $ref
+     * @param bool $asReply whether it takes over an open progress line, as a turn's reply does
+     */
+    protected function sayLiterally(PlatformFace $channel, array $ref, string $text, bool $asReply = false): void
+    {
+        $text = HostRefusal::plain($this->safety->outbound(HostRefusal::plain($text, \PHP_INT_MAX)));
+        if ($text === '') {
+            return;
+        }
+        $keep = \mb_strlen($text);
+        do {
+            [$to, $literal] = $this->asLiteral($ref, HostRefusal::plain($text, $keep));
+            $keep = \intdiv($keep * 3, 4);
+        } while ($keep > 0 && \count($this->chunker->chunk($literal, $channel->textChunkLimit(), $channel->maxLinesPerMessage())) > 1);
+
+        $asReply ? $this->deliverReply($channel, $to, $literal) : $this->deliver($channel, $to, $literal);
+    }
+
+    /**
+     * $text so that the platform shows every character of it as typed, and the address to send it
+     * to, on which a bundle may note how it is to be sent.
+     *
+     * @param array<string,mixed> $ref
+     *
+     * @return array{array<string,mixed>, string}
+     */
+    abstract protected function asLiteral(array $ref, string $text): array;
+
     protected function failWith(PlatformFace $channel, array $ref, string $message): void
     {
         $this->log->error('bridge_failure', ['channel' => $channel->name(), 'error' => $message]);
-        $this->deliver($channel, $ref, $message);
+        $this->sayLiterally($channel, $ref, $message);
     }
 
     /**

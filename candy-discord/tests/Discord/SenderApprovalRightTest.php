@@ -89,7 +89,7 @@ final class SenderApprovalRightTest extends TestCase
         $this->sends(1);
 
         Settle::await($this->loop, 2000, fn (): bool => $this->api->lastCallFor('/messages') !== null);
-        self::assertStringContainsString('data.zip', (string) ($this->api->lastCallFor('/messages')['body']['content'] ?? ''), 'the attachment path was taken');
+        self::assertStringContainsString('data\\.zip', (string) ($this->api->lastCallFor('/messages')['body']['content'] ?? ''), 'the attachment path was taken');
         self::assertSame(['named'], \array_column($this->serve->sends, 'approval'));
     }
 

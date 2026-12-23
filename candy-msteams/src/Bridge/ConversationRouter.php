@@ -7,6 +7,7 @@ namespace CandyCode\Bundles\MsTeams\Bridge;
 use CandyCode\Bundles\MsTeams\Candy\ServeError;
 use CandyCode\Bundles\MsTeams\MsTeams\Commands;
 use CandyCode\Bundles\MsTeams\Support\Keys;
+use CandyCode\Bundles\MsTeams\Support\LiteralText;
 use CandyCode\Bundles\MsTeams\Support\Log;
 use CandyCode\Bundles\MsTeams\Support\OutboundChunker;
 use CandyCode\Bundles\MsTeams\Support\SessionMap;
@@ -482,6 +483,11 @@ final class ConversationRouter extends ConversationRouterCore
         return $e instanceof NoSessionIdException
             ? Lang::t('channels.msteams.session.no_id')
             : parent::failureReason($e);
+    }
+
+    protected function asLiteral(array $ref, string $text): array
+    {
+        return [LiteralText::address($ref), LiteralText::of($text)];
     }
 
     /**

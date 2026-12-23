@@ -10,6 +10,7 @@ use CandyCode\Bundles\Discord\Bridge\ConversationRouter;
 use CandyCode\Bundles\Discord\Bridge\PlatformFace;
 use CandyCode\Bundles\Discord\Support\BotsMode;
 use CandyCode\Bundles\Discord\Support\Keys;
+use CandyCode\Bundles\Discord\Support\LiteralText;
 use CandyCode\Bundles\Discord\Support\Log;
 use CandyCode\Bundles\Discord\Support\PairingCodes;
 use CandyCode\Bundles\Discord\Support\TextSafety;
@@ -701,8 +702,9 @@ final class DiscordAccount implements PlatformFace
         }
         $notice = Lang::t('channels.discord.attachments.skipped', ['count' => (string) \count($notes), 'notes' => \implode('; ', $notes)]);
         // @redaction-choke: inbound attachment names could echo a registered
-        // secret, so even the fixed-template notice rides the choke.
-        $this->rest->send($channelId, $this->safety->outbound($notice), ['allowed_mentions' => ['parse' => []]])
+        // secret, so even the fixed-template notice rides the choke. They are the sender's words
+        // in the bot's voice, so they go out literally.
+        $this->rest->send($channelId, LiteralText::of($this->safety->outbound($notice)), ['allowed_mentions' => ['parse' => []]])
             ->then(null, fn (\Throwable $e) => $this->log->debug('drop_notice_failed', ['error' => $e->getMessage()]));
     }
 

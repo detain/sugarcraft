@@ -585,6 +585,14 @@ final class Bridge
     private function failWith(ChannelInterface $channel, array $ref, string $message): void
     {
         $this->log->error('bridge_failure', ['channel' => $channel->name(), 'error' => $message]);
-        $this->deliver($channel, $ref, $message);
+        // A refusal quotes what somebody typed, and in the bot's voice their link would be the bot's.
+        // It is always one message: split, an escape could end up in the message before its character.
+        $text = $this->safety->outbound(\trim((string) \preg_replace('/(?:[^\P{C}\n]|\p{Zl}|\p{Zp})+/u', ' ', \mb_scrub($message, 'UTF-8'))));
+        $keep = \min(1000, \mb_strlen($text));
+        do {
+            [$to, $literal] = $channel->literal($ref, \mb_strlen($text) > $keep ? \mb_substr($text, 0, $keep) . '…' : $text);
+            $keep = \intdiv($keep * 3, 4);
+        } while ($keep > 0 && \count(OutboundChunker::split($literal, $channel->textChunkLimit(), $channel->maxLinesPerMessage())) > 1);
+        $this->deliver($channel, $to, $literal);
     }
 }

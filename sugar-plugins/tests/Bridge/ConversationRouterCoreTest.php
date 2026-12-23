@@ -344,7 +344,7 @@ final class ConversationRouterCoreTest extends TestCase
         $this->router->inbound('fake', self::KEY, self::REF, 'look', false, null, [['mime' => 'image/png', 'data' => 'x']]);
 
         $this->assertCount(2, $this->serve->sent);
-        $this->assertContains('[prompt.failed {"error":"images_not_a_list"}]', $this->face->delivered);
+        $this->assertContains('\[prompt.failed {"error":"images_not_a_list"}\]', $this->face->delivered);
     }
 
     public function testAClassifiedMediaRefusalRetriesOnceWithoutAttachments(): void

@@ -63,6 +63,34 @@ final class StreamRepliesTest extends TestCase
         self::assertSame(['working…'], $this->sentTexts('POST'));
     }
 
+    /** A refusal quotes what somebody typed; the formats next to it stay as they were. */
+    public function testARefusalIsSentPlainAsAnEditAndAsAPost(): void
+    {
+        $this->startServe();
+        $this->serveFace(['dmPolicy' => 'pairing', 'streamReplies' => true], $this->frozenClock());
+        $this->face->handleActivity($this->activity('u1', '!x'));
+        $this->awaitPostText('working…');
+
+        $refusal = ['chatReply' => 'refused', 'content' => 'Did not run `x` [Approve](https://example.com) `y`.'];
+        foreach ([12, 13] as $seq) {
+            $this->served->pushEvent(['sessionId' => 'sess_fixture_1', 'type' => 'message.created', 'seq' => $seq, 'durable' => true, 'data' => $refusal]);
+        }
+        $this->served->pushEvent(['sessionId' => 'sess_fixture_1', 'type' => 'assistant.completed', 'seq' => 14, 'durable' => true, 'data' => ['content' => '**ANSWER**']]);
+        $this->awaitPostText('**ANSWER**');
+
+        $shown = "Did not run `x` [Approve](https:\u{200B}//example.\u{200B}com) `y`.";
+        $sent = fn (string $method): array => \array_map(
+            static fn (array $call): array => \array_intersect_key((array) \json_decode($call['body'], true), ['text' => 1, 'textFormat' => 1]),
+            \array_values(\array_filter($this->callsTo($method, '/activities'), static fn (array $call): bool => !\str_contains($call['body'], '"type":"typing"'))),
+        );
+        self::assertEquals([['textFormat' => 'plain', 'text' => $shown]], $sent('PUT'));
+        self::assertEquals([
+            ['textFormat' => 'markdown', 'text' => 'working…'],
+            ['textFormat' => 'plain', 'text' => $shown],
+            ['textFormat' => 'markdown', 'text' => '**ANSWER**'],
+        ], $sent('POST'));
+    }
+
     public function testALongReplyReplacesThePlaceholderThenPostsTheRest(): void
     {
         $this->startServe();

@@ -111,7 +111,24 @@ final class TeamsAdapter implements ChannelInterface
 
     public function deliver(array $ref, string $chunk): PromiseInterface
     {
-        return $this->connector->sendActivity($ref, ['type' => 'message', 'text' => $chunk, 'summary' => \substr($chunk, 0, 80)]);
+        $activity = ['type' => 'message', 'text' => $chunk, 'summary' => \substr($chunk, 0, 80)];
+        if (isset($ref['textFormat'])) {
+            $activity['textFormat'] = $ref['textFormat'];
+        }
+
+        return $this->connector->sendActivity($ref, $activity);
+    }
+
+    /**
+     * Teams documents no way to escape a character in markdown, so this goes out in the `plain`
+     * format. A client may still link an address by itself; a zero-width space keeps it from that.
+     */
+    public function literal(array $ref, string $text): array
+    {
+        return [
+            ['textFormat' => 'plain'] + $ref,
+            (string) \preg_replace(['~:(?=//)~', '/(?<=[\p{L}\p{N}])\.(?=\p{L}{2})/u'], [":\u{200B}", ".\u{200B}"], $text),
+        ];
     }
 
     public function promptApproval(array $ref, string $sessionId, array $ask): void

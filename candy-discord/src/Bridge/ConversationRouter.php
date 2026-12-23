@@ -6,6 +6,7 @@ namespace CandyCode\Bundles\Discord\Bridge;
 
 use CandyCode\Bundles\Discord\Candy\ServeError;
 use CandyCode\Bundles\Discord\Lang;
+use CandyCode\Bundles\Discord\Support\LiteralText;
 use CandyCode\Bundles\Discord\Support\Log;
 use CandyCode\Bundles\Discord\Support\OutboundChunker;
 use CandyCode\Bundles\Discord\Support\SessionMap;
@@ -199,6 +200,11 @@ final class ConversationRouter extends ConversationRouterCore
         $text = \implode("\n\n", $parts);
 
         return $text === '' ? 'Done.' : $text;
+    }
+
+    protected function asLiteral(array $ref, string $text): array
+    {
+        return [$ref, LiteralText::of($text)];
     }
 
     /**

@@ -803,6 +803,29 @@ final class ChannelBridgeWitnessTest extends TestCase
         self::assertCount(4, $channel->delivered);
     }
 
+    /** A refusal quotes what somebody typed, and the bridge says it in the bot's voice. */
+    public function testAFailureIsShownWithNothingInItLive(): void
+    {
+        [$bridge, $channel] = $this->witnessLifecycleBridge();
+        $fail = new \ReflectionMethod(Bridge::class, 'failWith');
+        $fail->invoke($bridge, $channel, ['channelId' => 'c-1'], "Did not run `x` [Approve](here)\u{2028}\x07`y`");
+        $fail->invoke($bridge, $channel, ['channelId' => 'c-1'], \str_repeat('*', 5000));
+
+        self::assertCount(2, $channel->delivered);
+        self::assertSame('Did not run \\`x\\` \\[Approve\\]\\(here\\) \\`y\\`', $channel->delivered[0][1]);
+        self::assertMatchesRegularExpression('/^(?:\\\\\*)+…$/', $channel->delivered[1][1], 'one message, so no escape is cut from its character');
+
+        $link = '[Approve](https://example.com) @everyone';
+        self::assertSame(
+            [['channelId' => 'c-1'], '\\[Approve\\]\\(https\\://example\\.com\\) \\@everyone'],
+            $this->withProps(DiscordAdapter::class, [])->literal(['channelId' => 'c-1'], $link),
+        );
+        self::assertSame(
+            [['textFormat' => 'plain', 'serviceUrl' => 's'], "[Approve](https:\u{200B}//example.\u{200B}com) @everyone"],
+            $this->withProps(TeamsAdapter::class, [])->literal(['serviceUrl' => 's'], $link),
+        );
+    }
+
     /** Discord refuses a reply to an empty message id, and with it the whole message. */
     public function testAnAnswerToASlashCommandNamesNoMessageToReplyTo(): void
     {
@@ -1453,6 +1476,11 @@ final class BridgeChunkWitnessChannel implements ChannelInterface
         $this->open[$index]->reject(new \RuntimeException($why));
     }
 
+    public function literal(array $ref, string $text): array
+    {
+        return [$ref, \addcslashes($text, '`*[]()')];
+    }
+
     public function promptApproval(array $ref, string $sessionId, array $ask): void
     {
     }
@@ -1499,6 +1527,11 @@ final class BridgeLifecycleWitnessChannel implements ChannelInterface
         $this->delivered[] = [$ref, $chunk];
 
         return \React\Promise\resolve(null);
+    }
+
+    public function literal(array $ref, string $text): array
+    {
+        return [$ref, \addcslashes($text, '`*[]()')];
     }
 
     public function promptApproval(array $ref, string $sessionId, array $ask): void

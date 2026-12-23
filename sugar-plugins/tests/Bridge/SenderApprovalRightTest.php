@@ -169,7 +169,7 @@ final class SenderApprovalRightTest extends TestCase
     public function testTheRetryWithoutAttachmentsKeepsTheRight(): void
     {
         $this->serve = new FakeServeClient();
-        $router = new class(...$this->arguments(['approvals' => ['approvers' => ['jane']]])) extends ConversationRouterCore {
+        $router = new class(...$this->arguments(['approvals' => ['approvers' => ['jane']]])) extends PlainRouter {
             protected function isMediaRefusal(\Throwable $error): bool
             {
                 return true;

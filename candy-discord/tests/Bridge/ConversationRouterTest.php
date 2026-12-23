@@ -270,7 +270,7 @@ final class ConversationRouterTest extends TestCase
         $this->router->runCommand('discord', self::DM_KEY, ['channelId' => 'chan-9'], ['name' => 'model', 'args' => ['fast']]);
         self::runFor($this->loop, 300);
 
-        self::assertSame(['Did not run `touch marker`: ask for it in words.', '/model fast needs a named approver.'], $this->face->delivered);
+        self::assertSame(['Did not run \\`touch marker\\`\\: ask for it in words\\.', '/model fast needs a named approver\\.'], $this->face->delivered);
         $log = \implode("\n", $rows);
         self::assertStringContainsString('"kind":"command_refused"', $log);
         self::assertStringNotContainsString('touch marker', $log, 'the sentence quotes the message, so the log only names the kind');
@@ -291,7 +291,7 @@ final class ConversationRouterTest extends TestCase
         self::assertSame([
             "```\nExit code: 0\n`\u{200B}``\n@everyone <at>Jane</at>\n```",
             'Context cleared.',
-            'Did not run `touch marker`.',
+            'Did not run \\`touch marker\\`\\.',
         ], $this->face->delivered);
     }
 

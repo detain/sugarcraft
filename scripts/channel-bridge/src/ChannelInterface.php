@@ -30,6 +30,16 @@ interface ChannelInterface
     public function deliver(array $ref, string $chunk): \React\Promise\PromiseInterface;
 
     /**
+     * $text so that the platform shows every character of it as typed (no link, mention or
+     * formatting), and the address to send it to.
+     *
+     * @param array<string,mixed> $ref
+     *
+     * @return array{array<string,mixed>, string}
+     */
+    public function literal(array $ref, string $text): array;
+
+    /**
      * Present an approval ask. The prompt carries a callable-free answer
      * contract: when a human answers, the adapter calls back into the
      * Bridge via the closure it was handed at construction.

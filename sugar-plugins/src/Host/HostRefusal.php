@@ -34,17 +34,23 @@ final readonly class HostRefusal
             if (!$cause instanceof Refusal || !\in_array($cause->refusalKind(), self::KINDS, true)) {
                 continue;
             }
-            // Line breaks may be the host's layout; no other control byte has a place in a chat.
-            $sentence = \trim(\preg_replace('/[^\P{C}\n]+/u', ' ', $cause->getMessage()) ?? '');
-            if ($sentence === '') {
-                return null;
-            }
+            $sentence = self::plain($cause->getMessage());
 
-            return new self($cause->refusalKind(), \mb_strlen($sentence) > self::MAX_CHARS
-                ? \mb_substr($sentence, 0, self::MAX_CHARS - 1) . '…'
-                : $sentence);
+            return $sentence === '' ? null : new self($cause->refusalKind(), $sentence);
         }
 
         return null;
+    }
+
+    /**
+     * $text without control characters and at most $max characters long. Line breaks may be the
+     * host's layout, so they stay; the indent of a line, which some chats read as code, does not.
+     */
+    public static function plain(string $text, int $max = self::MAX_CHARS): string
+    {
+        $text = (string) \preg_replace('/\R|\p{Zl}|\p{Zp}/u', "\n", \mb_scrub($text, 'UTF-8'));
+        $text = \trim((string) \preg_replace(['/[^\P{C}\n]+/u', '/\n\p{Zs}+/u'], [' ', "\n"], $text));
+
+        return \mb_strlen($text) > $max ? \mb_substr($text, 0, \max(0, $max - 1)) . '…' : $text;
     }
 }
