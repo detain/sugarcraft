@@ -6,9 +6,7 @@ namespace SugarCraft\Dashboard\Tests\Components;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
-use SugarCraft\Core\Util\Width;
 use SugarCraft\Dashboard\Components\Calendar\Calendar;
 use SugarCraft\Dashboard\Components\Card\Badge;
 use SugarCraft\Dashboard\Components\Feedback\InlineAlert;
@@ -42,7 +40,7 @@ use SugarCraft\Dashboard\Components\Tree\TreeNode;
  * screens cured each carry a dated note, which is how this class was
  * measured rather than guessed.
  *
- * The guard is SourceSizeRatchet-shaped: the sweep is ~115 files across
+ * The guard is SourceSizeRatchet-shaped: the sweep is 87 files across
  * sixteen sub-packages and lands per sub-package, so the census may not
  * simply demand a green tree on day one. It demands two things instead —
  * the violator set equals {@see self::RATCHET} exactly, which fails closed
@@ -90,12 +88,12 @@ final class SizeAllocationCarryTest extends TestCase
         );
     }
 
-    public function testTheRatchetClosedAtTheSweepEraCount(): void
+    public function testTheRatchetIsClosedAtZero(): void
     {
-        // The ratchet is a floor of zero now, so the number that matters is
-        // the one it closed from: 115 files carried a dropping wither when
-        // the sweep opened. If a later refactor re-opens the class, the
-        // census test reddens first; this one says how far it has to fall.
+        // This leg is the floor itself, not the era count it closed from:
+        // the sweep landed 87 files / 538 withers (the review's figures of
+        // record), and the dated-note test below pins the 87. If a later
+        // refactor re-opens the class, the census test reddens first.
         $this->assertCount(
             0,
             self::RATCHET,
@@ -109,14 +107,24 @@ final class SizeAllocationCarryTest extends TestCase
         // wither from being silenced by an unrelated mention of $this->width.
         $noted = 0;
         foreach (self::componentFiles() as $path) {
-            if (str_contains((string) file_get_contents($path), self::FINDING_ID)) {
-                $noted++;
+            $source = (string) file_get_contents($path);
+            if (!str_contains($source, 'S81 allocation carry')) {
+                continue;
             }
+            $this->assertStringContainsString(
+                self::FINDING_ID,
+                $source,
+                "$path carries a dated S81 seat without the finding id it dates",
+            );
+            $noted++;
         }
-        $this->assertGreaterThan(
-            80,
+        // Per-file, not a global floor: the old >80 let up to seven
+        // reverted notes pass (S81 fix round 2). A new sweep leg moves
+        // this pin deliberately; a reverted one reddens here.
+        $this->assertSame(
+            87,
             $noted,
-            'the S81 carry sweep is dated per seat; a mass-undated tree means the sweep was reverted',
+            'the S81 carry sweep dated 87 files; a different count means a dated seat was reverted',
         );
     }
 
@@ -124,7 +132,7 @@ final class SizeAllocationCarryTest extends TestCase
      * One survival pin per sub-package the sweep touched: a factory, and a
      * restyle that used to rebuild without the box.
      *
-     * @return array<string, array{0: string, 1: callable(): object, 2: callable(object): object}>
+     * @return array<string, array{0: string, 1: class-string, 2: callable(): object, 3: callable(object): object, 4: bool}>
      */
     public static function seats(): array
     {
@@ -272,7 +280,10 @@ final class SizeAllocationCarryTest extends TestCase
         $bodies = self::methodBodies($source);
         $dropping = [];
         foreach ($bodies as $name => $body) {
-            if (!preg_match('/^(with|add)[A-Z]/', $name)) {
+            // [A-Z0-9], not [A-Z]: a digit after the prefix is still a
+            // wither — Clock::with24Hour() sat invisible to the old filter
+            // and kept dropping the box through the sweep (S81 fix round 2).
+            if (!preg_match('/^(with|add)[A-Z0-9]/', $name)) {
                 continue;
             }
             if (self::carries($body, $bodies, $wProp, $hProp, 0)) {
@@ -418,19 +429,5 @@ final class SizeAllocationCarryTest extends TestCase
         }
 
         return $bodies;
-    }
-
-    /**
-     * Widest painted line, in cells, ANSI stripped.
-     */
-    private function widest(string $rendered): int
-    {
-        $plain = Ansi::reset((string) preg_replace('/\e\[[0-9;]*m/', '', $rendered));
-        $widest = 0;
-        foreach (explode("\n", $plain) as $line) {
-            $widest = max($widest, Width::string($line));
-        }
-
-        return $widest;
     }
 }

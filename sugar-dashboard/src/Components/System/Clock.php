@@ -155,12 +155,15 @@ final class Clock implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function with24Hour(bool $use24Hour): self
     {
-        return new self(
+        $next = new self(
             use24Hour: $use24Hour,
             showSeconds: $this->showSeconds,
             showDate: $this->showDate,
             color: $this->color,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
     }
 
     /**
