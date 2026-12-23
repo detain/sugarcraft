@@ -681,7 +681,15 @@ the sourced capability table, the `toColorProfile()` bridge and the
 `degradedTo()` walk, all offline and exiting 0 with or without an `infocmp`
 binary on PATH):
 
-- **`Probe\TerminalProbe`** (`@deprecated`, REMOVED-IN 2.0.0: use `AsyncProbe::report()`) — phased probe returning a **`Probe\ProbeReport`**:
+- **`Probe\TerminalProbe`** — the synchronous capability door (**not deprecated**,
+  cp-S37 owner ruling option (a): the earlier `@deprecated` REMOVED-IN 2.0.0
+  banner pointed at `AsyncProbe::report()`, and loopless that promise resolves
+  in place through this very engine). The hazard is WHERE you call from, not the
+  door: its terminfo leg is a blocking child whose worst case is the composed
+  5 s + 5 × 1 s = 10 s ceiling of `Probe\InfocmpBinary::runBounded()`, so
+  event-loop residents hand their loop to `AsyncProbe::report($loop)` while
+  loopless callers use `run()` directly. No runtime notice is raised. Phased
+  probe returning a **`Probe\ProbeReport`**:
   phase 1 runs the shared `DetectionChain` for the color-depth rung (so the
   ladder cannot drift between surfaces), phase 2 reads terminfo via
   `infocmp -1`, phase 3 maps `TERM_PROGRAM` advertised capabilities (interactive
@@ -750,10 +758,10 @@ binary on PATH):
   report (Sixel, KittyKeyboard, ITerm2, Hyperlinks, TrueColor and the
   `TERM_PROGRAM` table), returned as a promise of a `Probe\ProbeReport`. The
   trailing `$env` hermetically replaces the environment the report is composed
-  from (`Env::resolve()` grammar; `[]` stays ambient). It is
-  the async replacement for the synchronous `Probe\TerminalProbe`, which is
-  `@deprecated` (REMOVED-IN: 2.0.0). The class is unchanged for backward
-  compatibility and raises no runtime notice. The report is composed by the
+  from (`Env::resolve()` grammar; `[]` stays ambient). It is the loop-native
+  door onto the same engine as the synchronous `Probe\TerminalProbe` — that
+  class is supported surface, not deprecated (cp-S37), and neither door raises a
+  runtime notice. The report is composed by the
   same pipeline `TerminalProbe::run()` uses: a recording pass finds out whether
   the terminfo leg needs a child, and a replaying pass feeds that child's
   capped dump into the same leg (`Probe\TerminfoReplayProbe`, `@internal`).
