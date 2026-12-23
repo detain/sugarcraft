@@ -139,6 +139,19 @@ final class ConversationRouterCoreTest extends TestCase
         $this->assertContains('follow', \array_column($this->serve->calls, 'method'));
     }
 
+    /** The host gives the line to a shell, which would read an escape as another command. */
+    public function testAShellLineReachesTheHostAsItWasTyped(): void
+    {
+        $this->build();
+        $this->bindWithPrompt('!cat <env.txt', 'm1');
+        $this->bindWithPrompt("!cat <env.txt\nand explain", 'm2');
+
+        $this->assertSame(
+            ['!cat <env.txt', "<fenced>!cat <env.txt\nand explain</fenced>"],
+            \array_column($this->serve->sent, 'text'),
+        );
+    }
+
     public function testDirectMessageSessionNamesFollowTheDmLadder(): void
     {
         $this->build();

@@ -121,6 +121,27 @@ final class SenderApprovalRightTest extends TestCase
         self::assertSame(['none', 'named'], $this->rights(), 'and the next batch starts over');
     }
 
+    /** In one prompt with other texts a command would be a question to the model, and those of others would lower its right. */
+    public function testACommandInABatchGoesAloneInItsPlaceWithTheRightOfItsSender(): void
+    {
+        $router = $this->router(['approvals' => ['approvers' => ['jane']], 'queue' => ['mode' => 'collect']]);
+        $gate = new RecordingQueueGate();
+        $router->setQueueGate($gate);
+
+        $router->inbound('fake', self::KEY, self::REF, 'one', false, actor: self::GUEST);
+        $router->inbound('fake', self::KEY, self::REF, 'two', false, actor: self::JANE);
+        $router->inbound('fake', self::KEY, self::REF, '!cat <env.txt', false, actor: self::JANE);
+        $router->inbound('fake', self::KEY, self::REF, '/export', false, actor: self::JANE);
+        $router->inbound('fake', self::KEY, self::REF, 'three', false, actor: self::JANE);
+        $gate->flush();
+
+        self::assertSame(
+            ["<fenced>one</fenced>\n\n<fenced>two</fenced>", '!cat <env.txt', '<fenced>/export</fenced>', '<fenced>three</fenced>'],
+            \array_column($this->serve->sent, 'text'),
+        );
+        self::assertSame(['none', 'named', 'named', 'named'], $this->rights());
+    }
+
     /** What the gate dropped is not in the prompt, so its author does not count. */
     public function testATextTheGateDroppedDoesNotLowerTheBatch(): void
     {

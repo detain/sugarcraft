@@ -109,8 +109,8 @@ abstract class ConversationRouterCore
 
     protected ?QueueGate $queueGate = null;
 
-    /** @var array<string, list<ApprovalRight>> conversation key → the rights of the texts waiting in the collect gate, oldest first */
-    private array $collectedRights = [];
+    /** @var array<string, list<array{ApprovalRight, bool}>> conversation key → the right of each text waiting in the collect gate, and whether it is a command, oldest first */
+    private array $collected = [];
 
     /** @var \Closure(string, array<string,mixed>, list<string>): void|null */
     protected ?\Closure $pairHandler = null;
@@ -245,7 +245,7 @@ abstract class ConversationRouterCore
      *
      * steer  — a mention while the turn runs piggybacks on it;
      * interrupt — a mention while busy cancels the turn, then sends;
-     * collect — plain queued text coalesces through the QueueGate;
+     * collect — plain queued text coalesces through the QueueGate, a command goes alone;
      * queue  — the default: it waits its turn (bridge legacy shape).
      *
      * @param list<array{name?:string,mime:string,data:string}> $images
@@ -255,7 +255,8 @@ abstract class ConversationRouterCore
     {
         $busy = ($this->busy[$sessionId] ?? 'idle') !== 'idle';
         $mode = (string) (($this->policy['queue']['mode'] ?? 'steer'));
-        $fenced = $this->safety->fence($text);
+        // A shell reads every character, so the escapes for the model would run another command.
+        $fenced = CommandLine::isShell($text) ? $this->safety->outbound($text) : $this->safety->fence($text);
 
         if ($busy && $isMention && $mode === 'interrupt') {
             $this->serve->cancel($sessionId)
@@ -273,9 +274,11 @@ abstract class ConversationRouterCore
         if ($delivery === 'queue' && $mode === 'collect' && $this->queueGate !== null && $images === [] && $documents === [] && $text !== '') {
             //  collect coalesces plain queued text; media always rides its own
             //  prompt — the serve media caps (docs/SPEC.md §9.4) forbid surprise merges.
-            $this->collectedRights[$key][] = $approval;
+            $this->collected[$key][] = [$approval, CommandLine::is($text)];
             $dropped = $this->queueGate->push($key, $fenced, function (array $items) use ($channel, $ref, $sessionId, $key): void {
-                $this->sendPrompt($channel, $ref, $sessionId, \implode("\n\n", $items), 'queue', approval: $this->collectedRight($key, \count($items)));
+                foreach ($this->collectedPrompts($key, $items) as [$prompt, $right]) {
+                    $this->sendPrompt($channel, $ref, $sessionId, $prompt, 'queue', approval: $right);
+                }
                 $channel->typing($ref);
             });
 
@@ -314,18 +317,36 @@ abstract class ConversationRouterCore
     }
 
     /**
-     * The right of one flushed collect batch: the lowest among its $count texts. The gate drops
-     * the oldest texts first, so the batch is the newest $count of what was pushed. A batch this
-     * router holds no rights for has none.
+     * One flushed collect batch as the prompts to send, in order: a command goes alone, with the
+     * right of its sender, and the texts between two commands go as one, with the lowest right
+     * among them. The gate drops the oldest texts first, so the batch is the newest of what was
+     * pushed. A batch this router knows too few senders of has no right.
+     *
+     * @param list<string> $items
+     * @return list<array{string, ApprovalRight}>
      */
-    private function collectedRight(string $key, int $count): ApprovalRight
+    private function collectedPrompts(string $key, array $items): array
     {
-        $rights = $this->collectedRights[$key] ?? [];
-        unset($this->collectedRights[$key]);
+        $known = $this->collected[$key] ?? [];
+        unset($this->collected[$key]);
+        $known = \count($known) < \count($items)
+            ? \array_fill(0, \count($items), [ApprovalRight::None, false])
+            : \array_slice($known, \count($known) - \count($items));
 
-        return $count < 1 || \count($rights) < $count
-            ? ApprovalRight::None
-            : ApprovalRight::lowest(...\array_slice($rights, -$count));
+        $prompts = [];
+        $joinable = false;
+        foreach ($items as $i => $item) {
+            [$right, $isCommand] = $known[$i];
+            if ($joinable && !$isCommand) {
+                [$before, $rightBefore] = \array_pop($prompts);
+                $prompts[] = [$before . "\n\n" . $item, ApprovalRight::lowest($rightBefore, $right)];
+            } else {
+                $prompts[] = [$item, $right];
+            }
+            $joinable = !$isCommand;
+        }
+
+        return $prompts;
     }
 
     /**
@@ -1368,16 +1389,17 @@ abstract class ConversationRouterCore
      * Pass on the sentence the host wrote for the person it refused, if $error carries one. It
      * may quote what they typed, so the log gets the kind only.
      *
+     * @param bool $asReply whether it takes over an open progress line, as a turn's reply does
      * @return bool whether there was one; if not, the caller says something general
      */
-    protected function saysWhatTheHostSaid(PlatformFace $channel, array $ref, \Throwable $error): bool
+    protected function saysWhatTheHostSaid(PlatformFace $channel, array $ref, \Throwable $error, bool $asReply = false): bool
     {
         $refusal = HostRefusal::in($error);
         if ($refusal === null) {
             return false;
         }
         $this->log->info('host_refused', ['channel' => $channel->name(), 'kind' => $refusal->kind]);
-        $this->sayLiterally($channel, $ref, $refusal->sentence);
+        $this->sayLiterally($channel, $ref, $refusal->sentence, $asReply);
 
         return true;
     }
@@ -1442,7 +1464,7 @@ abstract class ConversationRouterCore
     public function setQueueGate(QueueGate $gate): void
     {
         $this->queueGate = $gate;
-        $this->collectedRights = [];
+        $this->collected = [];
     }
 
     /**
