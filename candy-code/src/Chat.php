@@ -9442,7 +9442,8 @@ final class Chat implements Model
         // untouched get through — see {@see readOnlyRefusal()}.
         $readOnly = $this->readOnlyRefusal($text);
         if ($readOnly !== null) {
-            return $readOnly;
+            // Not the user's draft to put aside: a result keeps its place in the queue.
+            return $notice ? [$this, null] : $readOnly;
         }
 
         // A `#`-prefixed SINGLE line is a QUICK-ADD (C-CTX-3.b), not a turn:
@@ -9666,7 +9667,9 @@ final class Chat implements Model
         // dispatchCommand() for the same ordering reason — every control the
         // notice names (`/compact`) must stay reachable while it holds. Only
         // a real prompt reaches this line; slash commands exited above.
-        if ($this->resumeCostGuardArmed) {
+        // Nor a harness notice: nobody is there to press Enter again, and a
+        // result that waits for that never reaches the agent that asked for it.
+        if ($this->resumeCostGuardArmed && !$notice) {
             $hold = $this->resumeCostHold();
             if ($hold !== null) {
                 return $hold;
@@ -9679,7 +9682,7 @@ final class Chat implements Model
         // directly — so an idle, oversized session never actually got
         // nudged toward /compact.
         $tokenCount = $this->estimateTokenCount($this->history);
-        if ($this->shouldPromptIdleCompaction($tokenCount, $this->lastActivityAt)) {
+        if (!$notice && $this->shouldPromptIdleCompaction($tokenCount, $this->lastActivityAt)) {
             return $this->idleCompactionPromptResponse($text, $tokenCount);
         }
 
@@ -9740,7 +9743,7 @@ final class Chat implements Model
             fn(): bool => $this->compactor->shouldCompact($wireHistory, $tokenLimit, $tokenCount),
         );
         if ($route === \SugarCraft\Code\Host\SessionTurnRules::ROUTE_FOREGROUND_BLOCKED) {
-            return $this->foregroundBlockedResponse($text, $this->history, $tokenCount, $tokenLimit);
+            return $this->foregroundBlockedResponse($text, $this->history, $tokenCount, $tokenLimit, keepsDraft: $notice);
         }
 
         if ($route === \SugarCraft\Code\Host\SessionTurnRules::ROUTE_COMPACT) {
@@ -9856,6 +9859,7 @@ final class Chat implements Model
                         $tokenCount,
                         $tokenLimit,
                         $compactionNotice,
+                        keepsDraft: $notice,
                     );
 
                 return [$blocked, $postCompact];
@@ -19329,9 +19333,14 @@ final class Chat implements Model
      * all of this. On `serve` this poll never runs; the run settles as an
      * ordinary `bg.completed` row there.
      *
+     * ONLY RUNS OF THIS CONVERSATION'S, once another tab holds the one that
+     * started a run ({@see BackgroundTickMsg::reports()}). That tab gets a tick
+     * naming the run, which reads just that run: the poll is the front tab's,
+     * and so are the clock and the mail.
+     *
      * @return array{0:Chat,1:?\Closure}
      */
-    private function pumpBackgroundSessions(): array
+    private function pumpBackgroundSessions(BackgroundTickMsg $tick): array
     {
         $supervisor = $this->backgroundSupervisor;
         if ($supervisor === null && $this->scheduleRegistry === null) {
@@ -19357,13 +19366,19 @@ final class Chat implements Model
         }
 
         // poll() also lists a session adopted since the last poll that this tick settled.
-        $polled = $supervisor->poll(array_map('strval', array_keys($this->backgroundStatuses)));
+        $handed = $tick->handed !== [];
+        $polled = $handed ? [] : $supervisor->poll(array_map('strval', array_keys($this->backgroundStatuses)));
 
-        [$scheduleNotices, $scheduleQueued, $scheduleFire] = $this->pumpSchedules(time());
+        [$scheduleNotices, $scheduleQueued, $scheduleFire] = $handed ? [[], [], null] : $this->pumpSchedules(time());
 
-        $statuses = [];
-        foreach ([...$supervisor->activeSessions(), ...$polled] as $id => $session) {
-            $statuses[$id] = $session->status->value;
+        $statuses = $handed ? $this->backgroundStatuses : [];
+        $looked = $handed
+            ? array_filter(array_combine($tick->handed, array_map($supervisor->session(...), $tick->handed)))
+            : [...$supervisor->activeSessions(), ...$polled];
+        foreach ($looked as $id => $session) {
+            if ($tick->reports($session->parentSessionId())) {
+                $statuses[$id] = $session->status->value;
+            }
         }
 
         $notices = [];
@@ -19386,6 +19401,9 @@ final class Chat implements Model
                 ['id' => $id, 'name' => $name, 'status' => $status],
             ));
             if ($session !== null && $session->isSettled()) {
+                if ($supervisor->wasAnnounced($id)) {
+                    continue; // stopped from another tab: the notice says it, and no turn follows
+                }
                 $settledIds[] = $id;
                 if ($session->unreadMessages > 0 && !Host\Runs\SentMessages::of($this->agentLive())->follows($id)) {
                     // Sent by a launch that is gone, so nobody else can say it.
@@ -19414,7 +19432,7 @@ final class Chat implements Model
         // way a settled session's result does. While a turn runs, its child
         // drains the same `main` mailbox at each step boundary instead
         // ({@see \SugarCraft\Code\Backend\EngineBackend::mainMailbox()}).
-        $replies = $this->inFlight ? [] : $this->drainMainMailbox();
+        $replies = $this->inFlight || $handed ? [] : $this->drainMainMailbox();
         if ($replies !== []) {
             $notices[] = Message::notice(count($replies) === 1
                 ? Lang::t('chat.background.reply.one')
@@ -19427,7 +19445,7 @@ final class Chat implements Model
         // while no turn runs it goes to the agent now, as a followup-shaped
         // frame that states its own lack of authority; while a turn runs the
         // existing announcement-queue gate below defers it to the settle.
-        $mail = $this->inFlight ? [] : $this->drainSessionMail();
+        $mail = $this->inFlight || $handed ? [] : $this->drainSessionMail();
         if ($mail !== []) {
             $notices[] = Message::notice(count($mail) === 1
                 ? Lang::t('chat.background.mail.one')
@@ -20487,6 +20505,8 @@ final class Chat implements Model
      *
      * @param string $inputText The prompt to echo as the user's line, or '' when
      *                          the transcript already carries it.
+     * @param bool $keepsDraft for a background result: it stays in the queue, which
+     *                         {@see releaseQueuedPrompts()} knows by the kept box
      * @param list<Message> $history The history to commit: compacted when
      *                               compaction freed anything, otherwise the
      *                               original untouched.
@@ -20501,16 +20521,17 @@ final class Chat implements Model
         int $tokenCount,
         int $tokenLimit,
         ?Message $compactionNotice = null,
+        bool $keepsDraft = false,
     ): array {
         $next = $this->mutate([
             'history' => $this->compactionService()->foregroundBlockedRows(
-                $inputText,
+                $keepsDraft ? '' : $inputText,
                 $history,
                 $tokenCount,
                 $tokenLimit,
                 $compactionNotice,
             ),
-            'inputBuf' => '',
+            'inputBuf' => $keepsDraft ? $this->inputBuf : '',
             'inFlight' => false,
             'lastActivityAt' => new \DateTimeImmutable(),
         ]);

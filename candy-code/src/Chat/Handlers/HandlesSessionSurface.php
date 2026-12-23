@@ -270,7 +270,10 @@ trait HandlesSessionSurface
             return [$notices === [] ? $this : $this->mutate(['history' => [...$this->history, ...$notices]]), null];
         }
         if ($msg instanceof BackgroundTickMsg) {
-            [$next, $cmd] = $this->pumpBackgroundWithShellEnds();
+            if ($msg->handed !== []) {
+                return $this->pumpBackgroundSessions($msg);
+            }
+            [$next, $cmd] = $this->pumpBackgroundWithShellEnds($msg);
             [$next, $cmd] = $this->pumpRelayedPermissionAsks($next, $cmd);
             [$next, $cmd] = $next->tellOfLostMessages($cmd);
 

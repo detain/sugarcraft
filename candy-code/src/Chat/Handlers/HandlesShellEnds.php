@@ -38,10 +38,10 @@ trait HandlesShellEnds
      *
      * @return array{0: self, 1: ?\Closure}
      */
-    private function pumpBackgroundWithShellEnds(): array
+    private function pumpBackgroundWithShellEnds(\SugarCraft\Code\App\BackgroundTickMsg $tick): array
     {
         [$told, $shellsQueued] = $this->takeShellEnds();
-        [$next, $cmd] = $told->pumpBackgroundSessions();
+        [$next, $cmd] = $told->pumpBackgroundSessions($tick);
         // A pump that queued anything of its own already released the queue
         // (and a refusal there, the spend cap, must not be asked twice).
         if ($shellsQueued && !$next->inFlight && $next->queuedPrompts === $told->queuedPrompts) {

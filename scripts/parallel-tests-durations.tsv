@@ -1492,6 +1492,7 @@ candy-code/tests/Host/Commands/PermissionsSavedRulesCommandTest.php	0.040	10
 candy-code/tests/Commands/NoticesCommandTest.php	0.040	12
 candy-code/tests/Tools/Sandbox/ScopedRunnerJailTest.php	0.040	6
 candy-code/tests/Context/Compaction/UserPromptsTest.php	0.040	6
+candy-code/tests/App/BackgroundResultTabTest.php	0.040	5
 candy-code/tests/Backend/EngineBackendWitherPreservesStateTest.php	0.039	40
 candy-code/tests/Hooks/AuditHookProductionPathIsolationTest.php	0.039	2
 candy-code/tests/Commands/ForeignCommandDiscoveryTest.php	0.039	14

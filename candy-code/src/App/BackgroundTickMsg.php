@@ -25,6 +25,12 @@ use SugarCraft\Code\Chat;
  * daemon, so each rung is answered on a short interval instead of one two-second
  * poll per rung. {@see $chain} names the rewake chain the tick belongs to, so
  * overlapping stops share one chain instead of each tick starting its own.
+ *
+ * With several tabs only the front one polls, but a run reports to the
+ * conversation that started it. The shell says in {@see $openElsewhere} which
+ * conversations the other tabs hold, so the front tab leaves their runs alone,
+ * and then hands each of those tabs a tick of its own naming the runs that
+ * moved ({@see $handed}).
  */
 final class BackgroundTickMsg implements Msg
 {
@@ -33,8 +39,26 @@ final class BackgroundTickMsg implements Msg
      *                         flight; the subscription's ticks carry false
      * @param int|null $chain  the rewake chain a re-queued tick continues; null on a
      *                         tick a stop or spawn queues
+     * @param list<string> $openElsewhere the conversations open in the other tabs
+     * @param list<string> $handed the runs a tab behind the front one is told of; [] on every tick that polls
      */
-    public function __construct(public readonly bool $rewake = false, public readonly ?int $chain = null)
+    public function __construct(
+        public readonly bool $rewake = false,
+        public readonly ?int $chain = null,
+        public readonly array $openElsewhere = [],
+        public readonly array $handed = [],
+    ) {
+    }
+
+    /** @param list<string> $sessionIds */
+    public function withOpenElsewhere(array $sessionIds): self
     {
+        return new self($this->rewake, $this->chain, $sessionIds, $this->handed);
+    }
+
+    /** Whether the tab this tick reaches reports a run that conversation $parent started, null when none did. */
+    public function reports(?string $parent): bool
+    {
+        return $parent === null || !\in_array($parent, $this->openElsewhere, true);
     }
 }

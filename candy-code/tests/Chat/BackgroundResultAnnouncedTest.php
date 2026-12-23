@@ -133,6 +133,76 @@ final class BackgroundResultAnnouncedTest extends TestCase
         $this->assertContains("Background session s1 ('job s1') is now completed.", $contents, 'the status notice still lands');
     }
 
+    /**
+     * A session that was resumed asks before its first prompt is sent, and
+     * one that was left alone offers to compact first. Nobody is there to
+     * answer for a result: held, it reached the agent at the next launch.
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('sessionsThatAskTheirUserFirst')]
+    public function testAResultIsNotHeldForAnAnswerNobodyGives(string $history, ?\DateTimeImmutable $lastActivityAt): void
+    {
+        $supervisor = new BackgroundSupervisor();
+        [$engine] = $this->engine();
+        $resumed = new Chat(
+            history: [Message::user('the first thing'), Message::assistant($history)],
+            backend: $engine,
+            lastActivityAt: $lastActivityAt,
+            backgroundSupervisor: $supervisor,
+            currentSessionId: 'resumed-session',
+        );
+        $this->assertTrue($resumed->resumeCostGuardArmed());
+        $chat = self::polledRunning($supervisor, 's1', $resumed);
+        $supervisor->addSession(self::session('s1', BackgroundSessionStatus::Completed, "the answer is 42\n"));
+
+        [$next] = $chat->update(new BackgroundTickMsg());
+
+        $this->assertTrue($next->inFlight, 'the turn started, or the summary of the history it needs first');
+        $this->assertSame([], $next->queuedPrompts());
+        $this->assertStringContainsString("Output:\nthe answer is 42", implode("\n", array_map(static fn (Message $m): string => $m->content, array_filter($next->history, static fn (Message $m): bool => $m->role === Role::User && !$m->uiOnly))));
+        $this->assertTrue($supervisor->wasAnnounced('s1'));
+    }
+
+    /** @return iterable<string, array{string, ?\DateTimeImmutable}> */
+    public static function sessionsThatAskTheirUserFirst(): iterable
+    {
+        yield 'resumed, the cache cold' => ['a short answer', null];
+        yield 'left alone, over its window' => [str_repeat('word ', 200_000), new \DateTimeImmutable('-3 hours')];
+    }
+
+    public function testAResultTheFullContextRefusesStaysInTheQueue(): void
+    {
+        $supervisor = new BackgroundSupervisor();
+        [$engine] = $this->engine();
+        $full = new Chat(
+            history: [Message::user('the first thing'), Message::assistant(str_repeat('word ', 200_000))],
+            backend: $engine,
+            backgroundSupervisor: $supervisor,
+            compactorConfig: \SugarCraft\Code\Context\CompactorConfig::new()->withMode(\SugarCraft\Code\Context\CompactorConfig::MODE_OFF),
+        );
+        $chat = self::polledRunning($supervisor, 's1', $full);
+        $supervisor->addSession(self::session('s1', BackgroundSessionStatus::Completed, "the answer is 42\n"));
+
+        [$next] = $chat->update(new BackgroundTickMsg());
+
+        $this->assertFalse($next->inFlight);
+        $this->assertStringContainsString('token context window', self::last($next)->content, 'control: the send was refused');
+        $this->assertCount(1, $next->queuedPrompts());
+        $this->assertFalse($supervisor->wasAnnounced('s1'), 'its record stays too, for the next launch');
+    }
+
+    public function testAReadOnlySessionKeepsAResultInTheQueue(): void
+    {
+        $supervisor = new BackgroundSupervisor();
+        $chat = self::polledRunning($supervisor, 's1', new Chat(backend: new EchoBackend(), backgroundSupervisor: $supervisor, readOnlySession: true));
+        $supervisor->addSession(self::session('s1', BackgroundSessionStatus::Completed, "the answer is 42\n"));
+
+        [$next] = $chat->update(new BackgroundTickMsg());
+
+        $this->assertFalse($next->inFlight);
+        $this->assertCount(1, $next->queuedPrompts());
+        $this->assertFalse($supervisor->wasAnnounced('s1'));
+    }
+
     public function testTheResultReachesTheProviderWire(): void
     {
         $supervisor = new BackgroundSupervisor();

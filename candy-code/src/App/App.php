@@ -1105,6 +1105,42 @@ final class App implements Model, RevisionCapable
         return array_values($tabs);
     }
 
+    /** @return array<string, Chat> the tabs behind the front one that hold a stored conversation, by tab key */
+    private function parkedConversations(): array
+    {
+        $tabs = [];
+        foreach ($this->deck?->keys() ?? [] as $key) {
+            $model = $key === $this->deck->activeKey() ? null : $this->deck->model($key);
+            // Two tabs on one conversation: the front one hears it.
+            if ($model instanceof Chat && $model->currentSessionId() !== null && $model->currentSessionId() !== $this->chat?->currentSessionId()) {
+                $tabs[$key] = $model;
+            }
+        }
+
+        return $tabs;
+    }
+
+    /**
+     * Tell each tab behind the front one of the runs its conversation started
+     * that moved: the front tab is the only one that polls, and it leaves
+     * those alone ({@see BackgroundTickMsg::reports()}). A result starts the
+     * turn in the conversation that waits for it, whichever tab is on screen.
+     *
+     * @return list<\Closure>
+     */
+    private function handRunsToTheirTabs(): array
+    {
+        $cmds = [];
+        foreach ($this->parkedConversations() as $key => $tab) {
+            $moved = $tab->backgroundSupervisor()?->movedSince((string) $tab->currentSessionId(), $tab->backgroundStatuses()) ?? [];
+            if ($moved !== []) {
+                $cmds[] = CoreCmd::send(new TabScopedMsg((string) $key, new BackgroundTickMsg(handed: $moved)));
+            }
+        }
+
+        return $cmds;
+    }
+
     /** Open the run list in state $list, or with null close it. */
     public function withRunList(?\SugarCraft\Code\Tui\Runs\RunListState $list): self
     {
@@ -4369,6 +4405,9 @@ final class App implements Model, RevisionCapable
         // during a turn.
         $emptyPump = $msg instanceof ToolEventPumpMsg && $this->chat?->inFlight === true && !$this->chat->hasLiveEvents();
         HoverState::beginMessage();
+        if ($msg instanceof BackgroundTickMsg) {
+            $msg = $msg->withOpenElsewhere(array_values(array_map(static fn (Chat $tab): string => (string) $tab->currentSessionId(), $this->parkedConversations())));
+        }
         [$next, $cmd] = $this->armDeck()->updateShell(\SugarCraft\Code\Tui\CtrlJ::of($msg));
         $next = $next->withoutEmptyRunList();
         // Whatever lies over the chat or over a run closes with Escape, and
@@ -4408,6 +4447,10 @@ final class App implements Model, RevisionCapable
             $next->chat?->agentLive()->advance();
             $next->projectBackgroundRuns();
             $next = $next->tailAgentView();
+        }
+        if ($msg instanceof BackgroundTickMsg) {
+            $handOver = $next->handRunsToTheirTabs();
+            $cmd = $handOver === [] ? $cmd : CoreCmd::batch($cmd, ...$handOver);
         }
         // The foreground tab started, stopped or began waiting: the terminal
         // title says so on the same message the strip and the status bar do.

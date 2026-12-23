@@ -924,7 +924,12 @@ reads it at its next step, and the transcript notes the step with
 same step arrive together in one message, and those that arrive during the
 turn's last step go out together as the next turn once it finishes. Either way it
 reaches the model exactly once, and the half-typed draft in the box is kept.
-Sessions that
+With several tabs open it goes to the tab whose conversation started the work,
+also while another one is in front; that tab is then marked in the strip. It is
+never held for a second Enter, neither by the cost notice of a resumed session
+(`resumeCostWarnUsd`) nor by the offer to compact an idle one. Where nothing can
+be sent, at the spend cap, in a read-only window or with the context full, it
+waits in the queue. Sessions that
 settle together share one turn, and a session you ended with `/bg stop` starts
 none. The daemon outlives the TUI: quit and relaunch in the same project, and
 the new launch re-adopts it from a per-uid session index and reports its result

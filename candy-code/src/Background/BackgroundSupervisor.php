@@ -619,6 +619,35 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
     }
 
     /**
+     * The runs conversation $parentSessionId started that stand otherwise than
+     * in $told, the status it was last told of each. A run it was never told
+     * of counts, unless its result has been handed over already.
+     *
+     * @param array<string, string> $told
+     * @return list<string>
+     */
+    public function movedSince(string $parentSessionId, array $told): array
+    {
+        $moved = [];
+        foreach ($this->sessions as $id => $session) {
+            if ($session->parentSessionId() === $parentSessionId
+                && ($told[$id] ?? null) !== $session->status->value
+                && (isset($told[$id]) || !$this->wasAnnounced($id))
+            ) {
+                $moved[] = $id;
+            }
+        }
+
+        return $moved;
+    }
+
+    /** Whether the result of session $id was handed to its agent, or needs no hand-over ({@see markAnnounced()}). */
+    public function wasAnnounced(string $id): bool
+    {
+        return isset($this->announcedAt[$id]);
+    }
+
+    /**
      * The key that signs a message from the user to an agent of session
      * $sessionId's daemon, or null when there is none to sign with: the daemon
      * was started by another launch, or is not known here. A message can then
