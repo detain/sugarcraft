@@ -80,8 +80,9 @@ if ($click !== null) {
 Every class that takes constructor arguments exposes the canonical
 `::new()` factory (same signature; the constructor stays public for BC —
 the house convention from AGENTS.md). The tabled
-`Selection`, `ZoneId`, `ZoneGrid` and `ZoneRouter` are the exception:
-their constructors are private, so their factories are the only door.
+`Grapheme`, `Selection`, `SelectionRange`, `ZoneGrid`, `ZoneId` and
+`ZoneRouter` are the exception: their constructors are private, so their
+factories are the only door.
 
 | Class | Role |
 |---|---|
