@@ -16,8 +16,11 @@ use SugarCraft\McpClient\Protocol\Refusal;
  */
 final readonly class HostRefusal
 {
-    /** A prompt that was not taken, a command that did not run, a permission mode that was not set. */
-    private const KINDS = ['refused', 'command_refused', 'permission_mode_refused'];
+    /**
+     * A prompt that was not taken, a command that did not run, a permission mode that was not set,
+     * something the person's own policy does not allow.
+     */
+    private const KINDS = ['refused', 'command_refused', 'permission_mode_refused', AuthorizesSessions::DENIED];
 
     private const MAX_CHARS = 1000;
 
