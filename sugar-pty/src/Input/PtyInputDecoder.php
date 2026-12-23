@@ -18,8 +18,12 @@ use SugarCraft\Pty\Contract\MasterPty;
  * This is the canonical entry point for PTY consumers that need symbolic
  * input (arrow keys, Kitty keyboard protocol, SGR mouse, bracketed paste).
  *
+ * The decoding is composition, not a port: bytes come off a
+ * {@see MasterPty} and sugar-input's {@see EscapeDecoder} owns the
+ * escape-sequence grammar. sugar-pty has no input-handling upstream of
+ * its own to mirror.
+ *
  * @see \SugarCraft\Input\EscapeDecoder
- * @see Mirrors charmbracelet/bubbletea (input handling).
  */
 final class PtyInputDecoder
 {

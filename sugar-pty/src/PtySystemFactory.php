@@ -44,7 +44,10 @@ use SugarCraft\Pty\Windows\Kernel32ConPty;
  * reserved, throws \InvalidArgumentException. Both hard pins refuse their
  * contradicting platform symmetrically.
  *
- * Mirrors charmbracelet/x/xpty.Open()'s platform-resolution layer.
+ * Design antecedent: charmbracelet/x/xpty's platform split between its
+ * `UnixPty` and `ConPty` legs. xpty resolves that choice inside its own
+ * open path and records no symbol of this name, so this factory is the
+ * resolution layer sugar-pty adds on top of the split — not a mirror.
  */
 final class PtySystemFactory
 {

@@ -14,9 +14,10 @@ use SugarCraft\Pty\Contract\MasterPty;
  * Requires `ext-pcntl`. When pcntl is missing, `attach*()` methods
  * return `false` cleanly so callers can fall back to polling.
  *
- * Mirrors charmbracelet/x/xpty's `SignalForwarder` Go type — the
- * resize handler mirrors `signal.Notify(c, syscall.SIGWINCH)` plus
- * a goroutine that calls `pty.SetSize(GetWinsize())`.
+ * Design antecedent: the resize recipe creack/pty documents — a
+ * `signal.Notify(ch, syscall.SIGWINCH)` listener whose loop applies the
+ * host size to the master with `Setsize()`. charmbracelet/x/xpty has no
+ * `SignalForwarder` type; the name is this lib's own.
  *
  * ## Async vs sync dispatch
  *
@@ -314,8 +315,10 @@ final class SignalForwarder
 
     /**
      * The terminal roster a host typically forwards to its child: INT,
-     * TERM, HUP, TSTP, QUIT — mirroring xpty's
-     * `signal.Notify(SIGINT, SIGTERM, SIGHUP, SIGTSTP, SIGQUIT)`.
+     * TERM, HUP, TSTP, QUIT. The set is this lib's own pick of the signals
+     * a terminal session cares about — the recorded upstream `signal.Notify`
+     * example arms SIGWINCH alone, so no upstream roster of exactly these
+     * five is claimed here.
      *
      * Computed, never a class constant: Windows PHP does not define
      * several of these, and a constant array referencing them would be
@@ -337,8 +340,9 @@ final class SignalForwarder
     }
 
     /**
-     * Forward host terminal signals into a child-facing callback —
-     * xpty's other half: after signal.Notify comes cmd.Process.Signal.
+     * Forward host terminal signals into a child-facing callback — the
+     * other half of the Go pattern: after `signal.Notify` comes the
+     * os/exec-side `Process.Signal` call.
      *
      * $deliver receives the signo and should call $child->kill($signo):
      * Contract\Child::kill takes any signo, and a child already reaped

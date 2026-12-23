@@ -19,7 +19,10 @@ use SugarCraft\Pty\Concerns\LibcAccess;
  * the hangup, which is why the POSIX close paths treat the no-ctty
  * case as the leak-prone one.
  *
- * Mirrors charmbracelet/x/xpty.claimControllingTerminal.
+ * Original work over the syscall pair creack/pty expresses as
+ * `SysProcAttr{Setsid: true, Setctty: true}`: charmbracelet/x/xpty
+ * inherits that behaviour from creack/pty and ships no symbol of its own
+ * to mirror.
  */
 final class ControllingTerminal
 {

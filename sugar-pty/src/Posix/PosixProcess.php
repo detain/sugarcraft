@@ -22,7 +22,8 @@ use SugarCraft\Pty\PtyException;
  * SSH session would steal the supervisor's stdin and starve the
  * outer event loop.
  *
- * Mirrors creack/pty.Cmd and the portable-pty.Process lifecycle.
+ * Mirrors portable-pty's `Child` lifecycle; no upstream names a `Process`
+ * child handle (see {@see \SugarCraft\Pty\Contract\Process}).
  *
  * @see \SugarCraft\Pty\Posix\PosixChild for the PTY-attached sibling.
  * @see \SugarCraft\ScriptUi\Process\RealProcess for the legacy non-PTY shape this replaces.
@@ -128,7 +129,7 @@ final class PosixProcess implements Process
     }
 
     /**
-     * @see creack/pty.Cmd.Signal()
+     * @see portable-pty.Child.try_kill()
      */
     public function kill(int $signal): void
     {
@@ -171,7 +172,7 @@ final class PosixProcess implements Process
      * fast path — it must drain between probes, and a drain racing a
      * waitpid reap could truncate the capture.
      *
-     * @see creack/pty.Cmd.Wait()
+     * @see portable-pty.Child.wait()
      */
     public function wait(): int
     {

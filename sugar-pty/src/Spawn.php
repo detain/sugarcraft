@@ -34,7 +34,10 @@ use SugarCraft\Pty\Posix\PosixChild;
  * argv never carries the hand-off: an argument shaped like a token is
  * simply the command the user asked to run.
  *
- * Mirrors charmbracelet/x/xpty.UnixPty.Start's spawn algorithm.
+ * Design antecedent: the spawn charmbracelet/x/xpty performs on its
+ * `UnixPty` leg, whose controlling-terminal claim creack/pty expresses as
+ * `SysProcAttr{Setsid: true, Setctty: true}`. PHP's `proc_open()` exposes
+ * no such attribute, so the same claim is made here by the bundled shim.
  */
 final class Spawn
 {
@@ -66,7 +69,7 @@ final class Spawn
      *                                  ({@see PosixSlavePty::spawn()})
      *                                  before geometry is touched.
      * @see creack/pty.Start()
-     * @see portable-pty.SlavePty.Start()
+     * @see portable-pty.SlavePty.spawn_command()
      */
     public static function proc(
         Master $master,

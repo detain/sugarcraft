@@ -13,8 +13,8 @@ use function posix_getpid;
 use function posix_kill;
 
 /**
- * Covers {@see SignalForwarder::forwardSignalsTo()} — the xpty
- * signal.Notify(INT, TERM, HUP, TSTP, QUIT) + cmd.Process.Signal leg.
+ * Covers {@see SignalForwarder::forwardSignalsTo()} — the fan-in half of
+ * the Go signal pattern: `signal.Notify`, then signalling the child.
  *
  * Deterministic triggers only: the handler is armed with async:false and
  * each delivery is pulled through {@see SignalForwarder::dispatch()}

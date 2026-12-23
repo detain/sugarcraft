@@ -16,12 +16,10 @@ use SugarCraft\Pty\SignalForwarder;
  * Byte pump that forwards stdin ↔ master PTY with back-pressure,
  * EOF grace, and optional idle / resize / child-exit callbacks.
  *
- * For Go parity this mirrors the pump leg of bubbletea's pty-driven
- * event loop; there is no upstream type named Pump.
+ * Original work: there is no upstream type named Pump — creack/pty leaves
+ * the copy loop to its consumer and portable-pty hands out a reader/writer
+ * pair, so the pump leg has no symbol to cite.
  * Extracted from {@see \SugarCraft\SshServer\Transport\InProcessTransport}.
- *
- * @see creack/pty.Pump
- * @see portable-pty.Pump
  *
  * ## Caller-bounding contract
  *
@@ -169,8 +167,6 @@ final class PosixPump implements PumpContract
      * @throws PumpDeadlineExceededException the child outlived `$exitDeadlineSec`
      * @throws \InvalidArgumentException     `$exitDeadlineSec` is not a finite
      *                                       number > 0, or there is no child
-     *
-     * @see portable-pty.Pump.Run()
      */
     public function run(
         MasterPty $master,

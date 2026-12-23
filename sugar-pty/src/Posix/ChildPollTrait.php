@@ -20,8 +20,10 @@ use SugarCraft\Pty\Lang;
  * {@see \SugarCraft\Pty\Contract\ExitWatchable}; a using class that offers
  * the loop-waitable exit declares that contract.
  *
- * Mirrors charmbracelet/x/xpty.Cmd's waitpid semantics — `running=false`
- * triggers `exitcode` capture before `proc_close()`. PHP's `proc_close()`
+ * The lifecycle leg mirrors portable-pty's `Child` trait (`wait()`,
+ * `try_kill()`); the capture order below is original work over PHP's
+ * status shape — `running=false` triggers `exitcode` capture before
+ * `proc_close()`. PHP's `proc_close()`
  * returns the wait-status; `-1` means the child was already reaped, which is
  * harmless and intentionally ignored here.
  *
@@ -143,8 +145,6 @@ trait ChildPollTrait
     }
 
     /**
-     * @see creack/pty.Cmd.ProcessState
-     *
      * Sharp edge: a child reaped by a prior `waitpid` call may report
      * `exited() === true` while `exitCode() === null` (proc_get_status
      * sets exitcode to -1 for reaped children). Callers that need a
@@ -176,7 +176,7 @@ trait ChildPollTrait
     }
 
     /**
-     * @see creack/pty.Cmd.Wait()
+     * @see portable-pty.Child.wait()
      *
      * CONTRACT: waitpid semantics — the poll loop below carries
      * no internal deadline; callers MUST bound. It exits only when the
@@ -293,8 +293,9 @@ trait ChildPollTrait
      * The armed listener or timer keeps $loop running until $fn has run or the
      * returned closure is called, the same as a pending timer would.
      *
-     * Mirrors charmbracelet/x/xpty.Cmd.Wait() (the Go side blocks a goroutine;
-     * here the loop holds a callback).
+     * The antecedent is the blocking `wait()` of portable-pty's `Child`
+     * trait; the callback shape is original work — the loop holds a
+     * callback where Go parks a goroutine.
      *
      * @param callable(int):void $fn
      * @param float              $fallbackPollSec probe cadence in seconds, used
@@ -624,8 +625,6 @@ trait ChildPollTrait
     }
 
     /**
-     * @see creack/pty.Cmd.ExitCode()
-     *
      * Sharp edge: returns `null` when the child was reaped by a prior
      * `waitpid` call (proc_get_status exitcode is -1 for reaped
      * children). Use `wait()` for a guaranteed numeric return value.
@@ -636,7 +635,7 @@ trait ChildPollTrait
     }
 
     /**
-     * @see creack/pty.Cmd.Pid()
+     * The pid `proc_open()` reported at spawn.
      */
     public function pid(): int
     {

@@ -12,7 +12,7 @@ use SugarCraft\Pty\SignalForwarder;
 
 /**
  * @see creack/pty.Pty
- * @see portable-pty.MasterPTY
+ * @see portable-pty.MasterPty
  *
  * ## Abandonment
  *
@@ -87,7 +87,7 @@ final class PosixMasterPty implements MasterPty
      * mode is deliberately NOT forced here: the stream is shared with
      * PosixPump/MultiPump selects and owned by the caller's mode choice.
      *
-     * @see creack/pty.Read()
+     * @see portable-pty.MasterPty.try_clone_reader()
      */
     public function read(int $len = 8192, ?float $timeout = 0.05): ?string
     {
@@ -152,7 +152,7 @@ final class PosixMasterPty implements MasterPty
     }
 
     /**
-     * @see creack/pty.Write()
+     * @see portable-pty.MasterPty.take_writer()
      */
     public function write(string $bytes): int
     {
@@ -173,7 +173,7 @@ final class PosixMasterPty implements MasterPty
 
     /**
      * @see creack/pty.Setsize()
-     * @see portable-pty.MasterPty.Resize()
+     * @see portable-pty.MasterPty.resize()
      */
     public function resize(int $cols, int $rows): void
     {
@@ -228,7 +228,7 @@ final class PosixMasterPty implements MasterPty
 
     /**
      * @return mixed
-     * @see creack/pty.Pty.Fd()
+     * @see creack/pty.Open()
      */
     public function stream(): mixed
     {
@@ -286,7 +286,7 @@ final class PosixMasterPty implements MasterPty
      *         (on either path), or when `fclose()` of the materialised
      *         stream failed (the master fd was still closed first)
      *
-     * @see creack/pty.Close()
+     * @see creack/pty.Open()
      */
     public function close(): void
     {

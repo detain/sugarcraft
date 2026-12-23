@@ -45,7 +45,7 @@ interface SlavePty
      *                                   before any side effect — no geometry write, no child.
      *
      * @see creack/pty.Start()
-     * @see portable-pty.SlavePty.Start()
+     * @see portable-pty.SlavePty.spawn_command()
      */
     public function spawn(
         array $cmd,

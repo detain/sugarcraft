@@ -56,7 +56,7 @@ final class PosixSlavePty implements SlavePty
      *
      * @see creack/pty.Start()
      * @see creack/pty.StartWithSize()
-     * @see portable-pty.SlavePty.Start()
+     * @see portable-pty.SlavePty.spawn_command()
      */
     public function spawn(
         array $cmd,

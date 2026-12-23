@@ -12,7 +12,7 @@ use SugarCraft\Pty\PtyException;
 /**
  * Round-trip tests for {@see PosixProcess}: spawn real binaries
  * (`/bin/echo`, `/bin/sh`, `/bin/sleep`) and assert the lifecycle
- * matches the upstream creack/pty.Cmd contract.
+ * matches the {@see Process} contract (portable-pty's `Child` shape).
  *
  * All long-running test paths have a wall-clock deadline so a
  * regression in wait()/drain can't hang the suite indefinitely.

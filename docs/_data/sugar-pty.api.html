@@ -181,8 +181,8 @@
 <tr><td><code>static attachSigwinchToFd(int $fd, callable $sizeProvider, ?callable $onResize = null, bool $async = true): bool</code></td><td>Variant of attachSigwinch() that targets a raw file descriptor instead of a <code>MasterPty</code>. Calls <code>SizeIoctl::setSizeViaLibc()</code> directly so callers holding a plain <code>/dev/tty</code> fd can forward resize events without a PTY.</td></tr>
 <tr><td><code>static attachSigwinch(MasterPty $master, callable $sizeProvider, bool $async = true): bool</code></td><td>Install a <code>SIGWINCH</code> handler that flags a pending resize — the <code>$sizeProvider()</code> call and the <code>$master-&gt;resize()</code> it feeds run on the next drainResizes() (or dispatch()), never on the signal stack.</td></tr>
 <tr><td><code>static attachSigchld(callable $reaper, bool $async = true): bool</code></td><td>Install a <code>SIGCHLD</code> handler that calls <code>$reaper()</code> whenever any child terminates. The reaper typically iterates known \SugarCraft\Pty\Contract\Child instances and probes <code>proc_get_status()</code> on each.</td></tr>
-<tr><td><code>static forwardableSignals(): array</code></td><td>The terminal roster a host typically forwards to its child: INT, TERM, HUP, TSTP, QUIT — mirroring xpty&#039;s <code>signal.Notify(SIGINT, SIGTERM, SIGHUP, SIGTSTP, SIGQUIT)</code>.</td></tr>
-<tr><td><code>static forwardSignalsTo(callable $deliver, ?array $signals = null, bool $async = true): bool</code></td><td>Forward host terminal signals into a child-facing callback — xpty&#039;s other half: after signal.Notify comes cmd.Process.Signal.</td></tr>
+<tr><td><code>static forwardableSignals(): array</code></td><td>The terminal roster a host typically forwards to its child: INT, TERM, HUP, TSTP, QUIT. The set is this lib&#039;s own pick of the signals a terminal session cares about — the recorded upstream <code>signal.Notify</code> example arms SIGWINCH alone, so no upstream roster of exactly these five is claimed here.</td></tr>
+<tr><td><code>static forwardSignalsTo(callable $deliver, ?array $signals = null, bool $async = true): bool</code></td><td>Forward host terminal signals into a child-facing callback — the other half of the Go pattern: after <code>signal.Notify</code> comes the os/exec-side <code>Process.Signal</code> call.</td></tr>
 <tr><td><code>static dispatch(): void</code></td><td>Pump pending signals through to their handlers when async mode is off, then perform whatever resize work those handlers queued. No-op if pcntl is missing.</td></tr>
 <tr><td><code>static drainResizes(): int</code></td><td>Run the resize work the <code>SIGWINCH</code> handler has queued — at most ONE work unit per call, however many signals arrived since the last one. Returns the number of work units run (0 or 1).</td></tr>
 <tr><td><code>static resizePending(): bool</code></td><td>True when a <code>SIGWINCH</code> arrived whose resize work has not run.</td></tr>
@@ -244,10 +244,10 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>pid(): int</code></td><td></td></tr>
-<tr><td><code>exited(): bool</code></td><td>Non-blocking exit probe.</td></tr>
+<tr><td><code>pid(): int</code></td><td>Kernel pid as <code>proc_open()</code> reported it at spawn.</td></tr>
+<tr><td><code>exited(): bool</code></td><td>Non-blocking exit probe — the <code>waitpid(WNOHANG)</code> shape: ask the kernel, never block.</td></tr>
 <tr><td><code>wait(): int</code></td><td>Block until the child exits and return its exit code.</td></tr>
-<tr><td><code>exitCode(): ?int</code></td><td>Cached exit code, or null if the child is still running.</td></tr>
+<tr><td><code>exitCode(): ?int</code></td><td>Cached exit code, or null if the child is still running. Go answers this from the status <code>wait()</code> returns; caching it is the port&#039;s own shape.</td></tr>
 <tr><td><code>kill(int $signal): void</code></td><td>Send a signal to the child process.</td></tr>
 </tbody>
 </table>
@@ -270,7 +270,7 @@
 <tr><td><code>size(): array</code></td><td>Read the current terminal size as this master understands it.</td></tr>
 <tr><td><code>stream(): mixed</code></td><td>Return a PHP stream resource wrapping the master fd.</td></tr>
 <tr><td><code>setBlocking(bool $blocking): void</code></td><td>Toggle blocking mode on the master without exposing the stream.</td></tr>
-<tr><td><code>close(): void</code></td><td>Close the master fd. Idempotent.</td></tr>
+<tr><td><code>close(): void</code></td><td>Close the master fd. Idempotent. Closing is the <code>*os.File</code> leg of the handle creack/pty hands back; the package exports no close function.</td></tr>
 <tr><td><code>isClosed(): bool</code></td><td>True if close() has already run on this master.</td></tr>
 <tr><td><code>fd(): int</code></td><td>Return the raw POSIX file descriptor number.</td></tr>
 </tbody>
@@ -282,10 +282,10 @@
 <tbody>
 <tr><td><code>stdoutBytes(): string</code></td><td>Bytes captured from stdout.</td></tr>
 <tr><td><code>stderrBytes(): string</code></td><td>Bytes captured from stderr.</td></tr>
-<tr><td><code>pid(): int</code></td><td></td></tr>
-<tr><td><code>exited(): bool</code></td><td>Non-blocking exit probe.</td></tr>
+<tr><td><code>pid(): int</code></td><td>Kernel pid as <code>proc_open()</code> reported it at spawn.</td></tr>
+<tr><td><code>exited(): bool</code></td><td>Non-blocking exit probe — the <code>waitpid(WNOHANG)</code> shape: ask the kernel, never block.</td></tr>
 <tr><td><code>wait(): int</code></td><td>Block until the child exits and return its exit code.</td></tr>
-<tr><td><code>exitCode(): ?int</code></td><td>Cached exit code, or null if the child is still running.</td></tr>
+<tr><td><code>exitCode(): ?int</code></td><td>Cached exit code, or null if the child is still running. Go answers this from the status <code>wait()</code> returns; caching it is the port&#039;s own shape.</td></tr>
 <tr><td><code>kill(int $signal): void</code></td><td>Send a signal to the child process.</td></tr>
 </tbody>
 </table>
@@ -294,8 +294,8 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>master(): MasterPty</code></td><td></td></tr>
-<tr><td><code>slave(): SlavePty</code></td><td></td></tr>
+<tr><td><code>master(): MasterPty</code></td><td>The master leg. creack/pty returns the pair positionally from <code>Open()</code> rather than through accessors.</td></tr>
+<tr><td><code>slave(): SlavePty</code></td><td>The slave leg (same positional-return shape as self::master()).</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-pty-contract-ptysystem"><code>PtySystem</code> <small>interface</small></h4>
@@ -443,12 +443,12 @@
 <tr><td><code>killOnDrop(): bool</code></td><td>Whether destroying this handle tears a still-running child down.</td></tr>
 <tr><td><code>__destruct()</code></td><td></td></tr>
 <tr><td><code>kill(int $signal): void</code></td><td>Send a signal to the child process.</td></tr>
-<tr><td><code>exited(): bool</code></td><td></td></tr>
+<tr><td><code>exited(): bool</code></td><td>Sharp edge: a child reaped by a prior <code>waitpid</code> call may report <code>exited() === true</code> while <code>exitCode() === null</code> (proc_get_status sets exitcode to -1 for reaped children). Callers that need a guaranteed numeric exit code should prefer <code>wait()</code>.</td></tr>
 <tr><td><code>wait(): int</code></td><td></td></tr>
 <tr><td><code>onExit(LoopInterface $loop, callable $fn, float $fallbackPollSec = self::EXIT_FALLBACK_POLL_SECONDS, bool $fallbackPoll = true): \Closure</code></td><td>Run $fn once, with the exit status, when this child exits.</td></tr>
 <tr><td><code>waitAsync(?LoopInterface $loop = null, float $pollIntervalSec = self::EXIT_FALLBACK_POLL_SECONDS): PromiseInterface</code></td><td>Async variant of wait(): returns a ReactPHP promise that resolves with the child&#039;s exit code without ever blocking the event loop.</td></tr>
-<tr><td><code>exitCode(): ?int</code></td><td></td></tr>
-<tr><td><code>pid(): int</code></td><td></td></tr>
+<tr><td><code>exitCode(): ?int</code></td><td>Sharp edge: returns <code>null</code> when the child was reaped by a prior <code>waitpid</code> call (proc_get_status exitcode is -1 for reaped children). Use <code>wait()</code> for a guaranteed numeric return value.</td></tr>
+<tr><td><code>pid(): int</code></td><td>The pid <code>proc_open()</code> reported at spawn.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-pty-posix-posixmasterpty"><code>PosixMasterPty</code> <small>final class</small></h4>
@@ -480,11 +480,11 @@
 <tr><td><code>stderrBytes(): string</code></td><td></td></tr>
 <tr><td><code>wait(): int</code></td><td>Override of ChildPollTrait::wait(): drains the captured pipes every poll iteration so the child never blocks writing into a full pipe buffer while we&#039;re sleeping. Without this, <code>/bin/sh -c &#039;yes | head&#039;</code>-style commands deadlock.</td></tr>
 <tr><td><code>__destruct()</code></td><td></td></tr>
-<tr><td><code>exited(): bool</code></td><td></td></tr>
+<tr><td><code>exited(): bool</code></td><td>Sharp edge: a child reaped by a prior <code>waitpid</code> call may report <code>exited() === true</code> while <code>exitCode() === null</code> (proc_get_status sets exitcode to -1 for reaped children). Callers that need a guaranteed numeric exit code should prefer <code>wait()</code>.</td></tr>
 <tr><td><code>onExit(LoopInterface $loop, callable $fn, float $fallbackPollSec = self::EXIT_FALLBACK_POLL_SECONDS, bool $fallbackPoll = true): \Closure</code></td><td>Run $fn once, with the exit status, when this child exits.</td></tr>
 <tr><td><code>waitAsync(?LoopInterface $loop = null, float $pollIntervalSec = self::EXIT_FALLBACK_POLL_SECONDS): PromiseInterface</code></td><td>Async variant of wait(): returns a ReactPHP promise that resolves with the child&#039;s exit code without ever blocking the event loop.</td></tr>
-<tr><td><code>exitCode(): ?int</code></td><td></td></tr>
-<tr><td><code>pid(): int</code></td><td></td></tr>
+<tr><td><code>exitCode(): ?int</code></td><td>Sharp edge: returns <code>null</code> when the child was reaped by a prior <code>waitpid</code> call (proc_get_status exitcode is -1 for reaped children). Use <code>wait()</code> for a guaranteed numeric return value.</td></tr>
+<tr><td><code>pid(): int</code></td><td>The pid <code>proc_open()</code> reported at spawn.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-pty-posix-posixptypair"><code>PosixPtyPair</code> <small>final class</small></h4>

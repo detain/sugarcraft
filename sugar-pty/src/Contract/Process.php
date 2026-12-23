@@ -15,8 +15,12 @@ namespace SugarCraft\Pty\Contract;
  * sugar-dashboard's ExternalModule is the exhibit — existed only to bridge a
  * duplication the type system never needed.)
  *
- * @see creack/pty.Cmd
- * @see portable-pty.Process
+ * Original work: no upstream names a `Process` child handle — the
+ * portable-pty trait is `Child`, and creack/pty's non-PTY story is os/exec
+ * alone. Only the captured-output pair below is new; the lifecycle rides
+ * in from {@see Child}.
+ *
+ * @see portable-pty.Child
  */
 interface Process extends Child
 {

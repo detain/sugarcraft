@@ -24,8 +24,9 @@ use React\EventLoop\LoopInterface;
  * lacks it is a compile-level refusal rather than a late
  * \InvalidArgumentException.
  *
- * Mirrors charmbracelet/x/xpty.Cmd.Wait()'s callback leg (the Go side
- * blocks a goroutine; here the loop holds a callback).
+ * Mirrors the blocking `wait()` of portable-pty's `Child` trait with the
+ * block replaced by a callback: Go parks a goroutine, here the loop holds
+ * a callback.
  */
 interface ExitWatchable
 {

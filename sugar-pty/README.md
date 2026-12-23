@@ -212,7 +212,7 @@ exceptions at the package root.
 | `Capability::ask($system): bool` / `$system->supports(Capability): bool` | The capability question, answered once in the library: the backend's own map wins (a `false` there IS an answer), and a key it omits falls back to `Capability::fallback()` — so `controllingTerminal` is **true for POSIX** (its map never names the key; absence means the historical true) and **false for ConPTY** (which states it). That default used to be each caller's guess, and the two guesses the fleet carried disagreed: openers that hard-wired `true` refused every pty-backed run on Windows. `supports()` lives on the two shipped backends, not on the `PtySystem` contract — a required interface method would fatal every stub that implements it — so a contract-typed caller uses `Capability::ask($system)`. |
 | `SignalForwarder::pcntlReady(): bool` | False without ext-pcntl; `attachSigwinch()` / `attachSigwinchToFd()` / `attachSigchld()` / `forwardSignalsTo()` then decline (return false) instead of failing, so check this before wiring signals. |
 | `SignalForwarder::forwardableSignals(): array` | The terminal roster INT / TERM / HUP / TSTP / QUIT as signo ints, computed from `defined()` — Windows PHP lacks several of them and the list simply comes back shorter (or empty). |
-| `SignalForwarder::forwardSignalsTo(callable $deliver, ?array $signals = null, bool $async = true): bool` | Arms the roster (or a roster subset) so the host's terminal signals reach a `$deliver($signo)` callback — the `signal.Notify` leg xpty's Go forwarder does. Out-of-roster signs refuse the whole call with zero installs; a refused install rolls back what this call armed. |
+| `SignalForwarder::forwardSignalsTo(callable $deliver, ?array $signals = null, bool $async = true): bool` | Arms the roster (or a roster subset) so the host's terminal signals reach a `$deliver($signo)` callback — the `signal.Notify` fan-in a Go host writes around its child, generalized here to the terminal roster. Out-of-roster signs refuse the whole call with zero installs; a refused install rolls back what this call armed. |
 | `SignalForwarder::drainResizes(): int` | Runs the resize work the `SIGWINCH` handler queued — at most ONE work unit per call, so a storm coalesces instead of spawning. Returns `0` or `1`. `dispatch()` and every pump tick call this for you (sugar-pty-009). |
 | `SignalForwarder::resizePending(): bool` | A `SIGWINCH` arrived and its resize work has not run yet. |
 | `SignalForwarder::resizeWorkUnits(): int` | Cumulative work units run since the last full `reset()`. The handler never moves it — the counted seam a storm pin reads. |
@@ -543,8 +543,9 @@ exit notifications without a poll timer.
 
 `forwardSignalsTo(callable $deliver, ?array $signals = null, bool $async = true): bool`
 arms the terminal roster — `SIGINT`, `SIGTERM`, `SIGHUP`, `SIGTSTP`,
-`SIGQUIT`, exactly the set xpty's Go forwarder hands to
-`signal.Notify()` — so each arriving signo reaches your
+`SIGQUIT`, the set this lib picks as the signals a terminal session
+forwards (the recorded upstream `signal.Notify` example arms SIGWINCH
+alone) — so each arriving signo reaches your
 `$deliver($signo)` callback (returns `false` without `ext-pcntl`; the
 handler never propagates throws). The roster is computed by
 `SignalForwarder::forwardableSignals()` from `defined()`, because
@@ -1187,10 +1188,10 @@ principle.
 |---|---|---|
 | `PtySystem` | `portable-pty.PtySystem` | `PosixPtySystem` |
 | `PtyPair` | `portable-pty.PtyPair` | `PosixPtyPair` |
-| `MasterPty` | `creack/pty.Pty` / `portable-pty.MasterPTY` | `PosixMasterPty` |
+| `MasterPty` | `creack/pty.Pty` / `portable-pty.MasterPty` | `PosixMasterPty` |
 | `SlavePty` | `creack/pty.Pty` / `portable-pty.SlavePty` | `PosixSlavePty` |
-| `Child` | `creack/pty.Cmd` / `portable-pty.Process` | `PosixChild` |
-| `Process` | `creack/pty.Cmd` (non-PTY spawn) | `PosixProcess` |
+| `Child` | `portable-pty.Child` (Go: os/exec `*exec.Cmd`) | `PosixChild` |
+| `Process` | `portable-pty.Child` (non-PTY spawn; original shape) | `PosixProcess` |
 | `Termios` | `portable-pty.Termios` | `PosixTermios` / `SttyTermios` |
 | `Pump` | `sugar-ssh-server.InProcessTransport` | `PosixPump` |
 

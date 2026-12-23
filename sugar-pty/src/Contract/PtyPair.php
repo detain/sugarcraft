@@ -12,12 +12,17 @@ namespace SugarCraft\Pty\Contract;
 interface PtyPair
 {
     /**
-     * @see creack/pty.Pty.Master()
+     * The master leg. creack/pty returns the pair positionally from
+     * `Open()` rather than through accessors.
+     *
+     * @see creack/pty.Open()
      */
     public function master(): MasterPty;
 
     /**
-     * @see creack/pty.Pty.Slave()
+     * The slave leg (same positional-return shape as {@see self::master()}).
+     *
+     * @see creack/pty.Open()
      */
     public function slave(): SlavePty;
 }

@@ -29,16 +29,17 @@ use SugarCraft\Pty\TerminationPolicy;
  * {@see \SugarCraft\Pty\Contract\Child} interface declares the method
  * only, never the property).
  *
- * Mirrors charmbracelet/x/xpty.Cmd's lifecycle hooks (`Wait`,
- * `ProcessState.Exited`).
+ * Mirrors portable-pty's `Child` lifecycle (`wait()`, `try_kill()`); the
+ * exit-status read is os/exec's `ProcessState` on the Go side, not a
+ * creack/pty type.
  *
  * Kill on drop is opt-in ({@see withKillOnDrop()}). By default, destroying
  * the handle reaps a child that has already exited and leaves a running one
  * alone, as it always has. withKillOnDrop() returns a new handle that must
  * be kept: discarding its result kills the child at the end of the statement.
  *
- * @see creack/pty.Cmd
- * @see portable-pty.Process
+ * @see portable-pty.Child
+ * @see creack/pty.Start()
  */
 final class PosixChild implements Child, ExitWatchable
 {
@@ -187,7 +188,7 @@ final class PosixChild implements Child, ExitWatchable
      * Send a signal to the child process.
      *
      * @param int $signal one of SIGTERM, SIGKILL, SIGINT
-     * @see creack/pty.Cmd.Signal()
+     * @see portable-pty.Child.try_kill()
      */
     public function kill(int $signal): void
     {

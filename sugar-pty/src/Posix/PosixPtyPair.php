@@ -20,7 +20,7 @@ final class PosixPtyPair implements PtyPair
     /**
      * Narrowed (covariantly) to the concrete {@see PosixMasterPty}.
      *
-     * @see creack/pty.Pty.Master()
+     * @see creack/pty.Open()
      */
     public function master(): PosixMasterPty
     {
@@ -28,7 +28,7 @@ final class PosixPtyPair implements PtyPair
     }
 
     /**
-     * @see creack/pty.Pty.Slave()
+     * @see creack/pty.Open()
      */
     public function slave(): SlavePty
     {

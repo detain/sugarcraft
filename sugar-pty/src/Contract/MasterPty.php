@@ -9,7 +9,7 @@ namespace SugarCraft\Pty\Contract;
  * and send input to the child process connected to the slave end.
  *
  * @see creack/pty.Pty
- * @see portable-pty.MasterPTY
+ * @see portable-pty.MasterPty
  */
 interface MasterPty
 {
@@ -31,8 +31,12 @@ interface MasterPty
      * slave closed); null = nothing this instant (timeout elapsed or
      * would-block). Quiet and gone are never conflated.
      *
-     * @see creack/pty.Read()
-     * @see portable-pty.MasterPty.Read()
+     * Reading the master is an `*os.File` read on the Go side — creack/pty
+     * exports no package-level read function — and portable-pty hands the
+     * reader out instead of exposing a read method.
+     *
+     * @see creack/pty.Open()
+     * @see portable-pty.MasterPty.try_clone_reader()
      */
     public function read(int $len = 8192, ?float $timeout = 0.05): ?string;
 
@@ -42,7 +46,12 @@ interface MasterPty
      * Returns the number of bytes written (may be less than strlen in
      * non-blocking mode under back-pressure).
      *
-     * @see creack/pty.Write()
+     * Writing the master is an `*os.File` write on the Go side — creack/pty
+     * exports no package-level write function — and portable-pty gives the
+     * writer up through `take_writer()`.
+     *
+     * @see creack/pty.Open()
+     * @see portable-pty.MasterPty.take_writer()
      */
     public function write(string $bytes): int;
 
@@ -62,7 +71,7 @@ interface MasterPty
      * request rather than ship a wrapped value.
      *
      * @see creack/pty.Setsize()
-     * @see portable-pty.MasterPty.Resize()
+     * @see portable-pty.MasterPty.resize()
      */
     public function resize(int $cols, int $rows): void;
 
@@ -88,7 +97,7 @@ interface MasterPty
      * Return a PHP stream resource wrapping the master fd.
      *
      * @return resource
-     * @see creack/pty.Pty.Fd()
+     * @see creack/pty.Open()
      */
     public function stream(): mixed;
 
@@ -109,9 +118,11 @@ interface MasterPty
     public function setBlocking(bool $blocking): void;
 
     /**
-     * Close the master fd. Idempotent.
+     * Close the master fd. Idempotent. Closing is the `*os.File` leg of
+     * the handle creack/pty hands back; the package exports no close
+     * function.
      *
-     * @see creack/pty.Close()
+     * @see creack/pty.Open()
      */
     public function close(): void;
 

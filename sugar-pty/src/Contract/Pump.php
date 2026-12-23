@@ -15,7 +15,13 @@ namespace SugarCraft\Pty\Contract;
  * are independent — onIdle is for keepalive / polling / housekeeping;
  * onResize carries real (cols, rows) from the host TTY.
  *
- * @see portable-pty.Pump
+ * Original work: no upstream library exports a pump type. creack/pty
+ * leaves the stdin ↔ master copy loop to its consumer — the README recipe
+ * wraps the `*os.File` its `Start()` returns — and portable-pty hands the
+ * same job out as a reader/writer pair rather than driving it.
+ *
+ * @see creack/pty.Start()
+ * @see portable-pty.MasterPty.try_clone_reader()
  */
 interface Pump
 {
@@ -52,7 +58,6 @@ interface Pump
      *              exited with the status already consumed by an external
      *              waitpid (Contract\Child::exitCode()'s null leg). The
      *              pump never promotes that unknown to a fabricated 0.
-     * @see portable-pty.Pump.Run()
      */
     public function run(
         MasterPty $master,
