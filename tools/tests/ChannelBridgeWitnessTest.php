@@ -63,6 +63,7 @@ use ChannelBridge\ChannelInterface;
 use ChannelBridge\Config;
 use ChannelBridge\Discord\DiscordAdapter;
 use ChannelBridge\Discord\Rest;
+use ChannelBridge\Discord\RestException;
 use ChannelBridge\Keys;
 use ChannelBridge\Log;
 use ChannelBridge\OutboundChunker;
@@ -77,6 +78,7 @@ use Ratchet\RFC6455\Messaging\MessageBuffer;
 use Ratchet\RFC6455\Messaging\MessageInterface;
 use React\EventLoop\Loop;
 use React\EventLoop\LoopInterface;
+use React\EventLoop\TimerInterface;
 use React\Http\Browser;
 use React\Http\HttpServer;
 use React\Http\Message\Response;
@@ -86,6 +88,7 @@ use React\Socket\ConnectorInterface;
 use React\Socket\SocketServer;
 use SugarCraft\Code\Context\PromptFence;
 use SugarCraft\Plugins\Bridge\ApprovalPrompt;
+use SugarCraft\Plugins\Bridge\RetryLater;
 
 require_once __DIR__ . '/_bootstrap.php';
 require_once __DIR__ . '/../../sugar-plugins/src/Support/PromptFence.php';
@@ -682,7 +685,7 @@ final class ChannelBridgeWitnessTest extends TestCase
         $isQuestion[$askId] = false;
         $this->setRoutingProp($bridge, 'askIsQuestion', $isQuestion);
         $shown = $this->routingProp($bridge, 'askShown');
-        $shown[$askId] = self::prompt(['tool' => 'Bash', 'arguments' => ['command' => 'git status']]);
+        $shown[$askId] = \array_fill_keys(['', 'c-1', 'c-2', 'c-text', 'c-slash', 'c-button', 'c-card'], self::prompt(['tool' => 'Bash', 'arguments' => ['command' => 'git status'], 'options' => ['once', 'reject']]));
         $this->setRoutingProp($bridge, 'askShown', $shown);
     }
 
@@ -995,7 +998,7 @@ final class ChannelBridgeWitnessTest extends TestCase
     {
         $this->requireReactPromise();
         $adapter = $this->withProps(TeamsAdapter::class, []);
-        $card = ConnectorApi::approvalCard('ask-1', self::prompt($ask + ['tool' => 'Bash'])->fitting($adapter->approvalFits(...)));
+        $card = ConnectorApi::approvalCard('ask-1', self::prompt($ask + ['tool' => 'Bash', 'options' => ['once', 'reject']])->fitting($adapter->approvalFits(...)));
         $content = $card['attachments'][0]['content'];
 
         self::assertLessThan(40000, \strlen((string) \json_encode($card)), 'Teams refuses a message much larger');
@@ -1068,12 +1071,12 @@ final class ChannelBridgeWitnessTest extends TestCase
         $calls = $this->connect($serve);
         $ask = ['askId' => 'ask-1', 'sessionId' => 's-1', 'tool' => 'Bash', 'arguments' => ['command' => 'touch marker'], 'options' => ['once', 'reject']];
 
-        $bridge->answerApproval('s-1', 'ask-1', 'once', ['userId' => 'u-1']);
+        $bridge->answerApproval('s-1', 'ask-1', 'once', ['userId' => 'u-1'], 'witness', ['channelId' => 'c-1']);
         $this->answerLast($serve, ['items' => [$ask]]);
         self::assertSame(['permission.pending'], \array_column($calls->getArrayCopy(), 'method'));
         self::assertSame([[['channelId' => 'c-1'], "candy-code is asking to run Bash.\n\\`command: \"touch marker\"\\`\n/approve ask-1 <once|deny>"]], $channel->delivered);
 
-        $bridge->answerApproval('s-1', 'ask-1', 'once', ['userId' => 'u-1']);
+        $bridge->answerApproval('s-1', 'ask-1', 'once', ['userId' => 'u-1'], 'witness', ['channelId' => 'c-1']);
         self::assertSame(['permission.pending', 'permission.respond'], \array_column($calls->getArrayCopy(), 'method'));
     }
 
@@ -1086,7 +1089,150 @@ final class ChannelBridgeWitnessTest extends TestCase
         $this->answerLast($serve, ['items' => [['askId' => 'ask-1', 'sessionId' => 's-2', 'tool' => 'Bash', 'arguments' => ['command' => 'touch marker']]]]);
 
         self::assertSame(['permission.pending'], \array_column($calls->getArrayCopy(), 'method'));
+        self::assertSame([[['channelId' => 'c-1'], self::NONE_HERE]], $channel->delivered);
+    }
+
+    private const NONE_HERE = '⛔ No approval with that id is open in this conversation.';
+
+    private const ASK = ['askId' => 'ask-1', 'sessionId' => 's-1', 'tool' => 'Bash', 'arguments' => ['command' => 'touch marker'], 'options' => ['once', 'reject']];
+
+    /** Somebody typed `/approve ask-1 once` in $channelId; the serve lists the ask when asked. */
+    private function typeApprove(Bridge $bridge, ServeBridge $serve, \ArrayObject $calls, string $channelId = 'c-1', string $key = 'witness:default:c-1'): void
+    {
+        $before = \count($calls);
+        $bridge->runCommand('witness', $key, ['channelId' => $channelId, '__actor' => ['userId' => 'u-1']], ['name' => 'approve', 'args' => ['ask-1', 'once']]);
+        if (\count($calls) > $before && $calls[$before]['method'] === 'permission.pending') {
+            $this->answerLast($serve, ['items' => [self::ASK]]);
+        }
+    }
+
+    /** @return list<string> */
+    private static function answers(\ArrayObject $calls): array
+    {
+        return \array_values(\array_filter(\array_map(static fn (array $call): string => $call['method'] === 'permission.respond' ? $call['params']['reply'] : '', $calls->getArrayCopy())));
+    }
+
+    /** Shown means that the platform took the message. */
+    public function testAnAskNoMessageBroughtCannotBeAllowed(): void
+    {
+        foreach ([false, true] as $isPresented) {
+            [$bridge, $channel, $serve] = $this->witnessApprovalBridge();
+            $calls = $this->connect($serve);
+            (new \ReflectionProperty(Bridge::class, 'map'))->getValue($bridge)->bind('witness:default:c-1', 's-1');
+            $channel->refuseMessages = [new \RuntimeException('gone'), new \RuntimeException('gone')];
+            if ($isPresented) {
+                $channel->refuseCards = new \RuntimeException('gone');
+                (new \ReflectionMethod(Bridge::class, 'presentApproval'))->invoke($bridge, 's-1', self::ASK);
+            } else {
+                $this->typeApprove($bridge, $serve, $calls);
+            }
+            $this->typeApprove($bridge, $serve, $calls);
+            self::assertSame([], $channel->delivered);
+            self::assertSame([], self::answers($calls), 'nobody has seen what it runs');
+
+            $this->typeApprove($bridge, $serve, $calls);
+            self::assertCount(1, $channel->delivered);
+            self::assertSame([], self::answers($calls));
+            $this->typeApprove($bridge, $serve, $calls);
+            self::assertSame(['once'], self::answers($calls));
+        }
+    }
+
+    public function testAfterARateLimitTheTextWaitsOnce(): void
+    {
+        [$bridge, $channel] = $this->witnessApprovalBridge();
+        $timers = [];
+        $loop = $this->createStub(LoopInterface::class);
+        $loop->method('addTimer')->willReturnCallback(function (int|float $seconds, callable $run) use (&$timers): TimerInterface {
+            $timers[] = [$seconds, $run];
+
+            return $this->createStub(TimerInterface::class);
+        });
+        (new \ReflectionProperty(Bridge::class, 'loop'))->setValue($bridge, $loop);
+        // Needs the vendor, so it is not with the files above.
+        require_once __DIR__ . '/../../scripts/channel-bridge/src/Discord/RestException.php';
+        $limit = new RestException('limited', 429, retryAfter: 2.5);
+        $channel->refuseCards = $limit;
+        $channel->refuseMessages = [$limit];
+        $present = new \ReflectionMethod(Bridge::class, 'presentApproval');
+        $present->invoke($bridge, 's-1', self::ASK);
+
+        self::assertSame([2.5], \array_column($timers, 0));
+        self::assertCount(1, $channel->refuseMessages, 'no text into the same limit');
+        ($timers[0][1])();
+        self::assertCount(1, $timers, 'once, not for ever');
         self::assertSame([], $channel->delivered);
+
+        $present->invoke($bridge, 's-1', self::ASK);
+        self::assertCount(2, $channel->cards, 'what did not arrive is presented again');
+        ($timers[1][1])();
+        self::assertCount(1, $channel->delivered);
+    }
+
+    public function testDiscordsRateLimitSaysHowLong(): void
+    {
+        $this->requireReactPromise();
+        require_once __DIR__ . '/../../scripts/channel-bridge/src/Discord/RestException.php';
+        $server = new HttpServer(static fn (): Response => Response::json([])->withStatus(429)->withHeader('Retry-After', '2.5'));
+        $socket = new SocketServer('127.0.0.1:0');
+        $server->listen($socket);
+        $error = null;
+        $guard = Loop::addTimer(10.0, static fn () => Loop::stop());
+        (new Rest('t', new Log($this->tmpDir . '/rest.log', 'warn'), \str_replace('tcp:', 'http:', (string) $socket->getAddress())))->post('/channels/c-1/messages', ['content' => 'x'])
+            ->then(null, static function (\Throwable $e) use (&$error): void {
+                $error = $e;
+            })->finally(static fn () => Loop::stop());
+        Loop::run();
+        Loop::cancelTimer($guard);
+        $socket->close();
+
+        self::assertInstanceOf(RetryLater::class, $error);
+        self::assertSame(2.5, $error->retryAfter());
+    }
+
+    /** Everybody who writes to the bot may share one session: who approves has to have seen it. */
+    public function testAnAskShownToSomebodyElseIsShownToWhoeverApprovesIt(): void
+    {
+        [$bridge, $channel, $serve] = $this->witnessApprovalBridge();
+        $calls = $this->connect($serve);
+        (new \ReflectionMethod(Bridge::class, 'presentApproval'))->invoke($bridge, 's-1', self::ASK);
+
+        $this->typeApprove($bridge, $serve, $calls, 'c-9');
+        self::assertSame([], self::answers($calls));
+        self::assertCount(1, $channel->delivered);
+        self::assertSame('c-9', $channel->delivered[0][0]['channelId']);
+        self::assertStringContainsString('touch marker', $channel->delivered[0][1]);
+        $this->typeApprove($bridge, $serve, $calls, 'c-9');
+        self::assertSame(['once'], self::answers($calls));
+    }
+
+    public function testAnAskIsNotAnsweredFromAnotherConversation(): void
+    {
+        [$bridge, $channel, $serve] = $this->witnessApprovalBridge();
+        $calls = $this->connect($serve);
+        (new \ReflectionMethod(Bridge::class, 'presentApproval'))->invoke($bridge, 's-1', self::ASK);
+        foreach (['once', 'deny'] as $verdict) {
+            $bridge->runCommand('witness', 'witness:default:c-9', ['channelId' => 'c-9', '__actor' => ['userId' => 'u-1']], ['name' => 'approve', 'args' => ['ask-1', $verdict]]);
+        }
+
+        self::assertSame([], $calls->getArrayCopy());
+        self::assertSame([self::NONE_HERE, self::NONE_HERE], \array_column($channel->delivered, 1));
+        self::assertSame('c-9', $channel->delivered[0][0]['channelId']);
+
+        // A slash command in a DM has a key of its own.
+        $this->typeApprove($bridge, $serve, $calls, 'c-1', 'witness:default:c-other');
+        self::assertSame(['once'], self::answers($calls));
+    }
+
+    public function testAQuestionOfTheAgentOffersOnlyToDeclineIt(): void
+    {
+        [$bridge, $channel] = $this->witnessApprovalBridge();
+        $present = new \ReflectionMethod(Bridge::class, 'presentApproval');
+        $present->invoke($bridge, 's-1', ['tool' => 'AskUser', 'source' => 'tool:AskUser', 'arguments' => ['question' => 'Which one?']] + self::ASK);
+        $present->invoke($bridge, 's-1', ['askId' => 'ask-2', 'withheld' => true, 'arguments' => [], 'options' => []] + self::ASK);
+
+        self::assertSame([['deny'], ['deny']], \array_map(static fn (ApprovalPrompt $prompt): array => $prompt->words(), $channel->cards));
+        self::assertStringContainsString('question from the agent', $channel->cards[0]->note);
     }
 
     /** @param array<string,mixed> $ask */
@@ -1805,6 +1951,14 @@ final class BridgeLifecycleWitnessChannel implements ChannelInterface
     /** @var list<array{0: array<string,mixed>, 1: string}> [ref, chunk] per deliver call */
     public array $delivered = [];
 
+    /** @var list<\Throwable> what the next messages are refused with */
+    public array $refuseMessages = [];
+
+    public ?\Throwable $refuseCards = null;
+
+    /** @var list<ApprovalPrompt> per card */
+    public array $cards = [];
+
     public function name(): string
     {
         return 'witness';
@@ -1822,6 +1976,9 @@ final class BridgeLifecycleWitnessChannel implements ChannelInterface
 
     public function deliver(array $ref, string $chunk): PromiseInterface
     {
+        if ($this->refuseMessages !== []) {
+            return \React\Promise\reject(\array_shift($this->refuseMessages));
+        }
         $this->delivered[] = [$ref, $chunk];
 
         return \React\Promise\resolve(null);
@@ -1839,7 +1996,9 @@ final class BridgeLifecycleWitnessChannel implements ChannelInterface
 
     public function promptApproval(array $ref, string $sessionId, array $ask, ApprovalPrompt $prompt): PromiseInterface
     {
-        return \React\Promise\resolve(null);
+        $this->cards[] = $prompt;
+
+        return $this->refuseCards === null ? \React\Promise\resolve(null) : \React\Promise\reject($this->refuseCards);
     }
 
     public function retireApproval(string $askId, string $line): void

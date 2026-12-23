@@ -130,8 +130,10 @@ as it is (a redacted secret, for example), the message says so and offers
 only *Deny*: allow it in the session itself. `/approve <askId> once|always`
 follows the same rule. "Always" is on offer only when the server offers it,
 together with what it covers. If the platform refuses the card, the same
-text comes as a plain message with the `/approve` line. An ask the channel
-has not seen since the bridge started is shown first; answer it again then.
+text comes as a plain message with the `/approve` line, after a rate limit
+once its time is up. An ask that did not arrive where you answer it is shown
+there first; answer it again then. `/approve` from another conversation is
+refused, and a question of the agent can only be declined.
 
 ## Sessions and recovery
 

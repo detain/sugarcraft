@@ -30,7 +30,9 @@ final class Rest
         $this->http = (new Browser())
             ->withBase(null)
             ->withTimeout(20.0)
-            ->withFollowRedirects(false);
+            ->withFollowRedirects(false)
+            // Otherwise a 4xx never reaches the status arms below, and a rate limit has no Retry-After.
+            ->withRejectErrorResponse(false);
     }
 
     /** @return \React\Promise\PromiseInterface<array<string,mixed>> */
@@ -144,12 +146,13 @@ final class Rest
                 $status = $response->getStatusCode();
                 $raw = (string) $response->getBody();
                 if ($status === 429) {
-                    $retryAfter = (float) ($response->getHeaderLine('retry_after') ?: '1');
+                    $retryAfter = (float) ($response->getHeaderLine('Retry-After') ?: '1');
                     $this->log->warn('discord_429', ['path' => $path, 'retryAfter' => $retryAfter]);
-                    throw new RestException("discord 429 rate limited on {$method} {$path}", 429);
+                    throw new RestException("discord 429 rate limited on {$method} {$path}", 429, retryAfter: $retryAfter);
                 }
                 if ($status >= 400) {
-                    $this->log->warn('discord_rest_error', ['path' => $path, 'status' => $status, 'body' => \substr($raw, 0, 200)]);
+                    // The token stays out of the log, even if an error body echoes it back.
+                    $this->log->warn('discord_rest_error', ['path' => $path, 'status' => $status, 'body' => \str_replace($this->token, '[redacted]', \substr($raw, 0, 200))]);
                     throw new RestException("discord {$status} on {$method} {$path}", $status);
                 }
                 if ($raw === '' || $status === 204) {
