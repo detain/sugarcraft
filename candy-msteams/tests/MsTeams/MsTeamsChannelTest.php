@@ -850,9 +850,9 @@ final class MsTeamsChannelTest extends TestCase
                 return $this->inner->unsubscribeSession($sessionId);
             }
 
-            public function sendTurn(string $sessionId, string $text, string $delivery, ?string $idempotencyKey, array $images, array $documents): \React\Promise\PromiseInterface
+            public function sendTurn(string $sessionId, string $text, string $delivery, ?string $idempotencyKey, array $images, array $documents, string $approval = 'none'): \React\Promise\PromiseInterface
             {
-                return $this->inner->sendTurn($sessionId, $text, $delivery, $idempotencyKey, $images, $documents);
+                return $this->inner->sendTurn($sessionId, $text, $delivery, $idempotencyKey, $images, $documents, $approval);
             }
 
             public function createSession(?string $name, ?string $permissionMode): \React\Promise\PromiseInterface
@@ -875,9 +875,9 @@ final class MsTeamsChannelTest extends TestCase
                 return $this->inner->sessionSnapshot($sessionId, $limit);
             }
 
-            public function execCommand(string $sessionId, string $name, string $args): \React\Promise\PromiseInterface
+            public function execCommand(string $sessionId, string $name, string $args, string $approval = 'none'): \React\Promise\PromiseInterface
             {
-                return $this->inner->execCommand($sessionId, $name, $args);
+                return $this->inner->execCommand($sessionId, $name, $args, $approval);
             }
 
             public function pendingPermissions(): \React\Promise\PromiseInterface

@@ -7,6 +7,7 @@ namespace SugarCraft\Plugins\Bridge;
 use React\EventLoop\LoopInterface;
 use React\Promise\Deferred;
 use React\Promise\PromiseInterface;
+use SugarCraft\Plugins\Host\ApprovalRight;
 
 /**
  * The platform-neutral middle of a chat bridge: channel inbounds become
@@ -87,6 +88,9 @@ abstract class ConversationRouterCore
     protected array $askRef = [];
 
     protected ?QueueGate $queueGate = null;
+
+    /** @var array<string, list<ApprovalRight>> conversation key → the rights of the texts waiting in the collect gate, oldest first */
+    private array $collectedRights = [];
 
     /** @var \Closure(string, array<string,mixed>, list<string>): void|null */
     protected ?\Closure $pairHandler = null;
@@ -171,8 +175,10 @@ abstract class ConversationRouterCore
      * @param array<string,mixed> $ref the adapter's reply address
      * @param list<array{name?:string,mime:string,data:string}> $images
      * @param list<array{name?:string,mime:string,data:string}> $documents
+     * @param array<string,mixed> $actor who sent it (`userId`, `name`); without one the sender counts as unknown
+     * @param list<string> $quotedAuthors user ids of other people whose words the face put into $text, '' for one it can't name
      */
-    public function inbound(string $platform, string $key, array $ref, string $text, bool $isMention, ?string $inboundId = null, array $images = [], array $documents = []): void
+    public function inbound(string $platform, string $key, array $ref, string $text, bool $isMention, ?string $inboundId = null, array $images = [], array $documents = [], array $actor = [], array $quotedAuthors = []): void
     {
         if ($inboundId !== null && !$this->map->claimInbound($platform, $inboundId)) {
             $this->log->debug('inbound_duplicate', ['platform' => $platform]);
@@ -186,13 +192,18 @@ abstract class ConversationRouterCore
             return;
         }
 
-        $this->sessionFor($key, $ref)->then(function (string $sessionId) use ($platform, $key, $ref, $text, $isMention, $channel, $images, $documents, $inboundId): void {
+        $approval = ApprovalRight::lowest(
+            $this->approvalRight((string) ($actor['userId'] ?? '')),
+            ...\array_map(fn (string $author): ApprovalRight => $this->approvalRight($author), $quotedAuthors),
+        );
+
+        $this->sessionFor($key, $ref)->then(function (string $sessionId) use ($platform, $key, $ref, $text, $isMention, $channel, $images, $documents, $inboundId, $approval): void {
             $confirmFirst = $this->confirmsInboundFirst();
             if ($confirmFirst && $inboundId !== null) {
                 $this->map->confirmInbound($platform, $inboundId);
             }
             $this->map->rememberConversation($sessionId, $key, $ref);
-            $this->dispatch($channel, $ref, $sessionId, $key, $text, $isMention, $images, $documents);
+            $this->dispatch($channel, $ref, $sessionId, $key, $text, $isMention, $images, $documents, $approval);
             // (043) post-enqueue is the honest "we have it now" moment: the
             // dispatch synchronously reached the queue/prompt stage, so a
             // later redelivery must suppress even across restarts.
@@ -213,7 +224,7 @@ abstract class ConversationRouterCore
      * @param list<array{name?:string,mime:string,data:string}> $images
      * @param list<array{name?:string,mime:string,data:string}> $documents
      */
-    private function dispatch(PlatformFace $channel, array $ref, string $sessionId, string $key, string $text, bool $isMention, array $images, array $documents): void
+    private function dispatch(PlatformFace $channel, array $ref, string $sessionId, string $key, string $text, bool $isMention, array $images, array $documents, ApprovalRight $approval): void
     {
         $busy = ($this->busy[$sessionId] ?? 'idle') !== 'idle';
         $mode = (string) (($this->policy['queue']['mode'] ?? 'steer'));
@@ -222,7 +233,7 @@ abstract class ConversationRouterCore
         if ($busy && $isMention && $mode === 'interrupt') {
             $this->serve->cancel($sessionId)
                 ->then(
-                    fn () => $this->sendPrompt($channel, $ref, $sessionId, $fenced, 'queue', $images, $documents),
+                    fn () => $this->sendPrompt($channel, $ref, $sessionId, $fenced, 'queue', $images, $documents, $approval),
                     fn (\Throwable $e) => $this->failWith($channel, $ref, $this->t('turn.cancel_failed', ['error' => $this->failureReason($e)])),
                 );
             $channel->typing($ref);
@@ -235,8 +246,9 @@ abstract class ConversationRouterCore
         if ($delivery === 'queue' && $mode === 'collect' && $this->queueGate !== null && $images === [] && $documents === [] && $text !== '') {
             //  collect coalesces plain queued text; media always rides its own
             //  prompt — the serve media caps (docs/SPEC.md §9.4) forbid surprise merges.
-            $dropped = $this->queueGate->push($key, $fenced, function (array $items) use ($channel, $ref, $sessionId): void {
-                $this->sendPrompt($channel, $ref, $sessionId, \implode("\n\n", $items), 'queue');
+            $this->collectedRights[$key][] = $approval;
+            $dropped = $this->queueGate->push($key, $fenced, function (array $items) use ($channel, $ref, $sessionId, $key): void {
+                $this->sendPrompt($channel, $ref, $sessionId, \implode("\n\n", $items), 'queue', approval: $this->collectedRight($key, \count($items)));
                 $channel->typing($ref);
             });
 
@@ -247,11 +259,53 @@ abstract class ConversationRouterCore
             return;
         }
 
-        $this->sendPrompt($channel, $ref, $sessionId, $fenced, $delivery, $images, $documents);
+        $this->sendPrompt($channel, $ref, $sessionId, $fenced, $delivery, $images, $documents, $approval);
         $channel->typing($ref);
     }
 
-    /** @param array{name:string, args:list<string>} $command */
+    /**
+     * What $userId may do about approvals, by the roster {@see answerApproval()} enforces. A
+     * bundle with a stricter answer posture overrides this to match it.
+     */
+    protected function approvalRight(string $userId): ApprovalRight
+    {
+        if ($userId === '') {
+            return ApprovalRight::None;
+        }
+        $approvers = $this->approvers();
+        if ($approvers === []) {
+            return ApprovalRight::Open;
+        }
+
+        return \in_array($userId, $approvers, true) ? ApprovalRight::Named : ApprovalRight::None;
+    }
+
+    /** @return list<string> the configured approver roster; empty when nobody is named */
+    private function approvers(): array
+    {
+        return \array_values(\array_map('strval', (array) ($this->policy['approvals']['approvers'] ?? $this->policy['approvers'] ?? [])));
+    }
+
+    /**
+     * The right of one flushed collect batch: the lowest among its $count texts. The gate drops
+     * the oldest texts first, so the batch is the newest $count of what was pushed. A batch this
+     * router holds no rights for has none.
+     */
+    private function collectedRight(string $key, int $count): ApprovalRight
+    {
+        $rights = $this->collectedRights[$key] ?? [];
+        unset($this->collectedRights[$key]);
+
+        return $count < 1 || \count($rights) < $count
+            ? ApprovalRight::None
+            : ApprovalRight::lowest(...\array_slice($rights, -$count));
+    }
+
+    /**
+     * One command from the chat. Its sender rides in `$ref['__actor']` (`userId`, `name`).
+     *
+     * @param array{name:string, args:list<string>} $command
+     */
     public function runCommand(string $platform, string $key, array $ref, array $command): void
     {
         $channel = $this->channelFor($key);
@@ -317,7 +371,11 @@ abstract class ConversationRouterCore
                 // wire refuses an empty args string with invalid_params. Same shape as
                 // candy-code's Chat.php command.exec (the trimmed-empty check there).
                 $argText = \trim(\implode(' ', $args));
-                $params = ['sessionId' => $sessionId, 'name' => 'model'];
+                $params = [
+                    'sessionId' => $sessionId,
+                    'name' => 'model',
+                    'approval' => $this->approvalRight((string) ($ref['__actor']['userId'] ?? ''))->value,
+                ];
                 if ($argText !== '') {
                     $params['args'] = $argText;
                 }
@@ -342,7 +400,7 @@ abstract class ConversationRouterCore
 
                     return;
                 }
-                $this->inbound($platform, $key, $ref, $text, false);
+                $this->inbound($platform, $key, $ref, $text, false, actor: (array) ($ref['__actor'] ?? []));
                 break;
             default:
                 $this->log->debug('command_unhandled', ['name' => $name]);
@@ -524,9 +582,9 @@ abstract class ConversationRouterCore
      */
     public function answerApproval(string $sessionId, string $askId, string $verdict, array $actor, string $nonce = '', ?string $conversationKey = null, string $face = 'text'): void
     {
-        $approvers = (array) ($this->policy['approvals']['approvers'] ?? $this->policy['approvers'] ?? []);
+        $approvers = $this->approvers();
         $userId = (string) ($actor['userId'] ?? '');
-        if ($approvers !== [] && !\in_array($userId, \array_map('strval', $approvers), true)) {
+        if ($approvers !== [] && !\in_array($userId, $approvers, true)) {
             $this->log->warn('approval_by_non_approver', ['ask' => $askId]);
             $this->refuseNonApprover($askId);
             $this->serve->respondPermission($sessionId, $askId, 'reject', "refused: {$userId} is not an approver")
@@ -1017,6 +1075,7 @@ abstract class ConversationRouterCore
     public function setQueueGate(QueueGate $gate): void
     {
         $this->queueGate = $gate;
+        $this->collectedRights = [];
     }
 
     /**
@@ -1063,10 +1122,10 @@ abstract class ConversationRouterCore
      * @param list<array{name?:string,mime:string,data:string}> $documents
      * @return PromiseInterface<mixed>
      */
-    protected function sendPrompt(PlatformFace $channel, array $ref, string $sessionId, string $fenced, string $delivery, array $images = [], array $documents = []): PromiseInterface
+    protected function sendPrompt(PlatformFace $channel, array $ref, string $sessionId, string $fenced, string $delivery, array $images = [], array $documents = [], ApprovalRight $approval = ApprovalRight::None): PromiseInterface
     {
         if ($images === [] && $documents === []) {
-            return $this->serve->send($sessionId, $fenced, $delivery)->then(
+            return $this->serve->send($sessionId, $fenced, $delivery, approval: $approval)->then(
                 fn () => $this->log->info('prompt_admitted', ['session' => $sessionId, 'delivery' => $delivery]),
                 function (\Throwable $error) use ($channel, $ref, $sessionId): void {
                     $this->refusePrompt($channel, $ref, $sessionId, $error);
@@ -1074,9 +1133,9 @@ abstract class ConversationRouterCore
             );
         }
 
-        return $this->serve->send($sessionId, $fenced, $delivery, null, $images, $documents)->then(
+        return $this->serve->send($sessionId, $fenced, $delivery, null, $images, $documents, $approval)->then(
             fn () => $this->log->info('prompt_admitted', ['session' => $sessionId, 'delivery' => $delivery, 'media' => 1]),
-            function (\Throwable $error) use ($channel, $ref, $sessionId, $fenced, $delivery): PromiseInterface {
+            function (\Throwable $error) use ($channel, $ref, $sessionId, $fenced, $delivery, $approval): PromiseInterface {
                 if (!$this->isMediaRefusal($error)) {
                     $this->refusePrompt($channel, $ref, $sessionId, $error);
 
@@ -1085,7 +1144,7 @@ abstract class ConversationRouterCore
                 $this->log->warn('media_refused', ['session' => $sessionId, 'kind' => $this->refusalKind($error)]);
                 $this->deliver($channel, $ref, $this->t('media.refused'));
 
-                return $this->serve->send($sessionId, $fenced, $delivery)->then(null, function (\Throwable $retryError) use ($channel, $ref, $sessionId): void {
+                return $this->serve->send($sessionId, $fenced, $delivery, approval: $approval)->then(null, function (\Throwable $retryError) use ($channel, $ref, $sessionId): void {
                     $this->refusePrompt($channel, $ref, $sessionId, $retryError);
                 });
             },

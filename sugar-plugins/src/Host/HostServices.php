@@ -46,6 +46,9 @@ interface HostServices
     /**
      * Mirrors the wire call session.send (row 4).
      *
+     * $approval is the sender's {@see ApprovalRight} as its string value. The host judges a
+     * `!command`, a mention or a host command in $text by it, and refuses a value it does not know.
+     *
      * @return PromiseInterface<array>
      */
     public function sendTurn(
@@ -55,6 +58,7 @@ interface HostServices
         ?string $idempotencyKey,
         array $images,
         array $documents,
+        string $approval = 'none',
     ): PromiseInterface;
 
     /**
@@ -86,11 +90,11 @@ interface HostServices
     public function sessionSnapshot(string $sessionId, int $limit): PromiseInterface;
 
     /**
-     * Mirrors the wire call command.exec (row 9).
+     * Mirrors the wire call command.exec (row 9). $approval is as in {@see sendTurn()}.
      *
      * @return PromiseInterface<array>
      */
-    public function execCommand(string $sessionId, string $name, string $args): PromiseInterface;
+    public function execCommand(string $sessionId, string $name, string $args, string $approval = 'none'): PromiseInterface;
 
     /**
      * Mirrors the wire call permission.pending (row 10).

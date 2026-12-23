@@ -232,7 +232,7 @@ final class ConversationRouterCoreTest extends TestCase
         $this->router->runCommand('fake', self::KEY, self::REF, ['name' => 'model', 'args' => []]);
 
         $params = $this->commandExecParams();
-        self::assertSame(['sessionId' => 's1', 'name' => 'model'], $params);
+        self::assertSame(['sessionId' => 's1', 'name' => 'model', 'approval' => 'none'], $params);
         self::assertArrayNotHasKey('args', $params);
     }
 
@@ -244,7 +244,7 @@ final class ConversationRouterCoreTest extends TestCase
         $this->router->runCommand('fake', self::KEY, self::REF, ['name' => 'model', 'args' => ['claude', 'sonnet']]);
 
         self::assertSame(
-            ['sessionId' => 's1', 'name' => 'model', 'args' => 'claude sonnet'],
+            ['sessionId' => 's1', 'name' => 'model', 'approval' => 'none', 'args' => 'claude sonnet'],
             $this->commandExecParams(),
         );
     }

@@ -59,7 +59,7 @@ final class FakeHostServicesTest extends TestCase
         $this->assertSame(
             [
                 ['method' => 'createSession', 'args' => ['general', 'ask']],
-                ['method' => 'sendTurn', 'args' => ['s1', 'hi', 'queue', 'key-1', ['img'], []]],
+                ['method' => 'sendTurn', 'args' => ['s1', 'hi', 'queue', 'key-1', ['img'], [], 'none']],
                 ['method' => 'subscribeEvents', 'args' => [$listener]],
                 ['method' => 'disconnect', 'args' => []],
             ],

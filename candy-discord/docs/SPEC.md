@@ -17,8 +17,16 @@ stamp, so a channel-created session is recognizable at the serve surface.
 
 ## §6.4 — Inbound text is untrusted
 
-Text arriving from a chat platform is untrusted input: it never executes as
-command grammar and it rides the prompt fence like any other payload.
+Text arriving from a chat platform is untrusted input. It rides the
+prompt fence like any other payload, and what the host reads in it as a
+command, a leading `!`, a mention or a host command, is the host's to judge.
+
+Every prompt and command goes to the host with the right of the person who
+sent it: `named` (on the approver list), `open` (nobody is named, so anyone
+served may answer once) or `none`. The host judges by that word, so it is
+worked out for each message. A prompt with words of several people carries the
+lowest right among them, as in a collected batch. While approvals fail closed
+(§7.9) the word is `none` for everybody.
 
 ## §7 — The channel face
 

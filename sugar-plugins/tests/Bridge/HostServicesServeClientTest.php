@@ -7,6 +7,7 @@ namespace SugarCraft\Plugins\Tests\Bridge;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Plugins\Bridge\HostServicesServeClient;
 use SugarCraft\Plugins\Bridge\ServeClient;
+use SugarCraft\Plugins\Host\ApprovalRight;
 use SugarCraft\Plugins\Host\RefusedCall;
 use SugarCraft\Plugins\Tests\Support\FakeHostServices;
 
@@ -57,10 +58,10 @@ final class HostServicesServeClientTest extends TestCase
         $client = new HostServicesServeClient($host);
         $images = [['mime' => 'image/png', 'data' => 'AAA']];
 
-        $this->settle($client->send('s1', 'hello', 'steer', 'key-1', $images, []));
+        $this->settle($client->send('s1', 'hello', 'steer', 'key-1', $images, [], ApprovalRight::Named));
 
         $this->assertSame('sendTurn', $host->calls[0]['method']);
-        $this->assertSame(['s1', 'hello', 'steer', 'key-1', $images, []], $host->calls[0]['args']);
+        $this->assertSame(['s1', 'hello', 'steer', 'key-1', $images, [], 'named'], $host->calls[0]['args']);
     }
 
     public function testSendDefaultsToTheQueueDelivery(): void
@@ -70,7 +71,7 @@ final class HostServicesServeClientTest extends TestCase
 
         $this->settle($client->send('s1', 'hi'));
 
-        $this->assertSame(['s1', 'hi', 'queue', null, [], []], $host->calls[0]['args']);
+        $this->assertSame(['s1', 'hi', 'queue', null, [], [], 'none'], $host->calls[0]['args']);
     }
 
     public function testCreateSessionMapsToCreateSession(): void
@@ -115,15 +116,16 @@ final class HostServicesServeClientTest extends TestCase
         ]);
         $client = new HostServicesServeClient($host);
 
-        $this->assertSame(['text' => 'ok'], $this->settle($client->call('command.exec', ['sessionId' => 's1', 'name' => 'model', 'args' => 'gpt']))['value']);
+        $this->assertSame(['text' => 'ok'], $this->settle($client->call('command.exec', ['sessionId' => 's1', 'name' => 'model', 'args' => 'gpt', 'approval' => 'open']))['value']);
         $this->assertSame(['id' => 's1'], $this->settle($client->call('session.get', ['sessionId' => 's1', 'limit' => 1]))['value']);
         $this->assertSame(['pending' => []], $this->settle($client->call('permission.pending', []))['value']);
 
-        $this->assertSame(['s1', 'model', 'gpt'], $host->calls[0]['args']);
+        $this->assertSame(['s1', 'model', 'gpt', 'open'], $host->calls[0]['args']);
         $this->assertSame(['s1', 1], $host->calls[1]['args']);
         $this->assertSame([], $host->calls[2]['args']);
     }
 
+    /** Without args the host gets an empty string, and without a right it gets the lowest one. */
     public function testACommandWithNoArgsSendsAnEmptyString(): void
     {
         $host = new FakeHostServices();
@@ -131,7 +133,7 @@ final class HostServicesServeClientTest extends TestCase
 
         $this->settle($client->call('command.exec', ['sessionId' => 's1', 'name' => 'model']));
 
-        $this->assertSame(['s1', 'model', ''], $host->calls[0]['args']);
+        $this->assertSame(['s1', 'model', '', 'none'], $host->calls[0]['args']);
     }
 
     public function testAnUnmappedRawMethodRejects(): void

@@ -16,6 +16,7 @@ use React\EventLoop\LoopInterface;
 use React\Promise\PromiseInterface;
 use SugarCraft\Plugins\Bridge\ConversationRouterCore;
 use SugarCraft\Plugins\Bridge\ServeClient;
+use SugarCraft\Plugins\Host\ApprovalRight;
 
 /**
  * The Teams router: the shared {@see ConversationRouterCore} routing with the
@@ -298,7 +299,7 @@ final class ConversationRouter extends ConversationRouterCore
      *
      * @return PromiseInterface<mixed>
      */
-    protected function sendPrompt(\SugarCraft\Plugins\Bridge\PlatformFace $channel, array $ref, string $sessionId, string $fenced, string $delivery, array $images = [], array $documents = []): PromiseInterface
+    protected function sendPrompt(\SugarCraft\Plugins\Bridge\PlatformFace $channel, array $ref, string $sessionId, string $fenced, string $delivery, array $images = [], array $documents = [], ApprovalRight $approval = ApprovalRight::None): PromiseInterface
     {
         if ($channel instanceof StreamingFace) {
             $channel->beginReply($ref);
@@ -309,7 +310,7 @@ final class ConversationRouter extends ConversationRouterCore
         // visible line. The wire error text stays log-only (SPEC copy law:
         // chat gets a generic per-family sentence, never the raw kind).
         // Callers do not chain on this promise, so the rejection ends here.
-        return $this->sendPromptOnWire($channel, $ref, $sessionId, $fenced, $delivery, $images, $documents)->then(
+        return $this->sendPromptOnWire($channel, $ref, $sessionId, $fenced, $delivery, $images, $documents, $approval)->then(
             null,
             function (\Throwable $error) use ($channel, $ref, $sessionId): void {
                 if ($channel instanceof StreamingFace) {
@@ -322,24 +323,24 @@ final class ConversationRouter extends ConversationRouterCore
     }
 
     /** @return PromiseInterface<mixed> */
-    private function sendPromptOnWire(\SugarCraft\Plugins\Bridge\PlatformFace $channel, array $ref, string $sessionId, string $fenced, string $delivery, array $images, array $documents): PromiseInterface
+    private function sendPromptOnWire(\SugarCraft\Plugins\Bridge\PlatformFace $channel, array $ref, string $sessionId, string $fenced, string $delivery, array $images, array $documents, ApprovalRight $approval): PromiseInterface
     {
         if ($images === [] && $documents === []) {
-            return $this->serve->send($sessionId, $fenced, $delivery)->then(
+            return $this->serve->send($sessionId, $fenced, $delivery, approval: $approval)->then(
                 fn () => $this->log->info('prompt_admitted', ['session' => $sessionId, 'delivery' => $delivery]),
             );
         }
 
-        return $this->serve->send($sessionId, $fenced, $delivery, null, $images, $documents)->then(
+        return $this->serve->send($sessionId, $fenced, $delivery, null, $images, $documents, $approval)->then(
             fn () => $this->log->info('prompt_admitted', ['session' => $sessionId, 'delivery' => $delivery, 'media' => 1]),
-            function (\Throwable $error) use ($channel, $ref, $sessionId, $fenced, $delivery): PromiseInterface {
+            function (\Throwable $error) use ($channel, $ref, $sessionId, $fenced, $delivery, $approval): PromiseInterface {
                 if (!$this->isMediaRefusal($error)) {
                     throw $error;
                 }
                 $this->log->warn('media_refused', ['session' => $sessionId, 'kind' => $error instanceof ServeError ? $error->kind : 'unknown']);
                 $this->deliver($channel, $ref, Lang::t('channels.msteams.media.refused'));
 
-                return $this->serve->send($sessionId, $fenced, $delivery);
+                return $this->serve->send($sessionId, $fenced, $delivery, approval: $approval);
             },
         );
     }

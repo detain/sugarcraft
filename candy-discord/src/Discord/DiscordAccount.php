@@ -390,6 +390,7 @@ final class DiscordAccount implements PlatformFace
 
         // A command is text-only by definition — media posted beside a
         // slash-word is disclosed as skipped, never silently fetched.
+        $actor = ['userId' => $authorId, 'name' => (string) ($author['global_name'] ?? $author['username'] ?? $authorId)];
         $command = Commands::parseText($content);
         if ($command !== null) {
             // A RESUME replays MESSAGE_CREATE and a command is not idempotent
@@ -405,7 +406,7 @@ final class DiscordAccount implements PlatformFace
 
                 return;
             }
-            $this->router->runCommand('discord', $key, $ref + ['__actor' => ['userId' => $authorId, 'name' => (string) ($author['global_name'] ?? $author['username'] ?? $authorId)]], $command);
+            $this->router->runCommand('discord', $key, $ref + ['__actor' => $actor], $command);
             // (043) the command reached its handler — the enqueue-equivalent
             // moment — so the claim confirms and a replay must not re-run it.
             $this->router->confirmInbound('discord', $inboundId);
@@ -425,14 +426,14 @@ final class DiscordAccount implements PlatformFace
         }
 
         if ($rawAttachments === []) {
-            $this->router->inbound('discord', $key, $ref, $text, $isMention, $inboundId);
+            $this->router->inbound('discord', $key, $ref, $text, $isMention, $inboundId, actor: $actor);
 
             return;
         }
         // docs/SPEC.md §7.8: media rides the settled batch — nothing is fetched before
         // the policy doors have said yes, and the ONE inbound carries
         // whatever the down-select kept.
-        $this->collectMediaAndDispatch($rawAttachments, $key, $ref, $text, $isMention, $inboundId);
+        $this->collectMediaAndDispatch($rawAttachments, $key, $ref, $text, $isMention, $inboundId, $actor);
     }
 
     /**
@@ -537,8 +538,9 @@ final class DiscordAccount implements PlatformFace
      * per entry: {name, mime, data: strict-base64} (docs/SPEC.md §9 media contract).
      *
      * @param list<mixed> $raw
+     * @param array{userId: string, name: string} $actor who sent the message
      */
-    private function collectMediaAndDispatch(array $raw, string $key, array $ref, string $text, bool $isMention, string $inboundId): void
+    private function collectMediaAndDispatch(array $raw, string $key, array $ref, string $text, bool $isMention, string $inboundId, array $actor): void
     {
         $maxMb = (int) $this->nested('media', 'maxMb', 100);
         $maxBytes = \max(1, $maxMb) * 1048576;
@@ -594,7 +596,7 @@ final class DiscordAccount implements PlatformFace
         }
 
         if ($jobs === []) {
-            $this->finishMedia($key, $ref, $text, $isMention, $inboundId, [], [], $notes);
+            $this->finishMedia($key, $ref, $text, $isMention, $inboundId, [], [], $notes, $actor);
 
             return;
         }
@@ -605,7 +607,7 @@ final class DiscordAccount implements PlatformFace
                 static fn (\Throwable $e): array => ['error' => $e->getMessage()],
             );
         }
-        \React\Promise\all($promises)->then(function (array $settled) use ($key, $ref, $text, $isMention, $inboundId, $jobs, $notes, $maxBytes, $maxTotalMb, $totalCapBytes): void {
+        \React\Promise\all($promises)->then(function (array $settled) use ($key, $ref, $text, $isMention, $inboundId, $jobs, $notes, $maxBytes, $maxTotalMb, $totalCapBytes, $actor): void {
             // The batch settled — release every reservation FIRST, so a
             // throwing row below can never strand the shared budget.
             foreach ($jobs as $job) {
@@ -640,7 +642,7 @@ final class DiscordAccount implements PlatformFace
                     $documents[] = $entry;
                 }
             }
-            $this->finishMedia($key, $ref, $text, $isMention, $inboundId, $images, $documents, $notes);
+            $this->finishMedia($key, $ref, $text, $isMention, $inboundId, $images, $documents, $notes, $actor);
         })->then(null, function (\Throwable $e) use ($ref, $inboundId): void {
             // (candy-discord-003) A throw inside the settle above (the
             // claim's ledger dying under finishMedia, a Lang::t misclaim)
@@ -684,11 +686,12 @@ final class DiscordAccount implements PlatformFace
      * @param list<array<string,string>> $images
      * @param list<array<string,string>> $documents
      * @param list<string> $notes
+     * @param array{userId: string, name: string} $actor
      */
-    private function finishMedia(string $key, array $ref, string $text, bool $isMention, string $inboundId, array $images, array $documents, array $notes): void
+    private function finishMedia(string $key, array $ref, string $text, bool $isMention, string $inboundId, array $images, array $documents, array $notes, array $actor): void
     {
         $caption = $text !== '' ? $text : Lang::t('channels.discord.attachments.no_caption');
-        $this->router->inbound('discord', $key, $ref, $caption, $isMention, $inboundId, $images, $documents);
+        $this->router->inbound('discord', $key, $ref, $caption, $isMention, $inboundId, $images, $documents, $actor);
         if ($notes === []) {
             return;
         }

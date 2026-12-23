@@ -13,6 +13,7 @@ use CandyCode\Bundles\Discord\Support\TextSafety;
 use React\EventLoop\LoopInterface;
 use SugarCraft\Plugins\Bridge\ConversationRouterCore;
 use SugarCraft\Plugins\Bridge\ServeClient;
+use SugarCraft\Plugins\Host\ApprovalRight;
 
 /**
  * The Discord router: the shared {@see ConversationRouterCore} routing with the
@@ -127,6 +128,12 @@ final class ConversationRouter extends ConversationRouterCore
         }
 
         parent::answerApproval($sessionId, $askId, $verdict, $actor, $nonce, $conversationKey, $face);
+    }
+
+    /** In the fail-closed posture nobody answers, so nobody's message carries a right to. */
+    protected function approvalRight(string $userId): ApprovalRight
+    {
+        return $this->approvalsFailClosed ? ApprovalRight::None : parent::approvalRight($userId);
     }
 
     /** Chat-safe reason (015): a ServeError renders by kind, everything else keeps its message. */

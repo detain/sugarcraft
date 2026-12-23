@@ -63,6 +63,12 @@ final class FakeServe implements HostServices
 
     public string $lastDelivery = '';
 
+    /** @var list<array{text: string, delivery: string, approval: string}> every session.send, in order */
+    public array $sends = [];
+
+    /** @var list<array{name: string, args: string, approval: string}> every command.exec, in order */
+    public array $execs = [];
+
     public bool $lastHasMedia = false;
 
     public bool $refuseMediaOnce = false;
@@ -210,12 +216,13 @@ final class FakeServe implements HostServices
         return resolve(null);
     }
 
-    public function sendTurn(string $sessionId, string $text, string $delivery, ?string $idempotencyKey, array $images, array $documents): PromiseInterface
+    public function sendTurn(string $sessionId, string $text, string $delivery, ?string $idempotencyKey, array $images, array $documents, string $approval = 'none'): PromiseInterface
     {
         $this->sendSeen++;
         $this->seenText = $text;
         $this->lastIdempotencyKey = $idempotencyKey;
         $this->lastDelivery = $delivery;
+        $this->sends[] = ['text' => $text, 'delivery' => $delivery, 'approval' => $approval];
         $this->lastHasMedia = $images !== [] || $documents !== [];
 
         if ($this->lastHasMedia && $this->refuseMediaOnce) {
@@ -253,9 +260,10 @@ final class FakeServe implements HostServices
         return resolve(['messages' => [], 'status' => 'idle', 'pendingAsks' => []]);
     }
 
-    public function execCommand(string $sessionId, string $name, string $args): PromiseInterface
+    public function execCommand(string $sessionId, string $name, string $args, string $approval = 'none'): PromiseInterface
     {
         $this->execSeen++;
+        $this->execs[] = ['name' => $name, 'args' => $args, 'approval' => $approval];
 
         return resolve(['rows' => [['role' => 'system', 'content' => 'switched', 'uiOnly' => false]], 'effects' => []]);
     }

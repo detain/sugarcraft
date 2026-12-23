@@ -51,10 +51,11 @@ final class FakeHostServices implements HostServices
         ?string $idempotencyKey,
         array $images,
         array $documents,
+        string $approval = 'none',
     ): PromiseInterface {
         return $this->record(
             'sendTurn',
-            [$sessionId, $text, $delivery, $idempotencyKey, $images, $documents],
+            [$sessionId, $text, $delivery, $idempotencyKey, $images, $documents, $approval],
             [],
         );
     }
@@ -79,9 +80,9 @@ final class FakeHostServices implements HostServices
         return $this->record('sessionSnapshot', [$sessionId, $limit], []);
     }
 
-    public function execCommand(string $sessionId, string $name, string $args): PromiseInterface
+    public function execCommand(string $sessionId, string $name, string $args, string $approval = 'none'): PromiseInterface
     {
-        return $this->record('execCommand', [$sessionId, $name, $args], []);
+        return $this->record('execCommand', [$sessionId, $name, $args, $approval], []);
     }
 
     public function pendingPermissions(): PromiseInterface

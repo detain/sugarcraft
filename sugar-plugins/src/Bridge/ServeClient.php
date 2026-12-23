@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Plugins\Bridge;
 
 use React\Promise\PromiseInterface;
+use SugarCraft\Plugins\Host\ApprovalRight;
 
 /**
  * The serve connection as the router uses it: session lifecycle, prompt
@@ -38,13 +39,14 @@ interface ServeClient
 
     /**
      * Admit one prompt. The delivery word is the serve queue vocabulary
-     * (queue, steer, collect, interrupt).
+     * (queue, steer, collect, interrupt). $approval says whether the sender may answer
+     * approvals; the host judges what the text would run by it.
      *
      * @param list<array{name?:string,mime:string,data:string}> $images
      * @param list<array{name?:string,mime:string,data:string}> $documents
      * @return PromiseInterface<mixed>
      */
-    public function send(string $sessionId, string $text, string $delivery = 'queue', ?string $idempotencyKey = null, array $images = [], array $documents = []): PromiseInterface;
+    public function send(string $sessionId, string $text, string $delivery = 'queue', ?string $idempotencyKey = null, array $images = [], array $documents = [], ApprovalRight $approval = ApprovalRight::None): PromiseInterface;
 
     /** @return PromiseInterface<mixed> */
     public function createSession(?string $name = null, ?string $permissionMode = null): PromiseInterface;

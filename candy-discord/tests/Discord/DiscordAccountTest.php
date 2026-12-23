@@ -467,7 +467,7 @@ final class DiscordAccountTest extends TestCase
         $gather->setAccessible(true);
         $gather->invoke($this->face,
             [['id' => 'a1', 'filename' => 'big.bin', 'content_type' => 'image/png', 'url' => 'https://media.discordapp.net/attachments/1/2/big.bin', 'size' => 999999999]],
-            'discord:default:dm:u1', ['channelId' => 'c1', 'messageId' => 'm1'], 'look', false, 'm1');
+            'discord:default:dm:u1', ['channelId' => 'c1', 'messageId' => 'm1'], 'look', false, 'm1', ['userId' => 'u1', 'name' => 'U']);
         $this->settled(1500, fn(): bool => $this->api->callsTo('/messages') >= 1);
         $notice = null;
         foreach ($this->api->calls as $call) {
@@ -498,7 +498,7 @@ final class DiscordAccountTest extends TestCase
             ['id' => 'x4', 'filename' => 'doc1.pdf', 'content_type' => 'application/pdf', 'url' => 'http://media.discordapp.net/doc1.pdf', 'size' => 10],
             ['id' => 'x5', 'filename' => 'doc2.pdf', 'content_type' => 'application/pdf', 'url' => 'http://media.discordapp.net/doc2.pdf', 'size' => 10],
             ['id' => 'x6', 'content_type' => 'text/plain', 'url' => 'http://media.discordapp.net/notes.txt', 'size' => 10],
-        ], 'discord:default:dm:u1', ['channelId' => 'c1', 'messageId' => 'm1'], 'look', false, 'm1');
+        ], 'discord:default:dm:u1', ['channelId' => 'c1', 'messageId' => 'm1'], 'look', false, 'm1', ['userId' => 'u1', 'name' => 'U']);
         $isNotice = static fn (array $c): bool => \str_contains((string) ($c['body']['content'] ?? ''), 'Skipped 6 attachment(s)');
         $this->settled(3000, fn(): bool => \count(\array_filter($this->api->calls, $isNotice)) > 0);
         $notices = \array_values(\array_filter($this->api->calls, $isNotice));
@@ -532,9 +532,9 @@ final class DiscordAccountTest extends TestCase
         $this->buildFace(['media' => ['maxMb' => 100, 'maxTotalMb' => 2, 'images' => 4, 'documents' => 2]], null, $cdn->connector());
         $gather = new \ReflectionMethod(DiscordAccount::class, 'collectMediaAndDispatch');
         $gather->setAccessible(true);
-        $gather->invoke($this->face, $this->threeImages('one'), 'discord:default:dm:u1', ['channelId' => 'c1', 'messageId' => 'm1'], 'look one', false, 'm1');
+        $gather->invoke($this->face, $this->threeImages('one'), 'discord:default:dm:u1', ['channelId' => 'c1', 'messageId' => 'm1'], 'look one', false, 'm1', ['userId' => 'u1', 'name' => 'U']);
         $this->settled(1200, fn(): bool => $this->api->callsTo('/messages') >= 1);
-        $gather->invoke($this->face, $this->threeImages('two'), 'discord:default:dm:u1', ['channelId' => 'c1', 'messageId' => 'm2'], 'look two', false, 'm2');
+        $gather->invoke($this->face, $this->threeImages('two'), 'discord:default:dm:u1', ['channelId' => 'c1', 'messageId' => 'm2'], 'look two', false, 'm2', ['userId' => 'u1', 'name' => 'U']);
         $this->settle(1200);
         $cdn->stop();
         self::assertSame(4, $cdn->requests, 'exactly two dials per message may fit the 2 MB budget');
@@ -558,8 +558,8 @@ final class DiscordAccountTest extends TestCase
         $this->buildFace(['media' => ['maxMb' => 100, 'maxTotalMb' => 2, 'images' => 4, 'documents' => 2]], null, $cdn->connector());
         $gather = new \ReflectionMethod(DiscordAccount::class, 'collectMediaAndDispatch');
         $gather->setAccessible(true);
-        $gather->invoke($this->face, $this->threeImages('one'), 'discord:default:dm:u1', ['channelId' => 'c1', 'messageId' => 'm1'], 'look one', false, 'm1');
-        $gather->invoke($this->face, $this->threeImages('two'), 'discord:default:dm:u1', ['channelId' => 'c1', 'messageId' => 'm2'], 'look two', false, 'm2');
+        $gather->invoke($this->face, $this->threeImages('one'), 'discord:default:dm:u1', ['channelId' => 'c1', 'messageId' => 'm1'], 'look one', false, 'm1', ['userId' => 'u1', 'name' => 'U']);
+        $gather->invoke($this->face, $this->threeImages('two'), 'discord:default:dm:u1', ['channelId' => 'c1', 'messageId' => 'm2'], 'look two', false, 'm2', ['userId' => 'u1', 'name' => 'U']);
         $this->settle(1200);
         $cdn->stop();
         self::assertSame(2, $cdn->requests, 'the second concurrent message must not dial past the shared budget');
@@ -593,7 +593,7 @@ final class DiscordAccountTest extends TestCase
                 ['id' => 'a3', 'filename' => "three-{$tag}.png", 'content_type' => 'image/png', 'url' => "https://media.discordapp.net/attachments/1/2/three-{$tag}.png", 'size' => 102400],
             ];
         };
-        $gather->invoke($this->face, $smallDeclared('lied'), 'discord:default:dm:u1', ['channelId' => 'c1', 'messageId' => 'm1'], 'look', false, 'm1');
+        $gather->invoke($this->face, $smallDeclared('lied'), 'discord:default:dm:u1', ['channelId' => 'c1', 'messageId' => 'm1'], 'look', false, 'm1', ['userId' => 'u1', 'name' => 'U']);
         $this->settle(2000);
         $cdn->stop();
         self::assertSame(3, $cdn->requests, 'all three declared-small rows may dial');
@@ -640,7 +640,7 @@ final class DiscordAccountTest extends TestCase
         $gather->setAccessible(true);
         $gather->invoke($this->face,
             [['id' => 'a1', 'filename' => 'pic.png', 'content_type' => 'image/png', 'url' => 'https://media.discordapp.net/attachments/1/2/pic.png', 'size' => 10]],
-            'discord:default:dm:u1', ['channelId' => 'c1', 'messageId' => 'm1'], 'look', false, 'm1');
+            'discord:default:dm:u1', ['channelId' => 'c1', 'messageId' => 'm1'], 'look', false, 'm1', ['userId' => 'u1', 'name' => 'U']);
         $this->settled(2000, fn(): bool => $this->api->callsTo('/messages') >= 1);
         $cdn->stop();
 

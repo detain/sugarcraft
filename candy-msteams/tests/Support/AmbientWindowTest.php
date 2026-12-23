@@ -14,13 +14,14 @@ final class AmbientWindowTest extends TestCase
     public function testRecordedMessagesComeBackOldestFirst(): void
     {
         $window = new AmbientWindow();
-        $window->record('c1', 'Ana', 'first', self::NOW);
+        $window->record('c1', 'Ana', 'first', self::NOW, 'ana-id');
         $window->record('c1', 'Ben', 'second', self::NOW + 1);
 
         $seen = $window->snapshot('c1', self::NOW + 2);
 
         self::assertSame(['first', 'second'], array_column($seen, 'text'));
         self::assertSame(['Ana', 'Ben'], array_column($seen, 'author'));
+        self::assertSame(['ana-id', ''], array_column($seen, 'authorId'));
     }
 
     public function testTheCountCapDropsTheOldestFirst(): void
