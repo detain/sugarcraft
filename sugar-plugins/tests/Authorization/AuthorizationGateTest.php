@@ -475,6 +475,35 @@ final class AuthorizationGateTest extends TestCase
         self::assertSame('43', $this->pins->accountOf('msteams', 't', 'u-1'));
     }
 
+    public function testAnAddressSeenWithoutALookupAlsoEndsTheRunningOne(): void
+    {
+        foreach ([self::person(email: 'jane.new@example.com'), self::person(guest: true)] as $i => $seen) {
+            $gate = $this->gate(['identity' => ['allowGuests' => true]]);
+            $old = self::decisionOf($gate->authorize(self::person(), Place::Dm));
+            self::assertNull($gate->current($seen, Place::Room));
+            $this->lookups[2 * $i]['answer']->resolve(self::yes('42'));
+
+            self::assertSame(AuthorizerFailure::Outdated, $old()?->failure);
+            self::assertNull($this->pins->accountOf('msteams', 't', 'u-1'));
+            self::assertTrue($this->decide($gate, self::yes('43'), $seen)->isAllowed());
+            self::assertSame('43', $this->pins->accountOf('msteams', 't', 'u-1'));
+            $this->pins->forget('msteams', 't', 'u-1');
+        }
+    }
+
+    public function testAPersonSeenWithoutAnAddressLeavesTheLookupAlone(): void
+    {
+        $gate = $this->gate();
+        $decision = self::decisionOf($gate->authorize(self::person(), Place::Dm));
+        self::assertNull($gate->current(self::person(email: null), Place::Dm));
+        self::assertNull($gate->current(self::person(), Place::Dm));
+        self::assertNull($gate->current(self::person('u-2', 'jo@example.com'), Place::Dm));
+        $this->lookups[0]['answer']->resolve(self::yes('42'));
+
+        self::assertTrue($decision()?->isAllowed());
+        self::assertSame('42', $this->pins->accountOf('msteams', 't', 'u-1'));
+    }
+
     public function testAnOutdatedAnswerChangesNothingForTheListeners(): void
     {
         $gate = $this->gate();

@@ -102,10 +102,19 @@ final class AuthorizationGate
     /**
      * The person's decision if they have an allowed one that has not run out, else
      * null. Also null when the person is not the one that was asked about: a guest now,
-     * or somebody with another address. Never starts a lookup.
+     * or somebody with another address. Never starts a lookup and never changes a
+     * stored answer.
+     *
+     * A lookup that is still running for another address or guest flag than this one is
+     * outdated from here on, as with {@see authorize()}, so that it leaves no pin. A
+     * person without an address says nothing about that: the context of a chat often
+     * comes without one.
      */
     public function current(PersonIdentity $person, Place $place): ?AccessDecision
     {
+        if ($person->email !== null) {
+            $this->noticeChange($person);
+        }
         $answer = $this->answers[$person->key()] ?? null;
         if ($answer === null
             || ($this->clock)() >= $answer['until']
@@ -154,6 +163,15 @@ final class AuthorizationGate
         $this->authorizer->close();
     }
 
+    /** Marks a running lookup outdated if it asks about somebody this person no longer is. */
+    private function noticeChange(PersonIdentity $person): void
+    {
+        $key = $person->key();
+        if (isset($this->running[$key]) && !self::isSame($this->running[$key]['person'], $person)) {
+            $this->running[$key]['outdated'] = true;
+        }
+    }
+
     /** @return PromiseInterface<PersonAccess> */
     private function access(PersonIdentity $person): PromiseInterface
     {
@@ -161,9 +179,7 @@ final class AuthorizationGate
             return resolve(PersonAccess::everywhere(AccessDecision::unavailable(AuthorizerFailure::Stopped)));
         }
         $key = $person->key();
-        if (isset($this->running[$key]) && !self::isSame($this->running[$key]['person'], $person)) {
-            $this->running[$key]['outdated'] = true;
-        }
+        $this->noticeChange($person);
         $refusal = $this->config->identityRefusal($person);
         if ($refusal !== null) {
             // Costs nothing to work out again, and must also end an older "yes".
