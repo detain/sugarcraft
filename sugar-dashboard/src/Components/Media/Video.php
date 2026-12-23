@@ -6,6 +6,7 @@ namespace SugarCraft\Dashboard\Components\Media;
 
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
+use SugarCraft\Core\Util\Width;
 
 /**
  * A video player component with playback controls and progress bar.
@@ -145,15 +146,14 @@ final class Video implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 
         $buttons = '▶ 0:00 / 0:00 🔊━━━';
 
-        $padding = $contentWidth - strlen($progressBar) - strlen($buttons);
+        $padding = $contentWidth - Width::string($progressBar) - Width::string($buttons);
         if ($padding > 0) {
             return $progressBar . str_repeat(' ', $padding) . $buttons;
         }
 
-        // Truncate if needed
-        $available = $contentWidth;
-        $progressBarPart = mb_substr($progressBar, 0, intdiv($available, 2));
-        $buttonsPart = mb_substr($buttons, 0, $available - strlen($progressBarPart));
+        // Truncate if needed (cells; the slice's own cell width is spent)
+        $progressBarPart = Width::truncate($progressBar, intdiv($contentWidth, 2));
+        $buttonsPart = Width::truncate($buttons, $contentWidth - Width::string($progressBarPart));
         return $progressBarPart . $buttonsPart;
     }
 

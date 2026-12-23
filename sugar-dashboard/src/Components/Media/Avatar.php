@@ -216,16 +216,16 @@ final class Avatar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 
         $parts = preg_split('/\s+/', trim($this->name), -1, PREG_SPLIT_NO_EMPTY);
         if ($parts === false || $parts === []) {
-            return substr($this->name, 0, 2);
+            return mb_substr($this->name, 0, 2, 'UTF-8');
         }
 
         if (count($parts) === 1) {
-            return substr($parts[0], 0, 2);
+            return mb_substr($parts[0], 0, 2, 'UTF-8');
         }
 
         // Take first letter of first two parts
-        $first = substr($parts[0], 0, 1);
-        $second = substr($parts[count($parts) - 1], 0, 1);
+        $first = mb_substr($parts[0], 0, 1, 'UTF-8');
+        $second = mb_substr($parts[count($parts) - 1], 0, 1, 'UTF-8');
 
         return strtoupper($first . $second);
     }

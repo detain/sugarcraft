@@ -354,7 +354,7 @@ final class Terminal implements \SugarCraft\Charts\Plot\Foundation\SizedItem
                 $filledWidth = $promptWidth + $inputDisplayWidth + 1;
             } else {
                 // Input too long, show truncated with cursor at end
-                $truncated = mb_substr($this->currentInput, 0, $availableWidth - 1, 'UTF-8');
+                $truncated = Width::truncate($this->currentInput, $availableWidth - 1);
                 $result .= $inputColor->toFg(ColorMode::profile());
                 $result .= $truncated;
                 $result .= Ansi::reset();

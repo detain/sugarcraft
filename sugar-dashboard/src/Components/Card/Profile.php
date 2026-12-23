@@ -150,7 +150,7 @@ final class Profile implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 
         // Avatar
         if ($this->avatar !== null) {
-            $avatarDisplay = '[' . str_pad($this->avatar, 4, ' ', STR_PAD_BOTH) . ']';
+            $avatarDisplay = '[' . Width::padCenter(Width::truncate($this->avatar, 4), 4) . ']';
             if ($this->avatarBgColor !== null) {
                 $lines[] = str_repeat(' ', (int) floor(($width - 10) / 2))
                     . $this->avatarBgColor->toBg(ColorMode::profile())
@@ -167,7 +167,7 @@ final class Profile implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             if ($this->nameColor !== null) {
                 $lines[] = $this->nameColor->toFg(ColorMode::profile());
             }
-            $lines[] = str_pad($this->name, $width);
+            $lines[] = Width::padRight(Width::truncate($this->name, $width), $width);
             $lines[] = Ansi::reset();
         }
 
@@ -176,7 +176,7 @@ final class Profile implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             if ($this->roleColor !== null) {
                 $lines[] = $this->roleColor->toFg(ColorMode::profile());
             }
-            $lines[] = str_pad($this->role, $width);
+            $lines[] = Width::padRight(Width::truncate($this->role, $width), $width);
             $lines[] = Ansi::reset();
         }
 
@@ -187,7 +187,7 @@ final class Profile implements \SugarCraft\Charts\Plot\Foundation\SizedItem
                 if ($this->bioColor !== null) {
                     $lines[] = $this->bioColor->toFg(ColorMode::profile());
                 }
-                $lines[] = ' ' . str_pad($bioLine, $width - 1);
+                $lines[] = ' ' . Width::padRight(Width::truncate($bioLine, $width - 1), $width - 1);
                 $lines[] = Ansi::reset();
             }
         }
@@ -223,7 +223,7 @@ final class Profile implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         // Avatar + info on same line
         $content = '';
         if ($this->avatar !== null) {
-            $avatarDisplay = '[' . str_pad($this->avatar, 4, ' ', STR_PAD_BOTH) . ']';
+            $avatarDisplay = '[' . Width::padCenter(Width::truncate($this->avatar, 4), 4) . ']';
             if ($this->avatarBgColor !== null) {
                 $content .= $this->avatarBgColor->toBg(ColorMode::profile());
             }
@@ -247,7 +247,7 @@ final class Profile implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             $content .= Ansi::reset();
         }
 
-        $lines[] = str_pad($content, $width);
+        $lines[] = Width::padRight(Width::truncateAnsi($content, $width), $width);
 
         // Bio on second line
         if ($this->bio !== '') {
@@ -256,7 +256,7 @@ final class Profile implements \SugarCraft\Charts\Plot\Foundation\SizedItem
                 if ($this->bioColor !== null) {
                     $lines[] = $this->bioColor->toFg(ColorMode::profile());
                 }
-                $lines[] = ' ' . str_pad($bioLine, $width - 1);
+                $lines[] = ' ' . Width::padRight(Width::truncate($bioLine, $width - 1), $width - 1);
                 $lines[] = Ansi::reset();
             }
         }
@@ -304,7 +304,7 @@ final class Profile implements \SugarCraft\Charts\Plot\Foundation\SizedItem
                 . str_repeat('─', $width)
                 . Ansi::reset();
         }
-        $lines[] = str_pad($content, $width);
+        $lines[] = Width::padRight(Width::truncateAnsi($content, $width), $width);
         if ($this->borderColor !== null) {
             $lines[] = $this->borderColor->toFg(ColorMode::profile())
                 . str_repeat('─', $width)
@@ -334,7 +334,7 @@ final class Profile implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         // Word wrap contact lines
         $result = [];
         foreach ($lines as $line) {
-            $result[] = str_pad($line, $width);
+            $result[] = Width::padRight(Width::truncate($line, $width), $width);
         }
 
         return $result;

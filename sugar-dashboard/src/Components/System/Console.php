@@ -236,7 +236,7 @@ final class Console implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             return $result;
         }
 
-        $message = mb_substr($entry->message, 0, $messageWidth, 'UTF-8');
+        $message = Width::truncate($entry->message, $messageWidth);
         $line = $timestampStr;
         if ($line !== '' && !str_ends_with($line, ' ')) {
             $line .= ' ';
@@ -272,6 +272,25 @@ final class Console implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 
         foreach ($words as $word) {
             $wordWidth = Width::string($word);
+
+            if ($wordWidth > $width) {
+                // A single unbroken word (a CJK run, a long token) wider than
+                // the slot must be cut at cell boundaries, not left to overflow.
+                if ($currentWidth > 0) {
+                    $result[] = $currentLine;
+                    $currentLine = '';
+                    $currentWidth = 0;
+                }
+                $rest = $word;
+                while (Width::string($rest) > $width) {
+                    $chunk = Width::truncate($rest, $width);
+                    $result[] = $chunk;
+                    $rest = mb_substr($rest, mb_strlen($chunk, 'UTF-8'), null, 'UTF-8');
+                }
+                $currentLine = $rest;
+                $currentWidth = Width::string($rest);
+                continue;
+            }
 
             if ($currentWidth > 0 && $currentWidth + $wordWidth > $width) {
                 $result[] = $currentLine;

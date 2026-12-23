@@ -10,6 +10,7 @@ use SugarCraft\Charts\Plot\Foundation\SizedItem;
 use SugarCraft\Dashboard\Layout\HAlign;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
+use SugarCraft\Core\Util\Width;
 use SugarCraft\Charts\Plot\Foundation\ColorMode;
 
 /**
@@ -251,42 +252,8 @@ final class Accordion implements SizedItem, Item
             return [''];
         }
 
-        $words = preg_split('/\s+/', $text);
-        $lines = [];
-        $currentLine = '';
-
-        foreach ($words as $word) {
-            // If word itself exceeds maxWidth, break it into chunks
-            if (mb_strlen($word) > $maxWidth) {
-                if ($currentLine !== '') {
-                    $lines[] = $currentLine;
-                    $currentLine = '';
-                }
-                // Break long word into pieces
-                while (mb_strlen($word) > $maxWidth) {
-                    $lines[] = mb_substr($word, 0, $maxWidth);
-                    $word = mb_substr($word, $maxWidth);
-                }
-                $currentLine = $word;
-                continue;
-            }
-
-            $testLine = $currentLine === '' ? $word : $currentLine . ' ' . $word;
-
-            if (mb_strlen($testLine) <= $maxWidth) {
-                $currentLine = $testLine;
-            } else {
-                if ($currentLine !== '') {
-                    $lines[] = $currentLine;
-                }
-                $currentLine = $word;
-            }
-        }
-
-        if ($currentLine !== '') {
-            $lines[] = $currentLine;
-        }
-
-        return $lines ?: [''];
+        // Cell-aware greedy wrap (Width::wrapWords is UTF-8 by construction,
+        // so a CJK or emoji run never overflows the box border).
+        return Width::wrapWords($text, $maxWidth) ?: [''];
     }
 }

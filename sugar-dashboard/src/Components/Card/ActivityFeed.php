@@ -6,6 +6,7 @@ namespace SugarCraft\Dashboard\Components\Card;
 
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
+use SugarCraft\Core\Util\Width;
 use SugarCraft\Charts\Plot\Foundation\ColorMode;
 
 /**
@@ -185,11 +186,11 @@ final class ActivityFeed implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 
             // Target (truncated if needed)
             $target = ' ' . $event->target;
-            $remainingWidth = $useWidth - mb_strlen($line, 'UTF-8') - 1;
+            $remainingWidth = $useWidth - Width::string($line) - 1;
 
             if ($remainingWidth > 3) {
-                if (mb_strlen($target, 'UTF-8') > $remainingWidth) {
-                    $target = mb_substr($target, 0, $remainingWidth - 1, 'UTF-8') . '…';
+                if (Width::string($target) > $remainingWidth) {
+                    $target = Width::clipCells($target, $remainingWidth);
                 }
                 $line .= $target;
             }
@@ -197,8 +198,8 @@ final class ActivityFeed implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             // Timestamp
             if ($this->showTimestamps && $event->timestamp !== null) {
                 $ts = ' ' . $event->timestamp;
-                $lineLen = mb_strlen($line, 'UTF-8');
-                $tsLen = mb_strlen($ts, 'UTF-8');
+                $lineLen = Width::string($line);
+                $tsLen = Width::string($ts);
 
                 if ($lineLen + $tsLen < $useWidth) {
                     $line .= str_repeat(' ', $useWidth - $lineLen - $tsLen);
@@ -212,7 +213,7 @@ final class ActivityFeed implements \SugarCraft\Charts\Plot\Foundation\SizedItem
                 }
             }
 
-            $result .= mb_substr($line, 0, $useWidth, 'UTF-8');
+            $result .= Width::truncateAnsi($line, $useWidth);
             if ($i < $maxItems - 1) {
                 $result .= "\n";
             }

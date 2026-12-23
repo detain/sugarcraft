@@ -6,6 +6,7 @@ namespace SugarCraft\Dashboard\Components\Media;
 
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
+use SugarCraft\Core\Util\Width;
 
 /**
  * An audio player component with waveform visualization.
@@ -164,11 +165,11 @@ final class Audio implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         $artistStr = $this->artist ?? 'Unknown Artist';
         $infoStr = "{$titleStr} - {$artistStr}";
         $timeStr = $this->formatTime($this->currentPosition) . ' / ' . $this->formatTime($this->duration);
-        $padding = $useWidth - 2 - strlen($infoStr) - strlen($timeStr);
+        $padding = $useWidth - 2 - Width::string($infoStr) - Width::string($timeStr);
         if ($padding > 0) {
             $result .= $infoStr . str_repeat(' ', $padding) . $timeStr;
         } else {
-            $result .= mb_substr($infoStr, 0, $useWidth - 2 - strlen($timeStr)) . $timeStr;
+            $result .= Width::truncate($infoStr, $useWidth - 2 - Width::string($timeStr)) . $timeStr;
         }
         $result .= $v . "\n";
 
@@ -230,12 +231,8 @@ final class Audio implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             };
         }
 
-        // Pad if needed
-        if (strlen($result) < $width) {
-            $result .= str_repeat(' ', $width - strlen($result));
-        }
-
-        return mb_substr($result, 0, $width);
+        // Pad to the cell budget, clipping any over-long waveform first.
+        return Width::padRight(Width::truncate($result, $width), $width);
     }
 
     /**
@@ -278,12 +275,7 @@ final class Audio implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         $volumeBars = str_repeat('━', intval($this->volume / 25)) . str_repeat('─', 4 - intval($this->volume / 25));
 
         $controls = "{$playIcon} {$volumeIcon}{$volumeBars}";
-        $padding = $contentWidth - strlen($controls);
-        if ($padding > 0) {
-            return $controls . str_repeat(' ', $padding);
-        }
-
-        return mb_substr($controls, 0, $contentWidth);
+        return Width::padRight(Width::truncate($controls, $contentWidth), $contentWidth);
     }
 
     /**

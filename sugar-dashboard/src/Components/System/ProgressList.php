@@ -143,7 +143,7 @@ final class ProgressList implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             $availableForLabel = $width - $progressWidth - $percentageWidth - 2; // -2 for space between
 
             if ($availableForLabel < $labelWidth && $availableForLabel > 3) {
-                $label = mb_substr($label, 0, $availableForLabel - 1, 'UTF-8') . '…';
+                $label = Width::clipCells($label, $availableForLabel);
                 $labelWidth = $this->measure($label);
             } elseif ($availableForLabel <= 3) {
                 $label = '';
@@ -184,7 +184,7 @@ final class ProgressList implements \SugarCraft\Charts\Plot\Foundation\SizedItem
                 HAlign::Center => str_repeat(' ', (int) floor($padding / 2)) . $line . str_repeat(' ', (int) ceil($padding / 2)),
             };
         } elseif ($lineWidth > $width) {
-            $line = mb_substr($line, 0, $width - 1, 'UTF-8') . '…';
+            $line = Width::clipCells($line, $width);
         }
 
         return $line;

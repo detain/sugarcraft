@@ -376,15 +376,15 @@ final class Picture implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 
         $parts = preg_split('/\s+/', trim($name), -1, PREG_SPLIT_NO_EMPTY);
         if ($parts === false || $parts === []) {
-            return substr($name, 0, 2);
+            return mb_substr($name, 0, 2, 'UTF-8');
         }
 
         if (count($parts) === 1) {
-            return substr($parts[0], 0, 2);
+            return mb_substr($parts[0], 0, 2, 'UTF-8');
         }
 
-        $first = substr($parts[0], 0, 1);
-        $second = substr($parts[count($parts) - 1], 0, 1);
+        $first = mb_substr($parts[0], 0, 1, 'UTF-8');
+        $second = mb_substr($parts[count($parts) - 1], 0, 1, 'UTF-8');
 
         return strtoupper($first . $second);
     }

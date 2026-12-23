@@ -6,6 +6,7 @@ namespace SugarCraft\Dashboard\Components\Card;
 
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
+use SugarCraft\Core\Util\Width;
 use SugarCraft\Charts\Plot\Foundation\Buffer;
 use SugarCraft\Charts\Plot\Foundation\Drawable;
 use SugarCraft\Charts\Plot\Foundation\Rect;
@@ -214,8 +215,8 @@ final class Badge implements \SugarCraft\Charts\Plot\Foundation\SizedItem, Drawa
             self::SizeLg => 1,
         ];
 
-        $iconLen = $this->icon !== null ? mb_strlen($this->icon, 'UTF-8') + 1 : 0;
-        $textLen = mb_strlen($this->text, 'UTF-8');
+        $iconLen = $this->icon !== null ? Width::string($this->icon) + 1 : 0;
+        $textLen = Width::string($this->text);
         $width = $iconLen + $textLen + 4; // padding
 
         $height = $sizeMap[$this->size] ?? 1;
@@ -247,7 +248,7 @@ final class Badge implements \SugarCraft\Charts\Plot\Foundation\SizedItem, Drawa
         $bgStr = $this->bgColor?->toBg(ColorMode::profile()) ?? '';
         $textStr = $this->textColor?->toFg(ColorMode::profile()) ?? '';
 
-        $padded = str_pad($text, $width - 2, ' ', STR_PAD_BOTH);
+        $padded = Width::padCenter(Width::truncate($text, $width - 2), $width - 2);
 
         return $bgStr . $textStr . '[' . $padded . ']' . Ansi::reset();
     }
@@ -260,7 +261,7 @@ final class Badge implements \SugarCraft\Charts\Plot\Foundation\SizedItem, Drawa
         $borderStr = $this->textColor?->toFg(ColorMode::profile()) ?? '';
         $textStr = $this->textColor?->toFg(ColorMode::profile()) ?? '';
 
-        $padded = str_pad($text, $width - 4, ' ', STR_PAD_BOTH);
+        $padded = Width::padCenter(Width::truncate($text, $width - 4), $width - 4);
 
         $top = '┌' . str_repeat('─', $width - 2) . '┐';
         $middle = '│' . $padded . '│';
@@ -275,7 +276,7 @@ final class Badge implements \SugarCraft\Charts\Plot\Foundation\SizedItem, Drawa
     private function renderSubtle(string $text, int $width): string
     {
         $textStr = $this->textColor?->toFg(ColorMode::profile()) ?? '';
-        $padded = str_pad($text, $width - 2, ' ', STR_PAD_BOTH);
+        $padded = Width::padCenter(Width::truncate($text, $width - 2), $width - 2);
 
         return $textStr . ' ' . $padded . ' ' . Ansi::reset();
     }

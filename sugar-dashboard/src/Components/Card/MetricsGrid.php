@@ -6,6 +6,7 @@ namespace SugarCraft\Dashboard\Components\Card;
 
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
+use SugarCraft\Core\Util\Width;
 use SugarCraft\Charts\Plot\Foundation\ColorMode;
 
 /**
@@ -197,12 +198,12 @@ final class MetricsGrid implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             default => str_repeat(' ', $width),
         };
 
-        // Pad or truncate to card width
-        $contentLen = mb_strlen($content, 'UTF-8');
+        // Pad or truncate to card width (cells; ANSI-aware)
+        $contentLen = Width::string($content);
         if ($contentLen > $width) {
-            return mb_substr($content, 0, $width, 'UTF-8');
+            return Width::truncateAnsi($content, $width);
         }
-        return str_pad($content, $width, ' ', STR_PAD_LEFT);
+        return Width::padLeft($content, $width);
     }
 
     /**
@@ -211,13 +212,13 @@ final class MetricsGrid implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     private function renderCardValue(MetricCard $card, int $width, Color $color): string
     {
         $value = $card->value ?? '';
-        $valueLen = mb_strlen($value, 'UTF-8');
+        $valueLen = Width::string($value);
 
         if ($valueLen > $width - 2) {
-            return mb_substr($value, 0, $width - 2, 'UTF-8') . '…';
+            return Width::clipCells($value, $width - 2);
         }
 
-        return $color->toFg(ColorMode::profile()) . str_pad($value, $width, ' ', STR_PAD_LEFT) . Ansi::reset();
+        return $color->toFg(ColorMode::profile()) . Width::padLeft($value, $width) . Ansi::reset();
     }
 
     /**
@@ -226,13 +227,13 @@ final class MetricsGrid implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     private function renderCardLabel(MetricCard $card, int $width, Color $color): string
     {
         $label = $card->label ?? '';
-        $labelLen = mb_strlen($label, 'UTF-8');
+        $labelLen = Width::string($label);
 
         if ($labelLen > $width) {
-            return mb_substr($label, 0, $width, 'UTF-8');
+            return Width::truncate($label, $width);
         }
 
-        return $color->toFg(ColorMode::profile()) . str_pad($label, $width, ' ', STR_PAD_LEFT) . Ansi::reset();
+        return $color->toFg(ColorMode::profile()) . Width::padLeft($label, $width) . Ansi::reset();
     }
 
     /**
@@ -257,12 +258,12 @@ final class MetricsGrid implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             default => Color::hex('#6C7086'),
         };
 
-        $trendLen = mb_strlen($trendStr, 'UTF-8');
+        $trendLen = Width::string($trendStr);
         if ($trendLen > $width) {
-            $trendStr = mb_substr($trendStr, 0, $width - 1, 'UTF-8') . '…';
+            $trendStr = Width::clipCells($trendStr, $width);
         }
 
-        return $trendColor->toFg(ColorMode::profile()) . str_pad($trendStr, $width, ' ', STR_PAD_LEFT) . Ansi::reset();
+        return $trendColor->toFg(ColorMode::profile()) . Width::padLeft($trendStr, $width) . Ansi::reset();
     }
 
     /**

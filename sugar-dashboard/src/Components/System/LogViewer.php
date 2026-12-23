@@ -208,13 +208,10 @@ final class LogViewer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 
         $line .= $message;
 
-        // Truncate if needed
-        $lineWidth = Width::string($line);
-        if ($lineWidth > $width) {
-            $line = mb_substr($line, 0, $width - 1, 'UTF-8') . '…';
-        } elseif ($lineWidth < $width) {
-            $line .= str_repeat(' ', $width - $lineWidth);
-        }
+        // Truncate or pad to the cell budget (marker-in-budget on clip)
+        $line = Width::string($line) > $width
+            ? Width::clipCells($line, $width)
+            : Width::padRight($line, $width);
 
         // Apply color
         if ($color !== null) {
