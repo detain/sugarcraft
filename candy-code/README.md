@@ -951,7 +951,8 @@ knowing before you rely on it:
   does not abort a turn in flight (the work happens in a forked child, whose
   figures only reach the parent when the turn settles). So the final total
   overshoots by at most the one turn that crossed the line, and the refusal
-  message says so.
+  message says so. The end of a background run is still reported; its result
+  waits for your agent until `/budget` gives it room.
 - It only ever refuses on numbers a provider actually reported. A streamed turn
   commonly reports **no** usage at all, and a self-hosted provider genuinely
   costs nothing — so a session nothing has been reported for is never refused.

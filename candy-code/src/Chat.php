@@ -9663,7 +9663,10 @@ final class Chat implements Model
         // the user out of the only control that unlocks it.
         $refusal = $this->spendCapRefusal();
         if ($refusal !== null) {
-            return $refusal;
+            // What the harness sent waits in the queue; nobody typed a turn that could be refused.
+            return $notice
+                ? [$this->mutate(['history' => [...$this->history, Message::notice(Lang::t('chat.background.held_by_cap'))]]), null]
+                : $refusal;
         }
 
         // C-SES-7.d: the resume cost guard, placed on the spend cap's side of
@@ -13328,7 +13331,12 @@ final class Chat implements Model
             $this->maxCostUsd,
         );
 
-        return $this->budgetResponse($inputText, $reply['response'], $reply['cap'], clearCap: $reply['clearCap']);
+        $answered = $this->budgetResponse($inputText, $reply['response'], $reply['cap'], clearCap: $reply['clearCap']);
+
+        // What the cap held back goes out now that there is room for it.
+        return $this->inFlight || !$this->spendCapReached() || $answered[0]->spendCapReached()
+            ? $answered
+            : self::releaseQueuedPrompts($answered);
     }
 
     /**

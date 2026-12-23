@@ -190,6 +190,53 @@ final class BackgroundResultAnnouncedTest extends TestCase
         $this->assertFalse($supervisor->wasAnnounced('s1'), 'its record stays too, for the next launch');
     }
 
+    /** @return iterable<string, array{string}> */
+    public static function moreRoom(): iterable
+    {
+        yield 'a higher cap' => ['/budget 5'];
+        yield 'no cap' => ['/budget off'];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('moreRoom')]
+    public function testAReachedSpendCapHoldsTheResultButNotTheNewsOfIt(string $command): void
+    {
+        $tracker = new \SugarCraft\Code\Util\TokenTracker();
+        $tracker->addUsage(100, 100, 1.5);
+        $supervisor = new BackgroundSupervisor();
+        $chat = self::polledRunning($supervisor, 's1', new Chat(backend: new EchoBackend(), backgroundSupervisor: $supervisor, tokenTracker: $tracker, maxCostUsd: 1.0));
+        $supervisor->addSession(self::session('s1', BackgroundSessionStatus::Completed, "the answer is 42\n"));
+
+        [$held] = $chat->update(new BackgroundTickMsg());
+
+        $rows = array_map(static fn (Message $m): string => $m->content, $held->history);
+        $this->assertFalse($held->inFlight);
+        $this->assertContains("Background session s1 ('job s1') is now completed.", $rows);
+        $this->assertSame('The spend cap is reached, so nothing is sent: the agent gets this once /budget gives it room.', end($rows));
+        $this->assertCount(1, $held->queuedPrompts());
+        $this->assertFalse($supervisor->wasAnnounced('s1'), 'its record stays for the next launch');
+
+        [$still] = $this->typed($held, '/budget 1.2');
+        $this->assertFalse($still->inFlight, 'still no room');
+        $this->assertCount(1, $still->queuedPrompts());
+
+        [$sent, $cmd] = $this->typed($still, $command);
+        $this->assertTrue($sent->inFlight);
+        $this->assertNotNull($cmd);
+        $this->assertSame([], $sent->queuedPrompts());
+        $this->assertStringContainsString("Output:\nthe answer is 42", self::last($sent)->content);
+        $this->assertTrue($supervisor->wasAnnounced('s1'));
+    }
+
+    /** @return array{Chat, ?\Closure} $chat after the user sent $text */
+    private function typed(Chat $chat, string $text): array
+    {
+        foreach (mb_str_split($text) as $char) {
+            [$chat] = $chat->update($char === ' ' ? new KeyMsg(KeyType::Space, ' ') : new KeyMsg(KeyType::Char, $char));
+        }
+
+        return $chat->update(new KeyMsg(KeyType::Enter));
+    }
+
     public function testAReadOnlySessionKeepsAResultInTheQueue(): void
     {
         $supervisor = new BackgroundSupervisor();
