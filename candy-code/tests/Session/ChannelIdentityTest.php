@@ -135,6 +135,82 @@ final class ChannelIdentityTest extends TestCase
         self::assertSame('discord group g1', $host->permissionGate()?->channelScope()?->label());
     }
 
+    /** A renamed session says only in its metadata whose it is, so nobody can tell any more. */
+    #[TestWith(['{"channelIdentity":"' . self::NAME . '"'])]
+    #[TestWith(['not json'])]
+    #[TestWith(['"text"'])]
+    #[TestWith(['null'])]
+    #[TestWith(['["a list"]'])]
+    #[TestWith(['{"channelIdentity":7}'])]
+    #[TestWith(['{"channelIdentity":""}'])]
+    public function testDamagedMetadataRefusesEveryToolWhereChannelsHaveLimits(string $damaged): void
+    {
+        $this->damaged($damaged);
+        $gate = $this->host('s')->permissionGate();
+
+        self::assertTrue($gate?->channelScope()?->blocksEverything());
+        self::assertStringContainsString('which chat this session belongs to is damaged', (string) $gate->channelScope()->verdict('Read'));
+
+        $branch = $this->store->forkSession('s');
+        $child = $this->store->createChildSession('s', SessionKind::Subagent, 'coder', null, 'p', 'm');
+        $this->store->renameSession($branch, 'other');
+        foreach ([$branch, $child] as $copy) {
+            self::assertTrue($this->host($copy)->permissionGate()?->channelScope()?->blocksEverything(), 'a copy knows no more');
+        }
+    }
+
+    #[TestWith([null])]
+    #[TestWith(['{}'])]
+    #[TestWith(['{"channels":{}}'])]
+    #[TestWith(['{"channels":{"candy-discord|discord":{"enabled":true,"tools":{"deny":[]},"groups":{"g1":{"requireMention":true}}}}}'])]
+    #[TestWith(['{"channels":{"nobody-trusts|discord":{"tools":{"deny":["Bash"]}}}}'])]
+    public function testDamagedMetadataChangesNothingWhereNoChannelHasLimits(?string $channels): void
+    {
+        $channels === null ? unlink($this->dir . '/channels.json') : file_put_contents($this->dir . '/channels.json', $channels);
+        $this->damaged('{"channelIdentity":');
+
+        self::assertNull($this->host('s')->permissionGate()?->channelScope());
+    }
+
+    #[TestWith(['{"channels":{"candy-discord|discord":{"toolsBySender":{"u1":{"tools":{"allow":["Read"]}}}}}}'])]
+    #[TestWith(['{"channels":{"candy-discord|discord":{"tools":{"deny":"Bash"}}}}'])]
+    #[TestWith(['{"channels":{"candy-discord|discord":{"groups":"all"}}}'])]
+    #[TestWith(['{"channels":{"candy-discord|discord":7}}'])]
+    #[TestWith(['{"channels":7}'])]
+    #[TestWith(['{"channels":'])]
+    public function testLimitsOfAnyKindOrUnreadableOnesCount(string $channels): void
+    {
+        file_put_contents($this->dir . '/channels.json', $channels);
+        $this->damaged('{"channelIdentity":');
+
+        self::assertTrue($this->host('s')->permissionGate()?->channelScope()?->blocksEverything());
+    }
+
+    public function testDamagedMetadataIsNeverWrittenOver(): void
+    {
+        $this->damaged('{"channelIdentity":"' . self::NAME . '"');
+
+        self::assertFalse($this->store->savePermissionGrants('s', ['Read']));
+        $this->store->renameSession('s', 'a third name');
+        $this->store->clearSessionName('s');
+        $this->store->renameSessionIfUnnamed('s', 'A title');
+
+        self::assertSame('{"channelIdentity":"' . self::NAME . '"', $this->store->session('s')['metadata'] ?? null);
+        self::assertSame([], $this->store->permissionGrants('s'));
+    }
+
+    #[TestWith([''])]
+    #[TestWith(['{}'])]
+    #[TestWith(['[]'])]
+    public function testEmptyMetadataIsNotDamaged(string $metadata): void
+    {
+        $this->damaged($metadata);
+
+        self::assertNull($this->limitsOf('s'));
+        self::assertTrue($this->store->savePermissionGrants('s', ['Read']));
+        self::assertSame(['Read'], $this->store->permissionGrants('s'));
+    }
+
     public function testAnOrdinarySessionHasNoIdentity(): void
     {
         $this->store->createSession('s', 'p', 'm', name: 'sprint notes');
@@ -144,6 +220,14 @@ final class ChannelIdentityTest extends TestCase
         self::assertNull($this->store->channelIdentity('nobody'));
         self::assertNull($this->store->session('s')['metadata'] ?? null, 'and nothing is written for it');
         self::assertNull($this->limitsOf('s'));
+    }
+
+    /** A chat's session somebody renamed, whose metadata is then $metadata. */
+    private function damaged(string $metadata): void
+    {
+        $this->store->createSession('s', 'p', 'm', name: self::NAME);
+        $this->store->renameSession('s', 'my notes');
+        $this->store->pdo()->prepare("UPDATE sessions SET metadata = ? WHERE id = 's'")->execute([$metadata]);
     }
 
     private function limitsOf(string $id): ?string

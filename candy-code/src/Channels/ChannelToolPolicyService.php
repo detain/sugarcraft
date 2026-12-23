@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Channels;
 
 use SugarCraft\Code\Permissions\ChannelToolScope;
+use SugarCraft\Code\Session\ChannelIdentity;
 
 /**
  * Resolves the channel tool scope a session is admitted under (code-chat D6).
@@ -93,10 +94,19 @@ final class ChannelToolPolicyService
     /**
      * The scope a session named $sessionName is admitted under, or null when
      * no policy speaks for it (not a channel name, no stored entry, untrusted
-     * bundle, or a live-but-empty config that grants no restriction).
+     * bundle, or a live-but-empty config that grants no restriction). A
+     * session of which nobody can say any more whether it is a channel's
+     * ({@see ChannelIdentity::UNKNOWN}) may be one with limits, so it is
+     * refused every tool where any channel has some.
      */
     public function scopeFor(?string $sessionName): ?ChannelToolScope
     {
+        if (ChannelIdentity::UNKNOWN === $sessionName) {
+            return $this->limitsAnySession()
+                ? ChannelToolScope::refusingAll('unknown chat', 'channel', 'the record of which chat this session belongs to is damaged')
+                : null;
+        }
+
         if (null === $sessionName || '' === $sessionName || !str_starts_with($sessionName, 'agent:')) {
             return null;
         }
@@ -188,6 +198,50 @@ final class ChannelToolPolicyService
         }
 
         return ChannelToolScope::of($label, $kind, $allow, $alsoAllow, \array_values(\array_unique($deny)));
+    }
+
+    /**
+     * Whether a trusted bundle's policy limits any session at all. One that
+     * cannot be read counts, as it does for the sessions it is for.
+     */
+    private function limitsAnySession(): bool
+    {
+        try {
+            $channels = ($this->record)()['channels'] ?? [];
+        } catch (\Throwable) {
+            return true;
+        }
+        if (!\is_array($channels)) {
+            return true;
+        }
+
+        foreach ($channels as $key => $entry) {
+            if (!\in_array(explode('|', (string) $key, 2)[0], $this->trustedBundles, true)) {
+                continue;
+            }
+            if (!\is_array($entry) || $this->limits($entry)) {
+                return true;
+            }
+            foreach (['groups', 'toolsBySender'] as $section) {
+                $levels = $entry[$section] ?? [];
+                if (!\is_array($levels)) {
+                    return true;
+                }
+                foreach ($levels as $level) {
+                    if (!\is_array($level) || $this->limits($level)) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /** @param array<string, mixed> $level */
+    private function limits(array $level): bool
+    {
+        return null !== $this->toolsError($level) || array_filter($this->toolsOf($level) ?? []) !== [];
     }
 
     /**

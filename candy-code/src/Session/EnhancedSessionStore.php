@@ -1096,7 +1096,8 @@ final class EnhancedSessionStore
     /**
      * Replace $sessionId's remembered grants ({@see permissionGrants()}),
      * keeping the rest of its metadata. False when no such session row
-     * exists. Does not touch `updated_at`: answering a question is not using
+     * exists, or its metadata cannot be read: what is in there may say which
+     * chat's limits hold for it ({@see ChannelIdentity}). Does not touch `updated_at`: answering a question is not using
      * the session.
      *
      * @param list<string> $grants
@@ -1112,8 +1113,10 @@ final class EnhancedSessionStore
             if ($raw === false) {
                 return false;
             }
-            $metadata = is_string($raw) ? json_decode($raw, true) : null;
-            $metadata = is_array($metadata) ? $metadata : [];
+            $metadata = ChannelIdentity::decoded(is_string($raw) ? $raw : null);
+            if ($metadata === null) {
+                return false;
+            }
             $metadata['permissionGrants'] = array_values(array_unique(array_filter($grants, 'is_string')));
 
             $update = $this->pdo->prepare('UPDATE sessions SET metadata = ? WHERE id = ?');
