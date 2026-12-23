@@ -372,10 +372,13 @@ the VS Code reader with built-in defaults and says so on stderr.
 An imported VS Code theme repaints the *code* too:
 its `tokenColors` fill the theme's keyword / string / number / comment
 slots, which `CodeHighlighter::forTheme()` reads (the loaders also accept a
-fifth `type` slot — from VS Code's `type` / `entity.name.type` /
-`support.type` scopes and the flat palette's `meta.attribute` — that is
-currently inert: no painter reads it, because sugar-core's `TokenKind` has
-no `Type` case, so an imported type color never paints anything), and slots
+fifth `type` slot — filled from the VS Code scopes and flat-palette
+tokens whose root name is `type`, `class`, `function` or `attribute`; a
+scope like `entity.name.type` resolves by its first dot-component
+(`entity`, unmapped) and falls through to the foreground, as do
+`support.type` and `meta.attribute` — that is currently inert: no
+painter reads it, because sugar-core's `TokenKind` has no `Type` case, so
+an imported type color never paints anything), and slots
 the file
 leaves empty fall back to accents chosen for the theme's brightness (the
 Dracula set on dark backgrounds, a GitHub-Light-ish set on pale ones).
