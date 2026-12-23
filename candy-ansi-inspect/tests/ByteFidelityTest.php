@@ -1029,6 +1029,46 @@ final class ByteFidelityTest extends TestCase
         );
     }
 
+    public function testInvalidUtf8InsideAPayloadIsVerbatimInTextAndSubstitutedInJson(): void
+    {
+        // Contract item 12's pair pin: the two output modes disagree about
+        // malformed UTF-8 that reaches the encoder — text emits the byte
+        // verbatim, --json replaces it with U+FFFD via
+        // JSON_INVALID_UTF8_SUBSTITUTE, and JSON_UNESCAPED_UNICODE emits the
+        // replacement character raw. Pinned byte-for-byte in both halves,
+        // beside item 10's text-side drop test.
+        $input = "\x1b]0;a\xffb\x07";
+
+        $text = Inspector::report($input);
+        $this->assertStringContainsString(
+            "a\xffb",
+            $text,
+            'text mode must emit the invalid byte verbatim',
+        );
+        $this->assertStringNotContainsString(
+            "\xef\xbf\xbd",
+            $text,
+            'text mode must not carry a substitution character',
+        );
+
+        $decoded = json_decode(Inspector::reportAsJson($input), true);
+        $this->assertIsArray($decoded);
+        $this->assertSame(
+            "\x1b]0;a\xef\xbf\xbdb\x07",
+            $decoded[0]['content'],
+            'JSON must carry the payload with 0xFF replaced by U+FFFD',
+        );
+        $this->assertStringContainsString(
+            "a\xef\xbf\xbdb",
+            $decoded[0]['description'],
+            'the JSON description must carry the same substitution',
+        );
+
+        // raw() still holds the wire byte: an encode-time substitution, not
+        // a lost segment.
+        $this->assertSame($input, Inspector::parse($input)[0]->raw());
+    }
+
     public function testIgnoredControlBytesAndParserCapsArriveAsTheParserRewroteThem(): void
     {
         // Remaining parser-policy shapes pinned so a future change to the

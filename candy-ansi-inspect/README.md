@@ -538,8 +538,10 @@ named test rather than hidden — anything *else* that loses a byte is a bug:
     in `Inspector::encodeSegmentsJson` — `ESC]0;a\xffb BEL` arrives as `a\xffb` in
     text and `a` + U+FFFD + `b` in JSON (the replacement character itself, emitted
     raw — `JSON_UNESCAPED_UNICODE` does not escape it). `raw()` still carries the wire byte, so this is an
-    encode-time substitution, not a lost segment; the JSON half has no named test
-    pin beside item 10's text-side drop test yet (registered here).
+    encode-time substitution, not a lost segment; both halves are pinned beside
+    item 10's text-side drop test (the `testBinaryOscTitleDoesNotCrash` no-crash
+    leg and `testInvalidUtf8InsideAPayloadIsVerbatimInTextAndSubstitutedInJson`
+    for the byte-for-byte pair).
 
 The first two are this inspector's own re-emission choices, and so is item 12's
 encode-time substitution. Items 3–8, 10 and 11 are
