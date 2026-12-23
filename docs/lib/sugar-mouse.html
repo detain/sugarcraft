@@ -241,7 +241,7 @@ use SugarCraft\Core\MouseAction;
 use SugarCraft\Core\Msg\MouseMsg;
 use SugarCraft\Mouse\Zones\Manager;
 
-$z = Manager::newUnprefixed();
+$z = Manager::new();
 
 $frame = $z->mark('btn:ok', '  OK  ') . '   ' . $z->mark('btn:cancel', 'Cancel');
 
@@ -266,7 +266,7 @@ if ($z->get('btn:ok')?->inBounds($click)) {
     <p>Mark each row with its own id, and scan the full frame once. Resolve each click through <code>allInBounds()</code> or <code>anyInBounds()</code>. <code>examples/zones-list-default.php</code> adds a keyboard path that drives the same cursor with Down and Enter.</p>
     <pre class="code"><code class="language-php">use SugarCraft\Mouse\Zones\Manager;
 
-$z = Manager::newUnprefixed();
+$z = Manager::new();
 $rows = '';
 foreach (['alpha', 'beta', 'gamma'] as $i => $name) {
     $rows .= $z->mark('row:' . $i, $name) . "\n";
@@ -291,7 +291,7 @@ use SugarCraft\Mouse\Zones\ZoneHoverTracker;
 use SugarCraft\Mouse\Zones\DragTracker;
 use SugarCraft\Mouse\Zones\MultiClickTracker;
 
-$z      = Manager::newUnprefixed();
+$z      = Manager::new();
 $hover  = ZoneHoverTracker::new($z);
 $drag   = DragTracker::new($z);
 $clicks = MultiClickTracker::new($z, 500);
@@ -346,7 +346,7 @@ $picked = $range?->extract($lines) ?? '';</code></pre>
 <table class="api-table">
 <caption>Zones layer (SugarCraft\Mouse\Zones)</caption>
 <tr><th scope="col">Class</th><th scope="col">Method</th><th scope="col">Description</th></tr>
-<tr><td>Manager</td><td><code>Manager::newUnprefixed()</code></td><td>A fresh manager with no id prefix, independent of every other instance. It is not the shared default, which is <code>Zones::defaultManager()</code>. <code>newGlobal()</code> is a deprecated alias.</td></tr>
+<tr><td>Manager</td><td><code>Manager::new()</code></td><td>A fresh manager with no id prefix, independent of every other instance. It is not the shared default, which is <code>Zones::defaultManager()</code>. The former spellings <code>newUnprefixed()</code> and <code>newGlobal()</code>, and the bare constructor, are dated deprecated aliases that route through it.</td></tr>
 <tr><td>Manager</td><td><code>Manager::newPrefix(string $prefix = '')</code> / <code>prefix()</code></td><td>A manager whose <code>mark()</code> stamps the prefix onto each id. It skips ids outside the prefix when it scans.</td></tr>
 <tr><td>Manager</td><td><code>mark(string $id, string $content)</code></td><td>Wrap rendered output in a zone marker.</td></tr>
 <tr><td>Manager</td><td><code>scan(string $rendered, ?int $width = null)</code></td><td>Record the zones into the registry, strip the markers, and return the frame. Ids re-recorded in a scan replace their earlier boxes, and absent ids persist.</td></tr>
@@ -807,7 +807,7 @@ $picked = $range?->extract($lines) ?? '';</code></pre>
     <h3 id="examples" style="margin-top: 40px;">Examples</h3>
     <p>Each example is a standalone script under <code>examples/</code>. It runs on built-in input and prints a frame, so no terminal is needed to run it.</p>
 <ul>
-  <li><code>examples/zones-buttons.php</code> lays out a button row with <code>Manager::newUnprefixed()</code>, marks and scans it, then resolves clicks to zone ids.</li>
+  <li><code>examples/zones-buttons.php</code> lays out a button row with <code>Manager::new()</code>, marks and scans it, then resolves clicks to zone ids.</li>
   <li><code>examples/zones-list-default.php</code> renders a selectable list, resolves click-to-focus, and runs a scripted keyboard twin that drives the same cursor with Down and Enter.</li>
   <li><code>examples/zones-nested-components.php</code> runs two <code>Manager::newPrefix()</code> managers for the left and right panes, so their identically named ids stay apart.</li>
 </ul>
@@ -879,7 +879,7 @@ vendor/bin/phpunit</code></pre>
     <p>Coordinates are <code>(col, row)</code> everywhere, except for the selection API, which is row first, as a text selection is addressed like a file. Every cell is one-based. <code>SelectionRange::new()</code> refuses a zero or negative coordinate at construction. <code>Zone::new()</code> stores its box as given, and <code>Selection::new()</code> floors its region into the terminal grid, so validate untrusted coordinates before you pass them to either. A lone carriage return returns to column one on the same row, the way a terminal does.</p>
 
     <h3 id="changelog-and-versioning" style="margin-top: 40px;">Changelog and versioning</h3>
-    <p>The renamed and superseded names stay as deprecated aliases, which include <code>newGlobal()</code>, <code>setMotionTracking()</code>, <code>prefixed()</code>, <code>setPressZone()</code> and <code>ClickCounter</code>. Their removal is a deliberate backward-compatibility decision, and each alias delegates byte for byte to its replacement.</p>
+    <p>The renamed and superseded names stay as deprecated aliases, which include <code>newUnprefixed()</code>, <code>newGlobal()</code>, <code>setMotionTracking()</code>, <code>prefixed()</code>, <code>setPressZone()</code> and <code>ClickCounter</code>. Their removal is a deliberate backward-compatibility decision, and each alias delegates byte for byte to its replacement.</p>
 
     <h3 id="source" style="margin-top: 40px;">Source</h3>
     <ul>

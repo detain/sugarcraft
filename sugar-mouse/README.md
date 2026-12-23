@@ -1219,7 +1219,7 @@ the Zones rows answer "what does the app-facing manager and its trackers do".
 Runnable, self-explanatory files under `examples/` (after
 `composer install`, run e.g. `php examples/zones-buttons.php`):
 
-- `zones-buttons.php` — a button row through `Manager::newUnprefixed()`,
+- `zones-buttons.php` — a button row through `Manager::new()`,
   marking, scanning and resolving clicks to zone ids.
 - `zones-list-default.php` — a selectable list: one manager, per-row
   marked items, click-to-focus resolution, the `idsAbsentFromFrame()`
