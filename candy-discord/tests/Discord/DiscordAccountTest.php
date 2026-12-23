@@ -349,7 +349,7 @@ final class DiscordAccountTest extends TestCase
 
         // A short window retires the card while the core ask lives on:
         // the canonical explicit-verdict instruction is honest copy.
-        $this->buildFace(['approvals' => ['ttlMinutes' => 5]]);
+        $this->buildFace(['approvals' => ['ttlMinutes' => 5]], policy: ['approvals' => ['approvers' => ['boss']]]);
         $early = $this->face->approvalExpiryNotice();
         self::assertStringContainsString('/approve <askId> <once|always|deny>', $early, 'the early arm keeps the canonical hint');
     }
@@ -889,7 +889,7 @@ final class DiscordAccountTest extends TestCase
         self::assertTrue($g2, 'the second guild leg was attempted before the single notice');
     }
 
-    private function buildFace(array $cfg, ?Log $faceLog = null, ?\React\Socket\ConnectorInterface $mediaConnector = null): void
+    private function buildFace(array $cfg, ?Log $faceLog = null, ?\React\Socket\ConnectorInterface $mediaConnector = null, array $policy = []): void
     {
         $rest = new Rest('tok', Log::silent(), 'http://127.0.0.1:' . $this->apiPort(), $mediaConnector);
         $this->faceGateway = new Gateway('tok', Log::silent(), $this->loop, 'ws://127.0.0.1:1/never');
@@ -900,6 +900,7 @@ final class DiscordAccountTest extends TestCase
             Log::silent(),
             new TextSafety(),
             $this->loop,
+            $policy,
         );
         $this->faceLog = $faceLog ?? Log::silent();
         $this->faceSafety = new TextSafety();

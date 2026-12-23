@@ -112,7 +112,8 @@ final class Buttons
         return [
             'components' => [[
                 'type' => self::COMPONENT_CONTAINER,
-                'components' => [...$texts, ['type' => self::COMPONENT_ACTION_ROW, 'components' => $buttons]],
+                // Discord refuses a row without a button.
+                'components' => $buttons === [] ? $texts : [...$texts, ['type' => self::COMPONENT_ACTION_ROW, 'components' => $buttons]],
             ]],
             'flags' => self::FLAG_COMPONENTS_V2,
             'allowed_mentions' => ['parse' => []],

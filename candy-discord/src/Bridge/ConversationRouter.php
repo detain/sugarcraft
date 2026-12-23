@@ -131,6 +131,12 @@ final class ConversationRouter extends ConversationRouterCore
         parent::answerApproval($sessionId, $askId, $verdict, $actor, $nonce, $conversationKey, $face, $answerRef);
     }
 
+    /** What is always refused is not offered either: a prompt has no buttons and no `/approve` line then. */
+    public function approvalsClosed(): ?string
+    {
+        return $this->approvalsFailClosed ? $this->t('approval.closed') : null;
+    }
+
     /** In the fail-closed posture nobody answers, so nobody's message carries a right to. */
     protected function approvalRight(string $userId): ApprovalRight
     {

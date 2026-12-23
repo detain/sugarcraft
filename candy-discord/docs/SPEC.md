@@ -148,7 +148,9 @@ https://docs.discord.com/developers/components/reference.
 Render-once: the bridge's presented-asks gate is upstream of the face. With
 an empty roster and no `approvals.open: true` opt-in, approvals fail closed:
 every answer — bound click or text, once or deny — is refused with a notice to
-the asker, and the posture is announced once at boot (owner ruling D-1(b)).
+the asker, and the posture is announced once at boot (owner ruling D-1(b)). The
+prompt offers none of them then: it has no buttons and no `/approve` line, but a
+note that says approvals are closed.
 With the explicit `approvals.open: true` opt-in any paired user in the asking
 conversation may answer once/deny and `always` is refused. With a roster, an
 answer by someone who is not on it is ignored, whatever its verdict: the host

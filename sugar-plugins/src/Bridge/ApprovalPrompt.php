@@ -14,8 +14,8 @@ use SugarCraft\Plugins\Host\HostRefusal;
  * its own, what runs or is written first, with its value in {@see ReadableJson}: no line break, control
  * character, direction mark or letter that only looks like another gets through that. A backtick is written as
  * `\u0060`, so a face can put {@see $call} into a code block. Whatever is left out or changed takes
- * the offer away ({@see allows()}), and so does an answer the host does not take from this client;
- * denying is always possible.
+ * the offer away ({@see allows()}), and so does an answer the host does not take from this client.
+ * Denying is possible unless the bundle takes no answer at all ({@see unanswerable()}).
  *
  * The other texts are one line each and not escaped: a face shows them as literal text.
  */
@@ -49,6 +49,7 @@ final readonly class ApprovalPrompt
      * @param bool $isWhole whether all of the call is shown as it is
      * @param bool $offersOnce whether the host takes "once" from this client
      * @param string $refusal why the router takes no "once" or "always" for this ask, '' when it does
+     * @param bool $isUnanswerable whether not even a "deny" counts
      * @param \Closure(string, array<string,string>=): string $t
      */
     private function __construct(
@@ -61,6 +62,7 @@ final readonly class ApprovalPrompt
         public bool $isWhole,
         private bool $offersOnce,
         private string $refusal,
+        private bool $isUnanswerable,
         private \Closure $t,
     ) {
     }
@@ -108,6 +110,7 @@ final readonly class ApprovalPrompt
             $isWhole,
             $offersOnce,
             '',
+            false,
             $t,
         );
     }
@@ -116,6 +119,12 @@ final readonly class ApprovalPrompt
     public function denyOnly(string $why): self
     {
         return $this->with(['scope' => '', 'note' => $why, 'refusal' => $why]);
+    }
+
+    /** This prompt where no answer counts, because of $why. */
+    public function unanswerable(string $why): self
+    {
+        return $this->denyOnly($why)->with(['isUnanswerable' => true]);
     }
 
     /** This prompt where nobody may allow the call always. */
@@ -158,14 +167,14 @@ final readonly class ApprovalPrompt
         return match ($verdict) {
             'once' => $this->isWhole && $this->offersOnce && $this->refusal === '',
             'always' => $this->isWhole && $this->scope !== '',
-            default => true,
+            default => !$this->isUnanswerable,
         };
     }
 
-    /** @return list<'once'|'always'|'deny'> the words `/approve` takes for this ask */
+    /** @return list<'once'|'always'|'deny'> the words `/approve` takes for this ask, none if no answer counts */
     public function words(): array
     {
-        return [...($this->allows('once') ? ['once'] : []), ...($this->allows('always') ? ['always'] : []), 'deny'];
+        return [...($this->allows('once') ? ['once'] : []), ...($this->allows('always') ? ['always'] : []), ...($this->allows('reject') ? ['deny'] : [])];
     }
 
     /** The whole prompt in one text, for a chat that gets no buttons. It is not escaped. */

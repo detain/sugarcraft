@@ -206,6 +206,19 @@ final class ApprovalPromptTest extends TestCase
         self::assertTrue($prompt->allows('once'));
     }
 
+    public function testAPromptNobodyMayAnswerOffersNothing(): void
+    {
+        $prompt = self::prompt(self::bash('git status', ['options' => ['once', 'always', 'reject'], 'alwaysScope' => ['pattern' => 'git *']]))->unanswerable('closed');
+        $cut = $prompt->fitting(static fn (ApprovalPrompt $p): bool => \mb_strlen($p->call) < 10);
+
+        foreach ([$prompt, $cut] as $shown) {
+            self::assertSame([], $shown->words());
+            self::assertFalse($shown->allows('reject'));
+            self::assertSame('closed', $shown->note);
+            self::assertSame('', $shown->scope);
+        }
+    }
+
     public function testWhatDoesNotFitIsCutWithItsCountAndCannotBeAllowed(): void
     {
         $prompt = self::prompt(self::bash(\str_repeat('a', 500) . '; touch marker', ['tool' => \str_repeat('T', 400), 'options' => ['once', 'always'], 'alwaysScope' => ['pattern' => 'a *']]));

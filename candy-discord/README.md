@@ -237,7 +237,8 @@ permission prompts and to approve pairing codes.
 - **Empty roster (the default)**: fail-closed. Every answer — `once`,
   `always` and `deny` alike — is refused in the ask's own conversation and
   the permission wire is untouched; the ask then resolves by the host's own
-  default when `approvals.ttlMinutes` lapses. The posture announces itself
+  default when `approvals.ttlMinutes` lapses. A request is still shown, but
+  without buttons and with a line that says why. The posture announces itself
   once at boot (owner ruling D-1, security branch b).
 - **Explicit open posture**: set `approvals.open: true` to opt in to the
   wide answer: any user in the conversation where the ask was presented may
@@ -256,7 +257,9 @@ logged; the permission request is not touched.
 An approval shows the whole call or does not offer to allow it. If the call is
 too long for one message, or a secret was taken out of it, the prompt says so
 and offers only Deny: allow it in the session itself. *Always* appears only with
-what it covers. Letters that could pass for others are written as `\uXXXX`.
+what it covers. Letters that could pass for others are written as `\uXXXX`,
+and that includes the Turkish `ı` and short words made only of letters that look
+Latin, such as the Russian `как` or the Greek `και`.
 `/approve` follows the same rule, and an ask you have not
 been shown where you write is shown there first; send the line again to answer it.
 

@@ -693,6 +693,7 @@ abstract class ConversationRouterCore
      * Whether $error ends by itself while the ask can still be answered; $again runs then, unless
      * the ask has arrived at $ref meanwhile. A place has one wait per ask at a time.
      *
+     * @param array<string,mixed> $ref
      * @param \Closure(): void $again
      */
     private function waitedFor(\Throwable $error, string $askId, array $ref, \Closure $again): bool
@@ -733,11 +734,21 @@ abstract class ConversationRouterCore
     private function approvalPrompt(array $ask): ApprovalPrompt
     {
         $prompt = ApprovalPrompt::of($ask, $this->safety->outbound(...), $this->t(...));
+        $closed = $this->approvalsClosed();
+        if ($closed !== null) {
+            return $prompt->unanswerable($closed);
+        }
         if (self::isQuestion($ask)) {
             return $prompt->denyOnly($this->t('approval.is_question'));
         }
 
         return $this->approvers() === [] ? $prompt->withoutAlways() : $prompt;
+    }
+
+    /** Why this bundle refuses every answer to an approval, null when it takes answers. */
+    protected function approvalsClosed(): ?string
+    {
+        return null;
     }
 
     /**
@@ -752,7 +763,7 @@ abstract class ConversationRouterCore
      */
     private function sayApproval(PlatformFace $channel, array $ref, string $askId, array $ask, bool $mayWait = true): void
     {
-        $literal = fn (ApprovalPrompt $prompt): array => $this->asLiteral($ref, $prompt->text() . "\n" . $this->t('approve.hint', ['askId' => $askId, 'words' => \implode('|', $prompt->words())]));
+        $literal = fn (ApprovalPrompt $prompt): array => $this->asLiteral($ref, $prompt->text() . ($prompt->words() === [] ? '' : "\n" . $this->t('approve.hint', ['askId' => $askId, 'words' => \implode('|', $prompt->words())])));
         $chunks = fn (ApprovalPrompt $prompt): array => $this->chunker->chunk($literal($prompt)[1], $channel->textChunkLimit(), $channel->maxLinesPerMessage());
         $prompt = $this->approvalPrompt($ask)->fitting(static fn (ApprovalPrompt $prompt): bool => \count($chunks($prompt)) <= 1);
         $this->deliverChunks($channel, $literal($prompt)[0], $chunks($prompt))->then(function (?\Throwable $failure) use ($channel, $ref, $askId, $ask, $prompt, $mayWait): void {

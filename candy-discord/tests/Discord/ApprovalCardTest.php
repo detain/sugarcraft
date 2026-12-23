@@ -53,6 +53,12 @@ final class ApprovalCardTest extends TestCase
 
     protected function setUp(): void
     {
+        $this->build(['approvers' => ['boss']]);
+    }
+
+    /** @param array<string,mixed> $approvals */
+    private function build(array $approvals): void
+    {
         $this->loop = Loop::get();
         $this->tempDir = \sys_get_temp_dir() . '/discord-card-' . \getmypid() . '-' . \uniqid('', true);
         \mkdir($this->tempDir, 0o700, true);
@@ -60,9 +66,9 @@ final class ApprovalCardTest extends TestCase
         $port = $this->api->listen();
         $map = new SessionMap($this->tempDir . '/sessions.db');
         $this->safety = new TextSafety();
-        $this->router = new ConversationRouter((new FakeServe($this->loop))->client(), $map, Log::silent(), $this->safety, $this->loop, ['approvals' => ['approvers' => ['boss']]]);
+        $this->router = new ConversationRouter((new FakeServe($this->loop))->client(), $map, Log::silent(), $this->safety, $this->loop, ['approvals' => $approvals]);
         $pairing = new PairingCodes(new CredentialStore($this->tempDir . '/channels.json', new FileCredentialWriter($this->tempDir . '/channels.json')), new TextSafety());
-        $this->face = new DiscordAccount('default', new Rest('tok', Log::silent(), 'http://127.0.0.1:' . $port), new Gateway('tok', Log::silent(), $this->loop, 'ws://127.0.0.1:1/never'), $this->router, ['approvalRoster' => ['boss']], Log::silent(), $pairing, $this->safety, $this->loop);
+        $this->face = new DiscordAccount('default', new Rest('tok', Log::silent(), 'http://127.0.0.1:' . $port), new Gateway('tok', Log::silent(), $this->loop, 'ws://127.0.0.1:1/never'), $this->router, ['approvalRoster' => ['boss'], 'approvals' => $approvals], Log::silent(), $pairing, $this->safety, $this->loop);
         $this->router->addChannel($this->face, 'default');
         $map->rememberConversation('s1', 'discord:default:c1', ['channelId' => 'c1']);
     }
@@ -228,6 +234,26 @@ final class ApprovalCardTest extends TestCase
 
         self::assertStringNotContainsString('s3cr3t-token', (string) \json_encode($body));
         self::assertSame(['deny'], \array_keys(self::offers($buttons)));
+    }
+
+    /** Without a roster every answer is refused, so none is on offer: not on the card, in its text or when it expires. */
+    public function testWhereApprovalsAreClosedNoAnswerIsOnOffer(): void
+    {
+        $this->tearDown();
+        $this->build(['ttlMinutes' => 5]);
+        $closed = 'Approvals are closed';
+        $this->api->failNextWith = 400;
+        $ask = ['arguments' => ['command' => 'touch marker'], 'options' => ['once', 'always', 'reject'], 'alwaysScope' => ['pattern' => 'touch *']];
+        [$card, $text] = $this->present($ask, 2);
+        [$texts, $buttons] = self::taken($card);
+
+        self::assertSame([], $buttons);
+        self::assertStringContainsString($closed, \end($texts));
+        self::assertStringContainsString('touch marker', $texts[1]);
+        self::assertStringContainsString('touch marker', $text['content']);
+        self::assertStringContainsString($closed, $text['content']);
+        self::assertStringNotContainsString('/approve', $text['content']);
+        self::assertStringNotContainsString('/approve', $this->face->approvalExpiryNotice());
     }
 
     /** Whatever Discord has against the card, the chat gets the ask. */
