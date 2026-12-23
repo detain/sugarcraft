@@ -35,7 +35,10 @@ abstract class ChatChain
     /** Ends a wait for something that is not going to happen. */
     private const GIVE_UP_AFTER_SECONDS = 20;
 
-    protected readonly ChannelRegistry $registry;
+    protected ChannelRegistry $registry;
+
+    /** @var \Closure(): array{ChannelRegistry, array<string, mixed>} */
+    private readonly \Closure $boot;
 
     private readonly ProtocolFixture $fixture;
 
@@ -65,7 +68,7 @@ abstract class ChatChain
 
         $installed = Bundle::fromDir(InstalledBundle::dir($bundle), 'user');
         Assert::assertNotNull($installed);
-        $boot = function () use ($installed, $bundle, $configDir): array {
+        $boot = $this->boot = function () use ($installed, $bundle, $configDir): array {
             $registry = ChannelRegistry::new();
             $buckets = $registry->boot(
                 [$installed],
@@ -93,6 +96,15 @@ abstract class ChatChain
         Assert::assertSame([], [...$buckets['quarantined'], ...$buckets['refusals']]);
         Assert::assertCount(1, $this->registry->startedNames());
         $this->fixture->dispatcher->start();
+    }
+
+    /** Stop the bot and the sessions, and start both again on what they have stored. */
+    public function restart(): void
+    {
+        $this->registry->disposeAll();
+        $this->fixture->hub->closeAll();
+        [$this->registry] = ($this->boot)();
+        Assert::assertCount(1, $this->registry->startedNames());
     }
 
     /** Send what $who writes in $where, to the bot. */

@@ -31,6 +31,9 @@ final class TeamsChain extends ChatChain
 
     private int $activities = 0;
 
+    /** @var array<string, string> who → their object id, for those who do not have the made-up one */
+    private array $objectIds = [];
+
     private function __construct(
         private readonly FakeTeamsApi $api,
         private readonly \OpenSSLAsymmetricKey $key,
@@ -78,6 +81,32 @@ final class TeamsChain extends ChatChain
         ]], JSON_THROW_ON_ERROR));
 
         return new self($api, $key, $gate, $files);
+    }
+
+    /**
+     * Change `channels.msteams` as an operator does. It counts from the next {@see restart()}.
+     *
+     * @param array<string, mixed> $settings each in the place of the one there
+     */
+    public function configure(array $settings): void
+    {
+        $file = Bootstrap::trustedConfigDirPath() . '/config.json';
+        $config = json_decode((string) file_get_contents($file), true, flags: JSON_THROW_ON_ERROR);
+        $config['channels.msteams'] = $settings + $config['channels.msteams'];
+        file_put_contents($file, json_encode($config, JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * Make somebody a member of everywhere, with an object id and an address, as access
+     * control looks them up. Without $email Teams is down whenever it is asked about them.
+     */
+    public function enroll(string $who, string $objectId, ?string $email): void
+    {
+        $this->objectIds[$who] = $objectId;
+        $this->api->setMember('29:' . $who, $email === null ? ['error' => ['code' => 'Throttled']] : [
+            'id' => '29:' . $who, 'objectId' => $objectId, 'name' => ucfirst($who), 'email' => $email,
+            'userPrincipalName' => $email, 'tenantId' => self::TENANT, 'userRole' => 'user',
+        ], $email === null ? 429 : 200, '0');
     }
 
     /** @param string|null $name the name Teams shows for $who */
@@ -216,7 +245,7 @@ final class TeamsChain extends ChatChain
             json_encode($activity + [
                 'id' => 'act-in-' . $number,
                 'serviceUrl' => 'http://127.0.0.1:' . $this->api->port,
-                'from' => ['id' => '29:' . $who, 'aadObjectId' => 'u-' . $who, 'name' => $name ?? ucfirst($who)],
+                'from' => ['id' => '29:' . $who, 'aadObjectId' => $this->objectIds[$who] ?? 'u-' . $who, 'name' => $name ?? ucfirst($who)],
                 'conversation' => ['id' => $where, 'conversationType' => $where === self::ROOM ? 'channel' : 'personal', 'tenantId' => self::TENANT],
             ], JSON_THROW_ON_ERROR),
             serverParams: ['REMOTE_ADDR' => '192.0.2.' . $number], // the door counts the requests of an address

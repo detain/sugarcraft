@@ -19,6 +19,8 @@ use SugarCraft\Code\Tools\ToolCall;
  *  - `hold the line` answers when the test lets it
  *  - `what was said?` answers with everything people said in this conversation
  *  - anything else is repeated, with the {@see SECRETS} it can read
+ *
+ * The line in which a guarded session names the sender is no part of what they said.
  */
 final class ChainModel
 {
@@ -34,7 +36,7 @@ final class ChainModel
             $result = null;
             foreach ($request->messages as $message) {
                 if ($message instanceof UserMessage && !TurnContextBlock::isTurnContext($message)) {
-                    [$said, $seen, $result] = [$message->content(), $message->wireText(), null];
+                    [$said, $seen, $result] = [preg_replace('/^\[[^\n]+ wrote:\]\n/', '', $message->content()), $message->wireText(), null];
                     $all[] = $said;
                 } elseif ($message instanceof ToolResultMessage) {
                     $result = $message->content();
