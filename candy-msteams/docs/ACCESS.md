@@ -186,7 +186,7 @@ log after a try: `msteams_access_refused` and `msteams_access_unavailable` give 
 |---|---|---|
 | The member answer has `objectId` or `aadObjectId`, `email`, `userPrincipalName` and `tenantId` | Write `/whoami` in a direct message, a group chat and a channel | `no email`, `no tenantId` and so on in `why` |
 | Messages from Teams have the `channelId` `msteams`, a `conversationType`, and a token whose `serviceurl` is the message's `serviceUrl` | Write to the bot in a direct message, a group chat and a channel | No answer at all, and `msteams_channel_refused`, `msteams_conversation_type_missing` or `service_url_refused` in the log |
-| Channels are asked about through their team | Write `/whoami` in a standard, a private and a shared channel | `Teams could not be asked` in `why` |
+| Channels are asked about through their team | Write `/whoami` in a standard, a private and a shared channel | "Teams does not confirm who you are here", and `Teams does not show this member` in `why` |
 | Guests are marked, in `userRole`, `role` or `userType` | Have a guest of your tenant write to the bot, with `allowGuests: false` | The guest isn't refused as a guest. Then don't rely on `allowGuests`, and allow only your own `emailDomains`. |
 | A click on an approval card arrives | Click a button in the desktop, web and phone clients | The card doesn't change. `/approve` still works. |
 | People from another organization are refused | Let one of them write in a shared channel | They get an answer other than the refusal |
