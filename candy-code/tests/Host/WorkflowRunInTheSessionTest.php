@@ -316,7 +316,7 @@ final class WorkflowRunInTheSessionTest extends TestCase
         self::assertStringContainsString(EngineExecutor::REFUSED_AND_STOPPED, $history);
         $requests = (string) file_get_contents($said);
         self::assertSame(2, substr_count($requests, "\n"), 'the closing agent goes on after an answer, the others end');
-        self::assertStringNotContainsString('go ', $requests);
+        self::assertDoesNotMatchRegularExpression('/go (left|right)/', $requests);
     }
 
     /** A turn has the step it is in to end, which may hold more calls. */

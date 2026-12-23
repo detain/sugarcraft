@@ -107,7 +107,7 @@ final class LiveEventDrain
      * permission questions: on the inbox a model turn's come through, so the
      * same prompt shows them and the same rules answer them.
      *
-     * @param \ArrayObject<int, array{0: int, 1: object}> $inbox
+     * @param \ArrayObject<int, contravariant array{0: int, 1: PermissionAsked|PermissionResolved}> $inbox
      *
      * @return \Closure(PermissionAsked|PermissionResolved): void
      */

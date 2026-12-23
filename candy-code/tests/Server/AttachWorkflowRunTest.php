@@ -304,7 +304,7 @@ final class AttachWorkflowRunTest extends TestCase
 
             public function execute(array $arguments): ToolResult
             {
-                \file_put_contents($this->file, $arguments['path'] . "\n", FILE_APPEND | LOCK_EX);
+                file_put_contents($this->file, $arguments['path'] . "\n", FILE_APPEND | LOCK_EX);
 
                 return new ToolResult((string) ($arguments['id'] ?? ''), 'touched');
             }

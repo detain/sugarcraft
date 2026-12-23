@@ -948,17 +948,17 @@ final class EngineExecutor implements AsksThroughRelay, ForksAskFreeAgents
         return \SugarCraft\Core\Util\Width::clipCells($line, self::TOOL_LINE_MAX);
     }
 
-    /**
-     * $spent is what the run billed before it failed: a failure does not
-     * un-spend it, and the workflow's cost totals read it off this result.
-     * $status is Failed, or TimedOut for a run its own timeout stopped.
-     */
     /** Whether $result is of an agent that ended at a refusal which stopped the run: its work is still to be done. */
     public static function endedAtRefusal(AgentResult $result): bool
     {
         return $result->status === AgentStatus::Failed && str_starts_with($result->error?->getMessage() ?? '', self::REFUSED_AND_STOPPED);
     }
 
+    /**
+     * $spent is what the run billed before it failed: a failure does not
+     * un-spend it, and the workflow's cost totals read it off this result.
+     * $status is Failed, or TimedOut for a run its own timeout stopped.
+     */
     private static function failed(
         SubAgent $agent,
         \DateTimeImmutable $startedAt,
