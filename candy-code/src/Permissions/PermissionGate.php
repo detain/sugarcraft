@@ -288,13 +288,17 @@ final class PermissionGate
     private ?AccessScope $access = null;
 
     /**
-     * This gate without the ceiling of {@see $access}, when that ceiling is
-     * what {@see $mode} is. It has a say beside this one, because a ceiling
-     * may not allow what the session's own mode would have asked about, and
-     * the strictness of modes is only an order for choosing: `plan` lets a
-     * plan file be written that `default` asks about.
+     * This gate in the less strict of the two modes a person's work is judged
+     * in, when the session's own mode and the ceiling of {@see $access} are
+     * not the same; {@see $mode} is the stricter. Both have a say, because the
+     * strictness of modes is only an order for choosing: `plan` lets a plan
+     * file be written that `default` asks about, whichever of them is the
+     * ceiling.
      */
-    private ?self $uncapped = null;
+    private ?self $beside = null;
+
+    /** Whether {@see $mode} is the ceiling of {@see $access}, so that {@see $beside} is the session's own gate. */
+    private bool $capped = false;
 
     /** Why the latest {@see evaluate()} was refused by {@see $access}, or null; as {@see $lastChannelReason}. */
     private ?string $lastAccessReason = null;
@@ -338,7 +342,7 @@ final class PermissionGate
     public function __clone()
     {
         // It counts strikes of its own, which a copy may not share.
-        $this->uncapped = $this->uncapped === null ? null : clone $this->uncapped;
+        $this->beside = $this->beside === null ? null : clone $this->beside;
     }
 
     /** The `auto` exec reviewer this gate consults, or null. */
@@ -392,6 +396,22 @@ final class PermissionGate
     }
 
     /**
+     * The mode the session itself is in, which is not {@see mode()} when that
+     * is the ceiling of the person the work is for. For telling and switching
+     * it; no call is judged by it alone.
+     */
+    public function sessionMode(): PermissionMode
+    {
+        return $this->own()->mode;
+    }
+
+    /** This gate without the ceiling of {@see $access}. Not for judging anything: the person's tools may not be on it. */
+    private function own(): self
+    {
+        return $this->capped && $this->beside !== null ? $this->beside : $this;
+    }
+
+    /**
      * How the caller that built this gate named the source of {@see mode()},
      * or null when it did not say. See the constructor parameter.
      */
@@ -417,7 +437,7 @@ final class PermissionGate
         $gate->sessionRules = $this->sessionRules;
         $gate->turnAllowRules = $this->turnAllowRules;
         $gate->turnDenyRules = $this->turnDenyRules;
-        $gate->toggledFrom = ($this->uncapped ?? $this)->mode;
+        $gate->toggledFrom = $this->sessionMode();
         $gate->launchMode = $this->launchMode();
 
         return $gate->withLimitsOf($this);
@@ -508,7 +528,7 @@ final class PermissionGate
 
         $copy = clone $this;
         $copy->sessionRules = array_values($rules);
-        $copy->uncapped = $copy->uncapped?->withSessionRules($rules);
+        $copy->beside = $copy->beside?->withSessionRules($rules);
 
         return $copy;
     }
@@ -547,7 +567,7 @@ final class PermissionGate
 
         $copy = clone $this;
         $copy->channelScope = $scope;
-        $copy->uncapped = $copy->uncapped?->withChannelScope($scope);
+        $copy->beside = $copy->beside?->withChannelScope($scope);
 
         return $copy;
     }
@@ -582,17 +602,15 @@ final class PermissionGate
             return $this;
         }
 
-        $own = clone ($this->uncapped ?? $this);
-        $own->access = null;
-        $own->uncapped = null;
-        $mode = $own->mode->stricterOf($access->ceiling());
-        if ($mode === $own->mode) {
+        $own = $this->unlimited();
+        $ceiling = $access->ceiling();
+        if ($ceiling === $own->mode) {
             $own->access = $access;
 
             return $own;
         }
 
-        $capped = new self($mode, $own->rules, $own->classifier, $own->modeSource, $own->reviewer);
+        $capped = new self($ceiling, $own->rules, $own->classifier, $own->modeSource, $own->reviewer);
         $capped->sessionRules = $own->sessionRules;
         $capped->turnAllowRules = $own->turnAllowRules;
         $capped->turnDenyRules = $own->turnDenyRules;
@@ -600,10 +618,23 @@ final class PermissionGate
         $capped->channelScope = $own->channelScope;
         $capped->toggledFrom = $own->toggledFrom;
         $capped->launchMode = $own->launchMode();
-        $capped->access = $access;
-        $capped->uncapped = $own;
+        [$gate, $beside] = $ceiling->isStricterThan($own->mode) ? [$capped, $own] : [$own, $capped];
+        $gate->access = $access;
+        $gate->beside = $beside;
+        $gate->capped = $gate === $capped;
 
-        return $capped;
+        return $gate;
+    }
+
+    /** A copy of the session's own gate as it is with nobody named. */
+    private function unlimited(): self
+    {
+        $own = clone $this->own();
+        $own->access = null;
+        $own->beside = null;
+        $own->capped = false;
+
+        return $own;
     }
 
     /**
@@ -632,13 +663,7 @@ final class PermissionGate
      */
     private function forTheList(): self
     {
-        if ($this->access === null || $this->access->isAlone()) {
-            return $this;
-        }
-        $shared = clone ($this->uncapped ?? $this);
-        $shared->access = null;
-
-        return $shared;
+        return $this->access === null || $this->access->isAlone() ? $this : $this->unlimited();
     }
 
     /** Whose tools this gate judges by, or null when it does not look at the person. */
@@ -730,7 +755,7 @@ final class PermissionGate
         $copy = clone $this;
         $copy->turnAllowRules = array_values($allow);
         $copy->turnDenyRules = array_values($deny);
-        $copy->uncapped = $copy->uncapped?->withTurnGrants($allow, $deny);
+        $copy->beside = $copy->beside?->withTurnGrants($allow, $deny);
 
         return $copy;
     }
@@ -783,11 +808,12 @@ final class PermissionGate
     public function autoBreaker(): array
     {
         $limits = self::autoBreakerLimits();
+        $own = $this->own();
 
         return [
-            'consecutiveBlocks' => $this->consecutiveBlocks,
-            'totalBlocks' => $this->totalBlocks,
-            'lastBlockedCategory' => $this->lastBlockedCategory,
+            'consecutiveBlocks' => $own->consecutiveBlocks,
+            'totalBlocks' => $own->totalBlocks,
+            'lastBlockedCategory' => $own->lastBlockedCategory,
             'strikeThreshold' => $limits['strike'],
             'totalBlockThreshold' => $limits['total'],
         ];
@@ -850,18 +876,18 @@ final class PermissionGate
     public function evaluate(ToolCall $call, ?string $projectRoot = null, ?string $sessionId = null): PermissionDecision
     {
         $decision = $this->decide($call, commitAutoStrikes: true, argumentsKnown: true, projectRoot: $projectRoot, sessionId: $sessionId);
-        if ($this->uncapped === null || $decision === PermissionDecision::Deny) {
+        if ($this->beside === null || $decision === PermissionDecision::Deny) {
             return $decision;
         }
 
-        $own = $this->uncapped->evaluate($call, $projectRoot, $sessionId);
-        if ($own === PermissionDecision::Allow) {
+        $other = $this->beside->evaluate($call, $projectRoot, $sessionId);
+        if ($other === PermissionDecision::Allow) {
             return $decision;
         }
-        $this->forcedAsk = $own === PermissionDecision::Ask && ($this->forcedAsk || $this->uncapped->forcedAsk);
-        $this->lastAutoReason = $this->uncapped->lastAutoReason ?? $this->lastAutoReason;
+        $this->forcedAsk = $other === PermissionDecision::Ask && ($this->forcedAsk || $this->beside->forcedAsk);
+        $this->lastAutoReason = $this->beside->lastAutoReason ?? $this->lastAutoReason;
 
-        return $own;
+        return $other;
     }
 
     /**
@@ -873,15 +899,15 @@ final class PermissionGate
     public function foresee(ToolCall $call, ?string $projectRoot = null): ?PermissionDecision
     {
         $decision = $this->foreseeInMode($call, $projectRoot);
-        if ($this->uncapped === null || $decision === PermissionDecision::Deny) {
+        if ($this->beside === null || $decision === PermissionDecision::Deny) {
             return $decision;
         }
-        $own = $this->uncapped->foreseeInMode($call, $projectRoot);
+        $other = $this->beside->foreseeInMode($call, $projectRoot);
 
         return match (true) {
-            $own === PermissionDecision::Deny => $own,
-            $own === null || $decision === null => null,
-            default => $own === PermissionDecision::Allow ? $decision : $own,
+            $other === PermissionDecision::Deny => $other,
+            $other === null || $decision === null => null,
+            default => $other === PermissionDecision::Allow ? $decision : $other,
         };
     }
 
@@ -964,7 +990,7 @@ final class PermissionGate
             $declaration->asNamedCallForGateOnly(),
             commitAutoStrikes: false,
             argumentsKnown: false,
-        ) === PermissionDecision::Deny || $this->uncapped?->refuses($declaration) === true;
+        ) === PermissionDecision::Deny || $this->beside?->refuses($declaration) === true;
     }
 
     /**
@@ -1041,7 +1067,15 @@ final class PermissionGate
      */
     public function askReason(ToolDeclaration $declaration): ?string
     {
-        return $this->askReasonInMode($declaration) ?? $this->uncapped?->askReason($declaration);
+        $reason = $this->askReasonInMode($declaration);
+        if ($reason !== null || $this->beside === null) {
+            return $reason;
+        }
+
+        // The other gate does not know that the person may not use it at all.
+        $tool = (new PermissionRule($declaration->name, PermissionAction::Allow))->toolNamePattern();
+
+        return $this->access?->refusesEveryCallTo($tool) === true ? null : $this->beside->askReason($declaration);
     }
 
     /** {@see askReason()} by the mode of this gate alone. */
@@ -2250,7 +2284,7 @@ final class PermissionGate
     {
         $clone = clone $this;
         $clone->readOnlyAutoAllow = $enabled;
-        $clone->uncapped = $clone->uncapped?->withReadOnlyAutoAllow($enabled);
+        $clone->beside = $clone->beside?->withReadOnlyAutoAllow($enabled);
 
         return $clone;
     }
