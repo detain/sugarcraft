@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace CandyCode\Bundles\MsTeams\Tests\MsTeams;
 
+use CandyCode\Bundles\MsTeams\MsTeams\Jwt;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -87,16 +88,17 @@ final class ReadmeSettingsContractTest extends TestCase
         self::assertStringNotContainsString('Minimum 100', $this->readme(), 'finding candy-msteams-036: "Minimum 100" implied clamping; the reader actually falls back to the default — the lie must not come back');
     }
 
-    /** @return list<string> literals the reader compares for allowBots, in source order, deduplicated */
-    private function comparedBotModes(): array
+    public function testTheApprovalsNoteNeverCreditsTheCoreWithReadingTtlMinutes(): void
     {
-        $line = $this->sourceLine("\$allowBots = \$botsMode ===");
-        self::assertGreaterThanOrEqual(1, \preg_match_all("/\\\$botsMode === '([^']*)'/", $line, $matches), 'the allowBots comparison must expose at least one literal for this guard');
+        $readme = $this->readme();
 
-        $literals = \array_values(\array_unique($matches[1]));
-        \sort($literals);
-
-        return $literals;
+        self::assertStringNotContainsString(
+            '`approvals.approvers` and `approvals.ttlMinutes`' . "\n" . 'are read here as well as re-checked in the core',
+            $readme,
+            'candy-msteams-STEP-02 audit: the core re-checks `approvers` on every answer but has no `ttlMinutes` reader at all, so the two keys must never share one "re-checked in the core" predicate',
+        );
+        self::assertStringContainsString('MsTeamsAccount::approvalTtlSeconds()', $readme, 'the note must name the bundle-side reader that actually interprets ttlMinutes');
+        self::assertStringContainsString('AskExpiry::ASK_EXPIRY_SECONDS', $readme, 'the note must say the core contributes only the clamp ceiling, never a read of the key');
     }
 
     private function tableRow(string $key): string

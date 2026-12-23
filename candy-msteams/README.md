@@ -384,9 +384,13 @@ auditing this table against the source: the `approvals.*` presentation gate —
 plugin core (`SugarCraft\Plugins\Bridge\ConversationRouterCore` in
 `sugar-plugins`), which this bundle hands its `approvals` config to at boot;
 `target`, `sessionFilter` and `agentFilter` have no reader inside this
-bundle's `src/` at all, while `approvals.approvers` and `approvals.ttlMinutes`
-are read here as well as re-checked in the core. These are live settings, not
-dead keys — grepping only the bundle misses them.
+bundle's `src/` at all, while `approvals.approvers` is read here as well as
+re-checked in the core on every answer. `approvals.ttlMinutes` runs the other
+way: its only reader is this bundle (`MsTeamsAccount::approvalTtlSeconds()`),
+and the core never reads the key — it contributes only the clamp ceiling
+(`AskExpiry::ASK_EXPIRY_SECONDS`) the card window self-limits to. These are
+live settings, not dead keys — grepping only the bundle misses the first
+group, grepping only the core misses `ttlMinutes`.
 
 | Key | Default | Notes |
 | --- | --- | --- |
