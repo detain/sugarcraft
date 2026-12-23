@@ -21,7 +21,7 @@ use SugarCraft\Core\Util\Width;
  * Renders one or more toast alerts (error/warning/info/success) at a fixed
  * screen position, composited over a background view. Stacked/queued alerts
  * are bounded by maxConcurrent + the Overflow strategy; runnable demos live
- * in examples/ (basic.php, types.php, accessibility.php).
+ * in examples/ (basic.php, types.php, accessibility.php, actions.php).
  *
  * Design antecedent: DaltonSW/bubbleup. Its RegisterNewAlertType seam is
  * the immutable {@see AlertTypeRegistry} handed to withTypeRegistry():
@@ -170,7 +170,7 @@ final class Toast
     /** Maximum number of entries kept in the history log (null = unbounded). */
     private ?int $historyLimit = 100;
 
-    /** History log of dismissed alerts. */
+    /** History log of departed alerts: dismissals, evictions, refusals, prunes. */
     private HistoryLog $historyLog;
 
     /** Custom alert types; null = built-ins only. */
@@ -1089,7 +1089,7 @@ final class Toast
     }
 
     /**
-     * Return the history of dismissed alerts.
+     * Return the history of departed alerts: dismissals, evictions, refusals, prunes.
      *
      * Bare accessor per project convention (no `get` prefix).
      *
@@ -2114,10 +2114,12 @@ final class Toast
             // A box narrower than icon + one content cell must ELLIPSIZE,
             // never DELETE: at cols<=4 the styled prefix consumed the whole
             // inner width and the message's leading characters vanished
-            // silently. Dropping the icon is the honest degrade — while
-            // color is live the severity still shows in the border; under
-            // NO_COLOR (or a CLICOLOR-disabled host) the icon was the only
-            // severity channel left, so the narrow box loses it too.
+            // silently. Dropping the icon is the honest degrade — the
+            // icon is the only channel the type's color reaches (the
+            // border carries no type color, README 'Styled Alerts'), so
+            // the narrow box loses that color with it; under NO_COLOR
+            // (or a CLICOLOR-disabled host) the icon was the only
+            // severity channel left at all.
             $prefix = '';
             $iconCells = 0;
             if (($envCtx[0] ?? $this->coloursSuppressed())) {
