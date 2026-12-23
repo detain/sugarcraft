@@ -204,10 +204,10 @@ final class Waterfall implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 
         [$tl, $tr, $bl, $br, $h, $v] = $this->getStyleChars();
 
-        // SC-DD02: the seven colour knobs reach the paint pass here. A run is
-        // wrapped only when its colour is set, so the bare `new Waterfall()`
+        // SC-DD02: the seven color knobs reach the paint pass here. A run is
+        // wrapped only when its color is set, so the bare `new Waterfall()`
         // palette (all null) still draws escape-free bytes, and the probe's
-        // default palette colours the frame it has always laid out.
+        // default palette colors the frame it has always laid out.
         $profile = ColorMode::profile();
         $reset = Ansi::reset();
         $fg = static fn(?Color $c): string => $c === null ? '' : $c->toFg($profile);

@@ -358,7 +358,7 @@ final class Bubble implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         }
 
         // SC-DD02: showLegend() paints the category key — one swatch per
-        // distinct category in first-seen order, in the colour its points
+        // distinct category in first-seen order, in the color its points
         // were plotted with.
         if ($this->showLegend) {
             $cells = [];

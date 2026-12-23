@@ -270,8 +270,8 @@ final class Area implements \SugarCraft\Charts\Plot\Foundation\SizedItem
                     $density = min(3, intval(($valueHeight - $threshold + 1) / max(1, $valueHeight - $baselineHeight) * 4));
                     $fillChar = self::FILL_BLOCKS[$density];
 
-                    // SC-DD02: the fill run reads the layer colour when the
-                    // chart stacks layers, else the series colour, else
+                    // SC-DD02: the fill run reads the layer color when the
+                    // chart stacks layers, else the series color, else
                     // fillColor — the knob a bare `new self()` carries and
                     // which nothing painted before.
                     $color = $this->color ?? $this->fillColor;
@@ -342,9 +342,9 @@ final class Area implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             $output .= "\n" . $line;
         }
 
-        // SC-DD02: showLegend() keys each point's label to the colour that
+        // SC-DD02: showLegend() keys each point's label to the color that
         // fills its column — the layer ladder when one is set, the series
-        // colour otherwise. Labels are AreaPoint text, swept at its choke.
+        // color otherwise. Labels are AreaPoint text, swept at its choke.
         if ($this->showLegend) {
             $cells = [];
             foreach ($this->dataPoints as $index => $point) {

@@ -187,7 +187,7 @@ final class Buffer implements Drawable, SizedItem
      * @deprecated The clone-write trap named it wrong: this door mints a
      *             new Buffer while the `set*` spelling is the house law
      *             for in-place writes. Use {@see self::withString()} —
-     *             same behaviour, honest verb. REMOVED-IN: 2.0.0 (the
+     *             same behavior, honest verb. REMOVED-IN: 2.0.0 (the
      *             CH-43 in-lib window: docblock-only, no runtime
      *             E_USER_DEPRECATED).
      */

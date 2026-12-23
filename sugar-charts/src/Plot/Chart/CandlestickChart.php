@@ -221,7 +221,7 @@ final class CandlestickChart implements \SugarCraft\Charts\Plot\Foundation\Sized
         }
 
         // Render candles. Every candle is composed onto a plain-cell grid
-        // with a per-cell colour side channel (the OHLC idiom), and each
+        // with a per-cell color side channel (the OHLC idiom), and each
         // SGR run is emitted exactly once at output. The take/drop splice
         // this replaces (Width::truncateAnsi + Width::dropAnsi per draw)
         // re-emitted every escape already on the row: both helpers pass
@@ -250,7 +250,7 @@ final class CandlestickChart implements \SugarCraft\Charts\Plot\Foundation\Sized
             $bullishDefault = $this->bullishColor ?? Color::hex('#A6E3A1');
             $bearishDefault = $this->bearishColor ?? Color::hex('#F38BA8');
 
-            // Build chart rows: plain cells only, colours live in
+            // Build chart rows: plain cells only, colors live in
             // $cellColors so splicing can never break a sequence.
             $grid = [];
             $cellColors = [];
@@ -276,7 +276,7 @@ final class CandlestickChart implements \SugarCraft\Charts\Plot\Foundation\Sized
 
                 // Draw wick (vertical line from low to high). SC-DD02: the
                 // wick carries wickColor when one is set — the knob shipped a
-                // colour in new() that nothing ever read.
+                // color in new() that nothing ever read.
                 $wickColor = $this->wickColor ?? $color;
                 for ($y = $lowY; $y <= $highY; $y++) {
                     $rowIndex = $chartHeight - 1 - $y;
@@ -302,13 +302,13 @@ final class CandlestickChart implements \SugarCraft\Charts\Plot\Foundation\Sized
                 }
             }
 
-            // Output chart rows with price scale, splicing per-cell colours
+            // Output chart rows with price scale, splicing per-cell colors
             // back in as runs (OHLC::render idiom) — one open + one reset per
-            // distinct run, so the escape count is linear in the row's colour
+            // distinct run, so the escape count is linear in the row's color
             // runs, never in how often the row was drawn over.
             // SC-DD02: backgroundColor paints the field the candles sit on.
             // The field is opened once per row and re-opened after every
-            // glyph run closes, so a row costs one open/reset pair per colour
+            // glyph run closes, so a row costs one open/reset pair per color
             // transition — never one per cell.
             $bgOpen = $this->backgroundColor !== null
                 ? $this->backgroundColor->toBg(ColorMode::profile())

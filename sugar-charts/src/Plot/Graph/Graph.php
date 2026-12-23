@@ -216,7 +216,7 @@ final class Graph implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 
         [$tl, $tr, $bl, $br, $h, $v] = $this->getStyleChars();
 
-        // SC-DD02: the colour knobs reach the paint pass. Rows are laid out
+        // SC-DD02: the color knobs reach the paint pass. Rows are laid out
         // as plain cells and wrapped into runs only at emission, so the
         // cell splices in buildChartContent() keep counting real cells and
         // stripping the SGR reproduces the exact same geometry.
@@ -398,7 +398,7 @@ final class Graph implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      * The first six cells are the Y-axis label (textColor); after that a
      * glyph class decides the run: plot glyphs take lineColor, grid dots
      * gridColor, blank cells the backgroundColor. A class change opens a new
-     * run, so colour never moves a cell — the row measured before painting
+     * run, so color never moves a cell — the row measured before painting
      * and after stripping the SGR are the same bytes.
      */
     private function paintRow(

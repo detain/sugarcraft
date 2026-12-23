@@ -372,7 +372,7 @@ final class Donut implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         $backgroundFill = $this->fillStyle === self::FILL_BACKGROUND;
         // SC-DD02: backgroundColor is the field the ring sits on. In
         // FILL_BACKGROUND mode the ring already owns the background channel
-        // (a cell cannot carry two bg colours), so the field only paints in
+        // (a cell cannot carry two bg colors), so the field only paints in
         // the default foreground-fill mode.
         $fieldColor = $backgroundFill ? null : $this->backgroundColor;
         $result = '';
