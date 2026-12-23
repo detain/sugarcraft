@@ -13,7 +13,7 @@ use SugarCraft\Mail\Support\OffLoopSender;
 
 /**
  * candy-mail-006: the machine states OffLoopSender::map() turns into send
- * failures (cancelled, timed out, the BAD-ENVELOPE wire sentinel, the
+ * failures (canceled, timed out, the BAD-ENVELOPE wire sentinel, the
  * empty-stderr fallback) ride Lang::t catalog copy, not bare English
  * fragments — the CLI print seam (bin :345) and the TUI relay echo the
  * rejected message verbatim, so the localization must happen at this choke.

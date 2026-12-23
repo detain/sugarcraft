@@ -263,7 +263,7 @@ final class ComposeModel implements Model
                 // failure text) re-enters update() as the very same
                 // SendResultMsg the synchronous seam produces. The rejection
                 // text is already the user's-locale copy: every state this
-                // relay can echo (cancelled, timed out, the envelope sentinel,
+                // relay can echo (canceled, timed out, the envelope sentinel,
                 // the empty-stderr fallback) is Lang::t-authored at the
                 // OffLoopSender::map choke, and a text the child itself wrote
                 // was localized in the child's own process — so wrapping it in

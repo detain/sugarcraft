@@ -130,7 +130,7 @@ final class OffLoopSender
      * Turns one settled child into the transport name, or into the send failure.
      *
      * Every failure copy authored HERE rides `Lang::t` (candy-mail-006): this
-     * is the single choke where the machine states (cancelled, timed out, the
+     * is the single choke where the machine states (canceled, timed out, the
      * envelope sentinel) become human text, and both consumers — the CLI's
      * bare print seam and the TUI's `tui.send_failed` relay — inherit the
      * localized result. The text the CHILD writes is already localized in the
