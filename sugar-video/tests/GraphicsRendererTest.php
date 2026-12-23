@@ -241,7 +241,8 @@ final class GraphicsRendererTest extends TestCase
      * Splice a valid tEXt chunk carrying ESC bytes into a PNG before IEND
      * (spec length + CRC, so the blob stays a structurally honest PNG).
      *
-     * @return string the crafted PNG, guaranteed to contain a raw \x1b byte
+     * @return string the crafted PNG, whose chunk walk stays intact and which
+     *     carries exactly two raw \x1b bytes more than the blob handed in
      */
     private static function pngCarryingEscBytes(string $png): string
     {
@@ -254,7 +255,16 @@ final class GraphicsRendererTest extends TestCase
         $text = 'tEXt' . 'Comment' . "\x00" . "esc\x1b\x1b[200~probe";
         $crc  = pack('N', hexdec(hash('crc32b', $text)));
 
-        return substr($png, 0, $iend) . pack('N', strlen($text)) . $text . $crc . substr($png, $iend);
+        // A PNG length field counts the chunk DATA, never the 4-byte type
+        // $text also carries, so the spec length is strlen($text) - 4.
+        $crafted = substr($png, 0, $iend) . pack('N', strlen($text) - 4) . $text . $crc . substr($png, $iend);
+
+        // The "structurally honest" claim above is load-bearing for the
+        // hazard count in the caller, so pin it: writing strlen($text)
+        // desyncs the chunk walk past IEND and GD rejects the blob.
+        self::assertNotFalse(\imagecreatefromstring($crafted), 'the spliced blob must stay a decodable PNG');
+
+        return $crafted;
     }
 
     /**
@@ -276,10 +286,18 @@ final class GraphicsRendererTest extends TestCase
             $this->markTestSkipped('GD required');
         }
 
-        $png = self::pngCarryingEscBytes(self::makePng(4, 4));
+        $plain = self::makePng(4, 4);
+        $png   = self::pngCarryingEscBytes($plain);
 
-        // Vacuity guard: the payload must actually carry the hazard.
-        $this->assertStringContainsString("\x1b", $png, 'the crafted PNG must contain raw ESC bytes');
+        // Vacuity guard: the payload must carry the INJECTED hazard. A
+        // baseline GD PNG can already hold a raw 0x1b in its pHYs CRC, so
+        // mere presence proves nothing — the splice must add the two ESC
+        // bytes its tEXt data carries and nothing else may.
+        $this->assertSame(
+            substr_count($plain, "\x1b") + 2,
+            substr_count($png, "\x1b"),
+            'the spliced tEXt chunk must inject exactly its two raw ESC bytes',
+        );
 
         $frame  = new RgbFrame('', 4, 4, $png);
         $output = (new GraphicsRenderer(Mode::Kitty))->render($frame, Mode::Kitty);
