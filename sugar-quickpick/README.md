@@ -578,10 +578,12 @@ sugar-mouse's `Mark::isValidId()`, so the lib never mints an id its own
 scanner could not parse.
 
 **Host marks, not the lib.** The picker never wraps rows in zone
-sentinels inside `view()`: sugar-core's `Width` counts a lone sentinel
-as eight cells, so in-band tags would corrupt the grid the composition
-math defends. The house pattern is sugar-overlay's `Veil`, which wraps
-zones at COMPOSITION time (`sugar-overlay` `Veil.php::renderVeilFrame`)
+sentinels inside `view()`: sugar-core's `Width` measures a lone sentinel
+as one cell, but a tag is sentinel + id + sentinel —
+`Width::of(OPEN . $id . CLOSE)` is 19 cells for the documented id shape
+— so in-band tags would corrupt the grid the composition math defends.
+The house pattern is sugar-overlay's `Veil`, which wraps zones at
+COMPOSITION time (`sugar-overlay` `Veil::mark()` / `Veil::composite()`)
 — the host wraps its own painted rows the same way, and the picker's
 bytes stay sentinel-free.
 
@@ -830,8 +832,9 @@ the id's epoch leg, wherever the id came from.
 > **Owner row (the emit-zones alternative).** The lib could instead wrap
 > its own rows inside `view()` for clickability out of the box. That
 > would change the frame bytes every existing host renders — sentinels
-> in the output, and the eight-cell lone-sentinel width inside the
-> composition math — so it is recorded as an **owner call, not taken
+> in the output, and the full-tag width (the id plus both sentinels, 19
+> cells for the documented shape) inside the composition math — so it is
+> recorded as an **owner call, not taken
 > here**; the shipped default is docs-only: the host marks at
 > composition time, as above.
 

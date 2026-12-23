@@ -14,10 +14,11 @@ use SugarCraft\QuickPick\QuickPick;
  * P2-10 mouse row contract: the component publishes the row-zone ID
  * vocabulary (prefix + generation epoch + filtered ordinal) and resolves
  * host hit ids back to items and cursor moves. The view bytes stay sentinel-free by design:
- * sugar-core Width counts a lone sentinel as eight cells, so inline zone
- * markup would corrupt the composition grid (sugar-overlay wraps zones at
- * composition time instead — Veil.php). These pins hold the contract and
- * the sentinel absence.
+ * sugar-core Width measures a lone sentinel as one cell but a full tag as
+ * the id plus both sentinels (19 cells for the documented shape), so
+ * inline zone markup would corrupt the composition grid (sugar-overlay
+ * wraps zones at composition time instead — Veil::mark()/composite()).
+ * These pins hold the contract and the sentinel absence.
  */
 final class MouseRowsTest extends TestCase
 {
@@ -152,8 +153,9 @@ final class MouseRowsTest extends TestCase
         $pick = QuickPick::new(self::mouseCorpus())->show();
         $frame = $pick->view("background\ncontent");
 
-        // The contract ships ids, not inline markup: a lone sentinel costs
-        // eight cells under Width::of and would corrupt every row budget.
+        // The contract ships ids, not inline markup: a tag costs the id plus
+        // both sentinels under Width::of (19 cells for the documented shape)
+        // and would corrupt every row budget.
         $this->assertStringNotContainsString(Sentinel::OPEN, $frame);
         $this->assertStringNotContainsString(Sentinel::CLOSE, $frame);
 

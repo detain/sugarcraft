@@ -1104,11 +1104,13 @@ final class QuickPick
      * re-implementing the staleness rule (-018).
      *
      * P2-10 host contract (AUD rank 59 family, D23): this component never
-     * emits zone markup inline in {@see view()} — sugar-core Width counts a
-     * lone sentinel as eight cells, so in-band tags would corrupt the grid
-     * the composition math defends. The house pattern is sugar-overlay's
-     * Veil, which wraps zones at COMPOSITION time (sugar-overlay
-     * Veil.php::renderVeilFrame); the picker instead publishes the id
+     * emits zone markup inline in {@see view()} — sugar-core Width
+     * measures a lone sentinel as one cell, but a tag is sentinel + id +
+     * sentinel: Width::of(OPEN . $id . CLOSE) is 19 cells for the
+     * documented shape, so in-band tags would corrupt the grid the
+     * composition math defends. The house pattern is sugar-overlay's
+     * Veil, which wraps zones at COMPOSITION time (Veil::mark() /
+     * Veil::composite()); the picker instead publishes the id
      * vocabulary so a host (or a later P4-6/P4-12 CC-2/P4-13 wiring step)
      * can wrap or scan rows in its own frame without touching our bytes.
      *
