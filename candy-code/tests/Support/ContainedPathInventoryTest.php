@@ -264,6 +264,9 @@ final class ContainedPathInventoryTest extends TestCase
         // anything decides to run it. ONE compare, the directory-is-base shape:
         // the boundary is the config directory the command was found under.
         'Hooks/HookConfig.php' => 1,
+        // A file a chat's text names: `PathJail::resolve()` lets a tool read its
+        // own spilled output outside the project, and this compare does not.
+        'Host/ChatTextJudge.php' => 1,
         // C-EXT-3.d: the draft tier of /agents. Both compares bound a READ:
         // the listing read of each glob-found draft, and the accept leg's
         // body read before the consent print and the rename. A grafted
@@ -363,7 +366,7 @@ final class ContainedPathInventoryTest extends TestCase
      * be confined to itself. `within()` and not `below()`, because a prefix
      * mapped to `""` means the package root itself.
      *
-     * "EIGHTY call sites in FORTY-FOUR files", per file — the sum and the key
+     * "EIGHTY-ONE call sites in FORTY-FIVE files", per file — the sum and the key
      * count of {@see ROUTED_CALL_SITES} as it stands below, which is what
      * {@see testTheRoutedCallSiteInventory()} checks against the derivation over
      * `src/`. (It read "twenty-seven in eleven", then "twenty-eight in twelve",
@@ -458,7 +461,7 @@ final class ContainedPathInventoryTest extends TestCase
             'SIXTY-EIGHT' => 68, 'SIXTY-NINE' => 69,
             'SEVENTY' => 70, 'SEVENTY-ONE' => 71, 'SEVENTY-TWO' => 72, 'SEVENTY-THREE' => 73, 'SEVENTY-FOUR' => 74, 'SEVENTY-FIVE' => 75,
             'SEVENTY-SIX' => 76, 'SEVENTY-SEVEN' => 77, 'SEVENTY-EIGHT' => 78, 'SEVENTY-NINE' => 79,
-            'EIGHTY' => 80,
+            'EIGHTY' => 80, 'EIGHTY-ONE' => 81,
         ];
 
         $source = (string) file_get_contents(__FILE__);
