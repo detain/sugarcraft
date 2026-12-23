@@ -19,6 +19,18 @@ use SugarCraft\Diff\Edit\BlockAnchorMatcher;
  * refusal is what bounds the work, and an assertion that times the work would
  * be tomorrow's flake. The constants are read through reflection so a silent
  * re-base of either ceiling trips these pins instead of quietly moving them.
+ *
+ * sugar-diff-STEP-01 landed in commit 619ec860e26b, whose bare subject carried
+ * no base-red paste; the seat's probe re-measured against the pre-fix bytes
+ * (619ec860e26b^) on 2026-12-23 and kept durable here. Same input as the
+ * longPair() filler below — ten pairs of 12,000-character lines through the
+ * then-three-argument similarity(), which counted pairs only: 10 of
+ * 200,000 pair units spent, 1,440,000,000 byte cells paid, 2,535.3 ms wall.
+ * Red at base: nothing bounded that work. The same input through the shipped
+ * similarity() with the cell ledger armed at MAX_LINE_CELLS = 16,000,000
+ * refuses inside the first pair (its 144,000,000-cell cost no longer fits):
+ * cells 16,000,000 -> 0, 0 pair units spent, 0.0 ms, and the pessimistic
+ * score 0.0 an exhausted caller discards.
  */
 final class BlockAnchorMatcherTest extends TestCase
 {
