@@ -64,7 +64,7 @@ candy-flappy/bin/
 | `Game` | TEA Model: bird + pipes + score + crashed + tick counter | `start()`, `init()`, `update()`, `view()`, `tickN()` |
 | `Bird` | SugarSpring Projectile wrapper | `spawn()`, `tick()`, `flap()`, `row()` |
 | `Pipe` | Single-column obstacle pair | `tick()`, `collides()`, `isOffScreen()` |
-| `PipeGenerator` | Pipe factory with difficulty scaling | `makePipe()`, `gapHeightForScore()` |
+| `PipeGenerator` | Pipe factory with difficulty scaling | `pipe()`, `gapHeightForScore()` |
 | `Renderer` | Pure ANSI view | `render()` |
 | `TickMsg` | Frame-tick message (30 fps) | — |
 
@@ -232,7 +232,7 @@ private function advance(): self
     // Spawn new pipe every PIPE_EVERY ticks
     $tick = $this->tickIndex + 1;
     if ($tick % self::PIPE_EVERY === 0) {
-        $pipes[] = PipeGenerator::makePipe($this->score, $this->rand);
+        $pipes[] = PipeGenerator::pipe($this->score, $this->rand);
     }
 
     // Score: count pipes that just passed the bird
