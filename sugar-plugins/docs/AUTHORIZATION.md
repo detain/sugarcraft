@@ -58,7 +58,7 @@ The bot can't see a key that is written twice: the last one counts. `authorizer-
 |---|---|---|
 | `enabled` | required | Whether people are checked at all |
 | `authorizer` | required when enabled | See [Authorizers](#authorizers) |
-| `identity.allowGuests` | `false` | Whether guest accounts of the chat platform are looked up |
+| `identity.allowGuests` | `false` | Whether guest accounts of the chat platform are looked up. The bot then trusts the address that the platform shows for a guest, and another organization may have set it. `emailDomains` is no protection here, because it checks that same address. |
 | `identity.emailDomains` | all | Only addresses in exactly these domains are looked up. A subdomain is another domain. |
 | `cacheSeconds` | `300` | How long a yes is reused, at most a day. Somebody you remove keeps access this long. |
 | `onRefused` | `reply` | `reply` or `silent` |
@@ -94,6 +94,10 @@ The first time a person is let in, their chat user id is tied to the account tha
 profile isn't let in and isn't tied. Later, a user id
 that turns up with another account is refused, and so is an account that turns up with another user id. An
 address that was given to a new employee therefore doesn't bring the old rights along.
+
+This protects only accounts that are tied. Until then, an account is open to the first person who writes to the bot
+with its address. So when somebody leaves, remove or change the address of their account in your directory too,
+and don't leave that to the tie: they may never have used the bot.
 
 After a legitimate change, remove the tie:
 
