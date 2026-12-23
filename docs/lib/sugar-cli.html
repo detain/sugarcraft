@@ -251,7 +251,7 @@ echo $frame->render($body, cols: 100, rows: 30);</code></pre>
 
 $logo = Logo::sugarcraftNarrow()->withColor('#ff5fd2');
 echo $logo->render(ColorProfile::detectTerminal(null, STDOUT));</code></pre>
-    <p>The wordmark is 66 cells wide, and <code>sugarcraftNarrow()</code> is the same wordmark without the box border for terminals narrower than that. Passing a detected profile to <code>render()</code> re-quantises the tint, and a profile without color support removes it.</p>
+    <p>The wordmark is 66 cells wide, and <code>sugarcraftNarrow()</code> is the same wordmark without the box border for terminals narrower than that. Passing a detected profile to <code>render()</code> re-quantizes the tint, and a profile without color support removes it.</p>
 
     <h2 id="api-reference" style="margin-top: 40px;">API reference</h2>
 <table class="api-table">
