@@ -16,6 +16,12 @@ use PHPUnit\Framework\TestCase;
  * The quickstart used to import Constraint as a top-level class, which fatals
  * on copy-paste because it lives in the Constraint\ namespace — prose fixes
  * rot, executed snippets do not.
+ *
+ * sugar-constraints-STEP-11 landed the example-frame arms in commit
+ * 1e1fdb83b3, whose bare subject carried no seat id; the base-state
+ * disclosure the seat required, kept durable here: neither examples/dock.php
+ * nor examples/vertical.php fataled at landing — both ran exit 0, empty
+ * stderr, byte-exact README frames.
  */
 final class ReadmeSnippetsTest extends TestCase
 {
