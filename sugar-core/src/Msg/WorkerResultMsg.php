@@ -17,25 +17,25 @@ final class WorkerResultMsg implements Msg
      * @param ?\Throwable $error The failure accompanying this job, never both
      *                           with a non-null $result (exclusivity law: the
      *                           child writes result-or-error, never both —
-     *                           WorkerPool.php:1002-1004 — and every
+     *                           WorkerPool.php:1084-1086 — and every
      *                           pool-synthesised error carries result: null).
      *                           A throw made inside the worker survives the
      *                           wire ONLY if its class is named in the
      *                           closed, name-exact allow-list at
-     *                           WorkerPool.php:437-447 (\Throwable,
+     *                           WorkerPool.php:519-529 (\Throwable,
      *                           \Exception, \Error, \RuntimeException,
      *                           \InvalidArgumentException and the four
      *                           SugarCraft\Core\Exception\* classes — matched
      *                           by name, not by lineage); an off-roster class
      *                           never arrives as itself — the frame is
      *                           rejected with a worker.incomplete_result
-     *                           RuntimeException (WorkerPool.php:475-482),
+     *                           RuntimeException (WorkerPool.php:558-562),
      *                           beside the pool's own synthesised
-     *                           malformed_response (WorkerPool.php:449-465)
+     *                           malformed_response (WorkerPool.php:537-545)
      *                           and task-serialization-failure
-     *                           (WorkerPool.php:571-588) errors. Note that
+     *                           (WorkerPool.php:653-670) errors. Note that
      *                           resolveJob() rejects the promise whenever
-     *                           $error is non-null (WorkerPool.php:524-528),
+     *                           $error is non-null (WorkerPool.php:606-610),
      *                           so a message delivered to a model's update()
      *                           always carries error === null; failures
      *                           travel to the model as ExceptionMsg instead.
