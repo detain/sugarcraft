@@ -853,7 +853,29 @@
 </tbody>
 </table>
 <h3>SugarCraft\Dashboard\Components\Feedback</h3>
-<h4 id="api-sugarcraft-dashboard-components-feedback-alert"><code>Alert</code> <small>final class</small></h4>
+<h4 id="api-sugarcraft-dashboard-components-feedback-emptystate"><code>EmptyState</code> <small>final class</small></h4>
+<p>An empty state placeholder component.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(private readonly string $icon = &#039;📭&#039;, private readonly string $title = &#039;Nothing here yet&#039;, private readonly ?string $description = null, private readonly ?string $action = null, private readonly ?Color $iconColor = null, private readonly ?Color $titleColor = null, private readonly ?Color $descriptionColor = null)</code></td><td></td></tr>
+<tr><td><code>static new(): self</code></td><td>Create a new empty state with default message.</td></tr>
+<tr><td><code>static noResults(): self</code></td><td>Create an empty state for no results.</td></tr>
+<tr><td><code>static error(): self</code></td><td>Create an empty state for errors.</td></tr>
+<tr><td><code>static noData(): self</code></td><td>Create an empty state for no data.</td></tr>
+<tr><td><code>setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer</code></td><td>Set the allocated dimensions for this empty state.</td></tr>
+<tr><td><code>render(): string</code></td><td>Render the empty state as a string.</td></tr>
+<tr><td><code>innerSize(): array</code></td><td>Calculate the natural dimensions of this empty state.</td></tr>
+<tr><td><code>withIcon(string $icon): self</code></td><td>Set the icon.</td></tr>
+<tr><td><code>withTitle(string $title): self</code></td><td>Set the title.</td></tr>
+<tr><td><code>withDescription(?string $description): self</code></td><td>Set the description.</td></tr>
+<tr><td><code>withAction(?string $action): self</code></td><td>Set the action hint.</td></tr>
+<tr><td><code>withIconColor(?Color $color): self</code></td><td>Set the icon color.</td></tr>
+<tr><td><code>withTitleColor(?Color $color): self</code></td><td>Set the title color.</td></tr>
+<tr><td><code>withDescriptionColor(?Color $color): self</code></td><td>Set the description color.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-dashboard-components-feedback-inlinealert"><code>InlineAlert</code> <small>final class</small></h4>
 <p>A non-modal alert feedback component.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
@@ -875,28 +897,6 @@
 <tr><td><code>withBorderColor(?Color $color): self</code></td><td>Set the border color.</td></tr>
 <tr><td><code>withBorderChar(string $char): self</code></td><td>Set the border character.</td></tr>
 <tr><td><code>withBackgroundColor(?Color $color): self</code></td><td>Set the background color.</td></tr>
-</tbody>
-</table>
-<h4 id="api-sugarcraft-dashboard-components-feedback-emptystate"><code>EmptyState</code> <small>final class</small></h4>
-<p>An empty state placeholder component.</p>
-<table class="api-table">
-<thead><tr><th>Method</th><th>Summary</th></tr></thead>
-<tbody>
-<tr><td><code>__construct(private readonly string $icon = &#039;📭&#039;, private readonly string $title = &#039;Nothing here yet&#039;, private readonly ?string $description = null, private readonly ?string $action = null, private readonly ?Color $iconColor = null, private readonly ?Color $titleColor = null, private readonly ?Color $descriptionColor = null)</code></td><td></td></tr>
-<tr><td><code>static new(): self</code></td><td>Create a new empty state with default message.</td></tr>
-<tr><td><code>static noResults(): self</code></td><td>Create an empty state for no results.</td></tr>
-<tr><td><code>static error(): self</code></td><td>Create an empty state for errors.</td></tr>
-<tr><td><code>static noData(): self</code></td><td>Create an empty state for no data.</td></tr>
-<tr><td><code>setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer</code></td><td>Set the allocated dimensions for this empty state.</td></tr>
-<tr><td><code>render(): string</code></td><td>Render the empty state as a string.</td></tr>
-<tr><td><code>innerSize(): array</code></td><td>Calculate the natural dimensions of this empty state.</td></tr>
-<tr><td><code>withIcon(string $icon): self</code></td><td>Set the icon.</td></tr>
-<tr><td><code>withTitle(string $title): self</code></td><td>Set the title.</td></tr>
-<tr><td><code>withDescription(?string $description): self</code></td><td>Set the description.</td></tr>
-<tr><td><code>withAction(?string $action): self</code></td><td>Set the action hint.</td></tr>
-<tr><td><code>withIconColor(?Color $color): self</code></td><td>Set the icon color.</td></tr>
-<tr><td><code>withTitleColor(?Color $color): self</code></td><td>Set the title color.</td></tr>
-<tr><td><code>withDescriptionColor(?Color $color): self</code></td><td>Set the description color.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-dashboard-components-feedback-loadingtext"><code>LoadingText</code> <small>final class</small></h4>

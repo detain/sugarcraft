@@ -22,8 +22,8 @@ use SugarCraft\Dashboard\Components\Toast\Level;
  * The severity presets now ride the library-wide {@see Level} VO (finding
  * sugar-dashboard-041): every factory carries its level, and the triple
  * and icon they paint are that enum's shared palette — so an alert built
- * here, a Toast and a Feedback\Alert agree on what "error" looks like and
- * a host can hand any of them the same Level.
+ * here, a Toast and a Feedback\InlineAlert agree on what "error" looks
+ * like and a host can hand any of them the same Level.
  *
  * Mirrors the alert concept from bubble-tea/lipgloss but adapted
  * to PHP with wither-style immutable setters.

@@ -6,7 +6,7 @@ namespace SugarCraft\Dashboard\Tests\Components\Modal;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\Util\Width;
-use SugarCraft\Dashboard\Components\Feedback\Alert;
+use SugarCraft\Dashboard\Components\Feedback\InlineAlert;
 use SugarCraft\Dashboard\Components\Modal\Modal;
 use SugarCraft\Dashboard\Components\Modal\ProgressModal;
 
@@ -16,8 +16,8 @@ use SugarCraft\Dashboard\Components\Modal\ProgressModal;
  * A long title inside the floor-20 modal (plus a floor allocation smaller
  * than the modal) used to raise a ValueError from str_repeat() on the
  * negative dash padding; ProgressModal overflowed its bar when current
- * exceeded total, and Alert lost its border rows under width 4. The sweep
- * keeps every narrow-allocation path crash-free IN SUITE, forever.
+ * exceeded total, and InlineAlert lost its border rows under width 4. The
+ * sweep keeps every narrow-allocation path crash-free IN SUITE, forever.
  */
 final class ModalFloorSweepTest extends TestCase
 {
@@ -78,10 +78,10 @@ final class ModalFloorSweepTest extends TestCase
         $this->assertStringContainsString('[' . str_repeat('░', 30) . ']', $negative, 'negative progress clamps to empty');
     }
 
-    public function testAlertNarrowWidthsNeverCrash(): void
+    public function testInlineAlertNarrowWidthsNeverCrash(): void
     {
         for ($w = 1; $w <= 6; $w++) {
-            $alert = Alert::new('narrow')->withTitle('T')->setSize($w, 4);
+            $alert = InlineAlert::new('narrow')->withTitle('T')->setSize($w, 4);
             $rendered = $alert->render();
             $this->assertIsString($rendered, "alert at width {$w} renders");
         }

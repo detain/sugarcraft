@@ -11,11 +11,11 @@ use SugarCraft\Toast\ToastType;
  *
  * The library-wide severity value object (finding sugar-dashboard-041): the
  * four parallel severity vocabularies this library shipped with — this enum,
- * Feedback\Alert's string consts, the sugar-toast ToastType the engine eats,
- * and Modal\Alert's color-only presets — now all flow through here. Every
- * severity door in the presentation layer accepts a Level (or any spelling
- * it can coerce: the consts' strings, a ToastType), and the shared palette
- * and icon tables live on the enum, not on each component.
+ * Feedback\InlineAlert's string consts, the sugar-toast ToastType the engine
+ * eats, and Modal\Alert's color-only presets — now all flow through here.
+ * Every severity door in the presentation layer accepts a Level (or any
+ * spelling it can coerce: the consts' strings, a ToastType), and the shared
+ * palette and icon tables live on the enum, not on each component.
  */
 enum Level: string
 {
@@ -50,7 +50,7 @@ enum Level: string
     /**
      * Parse a severity spelling into a Level.
      *
-     * The string leg of the shared vocabulary: Feedback\Alert's
+     * The string leg of the shared vocabulary: Feedback\InlineAlert's
      * ::Info/::Success/::Warning/::Error consts carry exactly these
      * values, so a caller holding one of those strings lands on the same
      * case as a caller holding the enum. An unknown spelling throws rather

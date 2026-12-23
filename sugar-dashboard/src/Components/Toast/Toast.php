@@ -26,6 +26,15 @@ use SugarCraft\Toast\ToastType;
  * background/foreground/border colours (sugar-toast PR #1289) and the engine
  * composites the styled box, which this class trims to the box itself.
  *
+ * "Alert" names three types in this corner of the stack and this paragraph
+ * is the engine's: `SugarCraft\Toast\Alert` is sugar-toast's queue-payload
+ * DTO (the record the engine composes, no rendering of its own),
+ * {@see \SugarCraft\Dashboard\Components\Modal\Alert} is the bordered
+ * modal message box, and
+ * {@see \SugarCraft\Dashboard\Components\Feedback\InlineAlert} is the
+ * inline non-modal sibling — the one renamed off plain `Alert`
+ * (sugar-dashboard-040) so each concept carries its own name.
+ *
  * The palette is the one part of a toast a host restyles, so it sits behind a
  * single seam: {@see self::colorsFor()} resolves a {@see Level} to its
  * [background, foreground, border] triple, and every preset routes through it

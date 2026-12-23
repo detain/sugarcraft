@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Dashboard\Tests\Components\Toast;
 
 use PHPUnit\Framework\TestCase;
-use SugarCraft\Dashboard\Components\Feedback\Alert as FeedbackAlert;
+use SugarCraft\Dashboard\Components\Feedback\InlineAlert;
 use SugarCraft\Dashboard\Components\Toast\Level;
 use SugarCraft\Toast\ToastType;
 
@@ -49,7 +49,7 @@ final class LevelTest extends TestCase
 
     /**
      * fromString maps each backing spelling onto its case — the string leg
-     * Feedback\Alert's consts feed the same doors.
+     * Feedback\InlineAlert's consts feed the same doors.
      */
     public function testFromStringMapsEachSpelling(): void
     {
@@ -59,18 +59,19 @@ final class LevelTest extends TestCase
     }
 
     /**
-     * The Feedback\Alert string consts ARE the enum's values — the "maps
+     * The Feedback\InlineAlert string consts ARE the enum's values — the
+     * "maps
      * through" half of the unification, pinned so a respelling on one side
      * cannot silently fork the vocabularies again.
      */
-    public function testFeedbackAlertConstsMapThroughTheVo(): void
+    public function testInlineAlertConstsMapThroughTheVo(): void
     {
-        $this->assertSame(Level::Info->value, FeedbackAlert::Info);
-        $this->assertSame(Level::Success->value, FeedbackAlert::Success);
-        $this->assertSame(Level::Warning->value, FeedbackAlert::Warning);
-        $this->assertSame(Level::Error->value, FeedbackAlert::Error);
+        $this->assertSame(Level::Info->value, InlineAlert::Info);
+        $this->assertSame(Level::Success->value, InlineAlert::Success);
+        $this->assertSame(Level::Warning->value, InlineAlert::Warning);
+        $this->assertSame(Level::Error->value, InlineAlert::Error);
 
-        $this->assertSame(Level::Error, Level::fromString(FeedbackAlert::Error));
+        $this->assertSame(Level::Error, Level::fromString(InlineAlert::Error));
     }
 
     public function testFromStringRejectsUnknownSpelling(): void

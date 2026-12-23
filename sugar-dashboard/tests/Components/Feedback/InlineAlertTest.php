@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Dashboard\Tests\Components\Feedback;
 
-use SugarCraft\Dashboard\Components\Feedback\Alert as FeedbackAlert;
+use SugarCraft\Dashboard\Components\Feedback\InlineAlert;
 use SugarCraft\Dashboard\Components\Toast\Level;
 use SugarCraft\Charts\Plot\Foundation\ColorMode;
 use SugarCraft\Core\Util\Color;
@@ -15,14 +15,17 @@ use SugarCraft\Dashboard\Foundation\Sizer;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Feedback alert surface. Colors are asserted as SGR parameters with the
- * profile pinned to truecolor (sibling ModalAlertTest idiom) so the byte
+ * InlineAlert surface — the canonical name since sugar-dashboard-040
+ * renamed it off plain `Alert`; the deprecated alias is pinned by
+ * AlertAliasTest, not re-tested here (project facade law). Colors are
+ * asserted as SGR parameters with the profile pinned to truecolor (sibling
+ * ModalAlertTest idiom) so the byte
  * contract is exact, not environment-dependent — finding
  * sugar-dashboard-034 shipped withBorderColor()/withBackgroundColor() as
  * literal no-ops and an innerSize() that ignored wrapping, and the old
  * substring assertions passed over both defects.
  */
-final class AlertTest extends TestCase
+final class InlineAlertTest extends TestCase
 {
     protected function setUp(): void
     {
@@ -62,13 +65,13 @@ final class AlertTest extends TestCase
 
     public function testAlertImplementsSizer(): void
     {
-        $alert = FeedbackAlert::new('Test message');
+        $alert = InlineAlert::new('Test message');
         $this->assertInstanceOf(Sizer::class, $alert);
     }
 
     public function testAlertImplementsItem(): void
     {
-        $alert = FeedbackAlert::new('Test message');
+        $alert = InlineAlert::new('Test message');
         $this->assertInstanceOf(Item::class, $alert);
     }
 
@@ -78,7 +81,7 @@ final class AlertTest extends TestCase
 
     public function testRenderReturnsNonEmpty(): void
     {
-        $alert = FeedbackAlert::new('Test message');
+        $alert = InlineAlert::new('Test message');
         $rendered = $alert->render();
 
         $this->assertNotSame('', $rendered);
@@ -86,7 +89,7 @@ final class AlertTest extends TestCase
 
     public function testRenderContainsMessage(): void
     {
-        $alert = FeedbackAlert::new('Hello World');
+        $alert = InlineAlert::new('Hello World');
         $rendered = $alert->render();
 
         $this->assertStringContainsString('Hello World', $rendered);
@@ -94,7 +97,7 @@ final class AlertTest extends TestCase
 
     public function testRenderHasBorderChar(): void
     {
-        $alert = FeedbackAlert::new('Test');
+        $alert = InlineAlert::new('Test');
         $rendered = $alert->render();
 
         // Default uses '│' as border
@@ -107,7 +110,7 @@ final class AlertTest extends TestCase
 
     public function testInfoFactory(): void
     {
-        $alert = FeedbackAlert::info('Information message');
+        $alert = InlineAlert::info('Information message');
         $rendered = $alert->render();
 
         $this->assertStringContainsString('Information message', $rendered);
@@ -116,7 +119,7 @@ final class AlertTest extends TestCase
 
     public function testWarningFactory(): void
     {
-        $alert = FeedbackAlert::warning('Warning message');
+        $alert = InlineAlert::warning('Warning message');
         $rendered = $alert->render();
 
         $this->assertStringContainsString('Warning message', $rendered);
@@ -125,7 +128,7 @@ final class AlertTest extends TestCase
 
     public function testErrorFactory(): void
     {
-        $alert = FeedbackAlert::error('Error message');
+        $alert = InlineAlert::error('Error message');
         $rendered = $alert->render();
 
         $this->assertStringContainsString('Error message', $rendered);
@@ -134,7 +137,7 @@ final class AlertTest extends TestCase
 
     public function testSuccessFactory(): void
     {
-        $alert = FeedbackAlert::success('Success message');
+        $alert = InlineAlert::success('Success message');
         $rendered = $alert->render();
 
         $this->assertStringContainsString('Success message', $rendered);
@@ -147,7 +150,7 @@ final class AlertTest extends TestCase
 
     public function testWithTitle(): void
     {
-        $alert = FeedbackAlert::new('Message')->withTitle('Title');
+        $alert = InlineAlert::new('Message')->withTitle('Title');
         $rendered = $alert->render();
 
         $this->assertStringContainsString('Title', $rendered);
@@ -156,7 +159,7 @@ final class AlertTest extends TestCase
 
     public function testNullTitleDoesNotRender(): void
     {
-        $alert = FeedbackAlert::new('Message');
+        $alert = InlineAlert::new('Message');
         $rendered = $alert->render();
 
         // Title is null by default, only message should show
@@ -171,8 +174,8 @@ final class AlertTest extends TestCase
     public function testBorderColorReachesTheBorder(): void
     {
         $sgr = self::fg('#FF8800');
-        $plain = FeedbackAlert::new('Test')->render();
-        $rendered = FeedbackAlert::new('Test')->withBorderColor(Color::hex('#FF8800'))->render();
+        $plain = InlineAlert::new('Test')->render();
+        $rendered = InlineAlert::new('Test')->withBorderColor(Color::hex('#FF8800'))->render();
 
         $this->assertStringContainsString($sgr, $rendered, 'the border color must open the wall glyphs');
         $this->assertStringNotContainsString($sgr, $plain, 'the border color must not leak into an uncolored alert');
@@ -181,8 +184,8 @@ final class AlertTest extends TestCase
     public function testBackgroundColorReachesTheInterior(): void
     {
         $sgr = self::bg('#102030');
-        $plain = FeedbackAlert::new('Test')->render();
-        $rendered = FeedbackAlert::new('Test')->withBackgroundColor(Color::hex('#102030'))->render();
+        $plain = InlineAlert::new('Test')->render();
+        $rendered = InlineAlert::new('Test')->withBackgroundColor(Color::hex('#102030'))->render();
 
         $this->assertStringContainsString($sgr, $rendered, 'the background color must span the interior');
         $this->assertStringNotContainsString($sgr, $plain, 'the background color must not leak into an uncolored alert');
@@ -190,7 +193,7 @@ final class AlertTest extends TestCase
 
     public function testColorResetAtEnd(): void
     {
-        $alert = FeedbackAlert::new('Test')
+        $alert = InlineAlert::new('Test')
             ->withBorderColor(Color::ansi(9))
             ->withBackgroundColor(Color::ansi(1));
         $rendered = $alert->render();
@@ -204,7 +207,7 @@ final class AlertTest extends TestCase
 
     public function testCustomBorderChar(): void
     {
-        $alert = FeedbackAlert::new('Test')->withBorderChar(':');
+        $alert = InlineAlert::new('Test')->withBorderChar(':');
         $rendered = $alert->render();
 
         $this->assertStringContainsString(':', $rendered);
@@ -217,7 +220,7 @@ final class AlertTest extends TestCase
 
     public function testSetSizeReturnsNewInstance(): void
     {
-        $original = FeedbackAlert::new('Test');
+        $original = InlineAlert::new('Test');
         $resized = $original->setSize(50, 5);
 
         $this->assertNotSame($original, $resized);
@@ -225,7 +228,7 @@ final class AlertTest extends TestCase
 
     public function testSetSizeAffectsOutput(): void
     {
-        $alert = FeedbackAlert::new('Test message that might wrap')->setSize(30, 10);
+        $alert = InlineAlert::new('Test message that might wrap')->setSize(30, 10);
         $rendered = $alert->render();
 
         $this->assertNotSame('', $rendered);
@@ -237,7 +240,7 @@ final class AlertTest extends TestCase
 
     public function testLongMessageWraps(): void
     {
-        $alert = FeedbackAlert::new('This is a very long message that should wrap within the allocated width to test the word wrapping functionality.');
+        $alert = InlineAlert::new('This is a very long message that should wrap within the allocated width to test the word wrapping functionality.');
         $alert = $alert->setSize(30, 10);
         $rendered = $alert->render();
 
@@ -248,7 +251,7 @@ final class AlertTest extends TestCase
 
     public function testShortMessageDoesNotWrap(): void
     {
-        $alert = FeedbackAlert::new('Short')->setSize(50, 5);
+        $alert = InlineAlert::new('Short')->setSize(50, 5);
         $rendered = $alert->render();
 
         $lines = explode("\n", $rendered);
@@ -260,7 +263,7 @@ final class AlertTest extends TestCase
     {
         // The wordWrap docblock promised to "break it" but the shipped code
         // emitted the over-long word whole (finding sugar-dashboard-034).
-        $alert = FeedbackAlert::new('antidisestablishmentarianism')->setSize(20, 5);
+        $alert = InlineAlert::new('antidisestablishmentarianism')->setSize(20, 5);
 
         foreach (self::rows($alert->render()) as $row) {
             $this->assertLessThanOrEqual(20, Width::string($row), 'no painted row may exceed the allocation');
@@ -276,7 +279,7 @@ final class AlertTest extends TestCase
 
     public function testWithMessageReturnsNewInstance(): void
     {
-        $original = FeedbackAlert::new('Original');
+        $original = InlineAlert::new('Original');
         $updated = $original->withMessage('Updated');
 
         $this->assertNotSame($original, $updated);
@@ -285,7 +288,7 @@ final class AlertTest extends TestCase
 
     public function testWithTitleReturnsNewInstance(): void
     {
-        $original = FeedbackAlert::new('Message');
+        $original = InlineAlert::new('Message');
         $updated = $original->withTitle('New Title');
 
         $this->assertNotSame($original, $updated);
@@ -293,7 +296,7 @@ final class AlertTest extends TestCase
 
     public function testWithBorderColorCarriesItsValue(): void
     {
-        $original = FeedbackAlert::new('Test');
+        $original = InlineAlert::new('Test');
         $updated = $original->withBorderColor(Color::hex('#FF8800'));
 
         $this->assertNotSame($original, $updated);
@@ -303,7 +306,7 @@ final class AlertTest extends TestCase
 
     public function testWithBackgroundColorCarriesItsValue(): void
     {
-        $original = FeedbackAlert::new('Test');
+        $original = InlineAlert::new('Test');
         $updated = $original->withBackgroundColor(Color::hex('#102030'));
 
         $this->assertNotSame($original, $updated);
@@ -313,7 +316,7 @@ final class AlertTest extends TestCase
 
     public function testWithBorderCharReturnsNewInstance(): void
     {
-        $original = FeedbackAlert::new('Test');
+        $original = InlineAlert::new('Test');
         $updated = $original->withBorderChar('#');
 
         $this->assertNotSame($original, $updated);
@@ -321,9 +324,9 @@ final class AlertTest extends TestCase
 
     public function testWithersPreserveTheOtherKnobs(): void
     {
-        $alert = FeedbackAlert::new('Message')
+        $alert = InlineAlert::new('Message')
             ->withTitle('Title')
-            ->withLevel(FeedbackAlert::Error)
+            ->withLevel(InlineAlert::Error)
             ->withColor(Color::hex('#112233'))
             ->withBorderChar('#')
             ->withBorderColor(Color::hex('#445566'))
@@ -344,10 +347,10 @@ final class AlertTest extends TestCase
         // Acceptance for finding sugar-dashboard-034: every public with*
         // must change the bytes on the surface — an argument that never
         // reaches render() is a dead knob.
-        $base = FeedbackAlert::new('Message')->withTitle('Title');
+        $base = InlineAlert::new('Message')->withTitle('Title');
         $mutants = [
             'withMessage' => 'Other',
-            'withLevel' => FeedbackAlert::Error,
+            'withLevel' => InlineAlert::Error,
             'withTitle' => 'Other Title',
             'withColor' => Color::hex('#ABCDEF'),
             'withBorderChar' => '+',
@@ -365,7 +368,7 @@ final class AlertTest extends TestCase
 
     public function testOriginalUnchangedAfterWithMessage(): void
     {
-        $original = FeedbackAlert::new('Original');
+        $original = InlineAlert::new('Original');
         $original->withMessage('Changed');
         $rendered = $original->render();
 
@@ -380,7 +383,7 @@ final class AlertTest extends TestCase
 
     public function testGetInnerSizeReturnsCorrectDimensions(): void
     {
-        $alert = FeedbackAlert::new('Test message');
+        $alert = InlineAlert::new('Test message');
         [$w, $h] = $alert->innerSize();
 
         $this->assertGreaterThan(0, $w);
@@ -389,8 +392,8 @@ final class AlertTest extends TestCase
 
     public function testGetInnerSizeWithTitleIncreasesHeight(): void
     {
-        $alertNoTitle = FeedbackAlert::new('Message');
-        $alertWithTitle = FeedbackAlert::new('Message')->withTitle('Title');
+        $alertNoTitle = InlineAlert::new('Message');
+        $alertWithTitle = InlineAlert::new('Message')->withTitle('Title');
 
         [, $h1] = $alertNoTitle->innerSize();
         [, $h2] = $alertWithTitle->innerSize();
@@ -400,7 +403,7 @@ final class AlertTest extends TestCase
 
     public function testInnerSizeHeightMatchesPaintedRowsForLongError(): void
     {
-        $alert = FeedbackAlert::error('This is a very long error message that must wrap across several lines inside a narrow allocation to prove the measured height is honest.')->setSize(30, 10);
+        $alert = InlineAlert::error('This is a very long error message that must wrap across several lines inside a narrow allocation to prove the measured height is honest.')->setSize(30, 10);
 
         $this->assertSame(
             count(self::rows($alert->render())),
@@ -412,7 +415,7 @@ final class AlertTest extends TestCase
 
     public function testInnerSizeHeightCountsBorderRulesForTitledAlert(): void
     {
-        $alert = FeedbackAlert::warning('Short one')->withTitle('Warn');
+        $alert = InlineAlert::warning('Short one')->withTitle('Warn');
 
         $this->assertSame(
             count(self::rows($alert->render())),
@@ -427,7 +430,7 @@ final class AlertTest extends TestCase
 
     public function testEmptyMessage(): void
     {
-        $alert = FeedbackAlert::new('');
+        $alert = InlineAlert::new('');
         $rendered = $alert->render();
 
         $this->assertNotSame('', $rendered);
@@ -435,7 +438,7 @@ final class AlertTest extends TestCase
 
     public function testMultipleSpacesInMessage(): void
     {
-        $alert = FeedbackAlert::new('Word1    Word2    Word3');
+        $alert = InlineAlert::new('Word1    Word2    Word3');
         $rendered = $alert->render();
 
         // Multiple spaces should be handled
@@ -444,7 +447,7 @@ final class AlertTest extends TestCase
 
     public function testUnicodeMessage(): void
     {
-        $alert = FeedbackAlert::new('日本語メッセージ');
+        $alert = InlineAlert::new('日本語メッセージ');
         $rendered = $alert->render();
 
         $this->assertStringContainsString('日本語メッセージ', $rendered);
@@ -452,7 +455,7 @@ final class AlertTest extends TestCase
 
     public function testSpecialCharsMessage(): void
     {
-        $alert = FeedbackAlert::new('Test <tag> & "quotes"');
+        $alert = InlineAlert::new('Test <tag> & "quotes"');
         $rendered = $alert->render();
 
         $this->assertStringContainsString('Test <tag> & "quotes"', $rendered);
@@ -466,7 +469,7 @@ final class AlertTest extends TestCase
 
     public function testCtorDoorAcceptsTheVo(): void
     {
-        $alert = new FeedbackAlert('Done', Level::Success);
+        $alert = new InlineAlert('Done', Level::Success);
 
         $this->assertStringContainsString('✓', $alert->render());
         $this->assertSame(Level::Success, $alert->level());
@@ -474,7 +477,7 @@ final class AlertTest extends TestCase
 
     public function testCtorDoorStillAcceptsTheStringConsts(): void
     {
-        $alert = new FeedbackAlert('Boom', FeedbackAlert::Error);
+        $alert = new InlineAlert('Boom', InlineAlert::Error);
 
         $this->assertStringContainsString('✖', $alert->render());
         $this->assertSame(Level::Error, $alert->level());
@@ -482,7 +485,7 @@ final class AlertTest extends TestCase
 
     public function testWithLevelAcceptsTheVo(): void
     {
-        $alert = FeedbackAlert::info('msg')->withLevel(Level::Warning);
+        $alert = InlineAlert::info('msg')->withLevel(Level::Warning);
 
         $this->assertStringContainsString('⚠', $alert->render());
         $this->assertStringNotContainsString('ℹ', $alert->render());
@@ -491,7 +494,7 @@ final class AlertTest extends TestCase
 
     public function testWithLevelStillCoercesStrings(): void
     {
-        $alert = FeedbackAlert::info('msg')->withLevel(FeedbackAlert::Error);
+        $alert = InlineAlert::info('msg')->withLevel(InlineAlert::Error);
 
         $this->assertSame(Level::Error, $alert->level());
     }
@@ -499,10 +502,10 @@ final class AlertTest extends TestCase
     public function testLevelAccessorAnswersTheVoFromEveryFactory(): void
     {
         $expected = [
-            'info' => [static fn (string $m): FeedbackAlert => FeedbackAlert::info($m), Level::Info],
-            'success' => [static fn (string $m): FeedbackAlert => FeedbackAlert::success($m), Level::Success],
-            'warning' => [static fn (string $m): FeedbackAlert => FeedbackAlert::warning($m), Level::Warning],
-            'error' => [static fn (string $m): FeedbackAlert => FeedbackAlert::error($m), Level::Error],
+            'info' => [static fn (string $m): InlineAlert => InlineAlert::info($m), Level::Info],
+            'success' => [static fn (string $m): InlineAlert => InlineAlert::success($m), Level::Success],
+            'warning' => [static fn (string $m): InlineAlert => InlineAlert::warning($m), Level::Warning],
+            'error' => [static fn (string $m): InlineAlert => InlineAlert::error($m), Level::Error],
         ];
         foreach ($expected as $name => [$make, $level]) {
             $this->assertSame($level, $make('m')->level(), "factory {$name} carries its VO");
@@ -513,13 +516,13 @@ final class AlertTest extends TestCase
     {
         $this->expectException(\InvalidArgumentException::class);
 
-        FeedbackAlert::new('msg')->withLevel('banana');
+        InlineAlert::new('msg')->withLevel('banana');
     }
 
     public function testUnknownLevelThrowsAtTheConstructor(): void
     {
         $this->expectException(\InvalidArgumentException::class);
 
-        new FeedbackAlert('msg', 'banana');
+        new InlineAlert('msg', 'banana');
     }
 }
