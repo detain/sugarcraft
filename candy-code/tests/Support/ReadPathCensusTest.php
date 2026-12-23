@@ -240,6 +240,10 @@ final class ReadPathCensusTest extends TestCase
         'Agents/Live/SubAgentTranscriptLog.php|fopen' => [
             'SELF_LOCATED — endsWithStatus(): the last line of the log this object writes, to see whether the run already said it ended',
         ],
+        'Agents/Live/UnkeptRuns.php|scandir' => [
+            'NAMES_ONLY — lists the directory of one session or background run under ~/.candy-code/subagents, named by '
+                . 'SubAgentTranscriptLog::directoryFor(), to remove its *.jsonl; nothing in it is read',
+        ],
         'Agents/Live/SessionMailbox.php|file_get_contents' => [
             'OWNED_HOME — take() reads one mail file whose name already matched FILE_PATTERN inside the session\'s own '
                 . 'directory under `~/.candy-code/session-mail`, a home HomeDirectory::owned() established as this '

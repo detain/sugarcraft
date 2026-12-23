@@ -3174,7 +3174,7 @@ final class Chat implements Model
             $elsewhere = null;
             if ($remembers && ($this->permissionHoldsForRun() || $this->permissionKeeper() !== $this->currentSessionId)) {
                 // A run of another conversation keeps the grant itself, and so does that conversation where it is open.
-                $elsewhere = $this->grantElsewhere($ask, $scope, ($rememberedNotice[0] ?? null)?->content ?? '');
+                $elsewhere = $this->grantElsewhere($ask, $scope, $rememberedNotice === [] ? '' : $rememberedNotice[0]->content);
                 $rememberedNotice = [];
             } elseif ($remembers) {
                 $cleared = [...$cleared, ...$this->grantsWith($ask, $scope)];

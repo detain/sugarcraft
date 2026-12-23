@@ -33,9 +33,11 @@ final readonly class SessionGrants
      */
     public function holdFor(BackgroundSession $run): bool
     {
+        $root = $this->root === null ? false : \realpath($this->root);
+
         return $this->sessionId !== null
             && $run->parentSessionId() === $this->sessionId
-            && \realpath($run->workingDirectory) === \realpath((string) $this->root);
+            && $root !== false && \realpath($run->workingDirectory) === $root;
     }
 
     public function answer(PendingAsk $ask): bool

@@ -1559,6 +1559,7 @@ candy-code/tests/Support/PaidDefaultsNoticeTest.php	0.030	3
 candy-code/tests/Server/SocketOwnerTest.php	0.030	3
 candy-code/tests/Support/Directories/DirectorySlotsTest.php	0.030	3
 candy-code/tests/Tui/Runs/RowWindowTest.php	0.030	2
+candy-code/tests/Permissions/SessionGrantsTest.php	0.030	8
 candy-code/tests/Tui/TuiComponentTest.php	0.029	25
 candy-code/tests/Tui/MenuBarTest.php	0.029	15
 candy-code/tests/Media/Sd/ClientTest.php	0.029	23
