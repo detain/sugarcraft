@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tests\Channels;
 
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Permissions\PermissionAction;
 use SugarCraft\Code\Permissions\PermissionGate;
@@ -193,7 +194,11 @@ final class MsTeamsAccessChainTest extends TestCase
 
     public function testSomebodyRemovedDuringTheirTurnIsStopped(): void
     {
-        $chain = $this->open(cacheSeconds: 1);
+        $this->removeAliceDuringATurn($this->open(cacheSeconds: 1));
+    }
+
+    private function removeAliceDuringATurn(TeamsChain $chain): void
+    {
         $chain->hold();
         $chain->say('alice', 'hold the line');
         $chain->untilATurnRuns();
@@ -210,6 +215,34 @@ final class MsTeamsAccessChainTest extends TestCase
         self::assertFileDoesNotExist($chain->path('waited'));
         self::assertFileDoesNotExist($chain->path('afterwards'));
         self::assertStringNotContainsString('You said: hold the line', implode("\n", $chain->texts()));
+    }
+
+    /** The hub closes a session nobody has used for a while, and the chat goes on in it all the same. */
+    #[TestWith(['crowdOut'])]
+    #[TestWith(['closeSessions'])]
+    public function testAnAnswerArrivesOnceAlsoAfterTheSessionWasClosed(string $close): void
+    {
+        $chain = $this->open();
+        $chain->say('bob', 'first');
+        $chain->hear('first');
+        $chain->{$close}();
+        $chain->say('bob', 'second');
+        $chain->hear('second');
+        $chain->{$close}();
+        $chain->say('bob', 'what was said?');
+        self::assertMatchesRegularExpression('/first.* second.* what was said\?$/s', $chain->hear('People said'));
+        $chain->untilNothingRuns();
+
+        self::assertCount(3, $chain->texts());
+    }
+
+    public function testSomebodyRemovedDuringTheirTurnIsStoppedAlsoAfterTheSessionWasClosed(): void
+    {
+        $chain = $this->open(cacheSeconds: 1);
+        $chain->say('alice', 'hello');
+        $chain->hear('hello');
+        $chain->crowdOut();
+        $this->removeAliceDuringATurn($chain);
     }
 
     public function testRightsHoldAcrossARestart(): void

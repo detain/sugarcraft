@@ -36,6 +36,15 @@ final class FakeGuardedHost implements AuthorizesSessions
     /** What every call made for somebody is refused with, while set. */
     public ?\Throwable $refuses = null;
 
+    /** @var null|\Closure(): void what happens while a call for somebody is dealt with */
+    public ?\Closure $during = null;
+
+    /** How it says a message was taken. */
+    public string $admitted = 'started';
+
+    /** What a session is doing when it is asked. */
+    public string $status = 'idle';
+
     /** @var list<array<string, mixed>> */
     public array $pending = [];
 
@@ -82,9 +91,12 @@ final class FakeGuardedHost implements AuthorizesSessions
 
             return reject(new FakeRefusedCall(self::UNKNOWN));
         }
+        if ($this->during !== null) {
+            ($this->during)();
+        }
         $this->calls[] = $call . ($id === null ? ' for nobody' : " for {$id}");
 
-        return $this->refuses === null ? resolve(['admitted' => 'started', 'cancelled' => true, 'answered' => true, 'rows' => []]) : reject($this->refuses);
+        return $this->refuses === null ? resolve(['admitted' => $this->admitted, 'cancelled' => true, 'answered' => true, 'rows' => []]) : reject($this->refuses);
     }
 
     public function sendTurn(string $sessionId, string $text, string $delivery, ?string $idempotencyKey, array $images, array $documents, string $approval = 'none', ?string $authorizationId = null): PromiseInterface
@@ -146,7 +158,7 @@ final class FakeGuardedHost implements AuthorizesSessions
 
     public function sessionSnapshot(string $sessionId, int $limit): PromiseInterface
     {
-        return resolve(['status' => 'idle']);
+        return resolve(['status' => $this->status]);
     }
 
     public function pendingPermissions(): PromiseInterface

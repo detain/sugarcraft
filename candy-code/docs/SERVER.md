@@ -653,7 +653,9 @@ A session is opened on first use and holds the same lock a terminal session
 takes, so a session open in a `candy-code` TUI is refused `session_locked`
 rather than written by two processes. `server.maxOpenSessions` (32) bounds the
 sessions open at once — the least recently used idle one is released past it,
-never one with a turn running.
+never one with a turn running. Whoever follows it (`session.subscribe`) follows it
+on: once it is opened again they hear what comes, each event once. The same goes for
+a `session.close`, except for the client that made it.
 
 A live share page (`session.share` with the live flag, served at `/s/{token}`)
 renders the session's newest rows up to a fixed window and byte budget, and a

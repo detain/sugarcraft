@@ -239,6 +239,34 @@ final class SessionFeed
         $this->subscribers = [];
     }
 
+    /** @return array<string, SessionFollower> client id => who follows the session, and how far they have heard it */
+    public function followers(): array
+    {
+        return \array_map(
+            static fn (array $one): SessionFollower => new SessionFollower($one['client'], $one['mode'], $one['lastSent']),
+            \array_filter($this->subscribers, static fn (array $one): bool => !$one['stale']),
+        );
+    }
+
+    /**
+     * Go on for those who followed the session before its host was closed, from the
+     * event after the last one each of them has.
+     *
+     * @param array<string, SessionFollower> $followers
+     */
+    public function resume(array $followers): void
+    {
+        $through = $this->host->events()?->latestSeq($this->sessionId()) ?? 0;
+        foreach ($followers as $id => $follower) {
+            $id = (string) $id;
+            if (isset($this->subscribers[$id])) {
+                continue;
+            }
+            $this->subscribers[$id] = ['client' => $follower->client, 'mode' => $follower->mode, 'live' => false, 'buffer' => [], 'bytes' => 0, 'lastSent' => $follower->heardSeq, 'stale' => false];
+            $this->loop->futureTick(fn () => $this->replayPage($id, $follower->heardSeq, $through));
+        }
+    }
+
     public function isSubscribed(Client $client): bool
     {
         return isset($this->subscribers[$client->id()]);

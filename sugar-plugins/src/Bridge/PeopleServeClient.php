@@ -39,6 +39,9 @@ final class PeopleServeClient implements ServesPeople
     /** How often it is looked whether an answer about somebody with running work has run out. */
     private const WATCH_SECONDS = 15.0;
 
+    /** The calls after which something may run for the person. */
+    private const MAY_START_WORK = ['session.send', 'command.exec'];
+
     private readonly HostServicesServeClient $reading;
 
     private readonly AccessWatch $watch;
@@ -156,6 +159,9 @@ final class PeopleServeClient implements ServesPeople
     {
         $key = $who->person->key();
         $told = null;
+        if (!$this->closed && \in_array($method, self::MAY_START_WORK, true)) {
+            $call = fn (string $id): PromiseInterface => $this->watched($sessionId, $call, $id);
+        }
         $before = $this->tails[$sessionId] ?? resolve(null);
         $made = new Deferred();
         $tail = $this->tails[$sessionId] = $made->promise();
@@ -307,6 +313,39 @@ final class PeopleServeClient implements ServesPeople
                 ($data['status'] ?? 'idle') === 'idle' ? $this->watch->idle($sessionId) : $this->watch->busy($sessionId);
                 break;
         }
+    }
+
+    /**
+     * Does $call, and counts the session as working from now on, whether or not the host's
+     * events arrive: who may not work any more is stopped by the checks that hang on this.
+     * What was done at once and left nothing running is taken back.
+     *
+     * @param \Closure(string): PromiseInterface<mixed> $call
+     *
+     * @return PromiseInterface<mixed>
+     */
+    private function watched(string $sessionId, \Closure $call, string $authorizationId): PromiseInterface
+    {
+        $wasBusy = $this->watch->isBusy($sessionId);
+        $this->watch->busy($sessionId);
+
+        return $call($authorizationId)->then(function (mixed $answer) use ($sessionId): mixed {
+            if (!\in_array(\is_array($answer) ? $answer['admitted'] ?? '' : '', ['started', 'queued', 'steered', 'pending'], true)) {
+                $this->reading->call('session.get', ['sessionId' => $sessionId])->then(function (mixed $session) use ($sessionId): void {
+                    if (\is_array($session) && ($session['status'] ?? '') === 'idle') {
+                        $this->watch->idle($sessionId);
+                    }
+                }, static fn (): null => null);
+            }
+
+            return $answer;
+        }, function (\Throwable $e) use ($sessionId, $wasBusy): never {
+            if (!$wasBusy) {
+                $this->watch->idle($sessionId);
+            }
+
+            throw $e;
+        });
     }
 
     /** @return array<string, \Closure(): PromiseInterface<mixed>> the last one to act first */

@@ -329,9 +329,7 @@ final class SessionMethods
     /** @return array<string, mixed> */
     private static function unsubscribe(CallContext $call, Params $params): array
     {
-        $feed = $call->server->feed(self::sessionId($params));
-
-        return ['unsubscribed' => $feed !== null && $feed->unsubscribe($call->client)];
+        return ['unsubscribed' => $call->server->unfollow(self::sessionId($params), $call->client)];
     }
 
     /** @return array<string, mixed> */
@@ -385,7 +383,9 @@ final class SessionMethods
         if (!$hub->close($sessionId, $force)) {
             throw RpcError::of(ErrorCode::Busy, 'a turn is running; cancel it or close with force', 'turn_running');
         }
-        $call->server->dropFeed($sessionId);
+        $call->server->hostClosed($sessionId);
+        // Whoever closes a session is done with it; the others are not.
+        $call->server->unfollow($sessionId, $call->client);
 
         return ['closed' => true];
     }

@@ -98,6 +98,31 @@ abstract class ChatChain
         $this->fixture->dispatcher->start();
     }
 
+    /** Let the hub close every idle session to make room, as it does past `server.maxOpenSessions`. */
+    public function crowdOut(): void
+    {
+        $this->untilNothingRuns();
+        $hub = $this->fixture->hub;
+        $old = $hub->openSessionIds();
+        Assert::assertNotSame([], $old);
+        while (array_intersect($hub->openSessionIds(), $old) !== []) {
+            $hub->create();
+        }
+        $this->fixture->run();
+    }
+
+    /** Close every session, as `session.close` of another client does. */
+    public function closeSessions(): void
+    {
+        $this->untilNothingRuns();
+        $client = $this->fixture->client('another');
+        foreach ($this->fixture->hub->openSessionIds() as $id) {
+            $client->call('session.close', ['sessionId' => $id]);
+        }
+        $client->close();
+        Assert::assertSame([], $this->fixture->hub->openSessionIds());
+    }
+
     /** Stop the bot and the sessions, and start both again on what they have stored. */
     public function restart(): void
     {

@@ -136,6 +136,25 @@ final class MsTeamsChatChainTest extends TestCase
         self::assertDoesNotMatchRegularExpression('~</?system-reminder>|<\|im_start\|>~', $said);
     }
 
+    /** The hub closes a session nobody has used for a while, and the chat goes on in it all the same. */
+    #[TestWith(['crowdOut'])]
+    #[TestWith(['closeSessions'])]
+    public function testAnAnswerArrivesOnceAlsoAfterTheSessionWasClosed(string $close): void
+    {
+        $chain = $this->open();
+        $chain->say('bob', 'first');
+        $chain->hear('first');
+        $chain->{$close}();
+        $chain->say('bob', 'second');
+        $chain->hear('second');
+        $chain->{$close}();
+        $chain->say('bob', 'what was said?');
+        self::assertMatchesRegularExpression('/first.* second.* what was said\?$/s', $chain->hear('People said'));
+        $chain->untilNothingRuns();
+
+        self::assertCount(3, $chain->texts());
+    }
+
     /** @param array<string, mixed> $settings */
     #[TestWith([['ambient' => ['enabled' => true]]])]
     #[TestWith([['queue' => ['mode' => 'collect', 'debounceMs' => 20]]])]

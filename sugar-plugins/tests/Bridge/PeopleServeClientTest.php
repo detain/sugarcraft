@@ -196,13 +196,17 @@ final class PeopleServeClientTest extends TestCase
 
     public function testNobodyIsLookedUpWhileNothingRuns(): void
     {
-        $this->bench->people->actingFor($this->bench->speaker('alice'))->send('s1', 'work');
+        $alice = $this->bench->speaker('alice');
+        self::assertSame([], $this->bench->loop->periodic());
+
+        $this->bench->people->actingFor($alice)->send('s1', 'work');
+        self::assertCount(1, $this->bench->loop->periodic());
+        self::assertLessThanOrEqual(AccessBench::CACHE_SECONDS, $this->bench->loop->periodic()[0]->getInterval());
+        $this->bench->host->push('s1', 'session.status', ['status' => 'idle']);
         self::assertSame([], $this->bench->loop->periodic());
 
         $this->bench->host->push('s1', 'turn.started');
-        self::assertCount(1, $this->bench->loop->periodic());
-        self::assertLessThanOrEqual(AccessBench::CACHE_SECONDS, $this->bench->loop->periodic()[0]->getInterval());
-
+        self::assertCount(1, $this->bench->loop->periodic(), 'also a turn nobody here asked for');
         $this->bench->host->push('s1', 'session.status', ['status' => 'idle']);
         self::assertSame([], $this->bench->loop->periodic());
     }
@@ -282,6 +286,55 @@ final class PeopleServeClientTest extends TestCase
         self::assertSame(['authorize s1 alice nothing'], $this->bench->host->calls);
         self::assertSame([], $this->bench->loop->periodic());
         self::assertFalse($this->bench->people->endedByAccess('s1'), 'nobody is told while the bot stops');
+    }
+
+    /** A session whose events don't arrive runs all the same. */
+    #[DataProvider('admissions')]
+    public function testWorkIsWatchedWithoutAnEventThatItStarted(string $admitted, string $status, bool $watched): void
+    {
+        $this->bench->host->admitted = $admitted;
+        $this->bench->host->status = $status;
+        $this->bench->people->actingFor($this->bench->speaker('alice'))->send('s1', 'work');
+        self::assertCount($watched ? 1 : 0, $this->bench->loop->periodic());
+
+        $this->bench->host->calls = [];
+        $this->bench->directory['alice'] = [];
+        $this->bench->now += AccessBench::CACHE_SECONDS;
+        $this->bench->loop->tick();
+        self::assertSame($watched ? ['authorize s1 alice nothing'] : [], $this->bench->host->calls);
+
+        $this->bench->host->push('s1', 'session.status', ['status' => 'idle']);
+        self::assertSame([], $this->bench->loop->periodic());
+    }
+
+    /** @return iterable<string, array{string, string, bool}> */
+    public static function admissions(): iterable
+    {
+        yield 'a turn' => ['started', 'idle', true];
+        yield 'behind another one' => ['queued', 'busy', true];
+        yield 'into another one' => ['steered', 'busy', true];
+        yield 'a command that was done at once' => ['handled', 'idle', false];
+        yield 'a command that goes on' => ['handled', 'busy', true];
+    }
+
+    public function testWhatTheHostRefusedLeavesNothingToWatch(): void
+    {
+        $this->bench->host->refuses = new FakeRefusedCall(AuthorizesSessions::DENIED);
+        $alice = $this->bench->people->actingFor($this->bench->speaker('alice'));
+        self::assertInstanceOf(FakeRefusedCall::class, self::outcome($alice->send('s1', 'work')));
+        self::assertSame([], $this->bench->loop->periodic());
+
+        $this->bench->host->push('s1', 'turn.started');
+        self::assertInstanceOf(FakeRefusedCall::class, self::outcome($alice->send('s1', 'more')));
+        self::assertCount(1, $this->bench->loop->periodic(), 'the turn that ran before goes on');
+    }
+
+    public function testAnAnswerThatEndedBeforeItsAdmissionWasReportedIsNotWatched(): void
+    {
+        $this->bench->host->during = fn () => $this->bench->host->push('s1', 'session.status', ['status' => 'idle']);
+        $this->bench->people->actingFor($this->bench->speaker('alice'))->send('s1', 'work');
+
+        self::assertSame([], $this->bench->loop->periodic());
     }
 
     public function testAFullRoomIsNotLookedUpAllAtOnce(): void

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tests\Channels;
 
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Permissions\PermissionAction;
 use SugarCraft\Code\Permissions\PermissionGate;
@@ -57,6 +58,25 @@ final class DiscordChatChainTest extends TestCase
         self::assertCount(3, $texts);
         self::assertStringStartsWith('```', $texts[0]);
         self::assertStringContainsString('needs an approval', str_replace('\\', '', $texts[1]));
+    }
+
+    /** The hub closes a session nobody has used for a while, and the chat goes on in it all the same. */
+    #[TestWith(['crowdOut'])]
+    #[TestWith(['closeSessions'])]
+    public function testAnAnswerArrivesOnceAlsoAfterTheSessionWasClosed(string $close): void
+    {
+        $chain = $this->chain;
+        $chain->say('bob', 'first');
+        $chain->hear('first', DiscordChain::CHANNEL);
+        $chain->{$close}();
+        $chain->say('bob', 'second');
+        $chain->hear('second', DiscordChain::CHANNEL);
+        $chain->{$close}();
+        $chain->say('bob', 'what was said?');
+        self::assertMatchesRegularExpression('/first.* second.* what was said\?$/s', $chain->hear('People said', DiscordChain::CHANNEL));
+        $chain->untilNothingRuns();
+
+        self::assertCount(3, $chain->texts());
     }
 
     public function testOnlyTheApproverAnswersAnApproval(): void

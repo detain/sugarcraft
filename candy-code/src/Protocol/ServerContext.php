@@ -60,6 +60,9 @@ final class ServerContext
     /** @var array<string, SessionFeed> */
     private array $feeds = [];
 
+    /** @var array<string, array<string, SessionFollower>> session whose host was closed => who follows it on */
+    private array $followers = [];
+
     private bool $draining = false;
 
     private ?BackgroundEvents $background = null;
@@ -379,6 +382,9 @@ final class ServerContext
         foreach ($this->feeds as $feed) {
             $feed->unsubscribe($client);
         }
+        foreach (\array_keys($this->followers) as $sessionId) {
+            $this->unfollow((string) $sessionId, $client);
+        }
         // A registration belongs to the connection that made it —
         // the moment the socket is gone the tools are gone with it, and any
         // call already opened against them fails at once instead of waiting
@@ -465,6 +471,8 @@ final class ServerContext
         if ($feed !== null && $feed->host() === $host) {
             return $feed;
         }
+        $followers = ($feed?->followers() ?? []) + ($this->followers[$sessionId] ?? []);
+        unset($this->followers[$sessionId]);
         $feed?->detach();
         $host->refusePermissionModes($this->config->permissionModeRefusal(...));
         // A session the server opens runs in the server's mode (`default`
@@ -503,7 +511,7 @@ final class ServerContext
             ], $sessionId, null, $nowMs));
         });
 
-        return $this->feeds[$sessionId] = SessionFeed::attach(
+        $feed = $this->feeds[$sessionId] = SessionFeed::attach(
             $host,
             $this->loop,
             $this->config->askTimeoutSeconds,
@@ -529,6 +537,9 @@ final class ServerContext
             // the cause still reaches the server log through this sink.
             $this->log,
         );
+        $feed->resume($followers);
+
+        return $feed;
     }
 
     /**
@@ -855,9 +866,53 @@ final class ServerContext
         return $followed;
     }
 
-    /** Forget $sessionId's feed (its host was closed). */
+    /** @return list<string> the sessions $client follows, those that are closed at the moment last */
+    public function sessionsFollowedBy(Client $client): array
+    {
+        $ids = \array_map(static fn (SessionFeed $feed): string => $feed->sessionId(), $this->followedBy($client));
+        foreach ($this->followers as $sessionId => $followers) {
+            if (isset($followers[$client->id()])) {
+                $ids[] = (string) $sessionId;
+            }
+        }
+
+        return $ids;
+    }
+
+    /** @return bool whether $client followed $sessionId, open or closed */
+    public function unfollow(string $sessionId, Client $client): bool
+    {
+        $waits = isset($this->followers[$sessionId][$client->id()]);
+        unset($this->followers[$sessionId][$client->id()]);
+        if (($this->followers[$sessionId] ?? null) === []) {
+            unset($this->followers[$sessionId]);
+        }
+
+        return ($this->feed($sessionId)?->unsubscribe($client) ?? false) || $waits;
+    }
+
+    /**
+     * The host of $sessionId was closed, and the session is still there: whoever follows it
+     * hears it again once it is opened, which may be for one of them. An incognito session
+     * is never opened again.
+     */
+    public function hostClosed(string $sessionId): void
+    {
+        $feed = $this->feeds[$sessionId] ?? null;
+        if ($feed === null) {
+            return;
+        }
+        $followers = $feed->host()->isEphemeral() ? [] : $feed->followers();
+        $this->dropFeed($sessionId);
+        if ($followers !== []) {
+            $this->followers[$sessionId] = $followers;
+        }
+    }
+
+    /** Forget $sessionId's feed and whoever follows it. */
     public function dropFeed(string $sessionId): void
     {
+        unset($this->followers[$sessionId]);
         ($this->feeds[$sessionId] ?? null)?->detach();
         unset($this->feeds[$sessionId]);
         // C-WEB-1.a: the summary hook lives exactly as long as the feed that
@@ -881,6 +936,7 @@ final class ServerContext
         foreach (\array_keys($this->feeds) as $sessionId) {
             $this->dropFeed((string) $sessionId);
         }
+        $this->followers = [];
     }
 
     /** How many open sessions have a turn in flight. */
@@ -927,7 +983,7 @@ final class ServerContext
 
     /**
      * Fold every running turn's live events (the host's tick). Also notices a
-     * host the hub evicted, and drops its feed.
+     * host the hub evicted, and ends its feed.
      *
      * C-AGT-1.b adds the served `/loop` advance: every OPEN host gets its
      * {@see \SugarCraft\Code\Host\SessionHost::tick()} — not only busy ones,
@@ -968,7 +1024,7 @@ final class ServerContext
         }
         foreach (\array_keys($this->feeds) as $sessionId) {
             if (!$this->hub->isOpen((string) $sessionId)) {
-                $this->dropFeed((string) $sessionId);
+                $this->hostClosed((string) $sessionId);
             }
         }
         // C-MCP-4.c: served-login beats — rows Chat would print on its own

@@ -537,10 +537,7 @@ final class InProcessHostServices implements AuthorizesSessions, RootedHostServi
         return $this->answer(function (): array {
             $ids = [];
             if ($this->client !== null) {
-                $ids = \array_values(\array_map(
-                    static fn ($feed): string => $feed->sessionId(),
-                    $this->dispatcher->context()->followedBy($this->client),
-                ));
+                $ids = $this->dispatcher->context()->sessionsFollowedBy($this->client);
             }
             foreach ($this->sink?->followedSessions() ?? [] as $sessionId) {
                 if (!\in_array($sessionId, $ids, true)) {

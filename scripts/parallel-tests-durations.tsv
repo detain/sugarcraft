@@ -73,7 +73,7 @@ candy-code/tests/Permissions/ShellAssignmentsTest.php	10.500	98
 candy-code/tests/ChatTest.php	10.265	254
 candy-code/tests/Memory/MemoryStoreTest.php	10.171	69
 candy-code/tests/Cli/BootstrapTest.php	10.079	27
-candy-code/tests/Channels/MsTeamsChatChainTest.php	10.000	18
+candy-code/tests/Channels/MsTeamsChatChainTest.php	10.000	20
 candy-code/tests/Cli/BatchModeTest.php	9.822	12
 candy-code/tests/MCP/ClaudeCodeMcpClientDeadlineTest.php	9.806	12
 candy-code/tests/PaletteClickTest.php	9.756	20
@@ -134,7 +134,7 @@ candy-code/tests/Observability/AsyncOtlpTransportTest.php	7.052	8
 candy-code/tests/Support/ForkedChildReaperAdoptionTest.php	7.042	6
 candy-code/tests/Tools/ShellSendTest.php	7.022	18
 candy-code/tests/App/MessagePickerWiringTest.php	7.001	11
-candy-code/tests/Channels/MsTeamsAccessChainTest.php	7.000	10
+candy-code/tests/Channels/MsTeamsAccessChainTest.php	7.000	13
 candy-code/tests/Config/StatusLineCommandTest.php	6.993	54
 candy-code/tests/Sessions/BackgroundSupervisorStopTest.php	6.914	8
 candy-code/tests/Chat/RewindFilesTest.php	6.912	12
@@ -689,7 +689,8 @@ candy-code/tests/Tui/MenuPanelOcclusionTest.php	1.100	6
 candy-code/tests/Host/ChatCommandLineParityTest.php	1.100	2
 candy-code/tests/App/PermissionModeBadgeClickTest.php	1.100	13
 candy-code/tests/Workflows/CapturesMeetTheSessionsGuardsTest.php	1.100	10
-candy-code/tests/Channels/DiscordChatChainTest.php	1.100	2
+candy-code/tests/Channels/DiscordChatChainTest.php	1.100	4
+candy-code/tests/Protocol/SessionFollowersTest.php	1.100	10
 candy-code/tests/MCP/McpClientDispatchPumpTest.php	1.099	2
 candy-code/tests/MCP/McpAuthStoreTest.php	1.098	20
 candy-code/tests/Backend/EngineBackendStepBudgetTest.php	1.097	8
