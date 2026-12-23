@@ -1920,32 +1920,51 @@ final class WorkflowEngine implements WorkflowEngineInterface
     /**
      * Whether the cancelled stage had ended before the cancel, whole, and the
      * run had only not looked since: a resume then goes on after it. A command
-     * says itself when it was stopped. An agent's answer counts when it was given
-     * before the cancel, since one that is told to stop may still say something.
+     * says itself when it was stopped, and an agent's answer that came too late is
+     * none ({@see givenBeforeCancel()}). A pipeline that broke off before its last
+     * step is not whole.
      *
      * Not for the stages that have a record of their own for what is done in
-     * them (items, agents beside each other, rounds, an included workflow).
+     * them (items, agents beside each other, rounds, an included workflow), nor
+     * for one with a `loop:`, which may have had more rounds to go.
      *
      * @param array<array-key, mixed> $stage
      */
     private function endedBeforeCancel(array $stage, string $stageType, StageResult $result): bool
     {
-        if (!$result->isSuccess() || isset($stage['uses']) || is_array($stage['loop'] ?? null)) {
+        if (!$result->isSuccess() || $this->cutShort || isset($stage['uses']) || is_array($stage['loop'] ?? null)) {
             return false;
-        }
-        if ($stageType === 'command') {
-            return true;
-        }
-        if (!in_array($stageType, ['stage', 'pipeline', 'verification'], true) || $result->agents === []) {
-            return false;
-        }
-        foreach ($result->agents as $agent) {
-            if ($agent->completedAt === null || $this->cancelledAt === null || $agent->completedAt >= $this->cancelledAt) {
-                return false;
-            }
         }
 
-        return true;
+        return $stageType === 'command' || (in_array($stageType, ['stage', 'pipeline', 'verification'], true) && $result->agents !== []);
+    }
+
+    /**
+     * $result, unless it is an answer to a cancelled run that was not surely given
+     * before the cancel: one that is told to stop may still say something. When in
+     * doubt whether an agent ended by itself it did not, and a resume asks it again.
+     */
+    private function givenBeforeCancel(AgentResult $result): AgentResult
+    {
+        if ($result->status !== AgentStatus::Completed || !$this->isCancelled()
+            || ($result->completedAt !== null && $this->cancelledAt !== null && $result->completedAt < $this->cancelledAt)) {
+            return $result;
+        }
+
+        return new AgentResult(
+            agentId: $result->agentId,
+            status: AgentStatus::Stopped,
+            output: $result->output,
+            error: new \RuntimeException('cancelled while it worked'),
+            tokensUsed: $result->tokensUsed,
+            costUsd: $result->costUsd,
+            startedAt: $result->startedAt,
+            completedAt: $result->completedAt,
+            attempts: $result->attempts,
+            stalled: $result->stalled,
+            requestedWrite: $result->requestedWrite,
+            askedModel: $result->askedModel,
+        );
     }
 
     /** Whether the run was cancelled, or its closing stages after that. */
@@ -5322,7 +5341,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
                     // #26: persist the settled rounds of an accumulate loop, so a
                     // kill or pause before the stage settles resumes at the next
                     // round with this set. Written best-effort, as the O1 refresh.
-                    if ($accumulate !== null) {
+                    // A round that a cancel or its failure cut off is not one of them:
+                    // its set is short, and the resume does that round again.
+                    if ($accumulate !== null && $stageResult->isSuccess() && !$this->isCancelled()) {
                         $this->liveRuns[$liveToken]['loopRound'] = [
                             'stage' => $loopName,
                             'stageIndex' => $stageIndex,
@@ -5349,7 +5370,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 }
 
                 if ($loop !== null) {
-                    if (!$this->cutShort) {
+                    if (!$this->cutShort && !$this->isCancelled()) {
                         unset($this->liveRuns[$liveToken]['loopRound']);
                     }
                     foreach (self::LOOP_TOKENS as $token) {
@@ -7162,7 +7183,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $allAgents[] = $agentResult;
 
             // Fail fast: stop on first failure
-            if ($agentResult->status === AgentStatus::Failed || $agentResult->status === AgentStatus::TimedOut) {
+            if ($agentResult->status !== AgentStatus::Completed) {
                 $anyFailure = true;
                 break;
             }
@@ -7293,8 +7314,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
         // fold the task's report before that prompt is paid for.
         $this->noteSettled($taskResult);
 
-        // If task itself fails, the whole stage fails immediately
-        if ($taskResult->status === AgentStatus::Failed || $taskResult->status === AgentStatus::TimedOut) {
+        // Without the task's work, also when it was stopped, there is nothing to verify.
+        if ($taskResult->status !== AgentStatus::Completed) {
             return $this->buildStageResult($stageName, $taskResult, $stageStartedAt);
         }
 
@@ -7423,10 +7444,10 @@ final class WorkflowEngine implements WorkflowEngineInterface
             );
         }
 
-        // Verifier mechanically failed or timed out — the existing path, with
+        // Verifier mechanically failed, timed out or was stopped — the existing path, with
         // the task's agent kept on the result (it ran, its spend is real) and
         // now every verifier attempt's spend kept too.
-        if ($verifierResult->status === AgentStatus::Failed || $verifierResult->status === AgentStatus::TimedOut) {
+        if ($verifierResult->status !== AgentStatus::Completed) {
             $failed = $this->buildStageResult($stageName, $verifierResult, $stageStartedAt);
 
             return new StageResult(
@@ -7485,8 +7506,11 @@ final class WorkflowEngine implements WorkflowEngineInterface
      *   fails for a human, the quorum is not consulted and no retry runs;
      * - a reject pattern that cannot compile fails the stage CLOSED;
      * - a vote REJECTS when its output matches `reject`, and also when it
-     *   failed, timed out or never produced a result: a vote that could
-     *   not attest the claim never counts toward the quorum;
+     *   failed or timed out: a vote that could not attest the claim never
+     *   counts toward the quorum;
+     * - a vote that was stopped before it was cast is missing: it neither
+     *   passes nor rejects and has no row in `$votesOut`, and a cancelled run
+     *   that misses one has no verdict, whatever the others said;
      * - the verdict passes iff at least `quorum` votes did not reject.
      *
      * `retries` re-runs the WHOLE panel after a missed quorum (each vote
@@ -7563,6 +7587,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
 
             $passes = 0;
             $rejections = [];
+            $missing = 0;
             $escalation = null;
             $invalid = null;
             $voteRows = [];
@@ -7573,10 +7598,13 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 }
                 $text = $result->output ?? '';
                 $outputs[] = $text;
-                $rejected = true;
-                if ($result === null) {
+                if ($result === null || $result->status === AgentStatus::Stopped) {
+                    $missing++;
                     $rejections[] = $label($k) . ' was cancelled before it produced a result';
-                } elseif ($result->status !== AgentStatus::Completed) {
+                    continue;
+                }
+                $rejected = true;
+                if ($result->status !== AgentStatus::Completed) {
                     $rejections[] = $label($k) . ' ' . ($result->status === AgentStatus::TimedOut ? 'timed out' : 'failed')
                         . ($result->error !== null ? ': ' . self::oneLine($result->error->getMessage()) : '');
                 } else {
@@ -7617,6 +7645,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
             }
             if ($invalid !== null) {
                 return $settle(WorkflowStatus::Failed, $invalid, $joined);
+            }
+            if ($missing > 0 && $this->isCancelled()) {
+                return $settle(WorkflowStatus::Failed, sprintf('the run was cancelled with %d of %d votes given', $votes - $missing, $votes), $joined);
             }
             if ($passes >= $quorum) {
                 return $settle(WorkflowStatus::Completed, null, trim(($taskResult->output ?? '') . "\n" . $joined));
@@ -7685,6 +7716,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
 
         $agentResults = [];
         foreach ($results as $agentResult) {
+            $agentResult = $this->givenBeforeCancel($agentResult);
             $agentResults[] = $agentResult;
             $this->noteSettled($agentResult);
             $onSettled?->__invoke($agentResult);
@@ -7721,10 +7753,10 @@ final class WorkflowEngine implements WorkflowEngineInterface
             // chains really overlap on the Workflow tool path, where the
             // single-agent door would run each one inline.
             if (!$this->batchDispatch) {
-                return $pool->executeOne($subAgent, $request);
+                return $this->givenBeforeCancel($pool->executeOne($subAgent, $request));
             }
             foreach ($pool->executeAll([$subAgent], $request) as $result) {
-                return $result;
+                return $this->givenBeforeCancel($result);
             }
 
             return new AgentResult(
@@ -7736,7 +7768,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         }
 
         foreach ($this->agentManager->executeAll([$subAgent], $request, $pool) as $result) {
-            return $result;
+            return $this->givenBeforeCancel($result);
         }
 
         return new AgentResult(
@@ -8545,6 +8577,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
 
         // Collect all results from the generator
         foreach ($results as $agentResult) {
+            $agentResult = $this->givenBeforeCancel($agentResult);
             $agentResults[] = $agentResult;
             // M-11 (cc-fix-1111): fold each wave member's self-report so the
             // NEXT stage's render sees whether anything in this wave wrote.
@@ -8565,7 +8598,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         $anyFailure = false;
         $allOutputs = [];
         foreach ($agentResults as $ar) {
-            if ($ar->status === AgentStatus::Failed || $ar->status === AgentStatus::TimedOut) {
+            if ($ar->status !== AgentStatus::Completed) {
                 $anyFailure = true;
             }
             $allOutputs[] = $ar->output ?? '';
@@ -8582,7 +8615,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             foreach (self::declaredOutcomes($resultKeys, $agentResults) as [$key, $outcome]) {
                 if ($outcome === null) {
                     $casualties[] = [$key, 'cancelled'];
-                } elseif ($outcome->status === AgentStatus::Failed || $outcome->status === AgentStatus::TimedOut) {
+                } elseif ($outcome->status !== AgentStatus::Completed) {
                     $casualties[] = [$key, $outcome->status->value];
                 }
             }
@@ -8641,6 +8674,10 @@ final class WorkflowEngine implements WorkflowEngineInterface
             } elseif ($result->status === AgentStatus::Failed || $result->status === AgentStatus::TimedOut) {
                 $failed[] = $name . ' (' . self::oneLine($result->error?->getMessage() ?? $result->status->value) . ')';
             }
+        }
+
+        if ($failed === []) {
+            return sprintf("Parallel stage '%s': %d of %d agents did not come to their end", $stageName, $cancelled, count($outcomes));
         }
 
         return sprintf("Parallel stage '%s': %d of %d agents failed: %s", $stageName, count($failed), count($outcomes), implode('; ', $failed))

@@ -1189,8 +1189,11 @@ panel instead:
   many votes must NOT reject for the verdict to pass.
 - **A vote rejects** when its completed output matches `reject:` (with
   `rejectMinOccurrences:` exactly as for one verifier) — or when the vote
-  failed, timed out or never produced a result: a vote that could not attest
-  the claim counts against it, and is never pattern-scanned. A panel with no
+  failed or timed out: a vote that could not attest
+  the claim counts against it, and is never pattern-scanned. A vote that was
+  stopped before it was cast says nothing either way and is not in
+  `{{review.votes}}`; a cancelled run that misses one has no verdict, and a
+  resume asks the task and the whole panel again. A panel with no
   `reject:` therefore only loses votes to failures, which the linter warns
   about.
 - **Order of judgement:** an `ESCALATE:` line in ANY vote outranks everything,
@@ -2456,7 +2459,18 @@ back to the agent that asked, `always` holds for the rest of the session, and
 the session takes no other message until the run is over. Esc Esc, or Stop in
 the web interface, ends the run and withdraws the open question. What had ended by
 then is kept for a resume: finished stages, items, agents beside each other and
-commands. What was still working is killed, and the resume starts it again.
+commands. What was still working is killed, and the resume starts it again. A stage
+or step whose agents work one after the other (a `pipeline`, several `tasks:`, a
+`verification`, one round of a loop or of a review) starts again from its first, also
+when some of them had answered. Whether something had ended by itself is not guessed:
+in doubt it had not, and it is done again. When all the work of the last stage had
+ended, nothing was left to cancel, and the run reads **completed**.
+
+A run whose process is ended from outside (a pause of a background run, Ctrl-C or a
+`kill` of `candy-code workflow run`, also `kill -9`, Esc Esc on a turn that waits for
+a `Workflow` call) keeps what it had taken over by then. It looks at its agents many
+times a second; an answer given after the last look is lost, and the resume asks that
+agent again.
 
 *Reject & stop* on such a question (`x` in the terminal), and *Stop after this
 step* in the web, end the run **after what is under way**: the agents that work
