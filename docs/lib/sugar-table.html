@@ -215,9 +215,10 @@ echo $table-&gt;view();</code></pre>
     <p>Filters and search narrow the rows first. Sorting then orders what is left, and pagination takes the slice for the current page. <code>view()</code> renders only that page, and the cursor stays inside it.</p>
 
     <h3 id="tasks" style="margin-top: 32px;">Tasks</h3>
-    <p><strong>Sort by a column, numerically when possible.</strong> <code>sortBy()</code> compares numbers as numbers when both values are numeric, and compares text case-insensitively otherwise. Calling it again with the same key and direction toggles the order:</p>
+    <p><strong>Sort by a column, numerically when possible.</strong> <code>sortBy()</code> compares numbers as numbers when both values are numeric, and compares text case-insensitively otherwise. It is deterministic: the <code>$ascending</code> flag decides the direction, so re-applying the same sort never flips it. The header-click flip lives in <code>toggleSort()</code>:</p>
     <pre class="code"><code class="language-php">$table = $table-&gt;sortBy('age');          // ascending
-$table = $table-&gt;sortBy('age');          // toggled to descending</code></pre>
+$table = $table-&gt;sortBy('age');          // still ascending: sortBy() is deterministic
+$table = $table-&gt;toggleSort('age');     // flipped to descending</code></pre>
 
     <p><strong>Filter one column, or search all of them.</strong> <code>filter()</code> keeps rows whose value in one column contains the text. <code>search()</code> keeps rows where any scanned column matches:</p>
     <pre class="code"><code class="language-php">$table = $table-&gt;filter('name', 'a');     // name contains "a"
@@ -267,7 +268,8 @@ echo $table-&gt;scrollY(), PHP_EOL;          // 26</code></pre>
 <tr><td>Table::withRows()</td><td>withRows(array $rows): self</td><td>Replace the rows. Each element is a <code>Row</code> or a plain array.</td></tr>
 <tr><td>Table::addRow()</td><td>addRow(Row $row): self</td><td>Append one row.</td></tr>
 <tr><td>Table::addRows()</td><td>addRows(array $rows): self</td><td>Append a batch of rows.</td></tr>
-<tr><td>Table::sortBy()</td><td>sortBy(string $colKey, bool $ascending = true, bool $primary = true): self</td><td>Sort by a column. Repeating the sole active sort with the same direction toggles it.</td></tr>
+<tr><td>Table::sortBy()</td><td>sortBy(string $colKey, bool $ascending = true, bool $primary = true): self</td><td>Sort by a column, deterministically: the same arguments always yield the same state.</td></tr>
+<tr><td>Table::toggleSort()</td><td>toggleSort(string $colKey): self</td><td>Flip a column's direction the way a header click does: on the sole active sort it toggles asc/desc, otherwise the key becomes the primary ascending sort.</td></tr>
 <tr><td>Table::clearSort()</td><td>clearSort(): self</td><td>Remove all sorting.</td></tr>
 <tr><td>Table::filter()</td><td>filter(string $colKey, string $text): self</td><td>Keep rows whose value in one column contains the text.</td></tr>
 <tr><td>Table::clearFilter()</td><td>clearFilter(string $colKey): self</td><td>Remove the filter on one column.</td></tr>
