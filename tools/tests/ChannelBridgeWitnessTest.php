@@ -41,7 +41,8 @@ declare(strict_types=1);
  * goes red on the named FAIL line; put Bridge::deliver() back to its
  * fire-and-forget loop (every chunk dispatched on the same tick) and the
  * chunk-chain order arms go red; unhook the `session.deleted` close seam and
- * the routing-map arms go red; revert the dot-path resolver or the
+ * the routing-map arms go red; send a non-approver's answer on as a refusal, or
+ * drop who answered from a door, and the approver arms go red; revert the dot-path resolver or the
  * empty-path refusal and the Config arms go red; move the state home back
  * into the worktree, drop the rotator's roll or the stale-binding prune,
  * and the STEP-21 state-hygiene arms go red; put SessionMap's prepares back inline and the prepare-count arm goes red.
@@ -59,14 +60,19 @@ use ChannelBridge\Bridge;
 use ChannelBridge\Candy\ServeBridge;
 use ChannelBridge\ChannelInterface;
 use ChannelBridge\Config;
+use ChannelBridge\Discord\DiscordAdapter;
+use ChannelBridge\Discord\Rest;
 use ChannelBridge\Keys;
 use ChannelBridge\Log;
 use ChannelBridge\OutboundChunker;
 use ChannelBridge\SessionMap;
+use ChannelBridge\Teams\TeamsAdapter;
 use ChannelBridge\TextSafety;
 use PHPUnit\Framework\TestCase;
+use React\Http\Browser;
 use React\Promise\Deferred;
 use React\Promise\PromiseInterface;
+use React\Socket\ConnectorInterface;
 use SugarCraft\Code\Context\PromptFence;
 
 require_once __DIR__ . '/_bootstrap.php';
@@ -82,6 +88,11 @@ require_once __DIR__ . '/../../scripts/channel-bridge/src/SessionMap.php';
 require_once __DIR__ . '/../../scripts/channel-bridge/src/Bridge.php';
 require_once __DIR__ . '/../../scripts/channel-bridge/src/Candy/ServeBridge.php';
 require_once __DIR__ . '/../../scripts/channel-bridge/src/Candy/ServeError.php';
+require_once __DIR__ . '/../../scripts/channel-bridge/src/Discord/Buttons.php';
+require_once __DIR__ . '/../../scripts/channel-bridge/src/Discord/Commands.php';
+require_once __DIR__ . '/../../scripts/channel-bridge/src/Discord/Rest.php';
+require_once __DIR__ . '/../../scripts/channel-bridge/src/Discord/DiscordAdapter.php';
+require_once __DIR__ . '/../../scripts/channel-bridge/src/Teams/TeamsAdapter.php';
 
 final class ChannelBridgeWitnessTest extends TestCase
 {
@@ -686,6 +697,155 @@ final class ChannelBridgeWitnessTest extends TestCase
         (new \ReflectionProperty(Bridge::class, $name))->setValue($bridge, $value);
     }
 
+    // ── Approvers: an answer from anyone else changes nothing ────────────
+
+    public function testAnAnswerFromAPersonWhoIsNoApproverLeavesTheAskOpenAndIsAnsweredOnce(): void
+    {
+        [$bridge, $channel] = $this->witnessApproverBridge();
+        $there = ['channelId' => 'c-2'];
+
+        $bridge->answerByAskId('ask-1', 'once', ['userId' => 'u-9'], 'witness', $there);
+        $bridge->answerByAskId('ask-1', 'reject', ['userId' => 'u-9'], 'witness', $there);
+        $bridge->answerApproval('s-1', 'ask-1', 'reject', ['userId' => 'u-9'], 'witness', $there);
+
+        self::assertCount(3, $this->warnedEvents('approval_by_non_approver'));
+        self::assertSame([], $this->warnedEvents('approval_refuse_failed'), 'the serve hears of no refusal');
+        self::assertSame([], $this->warnedEvents('approval_answer_failed'));
+        self::assertSame([[$there, self::NOT_YOURS]], $channel->delivered, 'told once, where the person answered');
+        self::assertSame([], $channel->retired);
+
+        $bridge->answerByAskId('ask-1', 'reject', ['userId' => 'u-8'], 'witness', $there);
+        self::assertCount(2, $channel->delivered, 'another person is told too');
+
+        $bridge->answerByAskId('ask-1', 'once', ['userId' => 'u-1'], 'witness', $there);
+        self::assertSame(['channel-bridge: not connected (permission.respond)'], $this->warnedEvents('approval_answer_failed'), 'the approver can still answer');
+    }
+
+    public function testAPersonWhoIsNoApproverIsToldWhereTheAskStandsWhenTheirOwnPlaceIsUnknown(): void
+    {
+        [$bridge, $channel] = $this->witnessApproverBridge();
+        $map = new SessionMap($this->tmpDir . '/map.sqlite');
+        $map->rememberConversation('s-1', 'witness:default:c-1', ['channelId' => 'c-1']);
+        (new \ReflectionProperty(Bridge::class, 'map'))->setValue($bridge, $map);
+
+        $bridge->answerByAskId('ask-1', 'once', ['userId' => 'u-9']);
+
+        self::assertSame([[['channelId' => 'c-1'], self::NOT_YOURS]], $channel->delivered);
+    }
+
+    public function testAnInventedAskIsNotLookedUpForAPersonWhoIsNoApprover(): void
+    {
+        [$bridge, $channel] = $this->witnessApproverBridge();
+
+        $bridge->answerByAskId('ask-invented', 'once', ['userId' => 'u-9'], 'witness', ['channelId' => 'c-2']);
+
+        self::assertSame([], $this->warnedEvents('permission_pending_failed'));
+        self::assertCount(1, $channel->delivered);
+    }
+
+    public function testWhatIsRememberedAboutPeopleEndsWithTheAskAndHasACeiling(): void
+    {
+        [$bridge] = $this->witnessApproverBridge();
+        $bridge->answerByAskId('ask-1', 'once', ['userId' => 'u-9'], 'witness', ['channelId' => 'c-2']);
+        self::assertCount(1, $this->routingProp($bridge, 'toldNotYours'));
+
+        $this->wireEvent($bridge, 'session.deleted', ['id' => 's-1']);
+        self::assertSame([], $this->routingProp($bridge, 'toldNotYours'));
+
+        for ($i = 0; $i < 300; $i++) {
+            $bridge->answerByAskId('invented-' . $i, 'once', ['userId' => 'u-9'], 'witness', ['channelId' => 'c-2']);
+        }
+        self::assertCount(256, $this->routingProp($bridge, 'toldNotYours'));
+    }
+
+    /** Text, slash command, button and card: each has to say who answered and where. */
+    public function testEveryDoorNamesThePersonAndThePlace(): void
+    {
+        [$bridge, $channel] = $this->witnessApproverBridge(['discord', 'msteams']);
+        $discord = $this->withProps(DiscordAdapter::class, [
+            'account' => 'default',
+            'bridge' => $bridge,
+            'cfg' => ['dmPolicy' => 'open'],
+            'log' => new Log($this->tmpDir . '/bridge.log', 'warn'),
+            'rest' => $this->withProps(Rest::class, ['token' => 't', 'base' => 'http://discord.invalid', 'log' => new Log($this->tmpDir . '/rest.log', 'warn'), 'http' => new Browser($this->deadConnector())]),
+        ]);
+        $teams = $this->withProps(TeamsAdapter::class, ['bridge' => $bridge]);
+        $message = new \ReflectionMethod(DiscordAdapter::class, 'onMessage');
+        $press = new \ReflectionMethod(DiscordAdapter::class, 'onInteraction');
+        $card = new \ReflectionMethod(TeamsAdapter::class, 'onInvoke');
+        $slash = ['type' => 2, 'data' => ['name' => 'approve', 'options' => [['value' => 'ask-1'], ['value' => 'once']]]];
+        $button = ['type' => 3, 'data' => ['custom_id' => 'ap:ask-1:deny']];
+        $submit = ['value' => ['askId' => 'ask-1', 'verdict' => 'reject']];
+
+        $message->invoke($discord, ['id' => 'm-1', 'channel_id' => 'c-text', 'content' => '/approve ask-1 once', 'author' => ['id' => 'u-6']]);
+        $press->invoke($discord, $slash + ['channel_id' => 'c-slash', 'member' => ['user' => ['id' => 'u-7']]]);
+        $press->invoke($discord, $button + ['channel_id' => 'c-button', 'member' => ['user' => ['id' => 'u-8']]]);
+        $card->invoke($teams, $submit + ['from' => ['id' => 'u-9']], ['conversation' => ['id' => 'c-card']]);
+
+        self::assertSame([], $this->warnedEvents('approval_answer_failed'));
+        self::assertSame([self::NOT_YOURS], \array_values(\array_unique(\array_column($channel->delivered, 1))));
+        self::assertSame(
+            ['c-text', 'c-slash', 'c-button', 'c-card'],
+            \array_map(static fn (array $told): string => (string) ($told[0]['channelId'] ?? $told[0]['conversation']['id'] ?? ''), $channel->delivered),
+        );
+
+        $message->invoke($discord, ['id' => 'm-2', 'channel_id' => 'c-text', 'content' => '/approve ask-1 once', 'author' => ['id' => 'u-1']]);
+        $press->invoke($discord, $slash + ['channel_id' => 'c-slash', 'member' => ['user' => ['id' => 'u-1']]]);
+        $press->invoke($discord, $button + ['channel_id' => 'c-button', 'member' => ['user' => ['id' => 'u-1']]]);
+        $card->invoke($teams, $submit + ['from' => ['id' => 'u-1']], ['conversation' => ['id' => 'c-card']]);
+
+        self::assertCount(4, $this->warnedEvents('approval_answer_failed'), 'the approver gets through every door');
+        self::assertCount(4, $channel->delivered);
+    }
+
+    private const NOT_YOURS = '⛔ This approval is not yours to answer. It stays open for an approver.';
+
+    /**
+     * The close-seam bridge with u-1 as its approver and one open ask.
+     *
+     * @param list<string> $platforms names the channel answers to
+     *
+     * @return array{0: Bridge, 1: BridgeLifecycleWitnessChannel}
+     */
+    private function witnessApproverBridge(array $platforms = ['witness']): array
+    {
+        [$bridge, $channel] = $this->witnessLifecycleBridge();
+        (new \ReflectionProperty(Bridge::class, 'channels'))->setValue($bridge, \array_fill_keys($platforms, $channel));
+        (new \ReflectionProperty(Bridge::class, 'policy'))->setValue($bridge, ['approvers' => ['u-1']]);
+        $this->seedRouting($bridge, 's-1', 'ask-1');
+
+        return [$bridge, $channel];
+    }
+
+    /**
+     * @template T of object
+     *
+     * @param class-string<T> $class
+     * @param array<string,mixed> $props
+     *
+     * @return T
+     */
+    private function withProps(string $class, array $props): object
+    {
+        $object = (new \ReflectionClass($class))->newInstanceWithoutConstructor();
+        foreach ($props as $name => $value) {
+            (new \ReflectionProperty($class, $name))->setValue($object, $value);
+        }
+
+        return $object;
+    }
+
+    /** No request of a test leaves the process. */
+    private function deadConnector(): ConnectorInterface
+    {
+        return new class () implements ConnectorInterface {
+            public function connect($uri)
+            {
+                return \React\Promise\reject(new \RuntimeException('no network in tests'));
+            }
+        };
+    }
+
     // ── Config: the dot-path resolver + the empty-path refusal ───────────
 
     /**
@@ -1281,6 +1441,9 @@ final class BridgeLifecycleWitnessChannel implements ChannelInterface
     /** @var list<array{0: string, 1: string}> [askId, line] per retire call */
     public array $retired = [];
 
+    /** @var list<array{0: array<string,mixed>, 1: string}> [ref, chunk] per deliver call */
+    public array $delivered = [];
+
     public function name(): string
     {
         return 'witness';
@@ -1298,6 +1461,8 @@ final class BridgeLifecycleWitnessChannel implements ChannelInterface
 
     public function deliver(array $ref, string $chunk): PromiseInterface
     {
+        $this->delivered[] = [$ref, $chunk];
+
         return \React\Promise\resolve(null);
     }
 

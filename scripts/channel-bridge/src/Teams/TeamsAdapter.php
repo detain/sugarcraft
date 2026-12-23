@@ -250,7 +250,7 @@ final class TeamsAdapter implements ChannelInterface
             return;
         }
         $actorId = (string) ($activity['from']['userObjectId'] ?? $activity['from']['id'] ?? '');
-        $this->bridge->answerByAskId($askId, $verdict, ['userId' => $actorId, 'name' => (string) ($activity['from']['name'] ?? $actorId)]);
+        $this->bridge->answerByAskId($askId, $verdict, ['userId' => $actorId, 'name' => (string) ($activity['from']['name'] ?? $actorId)], 'msteams', $reference);
     }
 
     /** @return array<string,mixed> */

@@ -122,7 +122,8 @@ final class DiscordAdapter implements ChannelInterface
             return \React\Promise\reject(new \RuntimeException('discord deliver without a channelId ref'));
         }
         $extra = \array_filter([
-            'message_reference' => isset($ref['messageId'])
+            // A slash command has no message of its own to reply to.
+            'message_reference' => ($ref['messageId'] ?? '') !== ''
                 ? (object) ['message_id' => (string) $ref['messageId'], 'fail_if_not_exists' => false]
                 : null,
         ], static fn (mixed $v): bool => $v !== null);
@@ -233,7 +234,7 @@ final class DiscordAdapter implements ChannelInterface
 
         $command = Commands::parseText($content);
         if ($command !== null) {
-            $this->bridge->runCommand('discord', $key, $ref, $command);
+            $this->bridge->runCommand('discord', $key, self::commandRef($ref, $command['name'], $authorId, (string) ($author['global_name'] ?? $author['username'] ?? $authorId)), $command);
 
             return;
         }
@@ -259,7 +260,7 @@ final class DiscordAdapter implements ChannelInterface
             if ($parsed === null) {
                 return;
             }
-            $this->bridge->answerByAskId($parsed['askId'], $parsed['verdict'], ['userId' => $userId, 'name' => $userName]);
+            $this->bridge->answerByAskId($parsed['askId'], $parsed['verdict'], ['userId' => $userId, 'name' => $userName], 'discord', ['channelId' => (string) ($interaction['channel_id'] ?? '')]);
             // ACK the button so Discord stops the spinner; the message is
             // retired by the permission.resolved event, not here.
             $this->rest->respondInteraction($id, $token, 6, [])->then(null, fn (\Throwable $e) => $this->log->debug('button_ack_failed', ['error' => $e->getMessage()]));
@@ -279,8 +280,21 @@ final class DiscordAdapter implements ChannelInterface
                 'content' => self::ackFor($command['name']),
                 'flags' => Buttons::FLAG_EPHEMERAL,
             ])->then(null, fn (\Throwable $e) => $this->log->warn('slash_ack_failed', ['error' => $e->getMessage()]));
-            $this->bridge->runCommand('discord', $key, $ref, $command);
+            $this->bridge->runCommand('discord', $key, self::commandRef($ref, $command['name'], $userId, $userName), $command);
         }
+    }
+
+    /**
+     * An approval answer is judged by who gives it. The other commands keep the bare address,
+     * which the bridge stores.
+     *
+     * @param array<string,mixed> $ref
+     *
+     * @return array<string,mixed>
+     */
+    private static function commandRef(array $ref, string $command, string $userId, string $userName): array
+    {
+        return $command === 'approve' ? $ref + ['__actor' => ['userId' => $userId, 'name' => $userName]] : $ref;
     }
 
     /** @param string $name */

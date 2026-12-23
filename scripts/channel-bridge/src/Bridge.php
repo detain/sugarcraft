@@ -49,6 +49,12 @@ final class Bridge
     /** @var array<string, bool> askId → whether it is a question of the agent's, which an approval does not answer */
     private array $askIsQuestion = [];
 
+    /** @var array<string, string> askId and person → askId, for who has been told the ask is not theirs */
+    private array $toldNotYours = [];
+
+    /** Anyone in a channel can name any ask id, so what is remembered about them has an end. */
+    private const TOLD_NOT_YOURS_MAX = 256;
+
     public function __construct(
         private readonly ServeBridge $serve,
         private readonly SessionMap $map,
@@ -170,7 +176,7 @@ final class Bridge
 
                     return;
                 }
-                $this->answerApproval($sessionId, $askId, $verdict, $ref['__actor'] ?? ['userId' => 'text-fallback']);
+                $this->answerApproval($sessionId, $askId, $verdict, $ref['__actor'] ?? ['userId' => 'text-fallback'], $platform, $ref);
                 break;
             case 'queue':
                 $text = \implode(' ', $args);
@@ -244,6 +250,7 @@ final class Bridge
                 $askId = (string) ($data['askId'] ?? '');
                 if ($askId !== '') {
                     unset($this->presentedAsks[$askId], $this->askSession[$askId], $this->askIsQuestion[$askId]);
+                    $this->forgetToldNotYours($askId);
                     $verdict = (string) ($data['reply'] ?? 'resolved');
                     foreach ($this->channels as $candidate) {
                         $candidate->retireApproval($askId, self::resolvedLine($verdict, $data));
@@ -291,6 +298,7 @@ final class Bridge
         }
         foreach ($orphaned as $askId) {
             unset($this->askSession[$askId], $this->presentedAsks[$askId], $this->askIsQuestion[$askId]);
+            $this->forgetToldNotYours($askId);
         }
         foreach ($this->channels as $channel) {
             foreach ($orphaned as $askId) {
@@ -339,29 +347,26 @@ final class Bridge
      * A human answered (button press, card submit, or the text fallback).
      *
      * @param array<string,mixed> $actor
+     * @param string $platform where they answered, with $answerRef as the address there
+     * @param array<string,mixed> $answerRef
      */
-    public function answerApproval(string $sessionId, string $askId, string $verdict, array $actor): void
+    public function answerApproval(string $sessionId, string $askId, string $verdict, array $actor, string $platform = '', array $answerRef = []): void
     {
-        $approvers = (array) ($this->policy['approvers'] ?? []);
-        $userId = (string) ($actor['userId'] ?? '');
-        if ($approvers !== [] && !\in_array($userId, \array_map('strval', $approvers), true)) {
-            $this->log->warn('approval_by_non_approver', ['ask' => $askId]);
-            $this->serve->respondPermission($sessionId, $askId, 'reject', "refused: {$userId} is not an approver")
-                ->then(null, fn (\Throwable $e) => $this->log->warn('approval_refuse_failed', ['error' => $e->getMessage()]));
-
+        if ($this->ignoresNonApprover($sessionId, $askId, $actor, $platform, $answerRef)) {
             return;
         }
+        $userId = (string) ($actor['userId'] ?? '');
         // A question the agent put to the user takes words for an answer, and
         // an approval carries none: passed on, it would reach the agent as the
         // approver's name in the user's mouth. It stays open.
         if ($verdict !== 'reject' && !isset($this->askIsQuestion[$askId])) {
-            $this->pendingAsk($askId)->then(function (?array $ask) use ($sessionId, $askId, $verdict, $actor): void {
+            $this->pendingAsk($askId)->then(function (?array $ask) use ($sessionId, $askId, $verdict, $actor, $platform, $answerRef): void {
                 if ($ask === null) {
                     $this->log->warn('answer_for_unknown_ask', ['ask' => $askId]);
 
                     return;
                 }
-                $this->answerApproval($sessionId, $askId, $verdict, $actor);
+                $this->answerApproval($sessionId, $askId, $verdict, $actor, $platform, $answerRef);
             });
 
             return;
@@ -404,16 +409,20 @@ final class Bridge
      * `permission.pending` so a stale button still answers correctly.
      *
      * @param array<string,mixed> $actor
+     * @param array<string,mixed> $answerRef
      */
-    public function answerByAskId(string $askId, string $verdict, array $actor): void
+    public function answerByAskId(string $askId, string $verdict, array $actor, string $platform = '', array $answerRef = []): void
     {
         $sessionId = $this->askSession[$askId] ?? null;
+        if ($this->ignoresNonApprover($sessionId, $askId, $actor, $platform, $answerRef)) {
+            return;
+        }
         if ($sessionId !== null) {
-            $this->answerApproval($sessionId, $askId, $verdict, $actor);
+            $this->answerApproval($sessionId, $askId, $verdict, $actor, $platform, $answerRef);
 
             return;
         }
-        $this->pendingAsk($askId)->then(function (?array $ask) use ($askId, $verdict, $actor): void {
+        $this->pendingAsk($askId)->then(function (?array $ask) use ($askId, $verdict, $actor, $platform, $answerRef): void {
             $sid = (string) ($ask['sessionId'] ?? '');
             if ($sid === '') {
                 $this->log->warn('answer_for_unknown_ask', ['ask' => $askId]);
@@ -421,8 +430,51 @@ final class Bridge
                 return;
             }
             $this->askSession[$askId] = $sid;
-            $this->answerApproval($sid, $askId, $verdict, $actor);
+            $this->answerApproval($sid, $askId, $verdict, $actor, $platform, $answerRef);
         });
+    }
+
+    /**
+     * Whether this answer comes from outside the configured approvers and is dropped.
+     *
+     * It must not reach the serve as a refusal: that would let anybody in the channel end the turn
+     * an approver is about to allow. The person is told once per ask, where they answered.
+     *
+     * @param array<string,mixed> $actor
+     * @param array<string,mixed> $answerRef
+     */
+    private function ignoresNonApprover(?string $sessionId, string $askId, array $actor, string $platform, array $answerRef): bool
+    {
+        $approvers = \array_map('strval', (array) ($this->policy['approvers'] ?? []));
+        $userId = (string) ($actor['userId'] ?? '');
+        if ($approvers === [] || \in_array($userId, $approvers, true)) {
+            return false;
+        }
+        $this->log->warn('approval_by_non_approver', ['ask' => $askId]);
+        $told = $askId . "\0" . $userId;
+        if (isset($this->toldNotYours[$told])) {
+            return true;
+        }
+        $this->toldNotYours[$told] = $askId;
+        if (\count($this->toldNotYours) > self::TOLD_NOT_YOURS_MAX) {
+            unset($this->toldNotYours[\array_key_first($this->toldNotYours)]);
+        }
+        $channel = $answerRef === [] ? null : $this->channel($platform);
+        if ($channel === null) {
+            $conversation = $sessionId === null ? null : $this->map->lastConversation($sessionId);
+            $channel = $conversation === null ? null : $this->channel(Keys::parse($conversation['key'])['platform']);
+            $answerRef = $conversation['ref'] ?? [];
+        }
+        if ($channel !== null) {
+            $this->deliver($channel, $answerRef, '⛔ This approval is not yours to answer. It stays open for an approver.');
+        }
+
+        return true;
+    }
+
+    private function forgetToldNotYours(string $askId): void
+    {
+        $this->toldNotYours = \array_filter($this->toldNotYours, static fn (string $told): bool => $told !== $askId);
     }
 
     /**
