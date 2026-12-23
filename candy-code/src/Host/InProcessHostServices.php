@@ -130,6 +130,9 @@ final class InProcessHostServices implements HostServices, RootedHostServices
     /** The Teams bridge's identity: `candy-code-msteams-bundle` is on SessionMethods::RESERVED_NAME_MINTERS. */
     public const MSTEAMS_CLIENT_NAME = 'candy-code-msteams-bundle';
 
+    /** The Discord bridge's identity, on the same list. */
+    public const DISCORD_CLIENT_NAME = 'candy-code-discord-bundle';
+
     private function __construct(
         private readonly Dispatcher $dispatcher,
         private readonly LoopInterface $loop,
@@ -150,13 +153,17 @@ final class InProcessHostServices implements HostServices, RootedHostServices
     }
 
     /**
-     * The hello identity a channel bundle's client declares. The Teams bridge mints
+     * The hello identity a channel bundle's client declares. The bridges of this repository mint
      * `agent:` session names, which the wire refuses unless the client is a named minter, so
-     * it declares its own minter identity; every other bundle keeps the default.
+     * each declares its own minter identity; every other bundle keeps the default.
      */
     public static function clientNameFor(string $bundle): string
     {
-        return $bundle === 'candy-msteams' ? self::MSTEAMS_CLIENT_NAME : self::DEFAULT_CLIENT_NAME;
+        return match ($bundle) {
+            'candy-discord' => self::DISCORD_CLIENT_NAME,
+            'candy-msteams' => self::MSTEAMS_CLIENT_NAME,
+            default => self::DEFAULT_CLIENT_NAME,
+        };
     }
 
     /**

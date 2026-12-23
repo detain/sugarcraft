@@ -831,12 +831,13 @@ final class InProcessHostServicesTest extends TestCase
         return $this->probe = Dispatcher::new($this->fixture->context, $methods);
     }
 
-    public function testTheTeamsBundleDeclaresItsMinterIdentityAndOthersKeepTheDefault(): void
+    public function testTheBundlesThatNameSessionsDeclareTheirMinterIdentityAndOthersKeepTheDefault(): void
     {
         self::assertSame('candy-code-msteams-bundle', InProcessHostServices::clientNameFor('candy-msteams'));
-        self::assertSame(InProcessHostServices::DEFAULT_CLIENT_NAME, InProcessHostServices::clientNameFor('candy-discord'));
+        self::assertSame('candy-code-discord-bundle', InProcessHostServices::clientNameFor('candy-discord'));
         self::assertSame(InProcessHostServices::DEFAULT_CLIENT_NAME, InProcessHostServices::clientNameFor('some-other-bundle'));
         self::assertContains(InProcessHostServices::clientNameFor('candy-msteams'), SessionMethods::RESERVED_NAME_MINTERS);
+        self::assertContains(InProcessHostServices::clientNameFor('candy-discord'), SessionMethods::RESERVED_NAME_MINTERS);
     }
 
     /** Calls `probe.raw` through the in-process door of $dispatcher, after the hello the door needs. */
