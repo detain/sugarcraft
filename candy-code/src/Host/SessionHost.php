@@ -955,7 +955,7 @@ final class SessionHost
         if ($this->turn !== null) {
             StopAtRefusal::begin($this->turn);
             $this->cancelSoft();
-            $this->dropFor($authorizationId);
+            $this->dropFor($this->access->person($authorizationId));
         }
 
         return $this->answer($askId, PermissionReply::Reject, $note, byUser: $byUser);

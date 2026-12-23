@@ -1922,7 +1922,8 @@ runs. Nobody's words go into another person's running turn; they wait. Stopping 
 person's turn needs `stop` in `commands`. After a stop, what the others have waiting
 goes on, and what waits for the person who stopped is dropped with a notice. When what a
 person may do changes, everything of theirs under way ends, the closing stages of a
-workflow too. Goals and loops run for whoever set them and end
+workflow too. Whoever is left with nothing (no tool, no command, no answer) is taken for
+removed, and what they had waiting is dropped with the same notice. Goals and loops run for whoever set them and end
 with their right to set one. Mail from other sessions, results of background work, and
 everything done after a turn (titles, suggestions) belong to nobody and are left out.
 A model that runs tools of its own (`claude-code`, `codex`) answers nobody there.

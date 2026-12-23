@@ -8,6 +8,7 @@ use SugarCraft\Code\Permissions\AccessValidity;
 use SugarCraft\Code\Permissions\PolicyPathGrants;
 use SugarCraft\Code\Permissions\SessionPermissionMemo;
 use SugarCraft\Plugins\Authorization\AccessPolicy;
+use SugarCraft\Plugins\Authorization\ApproveLevel;
 use SugarCraft\Plugins\Authorization\Principal;
 
 /**
@@ -54,6 +55,12 @@ final class SessionAuthorization
     public function differsFrom(self $before): bool
     {
         return $this->principal->account !== $before->principal->account || !$this->policy->equals($before->policy);
+    }
+
+    /** Whether the person may use no tool and no command and answer nothing, as somebody who was removed. */
+    public function allowsNothing(): bool
+    {
+        return $this->policy->tools === [] && $this->policy->commands === [] && $this->policy->approve === ApproveLevel::None;
     }
 
     /** What the person may answer, in the words the shortcuts of a chat's text are judged by. */

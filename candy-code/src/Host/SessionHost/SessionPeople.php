@@ -17,6 +17,7 @@ use SugarCraft\Code\Host\ChatRow;
 use SugarCraft\Code\Host\QueuedSubmission;
 use SugarCraft\Code\Host\SenderLine;
 use SugarCraft\Code\Host\SessionAccess;
+use SugarCraft\Code\Host\SessionAuthorization;
 use SugarCraft\Code\Host\SessionAuthorizations;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
@@ -79,9 +80,19 @@ trait SessionPeople
             $this->appendNotice(Lang::t('host.access.taken_over'));
         }
         [$now, $before] = $this->access->authorize($principal, $policy);
-        if ($before !== null && $now->differsFrom($before) && $this->access->runsFor($this->turn, $before)) {
+        if ($before === null || !$now->differsFrom($before)) {
+            return $now->id;
+        }
+        $ended = $this->access->runsFor($this->turn, $before);
+        if ($ended) {
             $this->endTurn();
             $this->appendNotice(Lang::t('host.access.changed', ['name' => SenderLine::plain($principal->label)]));
+        }
+        if ($now->allowsNothing() && !$before->allowsNothing()) {
+            // They were removed. The model would still answer what they sent before, only without tools.
+            $this->dropFor($before);
+        }
+        if ($ended) {
             $this->releaseQueue();
         }
 
@@ -174,7 +185,7 @@ trait SessionPeople
             default => $this->cancel($turnId),
         };
         if ($guarded && ($cancelled || $clearQueue)) {
-            $cleared = $this->dropFor($authorizationId);
+            $cleared = $this->dropFor($this->access->person($authorizationId));
         }
         if ($guarded && $cancelled) {
             $this->releaseQueue();
@@ -183,12 +194,11 @@ trait SessionPeople
         return ['cancelled' => $cancelled, 'cleared' => $cleared];
     }
 
-    /** Take out what waits for $authorizationId, who stopped the session's work, and say so. */
-    private function dropFor(?string $authorizationId): int
+    /** Take out what waits for $person, who stopped the session's work or was removed, and say so. */
+    private function dropFor(?SessionAuthorization $person): int
     {
-        $person = $this->access->person($authorizationId);
         // What a turn has read of theirs already did not wait any more.
-        $dropped = $person === null ? 0 : $this->drop(static fn (QueuedSubmission $entry): bool => $entry->authorizationId === $authorizationId && !$entry->isSpent());
+        $dropped = $person === null ? 0 : $this->drop(static fn (QueuedSubmission $entry): bool => $entry->authorizationId === $person->id && !$entry->isSpent());
         if ($dropped > 0) {
             $this->appendNotice(Lang::t('host.access.dropped', ['name' => SenderLine::plain($person->principal->label), 'count' => $dropped]));
         }

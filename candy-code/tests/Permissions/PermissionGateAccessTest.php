@@ -189,6 +189,7 @@ final class PermissionGateAccessTest extends TestCase
 
         $answered = $gate->withSessionRules([new PermissionRule('Write', PermissionAction::Allow)]);
         self::assertSame(PermissionDecision::Allow, $answered->evaluate($write), 'an answer counts for both');
+        self::assertSame(PermissionDecision::Allow, $gate->withTurnGrants([new PermissionRule('Write', PermissionAction::Allow)], [])->evaluate($write), 'and so does a skill of the turn');
     }
 
     /**

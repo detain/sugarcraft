@@ -299,6 +299,54 @@ final class TwoPeopleOneSessionTest extends TestCase
         }
     }
 
+    /** The model would answer them all the same, only without tools. What waits for the others goes on. */
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testWhatWaitsForAPersonWhoIsRemovedIsDropped(bool $theirTurn): void
+    {
+        $this->chat->hold();
+        $this->chat->send('WAIT', $theirTurn ? $this->john : $this->jane);
+        $this->chat->send('later', $this->john);
+        $this->chat->send(self::touch('jane'), $this->jane);
+
+        self::assertSame($this->john, $this->chat->authorize('John', GuardedSession::policy()));
+        self::assertSame(!$theirTurn, $this->chat->session()->queued() !== [], 'only the turn of the person ends');
+        $this->chat->reap();
+        $this->chat->release();
+        $this->chat->settle();
+
+        self::assertTrue($this->chat->has('jane'));
+        self::assertSame([], preg_grep('/later/', $this->chat->read()));
+        self::assertContains(Lang::t('host.access.dropped', ['name' => 'John', 'count' => 1]), $this->chat->transcript());
+        self::assertEquals(['later' => 'removed', self::touch('jane') => 'sent'], array_column($this->chat->events(SessionEvent::TURN_DEQUEUED), 'reason', 'text'));
+    }
+
+    /** Less is not nothing, and whoever never had more was let in to write. */
+    public function testWhatWaitsForAPersonWhoIsNotRemovedIsAnswered(): void
+    {
+        $all = GuardedSession::policy(['Read', 'Bash'], commands: ['greet', 'goal'], approve: ApproveLevel::Own);
+        $kept = [
+            'Tool' => [$all, GuardedSession::policy(['Read'])],
+            'Command' => [$all, GuardedSession::policy(commands: ['greet'])],
+            'Answer' => [$all, GuardedSession::policy(approve: ApproveLevel::Own)],
+            'Guest' => [GuardedSession::policy(), GuardedSession::policy([], ['Bash'])],
+        ];
+        $this->chat->hold();
+        $this->chat->send('WAIT', $this->jane);
+        foreach ($kept as $name => [$policy]) {
+            $this->chat->send('from ' . $name, $this->chat->authorize($name, $policy));
+        }
+        foreach ($kept as $name => [, $policy]) {
+            $this->chat->authorize($name, $policy);
+        }
+        $this->chat->release();
+        $this->chat->settle();
+
+        foreach (array_keys($kept) as $name) {
+            self::assertNotSame([], preg_grep('/from ' . $name . '/', $this->chat->read()), $name);
+        }
+    }
+
     public function testAStopThatStopsNothingDropsNothing(): void
     {
         $this->chat->hold();
