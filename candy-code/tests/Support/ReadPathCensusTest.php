@@ -2079,7 +2079,7 @@ final class ReadPathCensusTest extends TestCase
                 . 'repeats that on the open handle; the bytes are data, never executed',
         ],
         'sugar-plugins/src/Authorization/StartedProgram.php|file_get_contents' => [
-            'SELF_LOCATED — startOf() reads the start time in /proc/<pid>/stat of a program this process started, '
+            'SELF_LOCATED — readStart() reads the start time in /proc/<pid>/stat of a program this process started, '
                 . 'to tell it from a stranger that was given the same id; compared as a string, never executed',
         ],
         'sugar-plugins/src/Discovery/PluginDiscovery.php|glob' => [

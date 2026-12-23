@@ -71,11 +71,45 @@ final class StartedProgramTest extends TestCase
         $program->finished();
     }
 
+    public function testWithoutProcOnlyAChildIsSignalled(): void
+    {
+        // Somebody else's process: its parent is a shell, not this process.
+        $shell = \proc_open(['/bin/sh', '-c', 'sleep 300 & echo $!; read -r line; kill $!'], [['pipe', 'r'], ['pipe', 'w']], $pipes);
+        self::assertIsResource($shell);
+        try {
+            $stranger = (int) \fgets($pipes[1]);
+            self::assertGreaterThan(1, $stranger);
+            $program = StartedProgram::track($stranger, true, $this->dir);
+            $program->kill();
+            $program->finished();
+            // Time for a signal to take effect, if there was one.
+            \usleep(20_000);
+            self::assertDoesNotMatchRegularExpression('/\) [ZX] /', (string) @\file_get_contents("/proc/{$stranger}/stat") ?: ') X ');
+        } finally {
+            \fclose($pipes[0]);
+            \fclose($pipes[1]);
+            \proc_close($shell);
+        }
+
+        foreach ([['/bin/sleep', '300'], ['/usr/bin/setsid', '/bin/sleep', '300']] as $argv) {
+            if (!\is_executable($argv[0])) {
+                continue;
+            }
+            $child = \proc_open($argv, [], $none);
+            self::assertIsResource($child);
+            $this->children[] = $child;
+            $program = StartedProgram::track(\proc_get_status($child)['pid'], true, $this->dir);
+            $program->kill();
+            self::assertTrue(self::soon(static fn (): bool => !\proc_get_status($child)['running']), $argv[0]);
+            $program->finished();
+        }
+    }
+
     private function withoutValues(StartedProgram $program): StartedProgram
     {
         $class = new \ReflectionClass(StartedProgram::class);
         $copy = $class->newInstanceWithoutConstructor();
-        foreach (['pid', 'leadsGroup', 'owner'] as $name) {
+        foreach (['pid', 'leadsGroup', 'owner', 'proc'] as $name) {
             $class->getProperty($name)->setValue($copy, $class->getProperty($name)->getValue($program));
         }
 

@@ -9,7 +9,9 @@ namespace SugarCraft\Plugins\Authorization;
  * started itself, also when this process stops first.
  *
  * Process ids are given out again, so before a signal it is made sure that the id
- * still means the same program. As long as a group has a member, its id is taken,
+ * still means the same program, and without that certainty nothing is signalled. The
+ * start time tells, or where there is no /proc, that the id is a child of this
+ * process: nobody else gets the id of a child that was not collected. As long as a group has a member, its id is taken,
  * so a group whose leader is gone can only be the old one.
  *
  * MUTABLE ON PURPOSE: the static list is what the shutdown function ends.
@@ -31,14 +33,20 @@ final class StartedProgram
     /** When the program started, in the kernel's own count; null where there is no /proc. */
     private readonly ?string $started;
 
-    private function __construct(private readonly int $pid, private readonly bool $leadsGroup)
-    {
+    private function __construct(
+        private readonly int $pid,
+        private readonly bool $leadsGroup,
+        private readonly string $proc,
+    ) {
         $this->owner = (int) \getmypid();
-        $this->started = self::startOf($pid);
+        $this->started = $this->readStart();
     }
 
-    /** @param bool $leadsGroup the program leads a process group, or is about to */
-    public static function track(int $pid, bool $leadsGroup): self
+    /**
+     * @param bool   $leadsGroup the program leads a process group, or is about to
+     * @param string $proc       where the kernel lists the processes, for a test
+     */
+    public static function track(int $pid, bool $leadsGroup, string $proc = '/proc'): self
     {
         if (!self::$registered) {
             self::$registered = true;
@@ -49,7 +57,7 @@ final class StartedProgram
             });
         }
 
-        return self::$running[$pid] = new self($pid, $leadsGroup);
+        return self::$running[$pid] = new self($pid, $leadsGroup, $proc);
     }
 
     /** Ends the program at once. Harmless when it is gone already. */
@@ -61,7 +69,7 @@ final class StartedProgram
         }
         if (self::isGone($this->pid)) {
             $this->killGroup();
-        } elseif ($this->started === self::startOf($this->pid)) {
+        } elseif ($this->isSameProgram()) {
             // The program first: it may be about to make itself a leader, and nothing it
             // starts after this can escape the second signal.
             @\posix_kill($this->pid, 9);
@@ -97,9 +105,30 @@ final class StartedProgram
         return !@\posix_kill($pid, 0) && \posix_get_last_error() === 3;
     }
 
-    private static function startOf(int $pid): ?string
+    private function isSameProgram(): bool
     {
-        $stat = @\file_get_contents("/proc/{$pid}/stat");
+        return $this->started !== null ? $this->started === $this->readStart() : self::isChild($this->pid);
+    }
+
+    /**
+     * Asks the kernel in the only way PHP has: a process may set the group of its own
+     * children only, and any other id is "no such process". For a child that has
+     * started its program already it is refused too, but as "not permitted" (EPERM or
+     * EACCES). Where it works it does no harm, as the child is killed next.
+     *
+     * This cannot tell the program from another child of this process that was given
+     * its id, which takes a full round of all ids within the moment between the
+     * collection of the program and finished().
+     */
+    private static function isChild(int $pid): bool
+    {
+        return \function_exists('posix_setpgid')
+            && (@\posix_setpgid($pid, $pid) || \in_array(\posix_get_last_error(), [1, 13], true));
+    }
+
+    private function readStart(): ?string
+    {
+        $stat = @\file_get_contents("{$this->proc}/{$this->pid}/stat");
         if ($stat === false) {
             return null;
         }
