@@ -13,7 +13,7 @@ declare(strict_types=1);
  * so a sacrificial subprocess does the abandon for us. Once this script
  * exits the kernel reparents the inner sleep to init (PID 1) and either
  * init or our {@see \SugarCraft\Pty\Posix\ChildPollTrait::pollDestruct()}
- * safety net reaps it before the test's wallclock budget expires.
+ * safety net reaps it before the test's wall-clock budget expires.
  *
  * Runs via `php tests/Integration/_fixtures/orphan-spawn.php`.
  * Stdout is a single line: the orphaned child's PID, decimal, `\n`-terminated.

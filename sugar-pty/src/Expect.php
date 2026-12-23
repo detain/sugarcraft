@@ -107,7 +107,7 @@ final class Expect
      *                                   chunk, so its buffer (and the one a match carries
      *                                   forward) can exceed the cap by up to one read chunk.
      * @param int|null       $searchWindow Number of bytes at the buffer tail to search;
-     *                                   null = search entire buffer (original behaviour).
+     *                                   null = search entire buffer (original behavior).
      *                                   Reduces O(n²) re-scan cost for long sessions.
      * @param LoopInterface|null $loop  The event loop {@see expectAsync()} reads on;
      *                                   null leaves only the blocking matchers usable.
@@ -300,7 +300,7 @@ final class Expect
      * `$searchWindow` bytes of the buffer for a match (pexpect's
      * `searchwindowsize`). This bounds the O(n) re-scan cost for
      * long-running sessions. Null means search the full buffer
-     * (original behaviour). Zero and negative windows are refused at
+     * (original behavior). Zero and negative windows are refused at
      * construction.
      *
      * Straddle rule: with a window set, a match — literal needle or

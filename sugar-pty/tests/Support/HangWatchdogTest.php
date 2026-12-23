@@ -405,8 +405,8 @@ final class HangWatchdogTest extends TestCase
      * green -- measured: deleting the clearing code changes no test outcome
      * while the child-side filter stands, and deleting the filter changes none
      * while the clearing stands; deleting BOTH reds the probe. That is the
-     * correct behaviour for two independent defences and a bad place to leave
-     * the coverage, because a defence no mutation can kill reads as dead code
+     * correct behavior for two independent defenses and a bad place to leave
+     * the coverage, because a defense no mutation can kill reads as dead code
      * to the next person tidying up. So the clearing is asserted directly.
      *
      * The negative arm matters as much as the positive: this must remove the
@@ -492,7 +492,7 @@ final class HangWatchdogTest extends TestCase
      *
      * It covers the OTHER half of the fix as well: `install()` unlinking
      * inherited state before spawning. Either half alone is enough to keep
-     * this green, which is deliberate -- they are independent defences, and
+     * this green, which is deliberate -- they are independent defenses, and
      * the mutation table records that each one is separately load-bearing.
      */
     public function testBootstrapSurvivesAStaleHeartbeatLeftAtItsOwnStatePath(): void

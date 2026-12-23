@@ -31,7 +31,7 @@ final class ZshTest extends InteractiveShellTestCase
         $this->assertStringContainsString(
             'hi',
             $output,
-            'zsh -i must echo "hi" within the 5s wallclock budget',
+            'zsh -i must echo "hi" within the 5s wall-clock budget',
         );
     }
 }

@@ -9,7 +9,7 @@ use SugarCraft\Pty\Libc;
 use SugarCraft\Pty\PtyException;
 
 /**
- * PTY-28 (sugar-pty-011 + sugar-pty-083): `Libc::libutil()` honours
+ * PTY-28 (sugar-pty-011 + sugar-pty-083): `Libc::libutil()` honors
  * `SUGARCRAFT_LIBC` FIRST — but only after proving the candidate
  * really exports `openpty`, because a blind `FFI::cdef` against a
  * library lacking the symbol succeeds on lazy-binding hosts and the

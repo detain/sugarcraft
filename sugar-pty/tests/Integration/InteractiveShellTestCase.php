@@ -34,7 +34,7 @@ abstract class InteractiveShellTestCase extends TestCase
     }
 
     /**
-     * Wallclock budget per test in seconds. Kept conservative so a
+     * Wall-clock budget per test in seconds. Kept conservative so a
      * stalled child can't blow the suite's <10s/test target.
      */
     protected const WALLCLOCK_BUDGET_SEC = 5.0;
@@ -52,7 +52,7 @@ abstract class InteractiveShellTestCase extends TestCase
 
     /**
      * Spawn a child, write the script, drain master until the marker
-     * appears or the wallclock budget runs out, then reap.
+     * appears or the wall-clock budget runs out, then reap.
      *
      * The script must include its own exit sequence (e.g. `exit\n`,
      * `exit()\n`, `\x04`) — the helper does not append one. The
@@ -112,7 +112,7 @@ abstract class InteractiveShellTestCase extends TestCase
 
     /**
      * Read from $master until the child exits, EOF arrives, or the
-     * wallclock budget is exhausted. Returns the concatenated capture.
+     * wall-clock budget is exhausted. Returns the concatenated capture.
      */
     private function drainUntilExit(MasterPty $master, Child $child, float $budget): string
     {

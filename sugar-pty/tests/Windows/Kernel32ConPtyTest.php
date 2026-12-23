@@ -535,7 +535,7 @@ final class Kernel32ConPtyTest extends TestCase
     public function testCreateProcessFitsContainmentBeforeTheChildCanRun(): void
     {
         // PTY-06/013's shape law, pinned as source order because this class is
-        // final and binds the real kernel32 (no behavioural seam short of a
+        // final and binds the real kernel32 (no behavioral seam short of a
         // Windows runner, named in the commit): the child is created SUSPENDED,
         // assigned to the job, and only then resumed; every failure arm at or
         // after creation terminates the child and closes BOTH handles before
@@ -639,7 +639,7 @@ final class Kernel32ConPtyTest extends TestCase
             self::markTestSkipped('ffi is unusable on this host (not loaded, or ffi.enable refuses cdef)');
         }
 
-        // MAJOR-2's behavioural half, Linux-provable because the conversion is
+        // MAJOR-2's behavioral half, Linux-provable because the conversion is
         // an FFI-semantic property, not a kernel32 call: an integer written
         // into a handle slot must come back out as the SAME integer, silently,
         // through the exact `(int)` read form createProcess() uses. Under the

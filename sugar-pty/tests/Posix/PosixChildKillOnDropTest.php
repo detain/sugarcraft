@@ -290,7 +290,7 @@ final class PosixChildKillOnDropTest extends TestCase
         $pid = (int) $status['pid'];
         $this->pids[] = $pid;
 
-        $this->assertSame("ready\n", \fgets($pipes[1]), 'the child must announce its trap before it is signalled');
+        $this->assertSame("ready\n", \fgets($pipes[1]), 'the child must announce its trap before it is signaled');
 
         return new PosixChild($pid, $proc);
     }

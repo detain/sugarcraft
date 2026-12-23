@@ -33,7 +33,7 @@ final class BashInteractiveTest extends InteractiveShellTestCase
         $this->assertStringContainsString(
             'hi',
             $output,
-            'bash -i must echo "hi" within the 5s wallclock budget',
+            'bash -i must echo "hi" within the 5s wall-clock budget',
         );
     }
 }

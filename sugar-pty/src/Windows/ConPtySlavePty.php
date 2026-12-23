@@ -50,7 +50,7 @@ final class ConPtySlavePty implements SlavePty
      * explicit value resizes the console before the child is created, so
      * the first frame the program draws is already the right shape.
      *
-     * $controllingTerminal cannot be honoured — ConPTY has no ctty — and it
+     * $controllingTerminal cannot be honored — ConPTY has no ctty — and it
      * is refused loudly rather than silently dropped, because a caller who
      * asked for Ctrl+C semantics on the wrong backend needs to know NOW.
      *

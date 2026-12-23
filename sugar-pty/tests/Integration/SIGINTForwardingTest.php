@@ -15,7 +15,7 @@ use SugarCraft\Pty\PtySystemFactory;
  * This is the canonical TIOCSCTTY shim regression: without
  * controllingTerminal:true (which calls ioctl(TIOCSCTTY) post-fork) the
  * `\x03` byte arrives as plain data and `sleep 30` happily ignores it
- * until the wallclock budget trips. With the shim, the kernel line
+ * until the wall-clock budget trips. With the shim, the kernel line
  * discipline turns `\x03` into SIGINT for the slave's foreground pgroup
  * — i.e. `sleep` — and the child exits within ~1 s.
  *
@@ -53,7 +53,7 @@ final class SIGINTForwardingTest extends TestCase
         $child = null;
 
         try {
-            // sleep 30 — far past the wallclock budget so we KNOW any
+            // sleep 30 — far past the wall-clock budget so we KNOW any
             // success here came from SIGINT, not the sleep timing out.
             $child = $pair->slave()->spawn(
                 [self::SLEEP_PATH, '30'],
@@ -113,7 +113,7 @@ final class SIGINTForwardingTest extends TestCase
             $this->assertLessThan(
                 self::WALLCLOCK_BUDGET_SEC,
                 $elapsed,
-                'SIGINTForwardingTest exceeded its 3 s wallclock budget',
+                'SIGINTForwardingTest exceeded its 3 s wall-clock budget',
             );
         } finally {
             if ($child !== null && !$child->exited()) {

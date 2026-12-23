@@ -466,7 +466,7 @@ final class PosixMasterPty implements MasterPty
      *
      * The errno read is kept and tried FIRST: it is correct wherever it works,
      * costs one FFI call, and this fallback is only needed on builds that clear
-     * errno on the way out. Neither source is removed in favour of the other.
+     * errno on the way out. Neither source is removed in favor of the other.
      */
     private static function wasInterrupted(): bool
     {

@@ -12,7 +12,7 @@ use SugarCraft\Pty\Tests\Support\PtyCapability;
 /**
  * M21/m17 (round lib-fixes-1103): spawn geometry must never restamp a
  * default window over a size the caller already chose. The contract
- * declares `?int = null` (keep-current), and PosixSlavePty honours it.
+ * declares `?int = null` (keep-current), and PosixSlavePty honors it.
  * (Moved here from the deleted `Pty` facade's own geometry test.)
  */
 final class SlaveSpawnGeometryTest extends TestCase

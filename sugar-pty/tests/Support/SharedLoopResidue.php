@@ -33,7 +33,7 @@ use React\EventLoop\StreamSelectLoop;
  * A GUARD MUST GO RED ON WHAT IT CANNOT READ, so this throws rather than
  * returning a comfortable zero when the loop is not the class it knows how to
  * inspect. A residue report that silently answers "nothing armed" for an
- * unrecognised loop is indistinguishable from a clean one, and it is the
+ * unrecognized loop is indistinguishable from a clean one, and it is the
  * assertion of an ABSENCE that would rest on it.
  *
  * WHAT THIS COVERED BEFORE, and why that was not enough. It counted timers,

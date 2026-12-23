@@ -178,7 +178,7 @@ and the read/write/resize/size/stream/close calls live on
 folded into `Posix\PosixChild`, which a POSIX spawn returns; type against
 `Contract\Child`.
 (`PtySystemFactory::default()` — the old name of `::new()` — has already
-been deleted too: it carried no behaviour of its own and its last live
+been deleted too: it carried no behavior of its own and its last live
 callers were migrated in-tree, so `::new()` is the single factory entry
 point.)
 
@@ -304,7 +304,7 @@ that drain, and every pump-family loop (`PosixPump`, `ReactPump`,
 `MultiPump`, `StreamPump`) drains at the head of its tick, so a host
 driving a pump needs no extra wiring.
 
-That indirection is the storm defence: on arm64 Darwin the fixed-arg
+That indirection is the storm defense: on arm64 Darwin the fixed-arg
 `ioctl` cdef always fails and falls through to a `stty(1)` `proc_open`,
 so an inline handler turned a window drag — dozens of `SIGWINCH`es per
 second — into a process-spawn storm on the signal-delivery stack. With
@@ -477,7 +477,7 @@ same class, so an existing `catch (PoolExhaustedException)` still catches what
 `DEFAULT_MAX_SIZE` is 50 and a `maxSize < 1` throws
 `\InvalidArgumentException`. A null `$system` resolves through
 `PtySystemFactory::new()`, so `SUGARCRAFT_PTY_BACKEND` and the platform
-default (ConPTY on Windows) are honoured; an explicit `$system` always
+default (ConPTY on Windows) are honored; an explicit `$system` always
 wins and never consults the factory. `acquire($cols = 80, $rows = 24): PtyPair`
 opens a *fresh* pair (PTY pairs are 1:1 with their slave path and
 cannot be reused once a child has been spawned against the slave —
@@ -913,7 +913,7 @@ leaving the child and PTY for the caller to reap:
 | Callback | Fires when | Use for |
 |---|---|---|
 | `onIdle` | idle tick — every `stream_select` timeout | Keepalive pings, polling housekeeping, any periodic task |
-| `onResize` | the pump *observes* `MasterPty::size()` differing from the last-known size on an idle tick — polled between reads, never signalled | React to a resize the consumer's `SignalForwarder` already applied; the pump itself never writes TIOCSWINSZ |
+| `onResize` | the pump *observes* `MasterPty::size()` differing from the last-known size on an idle tick — polled between reads, never signaled | React to a resize the consumer's `SignalForwarder` already applied; the pump itself never writes TIOCSWINSZ |
 | `onChildExit` | child process exits | Resource cleanup, notification |
 
 `PumpOptions::sshDefault(): self` — SSH-session preset. The values
@@ -1024,7 +1024,7 @@ and a row here nothing reads.
 | Variable | Read by | Effect |
 |---|---|---|
 | `SUGARCRAFT_LIBC` | `Libc` | Path to the C library to bind FFI against, instead of the per-family default (`libc.so.6` on Linux, `/usr/lib/libSystem.B.dylib` on macOS, first existing soname candidate on FreeBSD; OpenBSD/NetBSD/DragonFly and every other unmapped family throw). The value is gated to an absolute regular file whose `realpath()` sits in `/lib`, `/usr/lib`, or `/usr/local/lib` — a footgun guard, not a trust boundary. Also tried FIRST (dlopen+dlsym-proven to export `openpty`) by the `@internal` `libutil()` test surface, through the same gate, before falling back to `libutil.so.1`. For musl, Alpine and custom sysroots. |
-| `SUGARCRAFT_PTY_BACKEND` | `PtySystemFactory::new()` | Which PTY backend to build: unset / `auto`, `posix-ffi`, `conpty`. `conpty` resolves `Windows\ConPtySystem` on Windows and, on any other host, throws `UnsupportedPlatformException` naming the availability probe's reason. `posix-ffi` resolves `PosixPtySystem` on the POSIX families and, on a Windows host, throws symmetrically — both hard pins refuse their contradicting platform; only `auto` forgives. Unrecognised values, including the never-implemented `sidecar` and `pecl` names earlier releases reserved, throw `\InvalidArgumentException`. See [Backend selection](#backend-selection). |
+| `SUGARCRAFT_PTY_BACKEND` | `PtySystemFactory::new()` | Which PTY backend to build: unset / `auto`, `posix-ffi`, `conpty`. `conpty` resolves `Windows\ConPtySystem` on Windows and, on any other host, throws `UnsupportedPlatformException` naming the availability probe's reason. `posix-ffi` resolves `PosixPtySystem` on the POSIX families and, on a Windows host, throws symmetrically — both hard pins refuse their contradicting platform; only `auto` forgives. Unrecognized values, including the never-implemented `sidecar` and `pecl` names earlier releases reserved, throw `\InvalidArgumentException`. See [Backend selection](#backend-selection). |
 | `SUGARCRAFT_TERMIOS` | `TermiosFactory` | `stty` forces the subprocess termios backend instead of the FFI one. Anything else leaves the platform default in place. |
 | `SUGAR_PTY_HANG_BUDGET` | `tests/Support/HangWatchdog` | Seconds a single test may run before the suite's own watchdog turns a wedged test into a named failure plus a forensic bundle. Built-in budget: `DEFAULT_BUDGET_SEC = 90.0` s — set well clear of the slowest legitimate leg (`ControllingTerminalTest::testCtrlCDeliversSigintToControllingChild`, which asserts its own elapsed time under 8.5 s) so a slow CI box widens the margin rather than eating it; it is a HANG detector, not a performance budget. On overrun the watchdog (a separate process, `tests/Support/hang-watchdog.php`) SIGKILLs the runner and dumps forensics. `0` opts the watchdog out entirely; unset uses the built-in budget. **Test suite only** — it configures nothing in `src/`, and it is here because a contributor chasing a hang needs to find it. |
 | `SUGAR_PTY_SHIM_AUTOLOAD` | `bin/pty-shim` (written by `Spawn::proc`) | Autoloader hand-off for `controllingTerminal: true` children: the shim `require`s this path before claiming the ctty. **Package-internal, not a user knob** — `Spawn` stages the variable around the child's spawn and scrubs inherited or caller-supplied values in both env modes; the hand-off is deliberately NOT an argv slot, so the token cannot be forged into a command position. |
@@ -1110,13 +1110,13 @@ a benchmarked figure) — opt-in because non-interactive spawns (`echo`,
 `PtySystemFactory::new()` respects the `SUGARCRAFT_PTY_BACKEND`
 environment variable to select which PTY backend to use:
 
-| Value | Behaviour |
+| Value | Behavior |
 |---|---|
 | _(unset)_ / `auto` | Platform-appropriate default — `posix-ffi` on the POSIX families, `conpty` on Windows |
 | `posix-ffi` | `PosixPtySystem` — FFI into libc `posix_openpt` etc. (Linux / macOS). This is a hard pin: selecting it on a Windows host throws `UnsupportedPlatformException` naming `auto` as the forgiving mode — a POSIX pin is never quietly answered with ConPTY semantics (no `fd()`/`stream()`, `kill(2)` collapse — see [Known limitations](#known-limitations)), mirroring the way `conpty` throws on a POSIX host. FFI-backed: distro PHP with `ffi.enable=0` fails at first bind — see [Install](#install). |
 | `conpty` | `Windows\ConPtySystem` — FFI into the kernel32 pseudo-console APIs (Windows 10 1809+ / PHP 8.4+). On a non-Windows host it throws `UnsupportedPlatformException` naming the probe's reason; the FFI load itself is deferred to `open()`. FFI-backed: same `ffi.enable` dependency. |
 
-Unrecognised values throw `\InvalidArgumentException` naming the
+Unrecognized values throw `\InvalidArgumentException` naming the
 valid options. That includes `sidecar` and `pecl`: earlier releases
 reserved both names and threw `UnsupportedPlatformException` for them,
 but neither backend was ever built and both were removed.
@@ -1152,7 +1152,7 @@ per-family `OpenFlags::oNoCtty()` — live on
 of the same names still readable on `TermiosFactory` are deprecated
 forwards to that home and are removed after one release (sugar-pty-014).
 
-### Platform behaviour — `openpty` vs quartet
+### Platform behavior — `openpty` vs quartet
 
 On macOS (Darwin), `PosixPtySystem::openPtyMaster()` attempts `openpty(3)`
 first — a single libc call that opens both master and slave and returns
@@ -1169,17 +1169,17 @@ touching the symbol. `Libc::libutil()` is a test-only helper (its only
 callers are in `tests/LibcExtendedTest.php`), so the Darwin-first path
 is not normally exercised on Linux.
 
-This behaviour is internal to `PosixPtySystem` and requires no consumer
+This behavior is internal to `PosixPtySystem` and requires no consumer
 action — `$system->open()` abstracts it away completely.
 
 ### Library layout
 
-The library is organised by family: `src/Contract/` (pure interfaces),
+The library is organized by family: `src/Contract/` (pure interfaces),
 `src/Posix/` (Linux/macOS implementation), `src/Windows/` (ConPTY
 implementation), `src/Input/` (`PtyInputDecoder`),
 `src/Concerns/` (`LibcAccess`),
 `src/Exception/`, plus the top-level factory, pump-options and
-support classes. The contract/implementation split is the organising
+support classes. The contract/implementation split is the organizing
 principle.
 
 ### Contract interfaces (`src/Contract/`) — pure signatures, no logic
@@ -1335,7 +1335,7 @@ To fix: set `ffi.enable=1` in `php.ini` and restart the web server or
 PHP-FPM pool, or inline at process start: `php -d ffi.enable=1
 your-script.php`. `ffi.enable` is `PHP_INI_SYSTEM` — `ini_set()` at runtime
 has no effect. Two traps worth naming: PHP 8.3 accepts only `0`, `1` and
-`preload` (8.4 adds `lazy`), and an unrecognised string such as `peer`
+`preload` (8.4 adds `lazy`), and an unrecognized string such as `peer`
 casts to `0` — silently disabling FFI and reproducing the exact failure
 this section fixes. And `preload` is not "a safer `1`": it is designed for
 FFI against libraries baked into a custom PHP build via the

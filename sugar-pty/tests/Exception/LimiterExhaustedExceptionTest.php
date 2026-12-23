@@ -9,11 +9,11 @@ use SugarCraft\Pty\Exception\LimiterExhaustedException;
 use SugarCraft\Pty\PtyException;
 
 /**
- * Behaviour suite for the limiter's back-pressure type — the class
+ * Behavior suite for the limiter's back-pressure type — the class
  * `PtyLimiter::acquire()` throws at capacity. It moved here from
  * `PoolExhaustedExceptionTest` with the 2026-12-21 rename (sugar-pty-031);
  * that file is now the façade-law alias pin and nothing else, so the
- * behaviour below is stated exactly once.
+ * behavior below is stated exactly once.
  */
 final class LimiterExhaustedExceptionTest extends TestCase
 {

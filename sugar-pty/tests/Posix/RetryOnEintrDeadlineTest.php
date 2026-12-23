@@ -8,10 +8,10 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Pty\Posix\PosixMasterPty;
 
 /**
- * {@see PosixMasterPty::retryOnEintr()} must honour its caller's DEADLINE, not
+ * {@see PosixMasterPty::retryOnEintr()} must honor its caller's DEADLINE, not
  * restart its caller's TIMEOUT.
  *
- * Written because the helper had no behavioural test at all: the only coverage
+ * Written because the helper had no behavioral test at all: the only coverage
  * was a `method_exists()` assertion plus a `ReflectionMethod` poke, under a
  * comment conceding "we can't actually call retryOnEintr with invalid args due
  * to by-ref signature". So the retry, the errno discrimination and the timeout

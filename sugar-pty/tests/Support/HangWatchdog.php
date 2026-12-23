@@ -184,7 +184,7 @@ final class HangWatchdog
         return $budgetSec > 0.0;
     }
 
-    /** The per-test budget, honouring `SUGAR_PTY_HANG_BUDGET`. */
+    /** The per-test budget, honoring `SUGAR_PTY_HANG_BUDGET`. */
     public static function budgetFromEnv(): float
     {
         $raw = \getenv('SUGAR_PTY_HANG_BUDGET');
@@ -228,7 +228,7 @@ final class HangWatchdog
      * Extracted from {@see install()} rather than left inline so that it can be
      * killed by a mutation on its own: with the child-side `armedAt` filter in
      * place, deleting the clearing code changes no test outcome, and an
-     * unpinnable defence is one that gets deleted by the next reader as dead.
+     * unpinnable defense is one that gets deleted by the next reader as dead.
      *
      * @internal exposed for the test that pins it; not part of the harness API
      */

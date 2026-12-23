@@ -287,7 +287,7 @@ final class TerminationPolicy
      * job's group are different groups under job control, and either can hold
      * the work the caller means to end. Its signal is aimed only while it is
      * genuinely a different group, so an idle shell (whose foreground group
-     * IS its own) is never signalled twice.
+     * IS its own) is never signaled twice.
      *
      * $seenForeground is the ladder's latch, shared with the gone probe: the
      * rung's read is what records the foreground group before the shell can

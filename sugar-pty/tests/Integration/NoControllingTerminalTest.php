@@ -102,7 +102,7 @@ final class NoControllingTerminalTest extends TestCase
             );
 
             // Now clean up explicitly with SIGTERM so the assertion
-            // window doesn't roll into the wallclock budget.
+            // window doesn't roll into the wall-clock budget.
             $child->kill(Child::SIGTERM);
             $waitDeadline = \microtime(true) + 1.0;
             while (\microtime(true) < $waitDeadline && !$child->exited()) {
@@ -120,7 +120,7 @@ final class NoControllingTerminalTest extends TestCase
             $this->assertLessThan(
                 self::WALLCLOCK_BUDGET_SEC,
                 $elapsed,
-                'NoControllingTerminalTest exceeded its wallclock budget',
+                'NoControllingTerminalTest exceeded its wall-clock budget',
             );
         } finally {
             if ($child !== null && !$child->exited()) {

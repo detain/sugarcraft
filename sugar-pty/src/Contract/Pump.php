@@ -42,7 +42,7 @@ interface Pump
      * legitimate total runtime). Bound from the outside: caller-side
      * kill via an idle hook trips the child-exit condition, and
      * implementations that take {@see \SugarCraft\Pty\PumpOptions}
-     * additionally honour the opt-in $pumpDeadlineUs. In tests, the
+     * additionally honor the opt-in $pumpDeadlineUs. In tests, the
      * process-level backstop is sugar-pty's HangWatchdog: a test built
      * on an unbounded pump can only hang, never fail.
      *

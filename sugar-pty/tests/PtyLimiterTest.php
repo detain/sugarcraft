@@ -14,7 +14,7 @@ use SugarCraft\Pty\PtyException;
 use SugarCraft\Pty\PtyLimiter;
 
 /**
- * Structural + behavioural tests for {@see PtyLimiter}. The exhaustion /
+ * Structural + behavioral tests for {@see PtyLimiter}. The exhaustion /
  * validation paths run unconditionally with a fake PtySystem; the
  * real-PTY round-trip skips cleanly on FFI-less / sandboxed CI.
  */
@@ -80,7 +80,7 @@ final class PtyLimiterTest extends TestCase
     public function testNullSystemAppliesConptyRefusalOnPosixHosts(): void
     {
         if (PHP_OS_FAMILY === 'Windows') {
-            $this->markTestSkipped('conpty is a valid resolution on Windows; the refusal is the POSIX-side behaviour');
+            $this->markTestSkipped('conpty is a valid resolution on Windows; the refusal is the POSIX-side behavior');
         }
         \putenv('SUGARCRAFT_PTY_BACKEND=conpty');
         try {
@@ -195,7 +195,7 @@ final class PtyLimiterTest extends TestCase
 
     /**
      * sugar-pty-029 (sp-S26): one throwing `close()` must not abort the
-     * sweep. The throw is the real POSIX behaviour, not a hypothetical —
+     * sweep. The throw is the real POSIX behavior, not a hypothetical —
      * {@see \SugarCraft\Pty\Posix\PosixMasterPty::close()} raises
      * PtyException when the libc `close()` of the master fd fails.
      *

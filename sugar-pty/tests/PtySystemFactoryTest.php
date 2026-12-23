@@ -148,7 +148,7 @@ final class PtySystemFactoryTest extends TestCase
 
     /**
      * P1-8e: `sidecar` and `pecl` were reserved names that only ever threw.
-     * They are no longer recognised, so they take the unknown-value path.
+     * They are no longer recognized, so they take the unknown-value path.
      */
     #[\PHPUnit\Framework\Attributes\DataProvider('removedBackendProvider')]
     public function testRemovedBackendNamesAreUnrecognised(string $backend): void
@@ -225,7 +225,7 @@ final class PtySystemFactoryTest extends TestCase
      * (PTY-15): a posix-ffi pin must never be quietly answered with a
      * ConPtySystem, and the refusal message names auto as the forgiving
      * mode. The explicit-platform seam lets the Windows corner run on
-     * any host; the env leg pins the host's own behaviour.
+     * any host; the env leg pins the host's own behavior.
      */
     public function testPinnedPosixFfiRefusesTheWindowsContradiction(): void
     {

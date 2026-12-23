@@ -374,7 +374,7 @@ final class InterfacesTest extends TestCase
      * sp-S23 docblock-drift pin: resize()/size() must stay
      * backend-neutral. The retired resize() summary ("Send TIOCSWINSZ
      * to resize the slave's terminal") claimed a POSIX mechanism for
-     * every master, which the ConPTY leg never honours; the neutral
+     * every master, which the ConPTY leg never honors; the neutral
      * posture, the ConPTY cache-only note and the per-platform
      * geometry windows (ConPTY 1..32767 via
      * Kernel32ConPty::checkGeometry, POSIX 0..65535 via

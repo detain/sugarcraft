@@ -21,7 +21,7 @@ use SugarCraft\Pty\Concerns\LibcAccess;
  *
  * Original work over the syscall pair creack/pty expresses as
  * `SysProcAttr{Setsid: true, Setctty: true}`: charmbracelet/x/xpty
- * inherits that behaviour from creack/pty and ships no symbol of its own
+ * inherits that behavior from creack/pty and ships no symbol of its own
  * to mirror.
  */
 final class ControllingTerminal

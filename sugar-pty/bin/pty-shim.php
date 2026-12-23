@@ -44,7 +44,7 @@ declare(strict_types=1);
 //      the fact handed down. The variable is consumed here and never
 //      reaches the exec'd command's own environment bookkeeping beyond
 //      inheritance; its value is never sourced from argv, which is the
-//      defence (see the consume block): the old shape read argv[1] as a
+//      defense (see the consume block): the old shape read argv[1] as a
 //      hand-off slot, and a caller-shaped `cmd[0]="--autoload=/x.php"`
 //      reached the require whenever Spawn declined to inject.
 //   2. Around the REAL script directory (__DIR__). The shim ships inside

@@ -14,7 +14,7 @@ use SugarCraft\Pty\Posix\ReactPump;
 use SugarCraft\Pty\PumpOptions;
 
 /**
- * E717 — the pump-family caller-bounding contract, pinned by behaviour.
+ * E717 — the pump-family caller-bounding contract, pinned by behavior.
  *
  * Every loop here is proven bounded ONLY by its documented exit conditions
  * (child exit, master EOF, stdout EPIPE, stdin-EOF grace, caller stop flag,

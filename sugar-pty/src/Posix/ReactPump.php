@@ -91,7 +91,7 @@ final class ReactPump
      *   loop somebody else already created — then the stale span is the
      *   caller's and this pump has no say in it.
      *
-     * Nor is the arm being pre-run a defence. start() registers the
+     * Nor is the arm being pre-run a defense. start() registers the
      * master (and stdin) read streams ABOVE the arm, so the moment one is
      * readable the first poll returns early, the clock catches up, and
      * the overdue timer fires at once: Program::run()'s "before the

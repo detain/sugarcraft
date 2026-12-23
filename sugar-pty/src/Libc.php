@@ -8,11 +8,11 @@ namespace SugarCraft\Pty;
  * Thin FFI bindings to the subset of libc needed for PTY control.
  *
  * The cdef is loaded lazily on first {@see lib()} call and cached for
- * the lifetime of the process. Library lookup honours
+ * the lifetime of the process. Library lookup honors
  * `SUGARCRAFT_LIBC` (env override) before falling back to the
  * per-family default — `libc.so.6` on Linux, `/usr/lib/libSystem.B.dylib`
  * on macOS, the first existing soname candidate on FreeBSD. The other
- * BSDs sugar-pty recognises (OpenBSD, NetBSD, DragonFly) are refused by
+ * BSDs sugar-pty recognizes (OpenBSD, NetBSD, DragonFly) are refused by
  * name — their base libc soname is release-versioned, so there is no
  * candidate set to try (sugar-pty-007); families without a validated map
  * (Solaris included) throw instead of inheriting the Linux name (PTY-27,
@@ -124,7 +124,7 @@ final class Libc
     /**
      * Resolve the libc shared-object path for the host platform.
      *
-     * Honours the `SUGARCRAFT_LIBC` env override (required for musl/Alpine
+     * Honors the `SUGARCRAFT_LIBC` env override (required for musl/Alpine
      * sysroots and custom builds — musl's libc is e.g.
      * `/lib/ld-musl-x86_64.so.1`, not `libc.so.6`) before defaulting per
      * `PHP_OS_FAMILY`.
@@ -558,7 +558,7 @@ CPROTO;
             // Pre-PTY-28 floor when the probe itself cannot bind:
             // cdef each candidate in order, catching load failures.
             // (A late-binding host may still hand back a handle whose
-            // openpty call fails — exactly the old behaviour.)
+            // openpty call fails — exactly the old behavior.)
             foreach ($candidates as $candidate) {
                 try {
                     self::$ffiUtil = \FFI::cdef($libutilCdef, $candidate);

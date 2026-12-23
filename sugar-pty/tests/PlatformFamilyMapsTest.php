@@ -93,7 +93,7 @@ final class PlatformFamilyMapsTest extends TestCase
         // and DragonFly the FreeBSD candidate list and a FreeBSD-worded
         // refusal ("found none of the known FreeBSD libc sonames") — a
         // clean-looking lie naming files that have never existed there.
-        // Each recognised non-FreeBSD BSD must now be refused with ITS OWN
+        // Each recognized non-FreeBSD BSD must now be refused with ITS OWN
         // name and no FreeBSD soname in sight.
         foreach (['OpenBSD', 'NetBSD', 'DragonFly'] as $os) {
             try {
@@ -107,13 +107,13 @@ final class PlatformFamilyMapsTest extends TestCase
             }
         }
 
-        // A host whose PHP_OS does not name a recognised BSD cannot reach
+        // A host whose PHP_OS does not name a recognized BSD cannot reach
         // the FreeBSD leg either: the family/OS contradiction is refused
         // by name (this is what 'BSD' + PHP_OS='Linux' means on a Linux
         // CI box driving the seam with data).
         try {
             Libc::bsdLibraryPath('Linux');
-            $this->fail('an unrecognised BSD-family PHP_OS must be refused');
+            $this->fail('an unrecognized BSD-family PHP_OS must be refused');
         } catch (PtyException $e) {
             $this->assertStringContainsString('Linux', $e->getMessage());
             $this->assertStringContainsString('SUGARCRAFT_LIBC', $e->getMessage());

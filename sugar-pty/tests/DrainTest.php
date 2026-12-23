@@ -36,7 +36,7 @@ final class DrainTest extends TestCase
     public function testDeadlineOnBudgetExpiry(): void
     {
         // Script exhausted: every read reports "nothing this instant"
-        // (null, after honouring its timeout) — quiet, never gone.
+        // (null, after honoring its timeout) — quiet, never gone.
         $master = new FixtureMaster('', []);
 
         $start = \microtime(true);
@@ -134,7 +134,7 @@ final class DrainTest extends TestCase
 
             self::assertSame(DrainOutcome::Deadline, $outcome, 'a live child holding the slave open never EOFs');
             self::assertSame('', $bytes);
-            self::assertGreaterThanOrEqual(0.2, $elapsed, 'the real select arm must honour the budget');
+            self::assertGreaterThanOrEqual(0.2, $elapsed, 'the real select arm must honor the budget');
             self::assertLessThan(2.0, $elapsed, 'the drain must stop at the deadline, not spin on');
         } finally {
             if ($child !== null && !$child->exited()) {

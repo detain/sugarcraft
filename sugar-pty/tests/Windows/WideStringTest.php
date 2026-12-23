@@ -141,7 +141,7 @@ final class WideStringTest extends TestCase
 
     public function testMalformedUtf8IsRefusedNotReplaced(): void
     {
-        // 0xFF is not a legal UTF-8 lead byte. mbstring's own behaviour here is to
+        // 0xFF is not a legal UTF-8 lead byte. mbstring's own behavior here is to
         // produce something, and "something" reaching CreateProcessW is a path the
         // caller never named.
         try {

@@ -88,7 +88,7 @@ final class ConPtyMasterPtyTest extends TestCase
 
         self::assertNull($this->master->read(1024, 0.02));
         self::assertGreaterThanOrEqual(1, \count($this->api->callsMatching('peekNamedPipe')));
-        // The ceiling is honoured on something like its own scale — a 20 ms
+        // The ceiling is honored on something like its own scale — a 20 ms
         // poll must not turn into a hang nor a hot spin into seconds.
         self::assertLessThan(1.0, \microtime(true) - $started);
     }

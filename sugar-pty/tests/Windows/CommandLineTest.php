@@ -14,7 +14,7 @@ use SugarCraft\Pty\Windows\CommandLine;
  * ## The corpus, and what each shape is there to catch
  *
  * `escape()` is written forward from the quoting rules; `toArgv()` is written
- * from the parser's documented behaviour. A round-trip corpus through the two is
+ * from the parser's documented behavior. A round-trip corpus through the two is
  * therefore evidence about the CONTRACT and not about my own consistency — with
  * one exception, listed in {@see explicitWindowsShapes()}: the rows where the
  * expected command line is spelled out by hand, because a symmetric pair of bugs

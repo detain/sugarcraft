@@ -72,7 +72,7 @@ final class SIGHUPForwardingTest extends TestCase
         $child = null;
 
         try {
-            // sleep 30 — far past the wallclock budget so we KNOW any
+            // sleep 30 — far past the wall-clock budget so we KNOW any
             // success here came from SIGHUP via tty_hangup(), not the
             // sleep timing out naturally.
             $child = $pair->slave()->spawn(
@@ -128,7 +128,7 @@ final class SIGHUPForwardingTest extends TestCase
             $this->assertLessThan(
                 self::WALLCLOCK_BUDGET_SEC,
                 $elapsed,
-                'SIGHUPForwardingTest exceeded its 3 s wallclock budget',
+                'SIGHUPForwardingTest exceeded its 3 s wall-clock budget',
             );
         } finally {
             // Watchdog: if SIGHUP didn't take, SIGKILL the orphan

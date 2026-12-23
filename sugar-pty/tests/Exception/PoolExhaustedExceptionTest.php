@@ -13,7 +13,7 @@ use SugarCraft\Pty\Exception\PoolExhaustedException;
  * limiter's exhaustion type to {@see LimiterExhaustedException} on
  * 2026-12-21 and left {@see PoolExhaustedException} as a deprecated
  * `class_alias` for one release cycle. Per the project's façade/alias law
- * this file pins ONLY the alias resolution — the behaviour itself is
+ * this file pins ONLY the alias resolution — the behavior itself is
  * covered by LimiterExhaustedExceptionTest and PtyLimiterTest, and copying
  * it under the old name would re-test identical code.
  *

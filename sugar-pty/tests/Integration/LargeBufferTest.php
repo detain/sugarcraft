@@ -197,7 +197,7 @@ final class LargeBufferTest extends TestCase
             $this->assertLessThan(
                 self::WALLCLOCK_BUDGET_SEC,
                 $elapsed,
-                'LargeBufferTest exceeded its 8 s wallclock budget',
+                'LargeBufferTest exceeded its 8 s wall-clock budget',
             );
         } finally {
             if (!$master->isClosed()) {

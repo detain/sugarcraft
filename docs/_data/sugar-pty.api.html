@@ -147,7 +147,7 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>static new(): PtySystem</code></td><td>Default factory entry point. Respects <code>SUGARCRAFT_PTY_BACKEND</code> when set, otherwise falls back to platform-appropriate behaviour.</td></tr>
+<tr><td><code>static new(): PtySystem</code></td><td>Default factory entry point. Respects <code>SUGARCRAFT_PTY_BACKEND</code> when set, otherwise falls back to platform-appropriate behavior.</td></tr>
 <tr><td><code>static resolveFor(string $backend, string $platform): PtySystem</code></td><td>Explicit-platform variant of new() for tests: resolves a pinned backend name against a platform string (PHP <code>PHP_OS_FAMILY</code> values) without touching the environment or the host OS family.</td></tr>
 <tr><td><code>static forPlatform(string $platform): PtySystem</code></td><td>Explicit-platform variant for tests: returns the implementation the factory would pick for the given <code>$platform</code> string (matches PHP&#039;s <code>PHP_OS_FAMILY</code> values: &#039;Linux&#039;, &#039;Darwin&#039;, &#039;BSD&#039;, &#039;Solaris&#039;, &#039;Windows&#039;, &#039;Unknown&#039;).</td></tr>
 </tbody>

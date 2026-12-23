@@ -300,7 +300,7 @@ final class ExpectTest extends TestCase
     }
 
     // ─────────────────────────────────────────────────────────────
-    // PTY-33 — searchWindow behaviour legs (bounding + straddle + remap)
+    // PTY-33 — searchWindow behavior legs (bounding + straddle + remap)
     // ─────────────────────────────────────────────────────────────
 
     public function testLiteralNeedleFullyBeforeTheWindowNeverMatches(): void

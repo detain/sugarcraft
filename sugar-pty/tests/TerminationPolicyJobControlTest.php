@@ -100,7 +100,7 @@ final class TerminationPolicyJobControlTest extends TestCase
         $gone = $this->policy()->apply($child, $master);
 
         $this->assertTrue($gone, 'with the master the foreground group is part of the answer');
-        $this->assertJobDead($job, 'the foreground job must be dead, not merely signalled');
+        $this->assertJobDead($job, 'the foreground job must be dead, not merely signaled');
     }
 
     public function testApplyAsyncWithTheMasterEndsTheForegroundJobOnLoopTimers(): void

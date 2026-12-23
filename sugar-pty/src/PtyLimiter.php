@@ -54,7 +54,7 @@ use SugarCraft\Pty\Posix\PosixMasterPty;
  *
  * A null `$system` resolves through {@see PtySystemFactory::new()}, so
  * `SUGARCRAFT_PTY_BACKEND` and the platform default (ConPTY on Windows)
- * are honoured exactly as everywhere else (m13, round docs-reviews-1104
+ * are honored exactly as everywhere else (m13, round docs-reviews-1104
  * — before this the constructor hard-wired `PosixPtySystem`, dead on
  * arrival on Windows and deaf to the env). An explicit `$system` always
  * wins and never consults the factory.
@@ -68,7 +68,7 @@ final class PtyLimiter
 
     /**
      * Map of in-flight pairs keyed by {@see spl_object_id()} so the
-     * pool can recognise the exact instance handed out by `acquire()`
+     * pool can recognize the exact instance handed out by `acquire()`
      * without relying on the (non-public) underlying master fd.
      *
      * Values are WEAK: an unreleased pair the caller abandons stops
@@ -248,7 +248,7 @@ final class PtyLimiter
      * The shape is the one `release()` already follows: unset the slot
      * BEFORE the close (the invariant the `closeOrphanedMaster()` docblock
      * has claimed for drain since f8ad5f43bce, which drain did not
-     * honour), attempt each close in its own try/catch, and empty the
+     * honor), attempt each close in its own try/catch, and empty the
      * ledger in a `finally` so no throw can interrupt the sweep
      * half-done.
      *

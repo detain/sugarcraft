@@ -56,7 +56,7 @@ interface ConPtyApi
      * Lowest PHP that may bind FFI to Win32 in this monorepo.
      *
      * AGENTS.md: "PHP 8.3+ (8.4+ for Windows FFI)". The version gate is not
-     * ceremony — 8.3's FFI has the `ffi.enable`/Zeney round-trip behaviours that
+     * ceremony — 8.3's FFI has the `ffi.enable`/Zeney round-trip behaviors that
      * 8.4 changed on Windows builds, and the package that ships this file is
      * consumed by apps running on either.
      */
@@ -101,10 +101,10 @@ interface ConPtyApi
     /** Start the child suspended so containment can be fitted before it runs. */
     public const CREATE_SUSPENDED = 0x00000004;
 
-    /** `STARTF_USESTDHANDLES` — honour `hStdInput`/`hStdOutput`/`hStdError`. */
+    /** `STARTF_USESTDHANDLES` — honor `hStdInput`/`hStdOutput`/`hStdError`. */
     public const STARTF_USESTDHANDLES = 0x00000100;
 
-    /** `STARTF_USESHOWWINDOW` — honour `wShowWindow`. */
+    /** `STARTF_USESHOWWINDOW` — honor `wShowWindow`. */
     public const STARTF_USESHOWWINDOW = 0x00000001;
 
     /** `SW_HIDE`. */

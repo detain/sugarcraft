@@ -35,7 +35,7 @@ use SugarCraft\Pty\Contract\MasterPty;
  * pumped the handlers and which every pump-family loop calls at the
  * head of its tick.
  *
- * That is not ceremony, it is the storm defence. On arm64 Darwin the
+ * That is not ceremony, it is the storm defense. On arm64 Darwin the
  * fixed-arg `ioctl` cdef in {@see \SugarCraft\Pty\SizeIoctl::setSizeViaLibc()}
  * always fails and falls through to a `stty(1)` `proc_open` — so a
  * handler that resized inline turned a window drag (dozens of
@@ -454,7 +454,7 @@ final class SignalForwarder
         try {
             (self::$winchWork)();
         } catch (\Throwable $e) {
-            // Last line of defence, and it is not the old silent one: a
+            // Last line of defense, and it is not the old silent one: a
             // work unit that throws outside its own legs is named and
             // counted, and the loop that drained it survives. A resize
             // must never take a pump down.

@@ -135,9 +135,9 @@ final class ExpectShortWriteTest extends TestCase
     {
         // Builder carry only: the value lands on the new instance and the
         // old one is untouched. This leg never exercised a strpos scan —
-        // the window's scan-bound BEHAVIOUR (what stays findable inside
+        // the window's scan-bound BEHAVIOR (what stays findable inside
         // the tail slice) is a property question, not a field-echo one,
-        // and belongs in a behaviour pin.
+        // and belongs in a behavior pin.
         $expect = Expect::on(new FixtureMaster(''));
         $expect2 = $expect->withSearchWindow(10);
 

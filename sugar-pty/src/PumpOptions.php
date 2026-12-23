@@ -13,7 +13,7 @@ use SugarCraft\Core\Concerns\Mutable;
  * pty-driven event loop; there is no upstream type named PumpOptions.
  *
  * Defaults are pulled verbatim from the SSH-tested values in
- * InProcessTransport so there is zero behavioural drift on migration.
+ * InProcessTransport so there is zero behavioral drift on migration.
  * Those values live INLINE in InProcessTransport — it names no
  * constants — so the per-option notes below cite the class, never a
  * fabricated constant symbol (sugar-pty-028).

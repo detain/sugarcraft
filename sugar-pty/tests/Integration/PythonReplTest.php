@@ -36,7 +36,7 @@ final class PythonReplTest extends InteractiveShellTestCase
         $this->assertStringContainsString(
             'hi',
             $output,
-            'python3 -i must echo "hi" within the 5s wallclock budget',
+            'python3 -i must echo "hi" within the 5s wall-clock budget',
         );
     }
 

@@ -31,7 +31,7 @@ final class DashTest extends InteractiveShellTestCase
         $this->assertStringContainsString(
             'hi',
             $output,
-            'dash -i must echo "hi" within the 5s wallclock budget',
+            'dash -i must echo "hi" within the 5s wall-clock budget',
         );
     }
 }

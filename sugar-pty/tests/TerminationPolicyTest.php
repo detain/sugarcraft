@@ -592,7 +592,7 @@ final class TerminationPolicyTest extends TestCase
         $this->spawned[] = [$child, $pipes];
 
         $line = \fgets($pipes[1]);
-        $this->assertIsString($line, 'the child must announce itself before it is signalled');
+        $this->assertIsString($line, 'the child must announce itself before it is signaled');
         $firstLine = \trim($line);
 
         return $child;

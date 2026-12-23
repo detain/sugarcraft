@@ -117,7 +117,7 @@ final class VimSmokeTest extends TestCase
 
             $this->assertTrue(
                 $child->exited(),
-                'vim did not exit within the wallclock budget after :wq',
+                'vim did not exit within the wall-clock budget after :wq',
             );
 
             $exit = $child->wait();

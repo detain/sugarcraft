@@ -131,7 +131,7 @@ final class EOFGraceTest extends TestCase
             $this->assertLessThan(
                 self::WALLCLOCK_BUDGET_SEC,
                 $elapsed,
-                'EOFGraceTest exceeded its 5 s wallclock budget',
+                'EOFGraceTest exceeded its 5 s wall-clock budget',
             );
         } finally {
             if ($child !== null && !$child->exited()) {

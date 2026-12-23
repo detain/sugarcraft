@@ -24,7 +24,7 @@ no fakes — every test forks a real binary, drives it through a real
   `ext-pcntl`, `/dev/ptmx` readable/writable) **first**, then a
   per-binary `requireBinary()` that skips cleanly when the shell isn't
   installed.
-- **5 s wallclock budget per test** (`PythonReplTest`'s multi-line case
+- **5 s wall-clock budget per test** (`PythonReplTest`'s multi-line case
   bumps to 7 s — the REPL takes longer to drain through `...` prompts).
 - The suite-wide HangWatchdog bounds every test at ~90 s and SIGKILLs
   the runner with a forensic dump, so a hung PTY spawn fails loudly

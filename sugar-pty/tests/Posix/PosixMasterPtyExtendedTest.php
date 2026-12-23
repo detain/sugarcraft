@@ -90,7 +90,7 @@ final class PosixMasterPtyExtendedTest extends TestCase
         $write = null;
         $except = null;
         // We can't actually call retryOnEintr with invalid args due to by-ref signature.
-        // The method's behaviour with invalid input is tested implicitly via
+        // The method's behavior with invalid input is tested implicitly via
         // stream_select returning false — covered by other tests. This test
         // verifies retryOnEintr exists and is callable with the right types.
         $this->assertTrue(\method_exists(PosixMasterPty::class, 'retryOnEintr'));

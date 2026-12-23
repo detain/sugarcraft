@@ -81,7 +81,7 @@ echo on/off, canonical (line-buffered) vs raw (byte-by-byte) input,
 which character is the "interrupt" key (default Ctrl+C → SIGINT),
 how to translate `\n` ↔ `\r\n` on output, and roughly 30 other
 flags. Both the parent and the child can mutate it via
-`tcgetattr` / `tcsetattr`; the kernel honours whatever the most
+`tcgetattr` / `tcsetattr`; the kernel honors whatever the most
 recent call set.
 
 **Cooked mode** (the default) is what scripts and batch programs
@@ -320,10 +320,10 @@ load-bearing for every spawn path, and not removal-scheduled.
 `PtySystemFactory::new()` reads the `SUGARCRAFT_PTY_BACKEND`
 environment variable before picking a backend. On the POSIX families
 this defaults to `posix-ffi`; on Windows the auto path resolves
-`conpty`. Unrecognised values throw `\InvalidArgumentException` listing
+`conpty`. Unrecognized values throw `\InvalidArgumentException` listing
 the three valid options (`posix-ffi`, `conpty`, `auto`). The `sidecar`
 and `pecl` names that earlier releases reserved were never built and are
-now unrecognised too.
+now unrecognized too.
 
 This design keeps the door open for future backends without any
 call-site changes: application code always calls
@@ -334,7 +334,7 @@ when those backends are wired in.
 
 - `bin/pty-shim.php` — the ctty trampoline, one short PHP script (no line
   count pinned here — `wc -l bin/pty-shim.php` for the current figure).
-- `src/PumpOptions.php` — every knob that tunes pump behaviour.
+- `src/PumpOptions.php` — every knob that tunes pump behavior.
 - `src/Posix/PosixPump.php` — the canonical `stream_select` loop.
 - `CALIBER_LEARNINGS.md` — postmortems and rules-of-thumb.
 - Parity tables: see [`README`](../README.md) "Compared to

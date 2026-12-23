@@ -523,7 +523,7 @@ trait ChildPollTrait
      * Cancelling the returned promise detaches THAT call's listener (or
      * fallback timer) only — other pending waitAsync() promises keep
      * waiting — and rejects with a \RuntimeException. The child itself is
-     * not signalled.
+     * not signaled.
      *
      * @param LoopInterface|null $loop            defaults to the global Loop::get()
      * @param float              $pollIntervalSec fallback exit-probe cadence in seconds

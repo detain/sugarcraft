@@ -142,7 +142,7 @@ final class EnvBlockTest extends TestCase
     {
         // The per-drive `=C:=` markers from a real Windows environment. Refused
         // here, dropped by fromProcess() — see the class doc-block for why a
-        // refusal at the encode boundary is the narrower behaviour.
+        // refusal at the encode boundary is the narrower behavior.
         $this->expectException(PtyException::class);
         EnvBlock::encode(['=C:' => 'C:\work']);
     }

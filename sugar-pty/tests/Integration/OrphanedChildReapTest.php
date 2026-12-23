@@ -146,7 +146,7 @@ final class OrphanedChildReapTest extends TestCase
         $this->assertLessThan(
             self::WALLCLOCK_BUDGET_SEC,
             $elapsed,
-            'OrphanedChildReapTest exceeded its 3 s wallclock budget',
+            'OrphanedChildReapTest exceeded its 3 s wall-clock budget',
         );
     }
 

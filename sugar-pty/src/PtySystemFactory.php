@@ -39,7 +39,7 @@ use SugarCraft\Pty\Windows\Kernel32ConPty;
  * the pin must never be answered with ConPTY semantics), `conpty` (forces the
  * Windows ConPTY backend; on a non-Windows host it throws
  * {@see UnsupportedPlatformException} naming the probe's reason), `auto`
- * (same as unset / default behaviour). Any other value, including the
+ * (same as unset / default behavior). Any other value, including the
  * never-implemented `sidecar` and `pecl` names that earlier releases
  * reserved, throws \InvalidArgumentException. Both hard pins refuse their
  * contradicting platform symmetrically.
@@ -55,12 +55,12 @@ final class PtySystemFactory
 
     /**
      * Default factory entry point. Respects `SUGARCRAFT_PTY_BACKEND`
-     * when set, otherwise falls back to platform-appropriate behaviour.
+     * when set, otherwise falls back to platform-appropriate behavior.
      *
      * @throws UnsupportedPlatformException when a pinned backend
      *     (`posix-ffi`, `conpty`) contradicts the host platform, or the
      *     host itself is Solaris (named refusal, sugar-pty-006).
-     * @throws \InvalidArgumentException    on an unrecognised value.
+     * @throws \InvalidArgumentException    on an unrecognized value.
      */
     public static function new(): PtySystem
     {
@@ -81,7 +81,7 @@ final class PtySystemFactory
      * @throws UnsupportedPlatformException when the pin and the platform
      *     contradict each other in either direction, or the platform has
      *     no backend at all ('Solaris' is refused by name, sugar-pty-006).
-     * @throws \InvalidArgumentException    on an unrecognised value.
+     * @throws \InvalidArgumentException    on an unrecognized value.
      */
     public static function resolveFor(string $backend, string $platform): PtySystem
     {
@@ -112,7 +112,7 @@ final class PtySystemFactory
         }
 
         throw new \InvalidArgumentException(\sprintf(
-            'Unknown SUGARCRAFT_PTY_BACKEND value %s. Recognised values: %s.',
+            'Unknown SUGARCRAFT_PTY_BACKEND value %s. Recognized values: %s.',
             \var_export($backend, true),
             \implode(', ', self::VALID_BACKENDS),
         ));

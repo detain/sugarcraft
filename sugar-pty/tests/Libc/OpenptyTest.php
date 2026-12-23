@@ -30,7 +30,7 @@ final class OpenptyTest extends TestCase
     }
 
     /**
-     * Behavioural test (Darwin only): `openpty()` must return a pair of
+     * Behavioral test (Darwin only): `openpty()` must return a pair of
      * valid non-negative file descriptors and the slave path must match
      * the platform layout.
      */

@@ -16,7 +16,7 @@ use SugarCraft\Pty\Windows\ConPtyApi;
  *
  * ## Why the double is the point of the interface
  *
- * The ConPTY surface is twelve-ish Win32 calls whose interesting behaviours are
+ * The ConPTY surface is twelve-ish Win32 calls whose interesting behaviors are
  * all about ORDERING and OWNERSHIP: a pseudo-console closed before its pipes, an
  * attribute list deleted while `CreateProcessW` still holds it, a job never
  * assigned so the tree outlives the session. None of those are expressible as

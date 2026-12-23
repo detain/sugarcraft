@@ -49,7 +49,7 @@ final class FixtureMaster implements \SugarCraft\Pty\Contract\MasterPty
         }
         $chunk = \array_shift($this->chunks);
         if ($chunk === null && $timeout !== null) {
-            // Honour the timeout so the deadline math in Expect makes
+            // Honor the timeout so the deadline math in Expect makes
             // forward progress against wall-clock time.
             \usleep((int) ($timeout * 1_000_000));
         }

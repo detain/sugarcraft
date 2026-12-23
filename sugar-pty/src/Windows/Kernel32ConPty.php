@@ -400,7 +400,7 @@ CDEF;
         $size->X = $width;
         $size->Y = $height;
 
-        // ResizePseudoConsole is documented HRESULT, and PHP's FFI honours the
+        // ResizePseudoConsole is documented HRESULT, and PHP's FFI honors the
         // declaration, so the return value here is the COORD-passed-by-value
         // ABI on x64 (the struct is passed in registers alongside it). The
         // Windows sample ignores the return; this checks it and throws.

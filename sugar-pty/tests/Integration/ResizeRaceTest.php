@@ -107,7 +107,7 @@ final class ResizeRaceTest extends TestCase
             $this->assertLessThan(
                 self::WALLCLOCK_BUDGET_SEC,
                 $elapsed,
-                'resize-race loop exceeded 3 s wallclock budget',
+                'resize-race loop exceeded 3 s wall-clock budget',
             );
         } finally {
             if ($child !== null && !$child->exited()) {
