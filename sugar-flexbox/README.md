@@ -185,17 +185,18 @@ recipe is `withBasis()`, not `withRatio(0)`.
    direction-flavoured name lies in half the modes; `withBasis` names the axis by role.
 2. **Gaps next.** `n` items cost `(n - 1) x gap` cells before any ratio math; the gap is
    clamped at render time if the budget cannot pay for it.
-3. **Ratios split the rest.** Remaining cells are shared by grow ratios with an exact-sum
-   guarantee: each flex item's base share is the rounded-down quotient, and the rounding
+3. **Ratios split the rest.** Every flex item is paid its 1-cell floor first; what
+   survives that reservation is shared by grow ratios with an exact-sum guarantee: each
+   flex item's share of the remainder is the rounded-down quotient, and the rounding
    remainder is handed out in item order (80 cells across ratios 1:1:1 yields 27/27/26,
-   always the same way). A base share may therefore be 0 when the container cannot pay
-   every flex sibling a cell (3 ratio-1 items across 2 cells yield 1/1/0, never 1/1/1);
-   the 1-cell floor is the fallback for ratio-0/basis-0 items and for the no-flex-space
-   path, not a per-item minimum. Within the ratio-split regime a width never shrinks as
-   the container grows; the no-flex-space fallback sits outside that monotonicity — there
-   every basis-less item is pinned to the 1-cell floor, so growing into the split can
-   hand one a SMALLER share than the fallback gave it (two ratio-1 items beside one
-   ratio-0 sibling allocate 1/1/1 across one cell but 1/0/1 across two).
+   always the same way). A share is never 0 while an item is in the flex pool: when the
+   container cannot pay every flex sibling a cell, each still keeps its floor cell and
+   the renderer's final clamp contains the overflow (3 ratio-1 items across 2 cells
+   allocate 1/1/1, painting 1/1). The allocation is monotone in the container — widening
+   the box never shrinks an item (dated disclosure 2026-12-23, finding sugar-flexbox-048:
+   the old divide-first shape allocated two ratio-1 items beside one ratio-0 sibling
+   1/1/1 across one cell but 1/1/0 across two, and 3 ratio-1 items across 2 cells
+   yielded 1/1/0).
 4. **Align** (`start`/`center`/`end`/`stretch`) is ONE value that drives BOTH axes — there
    is no separate cross-axis knob (main-axis placement of leftover space is
    `withJustify()`, below), and rows are always placed top-down. In row mode the case

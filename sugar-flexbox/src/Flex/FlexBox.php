@@ -353,14 +353,23 @@ final readonly class FlexBox
             'width'  => $this->measureWidth($item),
             'height' => $this->measureHeight($item),
         ], $this->items);
-        $allocated = $this->allocateMainAxis($measured, $height, $this->effectiveGap($height, \count($measured)));
+        $gap       = $this->effectiveGap($height, \count($measured));
+        $allocated = $this->allocateMainAxis($measured, $height, $gap);
 
+        // A starved budget pays every flex floor and overruns the window
+        // (finding sugar-flexbox-048): render()'s final slice then drops
+        // trailing lines no single item's allocation can vouch for, so a
+        // fit answer needs the WHOLE allocation to fit, not just each
+        // item's own share.
+        $used = $gap * \max(0, \count($allocated) - 1);
         foreach ($allocated as $m) {
+            $used += $m['allocated'];
             if ($m['allocated'] < $this->columnContentLines($m['item'])) {
                 return false;
             }
         }
-        return true;
+
+        return $used <= $height;
     }
 
     private function renderRow(int $totalWidth, int $totalHeight): string
@@ -710,21 +719,28 @@ final readonly class FlexBox
      * memory at render time — and are excluded from the flex pool. Items
      * with neither basis nor ratio (CSS `flex-grow: 0` siblings) reserve a
      * 1-cell floor out of the budget and are excluded too. The remaining
-     * flex items (basis == 0, ratio > 0) split the usable free space by
-     * round-robin remainder carry (equivalent sum contract) of their
-     * ratios: a floor() base — the rounded-down quotient, which is itself 0
-     * when the container cannot pay every flex sibling a cell (3 ratio-1
-     * items across 2 cells yield 1/1/0) — then one extra cell each in
-     * item order until the leftover runs out. The floor remainder is below one cell per flex
-     * item by construction, so a single in-order pass always closes the
-     * budget: flex allocations sum to EXACTLY
+     * flex items (basis == 0, ratio > 0) are paid a 1-cell floor each
+     * FIRST, and what survives that reservation — usable minus reserved
+     * minus floors — splits between them by round-robin remainder carry
+     * (equivalent sum contract) of their ratios: a floor() base, then one
+     * extra cell each in item order until the leftover runs out. The floor
+     * remainder is below one cell per flex item by construction, so a
+     * single in-order pass always closes the budget: whenever the container
+     * can pay every flex sibling its floor, flex allocations sum to EXACTLY
      * `mainSize - gap*(n-1) - reserved`. The previous round()-then-
      * excess-pass shape lost a whole cell in the common even-thirds case
      * (3 items with ratio 1 at width 10 rendered 9).
      *
-     * When there is no flex item, or no free space to share, every
-     * basis-less item falls back to one cell and the renderer's final
-     * truncate/clamp contains the overflow — unchanged legacy behavior.
+     * Reserving the floors before distributing is what makes a resize
+     * monotone (finding sugar-flexbox-048): the old divide-first shape
+     * rounded a starved budget onto the leading siblings and zeroed the
+     * rest — [ratio-1, ratio-0, ratio-1] allocated 1/1/1 across 1 cell (the
+     * no-free-space fallback) but 1/1/0 across 2 (the ratio pass), so
+     * widening the terminal shrank an item. A share is now `1 + floored
+     * remainder`, never 0: when the budget cannot pay every floor the
+     * remainder clamps to nothing, each flex item still keeps its one cell,
+     * and the renderer's final truncate/clamp contains the overflow — the
+     * same containment the old fallback relied on.
      *
      * Whatever path an entry takes, it ALWAYS receives an `allocated` key:
      * the historical write-gap (a ratio<=0/basis<=0 item beside a flex
@@ -755,15 +771,18 @@ final readonly class FlexBox
             }
         }
 
-        $flexFree = $usable - $fixedSum;
-        if ($flexIndices === [] || $flexFree <= 0) {
-            foreach ($measured as $i => $m) {
-                if ($m['item']->basis <= 0) {
-                    $measured[$i]['allocated'] = 1;
-                }
-            }
+        if ($flexIndices === []) {
             return $measured;
         }
+
+        // Floors first (finding sugar-flexbox-048): every flex sibling is
+        // paid its 1-cell floor out of the budget before the remainder is
+        // divided, so a starved container zeroes nobody — the old shape
+        // divided flexFree straight into floor() shares and could hand a
+        // basis-less sibling 0 cells at a width where the fallback had
+        // already paid it 1.
+        $floors    = \count($flexIndices);
+        $shareable = \max(0, $usable - $fixedSum - $floors);
 
         $totalRatio = 0;
         foreach ($flexIndices as $i) {
@@ -772,13 +791,13 @@ final readonly class FlexBox
 
         $assigned = 0;
         foreach ($flexIndices as $i) {
-            $share = (int) \floor($flexFree * $measured[$i]['item']->ratio / $totalRatio);
-            $measured[$i]['allocated'] = $share;
+            $share = (int) \floor($shareable * $measured[$i]['item']->ratio / $totalRatio);
+            $measured[$i]['allocated'] = 1 + $share;
             $assigned                 += $share;
         }
 
-        $leftover = $flexFree - $assigned;
-        $flexCount = \count($flexIndices);
+        $leftover  = $shareable - $assigned;
+        $flexCount = $floors;
         for ($k = 0; $k < $leftover; $k++) {
             $measured[$flexIndices[$k % $flexCount]]['allocated']++;
         }

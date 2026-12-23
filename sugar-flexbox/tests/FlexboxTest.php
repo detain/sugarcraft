@@ -1039,6 +1039,75 @@ final class FlexboxTest extends TestCase
         $this->assertSame('AAA', $box->render(3, 1));
     }
 
+    /**
+     * Resize monotonicity (finding sugar-flexbox-048, FBX-S30): the fixture
+     * [ratio-1, ratio-0, ratio-1] must keep every basis-less sibling non-zero
+     * at BOTH starved widths. The old divide-first shape paid 1/1/1 at width 1
+     * through the no-flex-space fallback but re-ran the ratio pass at width 2,
+     * where the single free cell rounded onto the leading sibling and left the
+     * trailing flex item 0 cells — widening the terminal shrank an item. The
+     * floors are reserved out of flexFree before distribution now, so a share
+     * is 1 + floored remainder and only ever grows with the container.
+     */
+    public function testFlexAllocationIsMonotoneAcrossStarvedWidths(): void
+    {
+        $box      = FlexBox::row();
+        $allocate = new \ReflectionMethod($box, 'allocateMainAxis');
+        $allocate->setAccessible(true);
+
+        $fixture = static fn(): array => [
+            ['item' => FlexItem::new('a'), 'width' => 1, 'height' => 1],
+            ['item' => FlexItem::new('b')->withRatio(0), 'width' => 1, 'height' => 1],
+            ['item' => FlexItem::new('c'), 'width' => 1, 'height' => 1],
+        ];
+
+        $at = static fn(int $width): array => \array_map(
+            static fn(array $m): int => $m['allocated'],
+            $allocate->invoke($box, $fixture(), $width, 0),
+        );
+
+        $this->assertSame([1, 1, 1], $at(1), 'width 1: the starved budget pays every floor');
+        $this->assertSame([1, 1, 1], $at(2), 'width 2: the trailing flex sibling no longer starves to 0');
+        $this->assertSame([1, 1, 1], $at(3), 'width 3: the exact budget still pays one cell each');
+        $this->assertSame([2, 1, 1], $at(4), 'width 4: the first paid surplus rides the leading sibling');
+        $this->assertSame([5, 1, 4], $at(10), 'a paid budget splits the remainder exactly as the old shape did');
+
+        $w1 = $at(1);
+        $w2 = $at(2);
+        $w3 = $at(3);
+        foreach ($w1 as $idx => $cell) {
+            $this->assertGreaterThanOrEqual($cell, $w2[$idx], "item $idx never shrinks from width 1 to 2");
+            $this->assertGreaterThanOrEqual($w2[$idx], $w3[$idx], "item $idx never shrinks from width 2 to 3");
+        }
+
+        // The moved docblock pin (dated disclosure 2026-12-23): 3 ratio-1
+        // items across 2 cells no longer yield 1/1/0 — every floor is paid
+        // and the renderer's clamp contains the 1-cell overrun.
+        $trio = static fn(): array => \array_map(
+            static fn(string $s): array => ['item' => FlexItem::new($s), 'width' => 1, 'height' => 1],
+            ['a', 'b', 'c'],
+        );
+        $this->assertSame([1, 1, 1], \array_map(
+            static fn(array $m): int => $m['allocated'],
+            $allocate->invoke($box, $trio(), 2, 0),
+        ), 'a starved trio keeps its floors; the renderer clamps the overrun');
+    }
+
+    /**
+     * The column fit query must not call a starved column a fit: the
+     * floor-first allocation can hand the window more cells than it has,
+     * and render()'s final slice drops the trailing lines (finding
+     * sugar-flexbox-048). requiredHeight still answers 2 for two one-line
+     * flex items, and contentOverflowed still names the height-1 clip.
+     */
+    public function testRequiredHeightDoesNotCountStarvedFloorsAsFitting(): void
+    {
+        $box = FlexBox::column(FlexItem::new('a'), FlexItem::new('b'));
+
+        $this->assertSame(2, $box->requiredHeight(10));
+        $this->assertTrue($box->contentOverflowed(10, 1), 'one line paints, the floored second is clipped');
+    }
+
     // -------------------------------------------------------------------------
     // FBX-15: per-instance measured-geometry memo + bulk construction path
     // -------------------------------------------------------------------------
