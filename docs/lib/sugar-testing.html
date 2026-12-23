@@ -409,6 +409,24 @@ Assertions::assertGoldenAnsi($golden, $result-&gt;view);</code></pre>
 <tr><td><code>run(): TestResult</code></td><td>Drain the message queue, running init/update/view in sequence.</td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-testing-ptyharness"><code>PtyHarness</code> <small>final class</small></h4>
+<p>Live-PTY test harness: a real binary on a real pty, driven without script(1) or sleeps.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static unavailable(): ?string</code></td><td>null when this host cannot do pty tests (no FFI / pcntl / ptmx / the pty refuses to open).</td></tr>
+<tr><td><code>static start(array $argv, array $env = [], int $cols = 120, int $rows = 40): self</code></td><td>Start a command on a real pty.</td></tr>
+<tr><td><code>pid(): int</code></td><td></td></tr>
+<tr><td><code>output(): string</code></td><td></td></tr>
+<tr><td><code>readUntil(string $needle, float $seconds = 15.0): bool</code></td><td>Read until $needle appears in the accumulated output; false on the deadline or EOF.</td></tr>
+<tr><td><code>readUntilCount(string $needle, int $times, float $seconds = 15.0): bool</code></td><td>Read until $needle has appeared at least $times times.</td></tr>
+<tr><td><code>liveState(): string</code></td><td>Live/exit snapshot for failure messages: a bare &#039;false is true&#039; cannot tell a crashed child from a stalled loop (wave-4 F11, macOS CI).</td></tr>
+<tr><td><code>write(string $bytes): void</code></td><td></td></tr>
+<tr><td><code>signal(int $signal): void</code></td><td>Signal through the contract&#039;s kill: Libc-backed, with the post-reap pid-reuse guard.</td></tr>
+<tr><td><code>reap(float $seconds = 10.0): ?int</code></td><td>Wait for the child to exit; null (after SIGKILL) when it outlives the deadline.</td></tr>
+<tr><td><code>drainUntilQuiet(): void</code></td><td>Flush what is still in flight after the child is gone: a dead child cannot write further, so the first empty read ends the stream. Without this, output written just before the exit sits unseen in the pty buffer and a late frame reads like a stall (wave-4 F11).</td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-testing-testresult"><code>TestResult</code> <small>final readonly class</small></h4>
 <p>The result of a ProgramSimulator::run() call.</p>
 <table class="api-table">

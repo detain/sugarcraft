@@ -34,7 +34,8 @@
         "sugarcraft/sugar-cellbuffer": "@dev"
     },
     "require-dev": {
-        "phpunit/phpunit": "^10.5"
+        "phpunit/phpunit": "^10.5",
+        "sugarcraft/sugar-pty": "@dev"
     },
     "suggest": {
         "ext-gd": "Pixel materialization in Graphics assertions (the pixel paths fail loudly without it)"

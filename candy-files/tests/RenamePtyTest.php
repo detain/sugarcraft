@@ -6,6 +6,7 @@ namespace SugarCraft\Files\Tests;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Files\Tests\Support\PtyRun;
+use SugarCraft\Testing\PtyHarness;
 
 /**
  * CF-13 (closes candy-files-019): the rename commit must work IN THE LIVE
@@ -54,7 +55,7 @@ final class RenamePtyTest extends TestCase
     }
 
     /** Boot the app and prove the loop is turning: it must ANSWER the first key. */
-    private function boot(): PtyRun
+    private function boot(): PtyHarness
     {
         $run = PtyRun::start([$this->left, $this->right]);
         $this->assertTrue(
