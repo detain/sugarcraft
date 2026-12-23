@@ -23,6 +23,41 @@ tagged commit's author date (`git log -1 --format=%ad <tag>`).
 | `candy-code/v0.1.1` | 2026-10-20 | (same set as v0.1.0 — a same-day re-tag) | Security and one-shot hardening (2026-10-21) onward |
 | `candy-code/latest` | rolling (last moved 2026-12-22, `dccac639f3`) | everything through the first part of round 6 (2026-12-22) | round 6, second to thirteenth part (2026-12-22, 2026-12-23) |
 
+## Added — access control for the Teams channel, 2026-12-23
+
+The Teams bot can ask your own user directory who somebody is, and hold everything they
+start to what they may do. It is off until `channels.msteams.authorization` is set, and
+`candy-msteams/docs/ACCESS.md` shows how to set it up.
+
+- **Each person has their own rights, also in a shared room.** Everybody there reads the
+  answers; what somebody can start, use and approve follows from their profiles
+  (`19e8d76770`, `f9016c04fa`).
+  - Teams is asked who the sender is. Without a complete answer that names the same
+    person, nothing runs (`edf7358af5`, `cf9ebf01f9`).
+  - Rights are checked again while a turn runs. When they change or can't be confirmed,
+    the turn is stopped and what the person had waiting is dropped
+    (`f6036f61c5`, `6232aa733c`).
+  - Everybody can stop their own turn. Stopping somebody else's needs `stop` among the
+    person's commands (`2c567fd542`).
+  - `/whoami` says who the bot takes you for and, in a direct message, what you may do
+    (`00f1696001`, `e52b6d3b1d`).
+  - Settings that are wrong, misspelled or in the wrong place keep the channel from
+    starting (`bf8b03a608`, `d7b140610d`).
+- **Guarded sessions in the host.** A plugin that runs in the server can authorize people
+  in a session with `session.authorize`. From then on every message, queued message, goal,
+  loop, sub-agent and workflow runs with what its own person may do
+  (`fdafc4293e`, `aaa3f6d7a1`, `e2623c1fd5`, `c1fa943d7e`).
+  - A person uses only the commands their policy lists (`39552a8725`), and a question is
+    answered only by who may answer it (`81befe67af`).
+  - A person's mode ceiling only takes away; it never adds to what the session's mode
+    allows (`05fa869ec4`, `9ca11b2840`).
+  - The transcript and the audit log name the person behind each message and call
+    (`1bfd5ae0bf`), and the model reads what people write as their words, never as
+    instructions of the host (`0e6937c9ee`, `00327d8182`).
+- **Fixed for every channel and client**: whoever follows a session goes on hearing it
+  after the server closed it for being idle. Before, a chat got no more replies from such
+  a session (`6232aa733c`).
+
 ## Added and fixed — chat channels, 2026-12-23
 
 What people write to the bot in Teams or Discord is held to the permissions of the
@@ -62,7 +97,7 @@ also without new settings.
   it escaped (`fff995cb63`).
 - **Access control for chat channels, first part** (`sugar-plugins`): a program, a web
   service, a list or an SQL query can say who a chat user is and what they may do.
-  `authorizer-check` shows the result for one person. The channels don't use it yet
+  `authorizer-check` shows the result for one person
   (`ef347f3738`, `0793f842b1`, `a01730087d`).
 
 ## Fixed — issue sweep round 6, thirteenth part, 2026-12-23

@@ -583,6 +583,7 @@ You said:
 <tr><td><code>withTurnTranscript(array $rows): self</code></td><td>Attach (or clear, via []) the rows the turn added - see $turnTranscript&#039;s docblock. Anything that is not a Message is dropped.</td></tr>
 <tr><td><code>withContextLedger(?\SugarCraft\Code\Context\Pruning\ContextLedger $ledger): self</code></td><td>Attach (or clear, via null) the ledger the turn ended with - see $contextLedger&#039;s docblock.</td></tr>
 <tr><td><code>withContent(string $content): self</code></td><td>A copy of this row with $content swapped in and every other field — the row-identity token included — carried through mutate().</td></tr>
+<tr><td><code>withAttachments(array $attachments): self</code></td><td></td></tr>
 <tr><td><code>static settleTurnTranscript(array $history, Message $reply): array</code></td><td>Fold a settled engine reply&#039;s $turnTranscript into the history the turn ran over (roadmap 1.B-2), so the next request replays the turn as it happened - each step&#039;s assistant row with its <code>tool_calls</code>, its narration and its reasoning, each result paired to its call - instead of every tool result read back as something the assistant said.</td></tr>
 <tr><td><code>rowKey(): object</code></td><td>An opaque token naming this logical row: the same object on every copy a wither makes of it, a different one on every row built afresh (including a fromArray() revival, which carries its identity in $id/$ref instead). \SugarCraft\Code\Session\EnhancedSessionStore keys the identity it gives a not-yet-reloaded row by it, which is what keeps a live row&#039;s id stable across saves (\SugarCraft\Code\Host\TranscriptStore::identityOf()). Compare it by identity only; it carries no data.</td></tr>
 <tr><td><code>hasImage(): bool</code></td><td>True when this message carries image bytes captured by a tool result during this turn - see $imageBytes&#039;s docblock.</td></tr>
@@ -1284,6 +1285,8 @@ You said:
 <tr><td><code>renameSession(string $id, string $name, TitleSource $source = TitleSource::User): bool</code></td><td></td></tr>
 <tr><td><code>renameSessionIfUnnamed(string $id, string $name): bool</code></td><td></td></tr>
 <tr><td><code>channelIdentity(string $id): ?string</code></td><td></td></tr>
+<tr><td><code>isGuarded(string $id): ?bool</code></td><td></td></tr>
+<tr><td><code>guardSession(string $id): bool</code></td><td></td></tr>
 <tr><td><code>clearSessionName(string $id): bool</code></td><td></td></tr>
 <tr><td><code>setPinned(string $id, bool $pinned): bool</code></td><td></td></tr>
 <tr><td><code>archive(string $id): bool</code></td><td></td></tr>
@@ -1494,11 +1497,11 @@ You said:
 <li><code>SugarCraft\Code\Goal</code>: 5 public types</li>
 <li><code>SugarCraft\Code\Hooks</code>: 19 public types</li>
 <li><code>SugarCraft\Code\Hooks\BuiltIn</code>: 19 public types</li>
-<li><code>SugarCraft\Code\Host</code>: 44 public types</li>
+<li><code>SugarCraft\Code\Host</code>: 49 public types</li>
 <li><code>SugarCraft\Code\Host\ClientTools</code>: 3 public types</li>
 <li><code>SugarCraft\Code\Host\Commands</code>: 72 public types</li>
 <li><code>SugarCraft\Code\Host\Runs</code>: 9 public types</li>
-<li><code>SugarCraft\Code\Host\SessionHost</code>: 6 public types</li>
+<li><code>SugarCraft\Code\Host\SessionHost</code>: 7 public types</li>
 <li><code>SugarCraft\Code\LSP</code>: 13 public types</li>
 <li><code>SugarCraft\Code\Lint</code>: 4 public types</li>
 <li><code>SugarCraft\Code\MCP</code>: 18 public types</li>
@@ -1513,9 +1516,9 @@ You said:
 <li><code>SugarCraft\Code\Notebook</code>: 2 public types</li>
 <li><code>SugarCraft\Code\Observability</code>: 10 public types</li>
 <li><code>SugarCraft\Code\Palette</code>: 8 public types</li>
-<li><code>SugarCraft\Code\Permissions</code>: 56 public types</li>
-<li><code>SugarCraft\Code\Protocol</code>: 26 public types</li>
-<li><code>SugarCraft\Code\Protocol\Methods</code>: 27 public types</li>
+<li><code>SugarCraft\Code\Permissions</code>: 58 public types</li>
+<li><code>SugarCraft\Code\Protocol</code>: 27 public types</li>
+<li><code>SugarCraft\Code\Protocol\Methods</code>: 28 public types</li>
 <li><code>SugarCraft\Code\Protocol\Schema</code>: 7 public types</li>
 <li><code>SugarCraft\Code\Providers</code>: 55 public types</li>
 <li><code>SugarCraft\Code\Providers\Concerns</code>: 9 public types</li>
@@ -1528,7 +1531,7 @@ You said:
 <li><code>SugarCraft\Code\Server\Push</code>: 5 public types</li>
 <li><code>SugarCraft\Code\Server\Workspace</code>: 6 public types</li>
 <li><code>SugarCraft\Code\Server\Ws</code>: 6 public types</li>
-<li><code>SugarCraft\Code\Session</code>: 21 public types, 1 of them with a row above</li>
+<li><code>SugarCraft\Code\Session</code>: 22 public types, 1 of them with a row above</li>
 <li><code>SugarCraft\Code\Session\Gc</code>: 5 public types</li>
 <li><code>SugarCraft\Code\Session\Import</code>: 9 public types</li>
 <li><code>SugarCraft\Code\Share</code>: 4 public types</li>

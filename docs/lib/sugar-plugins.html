@@ -452,6 +452,7 @@ $safe = PromptFence::escape($untrustedText); // escape before the bytes reach a 
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>static problem(string $value): ?string</code></td><td>What is wrong with $value, in words that do not repeat it, or null.</td></tr>
+<tr><td><code>static spelling(string $id): string</code></td><td>The one spelling of an id in which people are compared and remembered. A GUID, as Microsoft uses for people and tenants, is the same id in capital letters; every other id is what it is, letter by letter.</td></tr>
 <tr><td><code>static check(#[\SensitiveParameter] string $value, string $path): string</code></td><td></td></tr>
 </tbody>
 </table>
@@ -502,7 +503,7 @@ $safe = PromptFence::escape($untrustedText); // escape before the bytes reach a 
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(public readonly string $platform, public readonly string $tenantId, public readonly string $userId, ?string $email, ?string $upn = null, string $name = &#039;&#039;, bool $guest = false)</code></td><td></td></tr>
+<tr><td><code>__construct(public readonly string $platform, string $tenantId, string $userId, ?string $email, ?string $upn = null, string $name = &#039;&#039;, bool $guest = false)</code></td><td></td></tr>
 <tr><td><code>key(): string</code></td><td>One string per person, for use as an array key.</td></tr>
 </tbody>
 </table>
@@ -637,6 +638,24 @@ $safe = PromptFence::escape($untrustedText); // escape before the bytes reach a 
 </tbody>
 </table>
 <h3 id="sugarcraft-plugins-bridge">SugarCraft\Plugins\Bridge</h3>
+<h4 id="api-sugarcraft-plugins-bridge-accessline"><code>AccessLine</code> <small>enum</small></h4>
+<p>What a bot with access control on tells the chat, beside what it always tells.</p>
+<p>Cases: <code>Command</code> · <code>Ended</code> · <code>Stopped</code></p>
+<p>PHP also provides <code>cases()</code>, <code>from()</code> and <code>tryFrom()</code>.</p>
+<h4 id="api-sugarcraft-plugins-bridge-accessrefused"><code>AccessRefused</code> <small>final class</small></h4>
+<p>Nothing was asked of the host, because nobody who may ask it stood behind the call. For the log only.</p>
+<h4 id="api-sugarcraft-plugins-bridge-accesswatch"><code>AccessWatch</code> <small>final class</small></h4>
+<p>Looks people up again while the sessions they have rights in are working.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(private readonly LoopInterface $loop, private readonly float $everySeconds, private readonly \Closure $checksFor)</code></td><td></td></tr>
+<tr><td><code>isBusy(string $sessionId): bool</code></td><td></td></tr>
+<tr><td><code>busy(string $sessionId): void</code></td><td></td></tr>
+<tr><td><code>idle(string $sessionId): void</code></td><td></td></tr>
+<tr><td><code>stop(): void</code></td><td></td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-plugins-bridge-approvalprompt"><code>ApprovalPrompt</code> <small>final readonly class</small></h4>
 <p>An approval ask as a chat shows it: what is shown is what runs, or the chat does not offer to allow it.</p>
 <table class="api-table">
@@ -736,6 +755,38 @@ $safe = PromptFence::escape($untrustedText); // escape before the bytes reach a 
 <tr><td><code>cancel(string $sessionId, string $mode = &#039;hard&#039;): PromiseInterface</code></td><td></td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-plugins-bridge-peopleserveclient"><code>PeopleServeClient</code> <small>final class</small></h4>
+<p>The serve connection of a bot with access control on, and the one way from its chats to the host. Reading goes through; everything else is done for a Speaker under the authorization the host has for that person, or not at all.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(private readonly AuthorizesSessions $host, private readonly AuthorizationGate $gate, private readonly BridgeLog $log, LoopInterface $loop, int $cacheSeconds, private readonly ?\Closure $refuse = null)</code></td><td></td></tr>
+<tr><td><code>admit(PersonIdentity $person, Place $place, AccessDecision $decision, \Closure $recheck): Speaker</code></td><td></td></tr>
+<tr><td><code>withdraw(PersonIdentity $person, ?Place $place = null): void</code></td><td></td></tr>
+<tr><td><code>actingFor(Speaker $who): ServeClient</code></td><td></td></tr>
+<tr><td><code>endedByAccess(string $sessionId): bool</code></td><td></td></tr>
+<tr><td><code>close(): void</code></td><td>The bot stops: nothing more is done for anybody, and what runs for somebody ends. May be called again.</td></tr>
+<tr><td><code>onEvent(\Closure $listener): void</code></td><td></td></tr>
+<tr><td><code>onFollowResult(\Closure $listener): void</code></td><td></td></tr>
+<tr><td><code>follow(string $sessionId, ?int $afterSeq, ?\Closure $cursor = null): PromiseInterface</code></td><td></td></tr>
+<tr><td><code>call(string $method, array $params = []): PromiseInterface</code></td><td></td></tr>
+<tr><td><code>send(string $sessionId, string $text, string $delivery = &#039;queue&#039;, ?string $idempotencyKey = null, array $images = [], array $documents = [], ApprovalRight $approval = ApprovalRight::None): PromiseInterface</code></td><td></td></tr>
+<tr><td><code>createSession(?string $name = null, ?string $permissionMode = null): PromiseInterface</code></td><td></td></tr>
+<tr><td><code>respondPermission(string $sessionId, string $askId, string $reply, ?string $note = null): PromiseInterface</code></td><td></td></tr>
+<tr><td><code>cancel(string $sessionId, string $mode = &#039;hard&#039;): PromiseInterface</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-bridge-personrights"><code>PersonRights</code> <small>final class</small></h4>
+<p>What the host was last told about one person in one session.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(public readonly Principal $principal, public readonly AccessPolicy $policy, public readonly Place $place, public readonly PromiseInterface $id, public readonly \Closure $recheck)</code></td><td></td></tr>
+<tr><td><code>areOf(Principal $principal, AccessPolicy $policy): bool</code></td><td></td></tr>
+<tr><td><code>static none(): AccessPolicy</code></td><td>The host has no call to forget a person, so they stay, and may do nothing.</td></tr>
+<tr><td><code>isNothing(): bool</code></td><td></td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-plugins-bridge-platformface"><code>PlatformFace</code> <small>interface</small></h4>
 <p>One chat platform as the router sees it: where text goes, how it is chunked, and how an approval ask is presented. The router owns routing, ordering and approval binding; a face owns the platform&#039;s wire and widgets (buttons, cards, reply placeholders). Bundles implement this through their own face interface, which extends this one.</p>
 <table class="api-table">
@@ -794,6 +845,25 @@ $safe = PromptFence::escape($untrustedText); // escape before the bytes reach a 
 <tr><td><code>cancel(string $sessionId, string $mode = &#039;hard&#039;): PromiseInterface</code></td><td></td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-plugins-bridge-servespeople"><code>ServesPeople</code> <small>interface</small></h4>
+<p>A serve connection that does nothing for nobody: whatever starts, answers or stops work in a session has to be done for a Speaker, through actingFor(). The same call on this connection itself is refused.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>admit(PersonIdentity $person, Place $place, AccessDecision $decision, \Closure $recheck): Speaker</code></td><td>Let somebody in who was found allowed just now.</td></tr>
+<tr><td><code>withdraw(PersonIdentity $person, ?Place $place = null): void</code></td><td>Take every right somebody has, in $place or everywhere: their running turn ends, and what they left behind can do nothing any more. Speakers admitted before count no longer.</td></tr>
+<tr><td><code>actingFor(Speaker $who): ServeClient</code></td><td>The connection on which everything is done for $who and under their permissions.</td></tr>
+<tr><td><code>endedByAccess(string $sessionId): bool</code></td><td>Whether the turn that was just cancelled ended because somebody&#039;s rights changed. Tells it once.</td></tr>
+<tr><td><code>onEvent(\Closure $listener): void</code></td><td>Receive every session event envelope the connection delivers.</td></tr>
+<tr><td><code>onFollowResult(\Closure $listener): void</code></td><td>Receive each follow result (pending asks, reset snapshots) keyed by session.</td></tr>
+<tr><td><code>call(string $method, array $params = []): PromiseInterface</code></td><td>Raw RPC call, for the few methods the router reads directly (command.exec, session.get, permission.pending).</td></tr>
+<tr><td><code>follow(string $sessionId, ?int $afterSeq, ?\Closure $cursor = null): PromiseInterface</code></td><td>Follow a session&#039;s event stream from a cursor. The cursor closure reports the stored sequence so a reconnect resumes where it stopped.</td></tr>
+<tr><td><code>send(string $sessionId, string $text, string $delivery = &#039;queue&#039;, ?string $idempotencyKey = null, array $images = [], array $documents = [], ApprovalRight $approval = ApprovalRight::None): PromiseInterface</code></td><td>Admit one prompt. The delivery word is the serve queue vocabulary (queue, steer, collect, interrupt). $approval says whether the sender may answer approvals; the host judges what the text would run by it.</td></tr>
+<tr><td><code>createSession(?string $name = null, ?string $permissionMode = null): PromiseInterface</code></td><td></td></tr>
+<tr><td><code>respondPermission(string $sessionId, string $askId, string $reply, ?string $note = null): PromiseInterface</code></td><td></td></tr>
+<tr><td><code>cancel(string $sessionId, string $mode = &#039;hard&#039;): PromiseInterface</code></td><td></td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-plugins-bridge-sessionstore"><code>SessionStore</code> <small>interface</small></h4>
 <p>The durable side of the router: conversation bindings, per-session event cursors, the last-known reply address for each session, and the inbound claim ledger that drops platform redeliveries. Implementations persist; the router only asks.</p>
 <table class="api-table">
@@ -809,6 +879,33 @@ $safe = PromptFence::escape($untrustedText); // escape before the bytes reach a 
 <tr><td><code>noteSeqForSession(string $sessionId, int $seq): void</code></td><td>Record an applied durable sequence for a session.</td></tr>
 <tr><td><code>rememberConversation(string $sessionId, string $key, array $ref): void</code></td><td>Remember the conversation a session last answered, with its reply address.</td></tr>
 <tr><td><code>lastConversation(string $sessionId): ?array</code></td><td>The conversation a session last answered, as {key, ref}, or null.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-bridge-speaker"><code>Speaker</code> <small>final class</small></h4>
+<p>Somebody who was let in, for one message or click of theirs.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(public readonly PersonIdentity $person, public readonly Place $place, public readonly AccessDecision $decision, public readonly int $ticket, public readonly \Closure $recheck)</code></td><td></td></tr>
+<tr><td><code>static in(array $actor): ?self</code></td><td>The one in a router&#039;s actor array, or null. @param array&lt;string, mixed&gt; $actor</td></tr>
+<tr><td><code>mayUse(string $command): bool</code></td><td></td></tr>
+<tr><td><code>approvesAll(): bool</code></td><td>Whether they may answer the approval requests of everybody.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-bridge-speakerserveclient"><code>SpeakerServeClient</code> <small>final class</small></h4>
+<p>PeopleServeClient as one Speaker uses it: what is asked here is done for them.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(private readonly PeopleServeClient $people, private readonly AuthorizesSessions $host, private readonly Speaker $who)</code></td><td></td></tr>
+<tr><td><code>onEvent(\Closure $listener): void</code></td><td></td></tr>
+<tr><td><code>onFollowResult(\Closure $listener): void</code></td><td></td></tr>
+<tr><td><code>follow(string $sessionId, ?int $afterSeq, ?\Closure $cursor = null): PromiseInterface</code></td><td></td></tr>
+<tr><td><code>call(string $method, array $params = []): PromiseInterface</code></td><td></td></tr>
+<tr><td><code>send(string $sessionId, string $text, string $delivery = &#039;queue&#039;, ?string $idempotencyKey = null, array $images = [], array $documents = [], ApprovalRight $approval = ApprovalRight::None): PromiseInterface</code></td><td></td></tr>
+<tr><td><code>createSession(?string $name = null, ?string $permissionMode = null): PromiseInterface</code></td><td></td></tr>
+<tr><td><code>respondPermission(string $sessionId, string $askId, string $reply, ?string $note = null): PromiseInterface</code></td><td></td></tr>
+<tr><td><code>cancel(string $sessionId, string $mode = &#039;hard&#039;): PromiseInterface</code></td><td></td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-plugins-bridge-textguard"><code>TextGuard</code> <small>interface</small></h4>
@@ -918,6 +1015,30 @@ $safe = PromptFence::escape($untrustedText); // escape before the bytes reach a 
 </table>
 <h4 id="api-sugarcraft-plugins-host-askexpiry"><code>AskExpiry</code> <small>final class</small></h4>
 <p>The approval ceiling a plugin&#039;s pending permission question is held to.</p>
+<h4 id="api-sugarcraft-plugins-host-authorizessessions"><code>AuthorizesSessions</code> <small>interface</small></h4>
+<p>A host in which every message of a shared session runs under its own sender&#039;s permissions.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>authorizeSession(string $sessionId, Principal $principal, AccessPolicy $policy): PromiseInterface</code></td><td>Mirrors the wire call session.authorize: from now on $principal acts in the session under $policy.</td></tr>
+<tr><td><code>sendTurn(string $sessionId, string $text, string $delivery, ?string $idempotencyKey, array $images, array $documents, string $approval = &#039;none&#039;, ?string $authorizationId = null): PromiseInterface</code></td><td>HostServices::sendTurn() for the person $authorizationId stands for. In a guarded session their policy decides, and $approval is ignored.</td></tr>
+<tr><td><code>execCommand(string $sessionId, string $name, string $args, string $approval = &#039;none&#039;, ?string $authorizationId = null): PromiseInterface</code></td><td>HostServices::execCommand() for the person $authorizationId stands for.</td></tr>
+<tr><td><code>respondPermission(string $sessionId, string $askId, string $reply, ?string $note, string $scope = &#039;&#039;, ?string $authorizationId = null): PromiseInterface</code></td><td>HostServices::respondPermission() for the person $authorizationId stands for: an answer counts when their policy lets them approve the request, and <code>always</code> only from somebody who may approve everybody&#039;s.</td></tr>
+<tr><td><code>cancelSession(string $sessionId, string $mode, ?string $authorizationId = null): PromiseInterface</code></td><td>HostServices::cancelSession() for the person $authorizationId stands for: their own turn always, somebody else&#039;s when their policy lists the <code>stop</code> command.</td></tr>
+<tr><td><code>hello(): PromiseInterface</code></td><td>Mirrors the wire call server.hello (inventory row 1).</td></tr>
+<tr><td><code>subscribeSession(string $sessionId, ?int $afterSeq, ?\Closure $cursor): PromiseInterface</code></td><td>Mirrors the wire call session.subscribe (row 2).</td></tr>
+<tr><td><code>unsubscribeSession(string $sessionId): PromiseInterface</code></td><td>Mirrors the wire call session.unsubscribe (row 3).</td></tr>
+<tr><td><code>createSession(?string $name, ?string $permissionMode): PromiseInterface</code></td><td>Mirrors the wire call session.create (row 5). The resolved result carries the new session id.</td></tr>
+<tr><td><code>sessionSnapshot(string $sessionId, int $limit): PromiseInterface</code></td><td>Mirrors the wire call session.get (row 8).</td></tr>
+<tr><td><code>pendingPermissions(): PromiseInterface</code></td><td>Mirrors the wire call permission.pending (row 10).</td></tr>
+<tr><td><code>connect(): PromiseInterface</code></td><td>Opens the host connection (row 13). Resolves once the host is ready to serve calls.</td></tr>
+<tr><td><code>disconnect(): PromiseInterface</code></td><td>Closes the host connection (row 13).</td></tr>
+<tr><td><code>isConnected(): PromiseInterface</code></td><td>Whether the host connection is currently open (row 14).</td></tr>
+<tr><td><code>followedSessions(): PromiseInterface</code></td><td>The session ids this plugin currently follows (row 15).</td></tr>
+<tr><td><code>subscribeEvents(\Closure $listener): PromiseInterface</code></td><td>Delivers each session event to the listener, in per-session seq order (row 11).</td></tr>
+<tr><td><code>subscribeFollowResults(\Closure $listener): PromiseInterface</code></td><td>Delivers each follow result to the listener after a re-follow (row 12).</td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-plugins-host-chatreply"><code>ChatReply</code> <small>enum</small></h4>
 <p>Why a transcript row is an answer the chat still has to see.</p>
 <p>Cases: <code>ShellOutput</code> · <code>CommandOutput</code> · <code>Refused</code></p>
