@@ -2372,7 +2372,7 @@ final class QuickPick
         $needleLen    = \mb_strlen($foldedFilter, 'UTF-8');
         $valueLen     = \mb_strlen($value, 'UTF-8');
 
-        // An empty value carries no cell to emphasise — and a zero-length
+        // An empty value carries no cell to emphasize — and a zero-length
         // needle is not a scan `mb_strpos()` can be walked with: it answers
         // its own offset, even AT the end of the haystack, so the occurrence
         // list below would grow without bound. The ranked path refuses the
@@ -2440,7 +2440,7 @@ final class QuickPick
      * The indices map onto EVERY occurrence of the raw value in the row,
      * each with its own display-codepoint shift (008) — the same
      * all-occurrence shape the substring path paints, so a formatter that
-     * embeds the value twice emphasises both copies identically under
+     * embeds the value twice emphasizes both copies identically under
      * either filter mode and the -060 contract reads the same on both.
      */
     private function highlightFuzzy(string $formatted, string $guarded, string $raw, Item $item): string

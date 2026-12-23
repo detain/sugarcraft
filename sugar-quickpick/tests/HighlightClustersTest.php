@@ -159,7 +159,7 @@ final class HighlightClustersTest extends TestCase
     public function testRankerAndSubstringModesPaintTheSameShapeOnADoubleEmbeddingFormatter(): void
     {
         // 008 parity pin: a formatter embedding the value twice gets BOTH
-        // copies emphasised under the default substring filter and under a
+        // copies emphasized under the default substring filter and under a
         // ranker — the two modes must agree byte for byte on the row.
         $formatter = static fn (string $v): string => "<$v><$v>";
 
@@ -192,7 +192,7 @@ final class HighlightClustersTest extends TestCase
         self::assertSame(
             $rowPlain,
             $rowRanked,
-            'both filter modes must emphasise every occurrence identically',
+            'both filter modes must emphasize every occurrence identically',
         );
         self::assertSame(
             2,
