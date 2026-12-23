@@ -1386,8 +1386,8 @@ final class AgentWorkerPool
      *
      * Sets an internal flag so that a subsequent executeAll() call that has
      * not yet dispatched any agents will return immediately without running
-     * anything. An agent that had written its result by then is not cancelled:
-     * the executeAll() under way still yields it.
+     * anything. Every worker is signalled, but the result that one had written
+     * by then is kept, and the executeAll() under way still yields it.
      */
     public function cancelAll(): void
     {

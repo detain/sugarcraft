@@ -470,10 +470,10 @@ final class WorkflowEngine implements WorkflowEngineInterface
     public const PLAN_SOURCE = '(Workflow tool plan)';
 
     /** The error a stage the cancel interrupted carries ({@see cancelledRun()}). */
-    public const CANCELLED_STAGE_ERROR = 'cancelled with Esc Esc while it ran; its agents were stopped';
+    public const CANCELLED_STAGE_ERROR = 'cancelled while it ran; what was still working was stopped';
 
     /** What a stage says that a soft cancel ({@see isStopping()}) left unfinished. */
-    public const STOPPED_STAGE_ERROR = 'you stopped the run before all of it had started';
+    public const STOPPED_STAGE_ERROR = 'you stopped the run before all of it was done';
 
     /**
      * C11: how many workflows one run may span through `uses:` stages, outer

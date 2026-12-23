@@ -285,7 +285,7 @@ final class WorkflowControlMidRunTest extends TestCase
         self::assertInstanceOf(CancelledWorkflowReportMsg::class, $resolved, 'not an AssistantMsg: the turn is already released');
         self::assertSame(['do a'], $this->prompts, 'b and c never start once the run is cancelled');
         self::assertStringContainsString("Workflow 'three' cancelled", self::last($settled)->content);
-        self::assertStringContainsString('Cancelled with Esc Esc', self::last($settled)->content);
+        self::assertStringContainsString('Cancelled: what was still working was stopped', self::last($settled)->content);
         self::assertTrue(self::last($settled)->uiOnly, 'the engine report stays off the model wire');
         self::assertSame(WorkflowStatus::Cancelled, $this->engine->status('three'));
     }

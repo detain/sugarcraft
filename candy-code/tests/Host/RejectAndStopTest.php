@@ -95,6 +95,7 @@ final class RejectAndStopTest extends TestCase
         });
         self::assertSame([], $this->lines('touched'));
         self::assertNotContains('quiet check', $this->lines('asked'));
+        self::assertStringNotContainsString('had started', self::text($host->history()), 'all three had');
 
         self::assertSame(1, preg_match('/`\/workflow resume ([^`]+)`/', self::text($host->history()), $id));
         file_put_contents($this->dir . '/asked', '');
