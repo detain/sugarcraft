@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\CodeShot\Theme;
 
 /**
- * Font-family sanitisation shared by the theme loaders.
+ * Font-family sanitization shared by the theme loaders.
  *
  * Both loaders used to carry byte-identical private copies of this
  * door — the same drift-invisible duplication that

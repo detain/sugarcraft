@@ -751,7 +751,7 @@ final class CliTest extends TestCase
     public function testEscapeBytesCannotReachTerminalThroughFlagValues(): void
     {
         // An unknown flag embeds the raw argv value into the stderr message;
-        // the sanitising Lang::t choke must strip the CSI bytes.
+        // the sanitizing Lang::t choke must strip the CSI bytes.
         $r = $this->runCli(["--\x1b[31mx"]);
         $this->assertSame(2, $r['exitCode']);
         $this->assertStringNotContainsString("\x1b", $r['stderr']);
