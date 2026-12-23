@@ -449,7 +449,7 @@ jobs:
             --out "${RUNNER_TEMP:-/tmp}/heavypins-candy-code.json"
           cd candy-code
           composer install --prefer-dist --no-interaction --no-progress
-          CANDY_CODE_PHAR="${GITHUB_WORKSPACE}/dist/candy-code.phar" vendor/bin/phpunit --no-coverage --filter PharCompatTest
+          CANDY_CODE_PHAR="${GITHUB_WORKSPACE}/dist/candy-code.phar" vendor/bin/phpunit --no-coverage --fail-on-empty-test-suite --filter PharCompatTest
         env:
           TAG_SHA: ${{ needs.gate.outputs.tag_sha }}
           TAG: ${{ needs.gate.outputs.tag }}

@@ -463,7 +463,7 @@ jobs:
           cd "$app"
           composer install --prefer-dist --no-interaction --no-progress
           env_var="$(printf '%s' "$app" | tr '[:lower:]-' '[:upper:]_')_PHAR"
-          env "$env_var=${GITHUB_WORKSPACE}/dist/$app.phar" vendor/bin/phpunit --no-coverage --filter PharCompatTest
+          env "$env_var=${GITHUB_WORKSPACE}/dist/$app.phar" vendor/bin/phpunit --no-coverage --fail-on-empty-test-suite --filter PharCompatTest
         env:
           APP: ${{ needs.gate.outputs.app }}
           TAG_SHA: ${{ needs.gate.outputs.tag_sha }}

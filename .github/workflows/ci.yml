@@ -1004,8 +1004,10 @@ jobs:
       # runner profile fails LOUD here instead of false-red-ing: any failure
       # on this leg means the profile text pinned byte-wise in SeatbeltTest
       # does not behave as claimed on real macOS.
+      # A filter that matches nothing exits 0 by default, so every filtered step
+      # asks PHPUnit to fail then.
       - name: Sandbox — Seatbelt tests
-        run: cd candy-code && vendor/bin/phpunit -c phpunit.xml --filter '\(SandboxFactoryTest|SeatbeltTest)::'
+        run: cd candy-code && vendor/bin/phpunit -c phpunit.xml --fail-on-empty-test-suite --filter '(SandboxFactoryTest|SeatbeltTest)::'
 
       # C-TOOL-4.h: the PHP detach helper is the ONLY arms race macOS can win —
       # Darwin ships no setsid(1) with -w, so on this runner the helper arm is
@@ -1014,7 +1016,7 @@ jobs:
       # exit-status forwarding through pcntl_exec, 127 on a missing binary.
       # posix is on the extension list above for exactly this leg.
       - name: Containment — Darwin detach helper tests
-        run: cd candy-code && vendor/bin/phpunit -c phpunit.xml --filter 'ProcessContainmentPhpSetsidTest::'
+        run: cd candy-code && vendor/bin/phpunit -c phpunit.xml --fail-on-empty-test-suite --filter 'ProcessContainmentPhpSetsidTest::'
 
   # C-TUI-6.d Windows smoke · candy-code — the interactive layer's FIRST
   # real-OS measurement: `--version` must boot (a load-time fatal on any
@@ -1113,7 +1115,7 @@ jobs:
       # (/dev/null identities) and walks the sibling closure.
       - name: Run the src child-lifetime roster legs
         timeout-minutes: 5
-        run: php candy-code\vendor\bin\phpunit -c candy-code\phpunit.xml candy-code\tests\Support\DescriptorInheritanceGuardTest.php --filter "testEveryExposedSpawnIsHandledOrAccountedFor|testNoAccountedForRowIsStale" --colors=never --log-teamcity "$env:RUNNER_TEMP\phpunit-tests.log" --do-not-fail-on-phpunit-warning
+        run: php candy-code\vendor\bin\phpunit -c candy-code\phpunit.xml candy-code\tests\Support\DescriptorInheritanceGuardTest.php --fail-on-empty-test-suite --filter "testEveryExposedSpawnIsHandledOrAccountedFor|testNoAccountedForRowIsStale" --colors=never --log-teamcity "$env:RUNNER_TEMP\phpunit-tests.log" --do-not-fail-on-phpunit-warning
 
       # As in the windows-test job: the test log is what names a hang.
       - name: Name the last test started
