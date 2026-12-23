@@ -47,8 +47,8 @@ final class TextSafety
     /**
      * Untrusted channel text → the prompt. A `!` line is only redacted: the
      * host gives it to a shell, which would read an escape as another command.
-     * It is judged as the host will see it, without the characters the fence
-     * deletes.
+     * It goes without the characters the fence deletes, but with those the host
+     * deletes itself.
      */
     public function prompt(string $untrusted): string
     {

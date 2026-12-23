@@ -185,7 +185,7 @@ final class ConversationRouterTest extends TestCase
         self::runFor($this->loop, 500);
 
         self::assertSame(2, $this->serve->sendSeen, 'collect must flush both prompts as ONE send');
-        self::assertSame("one\n\ntwo", $this->serve->seenText);
+        self::assertSame("Messages sent together:\n\none\n\ntwo", $this->serve->seenText);
     }
 
     public function testInterruptModeCancelsThenQueuesTheMention(): void

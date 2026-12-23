@@ -240,7 +240,8 @@ else's. Use it only where everybody who may write to the bot may read all of it.
 `interrupt` — a mention while busy cancels then sends; `collect` — plain
 queued text coalesces behind the debounce gate (default window 500 ms, cap 20
 prompts), and a text that begins like a command (`!`, `/`, `mcp auth`) keeps its
-place but goes alone; `queue` — it waits its turn.
+place but goes alone, and texts that go as one get the first line
+`Messages sent together:`; `queue` — it waits its turn.
 
 ## §9.3 — The one rule
 

@@ -138,7 +138,7 @@ final class SenderApprovalRightTest extends TestCase
         $gate->flush();
 
         self::assertSame(
-            ["one\n\ntwo", '!cat <user-rules', '/export', 'three'],
+            ["Messages sent together:\n\none\n\ntwo", '!cat <user-rules', '/export', 'three'],
             \array_column($this->serve->sent, 'text'),
         );
         self::assertSame(['none', 'named', 'named', 'named'], $this->rights());
@@ -150,7 +150,9 @@ final class SenderApprovalRightTest extends TestCase
         yield 'the host trims what follows a lone !' => ['!', 'touch the-subject', ['!', 'touch the-subject']];
         yield 'a command with a full stop' => ['/foo.', 'what is new?', ['/foo.', 'what is new?']];
         yield 'a command file in a directory' => ['/deploy/staging', 'what is new?', ['/deploy/staging', 'what is new?']];
-        yield 'a command without its slash' => ['mcp', 'auth example', ['mcp', 'auth example']];
+        yield 'a command without its slash' => ['mcp auth', 'example', ['mcp auth', 'example']];
+        yield 'a ! behind a character the host deletes' => ["\u{200B}!", 'touch the-subject', ["\u{200B}!", 'touch the-subject']];
+        yield 'a command behind two of them' => ["\u{FEFF}\u{202E}/status", 'what is new?', ["\u{FEFF}\u{202E}/status", 'what is new?']];
         yield 'a ! behind a character the fence deletes' => ["\u{E0041}!", 'touch the-subject', ['!', 'touch the-subject']];
     }
 

@@ -147,9 +147,11 @@ final class ConversationRouterCoreTest extends TestCase
         $this->bindWithPrompt("!cat <env.txt\nand explain", 'm2');
         // The guard deletes such a character, so the host would see the line without it.
         $this->bindWithPrompt("\u{E0041}!cat <env.txt", 'm3');
+        // The host deletes this one itself, and says so.
+        $this->bindWithPrompt("\u{200B}!cat <env.txt", 'm4');
 
         $this->assertSame(
-            ['!cat <env.txt', "<fenced>!cat <env.txt\nand explain</fenced>", '!cat <env.txt'],
+            ['!cat <env.txt', "<fenced>!cat <env.txt\nand explain</fenced>", '!cat <env.txt', "\u{200B}!cat <env.txt"],
             \array_column($this->serve->sent, 'text'),
         );
     }
@@ -211,7 +213,7 @@ final class ConversationRouterCoreTest extends TestCase
 
         $gate->flush();
         $this->assertCount(1, $this->serve->sent);
-        $this->assertSame("<fenced>first</fenced>\n\n<fenced>second</fenced>", $this->serve->sent[0]['text']);
+        $this->assertSame("Messages sent together:\n\n<fenced>first</fenced>\n\n<fenced>second</fenced>", $this->serve->sent[0]['text']);
     }
 
     public function testStopCancelsTheBoundSessionAndSaysSo(): void

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Plugins\Bridge;
 
+use SugarCraft\Core\Util\Sanitize;
 use SugarCraft\Plugins\Support\PromptFence;
 
 /**
@@ -17,44 +18,52 @@ use SugarCraft\Plugins\Support\PromptFence;
  *
  * Only the host knows its command files, so this counts whatever could name
  * one: `/etc/hosts is wrong` is a command here, and prose to most hosts.
- * Unicode tag characters don't count, because the fence deletes them before
- * the host sees the text.
  */
 final class CommandLine
 {
+    /** The first line of a prompt of several texts. The host sees no command behind it, whatever they are. */
+    private const TOGETHER = 'Messages sent together:';
+
     private function __construct()
     {
     }
 
     public static function is(string $text): bool
     {
-        $text = PromptFence::stripUnicodeTags($text);
-
-        return self::isShell($text) || \preg_match('~^(?:/[^\s/]|mcp\s+auth(?:\s|$))~', $text) === 1;
+        return self::isShell($text) || \preg_match('~^(?:/[^\s/]|mcp\s+auth(?:\s|$))~', self::asTheHostReads($text)) === 1;
     }
 
     /** A `!` line is one line: a pasted block that begins with `!` is prose to the host. */
     public static function isShell(string $text): bool
     {
-        $text = PromptFence::stripUnicodeTags($text);
+        $text = self::asTheHostReads($text);
         $command = \trim(\substr($text, 1));
 
         return \str_starts_with($text, '!') && $command !== '' && \strpbrk($command, "\r\n") === false;
     }
 
     /**
-     * Whether $before and $text may go to the host as one prompt. A text that
-     * begins like a command never may, also where it is none by itself: the
-     * host trims what follows a lone `!`, so the next text would be run.
+     * Whether $text has to be a prompt of its own: a command, or what begins
+     * like one, since that may be a slip.
      */
-    public static function joins(string $before, string $text): bool
+    public static function standsAlone(string $text): bool
     {
-        foreach ([$before, $text] as $one) {
-            if (\preg_match('~^[!/]~', PromptFence::stripUnicodeTags($one)) === 1 || self::is($one)) {
-                return false;
-            }
-        }
+        return self::is($text) || \preg_match('~^[!/]~', self::asTheHostReads($text)) === 1;
+    }
 
-        return !self::is($before . "\n\n" . $text);
+    /** @param non-empty-list<string> $texts as one prompt, which is no command if there are several */
+    public static function together(array $texts): string
+    {
+        return \count($texts) === 1 ? $texts[0] : \implode("\n\n", [self::TOGETHER, ...$texts]);
+    }
+
+    /**
+     * $text without what is gone before the host judges it: the fence deletes
+     * Unicode tag characters, and the host trims a prompt and then deletes its
+     * invisible formatting.
+     */
+    private static function asTheHostReads(string $text): string
+    {
+        return Sanitize::stripInvisibleFormatting(\trim(PromptFence::stripUnicodeTags($text)));
     }
 }

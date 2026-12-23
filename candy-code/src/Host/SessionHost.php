@@ -91,7 +91,6 @@ use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\Usage;
 use SugarCraft\Code\Util\TokenTracker;
 use SugarCraft\Code\Workspace\AutoCommittedMsg;
-use SugarCraft\Core\Util\Sanitize;
 
 /**
  * One open session, driven without a screen (roadmap O-2g, Appendix O §4.3).
@@ -1017,13 +1016,13 @@ final class SessionHost
         // around the strip, and every admission route below — admit,
         // admitWhileBusy, the queue and the steering — carries the cleaned
         // bytes. The joiner-tier rule is the display path's own
-        // (`Sanitize::stripInvisibleFormatting`, audit 15b-28), so ZWJ emoji
+        // (`SubmittedText::read()`, audit 15b-28), so ZWJ emoji
         // and legitimate script joiners survive here as they do on screen.
         // Attachments ride SubmitOptions and are never touched, which is how
         // a client keeps bytes it MEANT: send them as a file. The notice is
         // announced like the idle advisory beside it — written to history,
         // saved, and pushed at clients before the turn's own rows.
-        $stripped = Sanitize::stripInvisibleFormatting($text, $invisibleRemoved);
+        $stripped = SubmittedText::read($text, $invisibleRemoved);
         if ($invisibleRemoved > 0) {
             $notice = Message::notice(Lang::t('chat.notice.invisible_stripped', ['count' => $invisibleRemoved]));
             $this->history[] = $notice;

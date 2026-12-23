@@ -257,7 +257,7 @@ abstract class ConversationRouterCore
         $busy = ($this->busy[$sessionId] ?? 'idle') !== 'idle';
         $mode = (string) (($this->policy['queue']['mode'] ?? 'steer'));
         // A shell reads every character, so the escapes for the model would run another command.
-        // It is judged as the host will see it: without the characters the fence deletes.
+        // It goes without the characters the fence deletes, but with those the host deletes itself.
         $line = $this->safety->outbound(PromptFence::stripUnicodeTags($text));
         $fenced = CommandLine::isShell($line) ? $line : $this->safety->fence($text);
 
@@ -321,8 +321,8 @@ abstract class ConversationRouterCore
 
     /**
      * One flushed collect batch as the prompts to send, in order: what could be a command goes
-     * alone, with the right of its sender ({@see CommandLine::joins()}), and the texts between two
-     * of those go as one, with the lowest right among them. The gate drops the oldest texts first,
+     * alone, with the right of its sender ({@see CommandLine::standsAlone()}), and the texts between
+     * two of those go together, with the lowest right among them. The gate drops the oldest texts first,
      * so the batch is the newest of what was pushed. A batch this router knows too few senders of
      * has no right.
      *
@@ -337,17 +337,21 @@ abstract class ConversationRouterCore
             ? \array_fill(0, \count($items), ApprovalRight::None)
             : \array_slice($known, \count($known) - \count($items));
 
-        $prompts = [];
+        $groups = [];
+        $open = false;
         foreach ($items as $i => $item) {
-            [$before, $rightBefore] = \end($prompts) ?: [null, null];
-            if ($before !== null && CommandLine::joins($before, $item)) {
-                $prompts[\array_key_last($prompts)] = [$before . "\n\n" . $item, ApprovalRight::lowest($rightBefore, $known[$i])];
-            } else {
-                $prompts[] = [$item, $known[$i]];
+            $alone = CommandLine::standsAlone($item);
+            if (!$open || $alone) {
+                $groups[] = [];
             }
+            $groups[\array_key_last($groups)][] = [$item, $known[$i]];
+            $open = !$alone;
         }
 
-        return $prompts;
+        return \array_map(static fn (array $group): array => [
+            CommandLine::together(\array_column($group, 0)),
+            ApprovalRight::lowest(...\array_column($group, 1)),
+        ], $groups);
     }
 
     /**

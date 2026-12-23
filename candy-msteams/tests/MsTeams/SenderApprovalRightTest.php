@@ -96,7 +96,7 @@ final class SenderApprovalRightTest extends TestCase
     {
         $this->face(self::GROUP + ['ambient' => ['enabled' => true]]);
         $this->face->handleActivity($this->activity('u2', 'a remark of the guest', 'groupChat'));
-        foreach (['!cat <user-rules', '/export', '/deploy/staging', '/2fa', 'mcp auth example'] as $i => $command) {
+        foreach (['!cat <user-rules', '/export', '/deploy/staging', '/2fa', "\u{FEFF}mcp auth example"] as $i => $command) {
             $this->face->handleActivity($this->mentioned('u1', $command));
             $this->sends($i + 1);
             self::assertSame($command, $this->served->seenText);
@@ -131,7 +131,7 @@ final class SenderApprovalRightTest extends TestCase
     {
         $this->face(self::GROUP);
         $this->safety->addSecret('example-secret');
-        foreach (['!touch it', '/export md out.md'] as $i => $command) {
+        foreach (["\u{200B}!touch it", '/export md out.md'] as $i => $command) {
             $activity = $this->mentioned('u1', $command);
             $activity['attachments'] = [['name' => 'https://example-secret.example.com', 'contentType' => 'application/zip', 'contentUrl' => $this->serviceUrl() . '/media/data.zip']];
             $this->face->handleActivity($activity);

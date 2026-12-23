@@ -15,7 +15,8 @@ final class CommandLineTest extends TestCase
     #[TestWith(["!ls\nrm x", false, false])]
     #[TestWith(["!ls\rrm x", false, false])]
     #[TestWith(['!', false, false])]
-    #[TestWith([' !ls', false, false])]
+    #[TestWith([' !ls', true, true])]
+    #[TestWith(["\u{200B} !ls", false, false])]
     #[TestWith(['what does !ls do', false, false])]
     #[TestWith(['/status', false, true])]
     #[TestWith(["/review the\nlast change", false, true])]
@@ -32,6 +33,12 @@ final class CommandLineTest extends TestCase
     #[TestWith(['the mcp auth', false, false])]
     #[TestWith(["\u{E0041}!ls", true, true])]
     #[TestWith(["\u{E0041}/status", false, true])]
+    #[TestWith([" \u{E0041} !ls", true, true])]
+    #[TestWith(["\u{200B}!ls", true, true])]
+    #[TestWith(["\u{FEFF}\u{2060}/status", false, true])]
+    #[TestWith(["\u{202E}mcp\u{200B} auth", false, true])]
+    #[TestWith(["\u{200D}\u{202E}/2fa", false, true])]
+    #[TestWith(["\u{00AD}/2fa", false, false])]
     #[TestWith(['//status', false, false])]
     #[TestWith(['/ status', false, false])]
     #[TestWith(['/2 of them', false, true])]
@@ -42,20 +49,23 @@ final class CommandLineTest extends TestCase
         self::assertSame($is, CommandLine::is($text));
     }
 
-    #[TestWith(['one', 'two', true])]
-    #[TestWith(['!', 'touch the-subject', false])]
-    #[TestWith(['one', '!', false])]
-    #[TestWith(["!ls\nls", 'two', false])]
-    #[TestWith(['/foo.', 'two', false])]
-    #[TestWith(['one', '/foo.', false])]
-    #[TestWith(['/ foo', 'two', false])]
-    #[TestWith(['//foo', 'two', false])]
-    #[TestWith(['mcp auth', 'two', false])]
-    #[TestWith(['one', 'mcp auth', false])]
-    #[TestWith(['mcp', 'auth example', false])]
-    #[TestWith(['one', '', true])]
-    public function testTextsJoinOnlyWhereNoCommandCanComeOfIt(string $before, string $text, bool $joins): void
+    #[TestWith(['one', false])]
+    #[TestWith(['what does !ls do', false])]
+    #[TestWith(['mcp', false])]
+    #[TestWith(['!', true])]
+    #[TestWith(["\u{200B}!", true])]
+    #[TestWith(["!ls\nls", true])]
+    #[TestWith(['/ foo', true])]
+    #[TestWith(['//foo', true])]
+    #[TestWith(['mcp auth', true])]
+    public function testATextThatBeginsLikeACommandIsNotPutWithOthers(string $text, bool $alone): void
     {
-        self::assertSame($joins, CommandLine::joins($before, $text));
+        self::assertSame($alone, CommandLine::standsAlone($text));
+    }
+
+    public function testTextsSentTogetherBeginWithALineOfTheBridge(): void
+    {
+        self::assertSame('one', CommandLine::together(['one']));
+        self::assertSame("Messages sent together:\n\n!\n\ntouch it", CommandLine::together(['!', 'touch it']));
     }
 }

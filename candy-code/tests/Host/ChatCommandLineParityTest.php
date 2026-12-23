@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Host;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Commands\BangShell;
 use SugarCraft\Code\Commands\CommandSpec;
+use SugarCraft\Code\Host\SubmittedText;
 use SugarCraft\Code\Host\TurnController;
 use SugarCraft\Code\Skills\Skill;
 use SugarCraft\Code\Skills\SkillRegistry;
@@ -23,7 +24,10 @@ use SugarCraft\Plugins\Support\PromptFence;
 final class ChatCommandLineParityTest extends TestCase
 {
     /** What a message can begin with. */
-    private const OPENINGS = ['', ' ', '!', '! ', "!\n", '!!', '/', '/ ', '//', '\\', "\u{E0041}", "\u{E0041}!", "\u{E0041}/", "\u{FEFF}/"];
+    private const OPENINGS = ['', ' ', '!', '! ', "!\n", '!!', '/', '/ ', '//', '\\'];
+
+    /** What can stand in front of that unseen: zero-width characters, a byte order mark, bidi controls, a soft hyphen, a Unicode tag, blanks. */
+    private const UNSEEN = ["\u{200B}", "\u{200C}", "\u{200D}", "\u{FEFF}", "\u{2060}", "\u{202E}", "\u{2066}", "\u{200E}", "\u{00AD}", "\u{E0041}", ' ', "\n"];
 
     /** What can follow: words, built-in commands, names of command files and of a skill. */
     private const WORDS = [
@@ -69,28 +73,29 @@ final class ChatCommandLineParityTest extends TestCase
         self::assertSame(['built-in', 'command file', 'prose', 'shell', 'skill'], \array_keys($seen), 'every way the host has was tried');
     }
 
-    public function testTheHostTakesNoTwoTextsTheBridgeJoinsForACommand(): void
+    public function testTheHostTakesNoTextsSentTogetherForACommand(): void
     {
-        $joined = 0;
-        $texts = self::texts();
-        foreach ($texts as $before) {
-            foreach (['touch it', 'auth now', '!ls', '/status', ...self::WORDS] as $text) {
-                if (!CommandLine::joins($before, $text)) {
-                    continue;
-                }
-                ++$joined;
-                $both = $before . "\n\n" . $text;
+        foreach (self::texts() as $before) {
+            foreach (['touch it', 'auth now', '!ls', '/status', ''] as $text) {
+                $both = CommandLine::together([$before, $text]);
                 self::assertNull($this->taken($both), \json_encode($both));
             }
         }
+    }
 
-        self::assertGreaterThan(\count($texts), $joined);
+    public function testWhatTheHostTakesForACommandIsNotPutWithOthers(): void
+    {
+        foreach (self::texts() as $text) {
+            if ($this->taken($text) !== null) {
+                self::assertTrue(CommandLine::standsAlone($text), \json_encode($text));
+            }
+        }
     }
 
     /** How the host takes $text once the fence of the bridge has passed it, or null for a message to the model. */
     private function taken(string $text): ?string
     {
-        $text = PromptFence::stripUnicodeTags($text);
+        $text = SubmittedText::read(PromptFence::stripUnicodeTags($text));
 
         return match (true) {
             BangShell::commandOf($text) !== null => 'shell',
@@ -110,6 +115,13 @@ final class ChatCommandLineParityTest extends TestCase
             foreach (self::WORDS as $word) {
                 foreach (self::ENDINGS as $ending) {
                     $texts[] = $opening . $word . $ending;
+                }
+            }
+        }
+        foreach (['', ...self::UNSEEN] as $first) {
+            foreach (self::UNSEEN as $second) {
+                foreach (['!', '!ls', "!ls\nls", '/status', '/deploy/staging', '/2fa now', '/über', 'mcp auth', "mcp\u{200B} auth now", 'ls'] as $line) {
+                    $texts[] = $first . $second . $line;
                 }
             }
         }
