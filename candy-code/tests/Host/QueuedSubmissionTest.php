@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Attachment;
 use SugarCraft\Code\AttachmentType;
+use SugarCraft\Code\Background\BackgroundSession;
 use SugarCraft\Code\Host\ChatApproval;
 use SugarCraft\Code\Host\QueuedSubmission;
 use SugarCraft\Code\Host\SubmitOptions;
@@ -38,6 +39,21 @@ final class QueuedSubmissionTest extends TestCase
         self::assertNotNull($released);
         self::assertSame('files of !ls', $released[0]);
         $this->assertLimits($released[1]);
+    }
+
+    /** Two results of finished background agents share a turn; a chat's text that looks like one does not. */
+    public function testAChatsTextIsNotFoldedIntoTheServersOwn(): void
+    {
+        $text = "[Background session b1 ('look') completed]\ndone";
+        self::assertTrue(BackgroundSession::isAnnouncement($text));
+        $own = QueuedSubmission::of($text, SubmitOptions::new()->withResolveMentions(false)->withNotice(true));
+        $chats = QueuedSubmission::of($text, SubmitOptions::new()->withResolveMentions(false)->withApproval(ChatApproval::None));
+
+        self::assertCount(1, QueuedSubmission::coalesceAnnouncements([$own, $own]));
+        $queue = QueuedSubmission::coalesceAnnouncements([$own, $chats, $own]);
+
+        self::assertCount(2, $queue);
+        self::assertSame($chats, $queue[1]);
     }
 
     private function entry(): QueuedSubmission

@@ -222,8 +222,9 @@ final class QueuedSubmission
         $texts = [];
         $kept = [];
         foreach ($queue as $entry) {
-            // One turn has one ceiling: an entry with its own is sent on its own.
-            if ($entry->attachments !== [] || $entry->modeCeiling !== null || $entry->deliveredAtStep() !== null || !$entry->isAnnouncement()) {
+            // One turn has one ceiling: an entry with its own is sent on its own. One
+            // from a chat is somebody's text, whatever it looks like.
+            if ($entry->attachments !== [] || $entry->modeCeiling !== null || $entry->approval !== null || $entry->deliveredAtStep() !== null || !$entry->isAnnouncement()) {
                 $kept[] = $entry;
                 continue;
             }

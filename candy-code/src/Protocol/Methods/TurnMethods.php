@@ -170,9 +170,12 @@ final class TurnMethods
             throw RpcError::invalidParams('documents ride a prose prompt; a /command or !bang takes none', 'documents_with_command');
         }
 
-        $notice = $params->bool('notice');
+        // What a chat sends is a person's words: a notice would hide who said
+        // them, and leave its mentions unjudged.
+        $approval = ChatApproval::ofCall($call->client, $params);
+        $notice = $params->bool('notice') && $approval === null;
 
-        return self::admit($call, $host, $text, $delivery, $key, !$notice, $attachments, $notice, ChatApproval::ofCall($call->client, $params));
+        return self::admit($call, $host, $text, $delivery, $key, !$notice, $attachments, $notice, $approval);
     }
 
     /**
