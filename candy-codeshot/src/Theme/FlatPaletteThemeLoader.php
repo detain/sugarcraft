@@ -109,11 +109,6 @@ final class FlatPaletteThemeLoader
         return self::fromArray($data);
     }
 
-    /**
-     * Build a Theme from an already-decoded flat palette array.
-     *
-     * @param array<string, mixed> $data
-     */
     /** Keys the flat-palette schema reads at the document's top level. */
     private const RECOGNIZED_KEYS = ['background', 'foreground', 'border', 'lineNumberColor', 'fontFamily'];
 
@@ -147,6 +142,11 @@ final class FlatPaletteThemeLoader
         return false;
     }
 
+    /**
+     * Build a Theme from an already-decoded flat palette array.
+     *
+     * @param array<string, mixed> $data
+     */
     public static function fromArray(array $data): Theme
     {
         $colors = $data['colors'] ?? [];

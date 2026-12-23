@@ -104,11 +104,6 @@ final class VsCodeThemeLoader
     }
 
     /**
-     * Build a Theme from an already-decoded VS Code theme array.
-     *
-     * @param array<string, mixed> $data
-     */
-    /**
      * Does this decoded document carry the VS Code theme SHAPE — a
      * tokenColors array, or colors keys in the dotted `editor.*` family this
      * loader actually reads? Routing keys on shape, not the bare existence
@@ -137,6 +132,11 @@ final class VsCodeThemeLoader
         return false;
     }
 
+    /**
+     * Build a Theme from an already-decoded VS Code theme array.
+     *
+     * @param array<string, mixed> $data
+     */
     public static function fromArray(array $data): Theme
     {
         // a VS Code theme is third-party JSON and scalar

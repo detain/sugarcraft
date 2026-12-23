@@ -560,7 +560,7 @@ $svg = $writer->result();</code></pre>
 <tbody>
 <tr><td><code>static load(string $path): Theme</code></td><td>Load a Theme from a flat JSON palette file at <code>$path</code>.</td></tr>
 <tr><td><code>static isFlatPaletteShape(array $data): bool</code></td><td>Does this decoded document carry the flat-palette SHAPE — a recognized top-level key, or a colors block naming at least one token this palette maps? Routing keys on shape, not the bare existence of a <code>colors</code> block: dotted <code>editor.*</code> color keys are the VS Code dialect instead.</td></tr>
-<tr><td><code>static fromArray(array $data): Theme</code></td><td></td></tr>
+<tr><td><code>static fromArray(array $data): Theme</code></td><td>Build a Theme from an already-decoded flat palette array.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-codeshot-theme-normalizeshexcolor"><code>NormalizesHexColor</code> <small>trait</small></h4>
@@ -574,7 +574,7 @@ $svg = $writer->result();</code></pre>
 <tbody>
 <tr><td><code>static load(string $path): Theme</code></td><td>Load a Theme from a VS Code JSON theme file at <code>$path</code>.</td></tr>
 <tr><td><code>static isVsCodeShape(array $data): bool</code></td><td>Does this decoded document carry the VS Code theme SHAPE — a tokenColors array, or colors keys in the dotted <code>editor.*</code> family this loader actually reads? Routing keys on shape, not the bare existence of a <code>colors</code> block: the flat-palette format also carries <code>colors</code>, spelled with undotted token names.</td></tr>
-<tr><td><code>static fromArray(array $data): Theme</code></td><td></td></tr>
+<tr><td><code>static fromArray(array $data): Theme</code></td><td>Build a Theme from an already-decoded VS Code theme array.</td></tr>
 </tbody>
 </table>
 
