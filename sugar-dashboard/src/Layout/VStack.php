@@ -82,7 +82,7 @@ final class VStack implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this stack.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
+    public function setSize(int $width, int $height): static
     {
         $clone = clone $this;
         $clone->width = $width;
@@ -222,65 +222,83 @@ final class VStack implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     // ─── Withers ──────────────────────────────────────────────────
 
     /**
+     * D-16 (finding sugar-dashboard-012): the box is owned by setSize(), not
+     * by the constructor, so every rebuild in the wither family has to put it
+     * back — otherwise ->setSize(80,24)->with*() renders at natural size
+     * while ->with*()->setSize(80,24) does not, and the composition order
+     * decides whether the allocation survives. The GridLayout/TileLayout
+     * in-lib exemplar, factored into one call because the family carries
+     * eighty-odd wither sites.
+     */
+    private function carried(self $built): static
+    {
+        if ($this->width !== null && $this->height !== null) {
+            return $built->setSize($this->width, $this->height);
+        }
+
+        return $built;
+    }
+
+    /**
      * Set the items in this stack.
      *
      * @param list<\SugarCraft\Charts\Plot\Foundation\Item> $items
      */
-    public function withItems(array $items): self
+    public function withItems(array $items): static
     {
-        return new self(
+        return $this->carried(new self(
             items: $items,
             spacing: $this->spacing,
             alignment: $this->alignment,
-        );
+        ));
     }
 
     /**
      * Add an item to the end of the stack.
      */
-    public function withAppended(\SugarCraft\Charts\Plot\Foundation\Item $item): self
+    public function withAppended(\SugarCraft\Charts\Plot\Foundation\Item $item): static
     {
-        return new self(
+        return $this->carried(new self(
             items: [...$this->items, $item],
             spacing: $this->spacing,
             alignment: $this->alignment,
-        );
+        ));
     }
 
     /**
      * Add an item to the beginning of the stack.
      */
-    public function withPrepended(\SugarCraft\Charts\Plot\Foundation\Item $item): self
+    public function withPrepended(\SugarCraft\Charts\Plot\Foundation\Item $item): static
     {
-        return new self(
+        return $this->carried(new self(
             items: [$item, ...$this->items],
             spacing: $this->spacing,
             alignment: $this->alignment,
-        );
+        ));
     }
 
     /**
      * Set the spacing between items.
      */
-    public function withSpacing(int $spacing): self
+    public function withSpacing(int $spacing): static
     {
-        return new self(
+        return $this->carried(new self(
             items: $this->items,
             spacing: max(0, $spacing),
             alignment: $this->alignment,
-        );
+        ));
     }
 
     /**
      * Set the horizontal alignment.
      */
-    public function withAlignment(HAlign $alignment): self
+    public function withAlignment(HAlign $alignment): static
     {
-        return new self(
+        return $this->carried(new self(
             items: $this->items,
             spacing: $this->spacing,
             alignment: $alignment,
-        );
+        ));
     }
 
     /**
@@ -289,7 +307,7 @@ final class VStack implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      * Children that implement Drawable will receive the theme via withTheme().
      * Non-themed children are passed through unchanged.
      */
-    public function withTheme(Theme $theme): self
+    public function withTheme(Theme $theme): static
     {
         $themedItems = [];
         foreach ($this->items as $item) {
@@ -300,10 +318,10 @@ final class VStack implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             }
         }
 
-        return new self(
+        return $this->carried(new self(
             items: $themedItems,
             spacing: $this->spacing,
             alignment: $this->alignment,
-        );
+        ));
     }
 }

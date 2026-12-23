@@ -50,7 +50,7 @@ final class Screen implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this screen.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
+    public function setSize(int $width, int $height): static
     {
         $clone = clone $this;
         $clone->width = $width;
@@ -215,61 +215,79 @@ final class Screen implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     // ─── Withers ──────────────────────────────────────────────────
 
     /**
+     * D-16 (finding sugar-dashboard-012): the box is owned by setSize(), not
+     * by the constructor, so every rebuild in the wither family has to put it
+     * back — otherwise ->setSize(80,24)->with*() renders at natural size
+     * while ->with*()->setSize(80,24) does not, and the composition order
+     * decides whether the allocation survives. The GridLayout/TileLayout
+     * in-lib exemplar, factored into one call because the family carries
+     * eighty-odd wither sites.
+     */
+    private function carried(self $built): static
+    {
+        if ($this->width !== null && $this->height !== null) {
+            return $built->setSize($this->width, $this->height);
+        }
+
+        return $built;
+    }
+
+    /**
      * Enable or disable alternate screen buffer.
      */
-    public function withAlternateScreen(bool $enable): self
+    public function withAlternateScreen(bool $enable): static
     {
-        return new self(
+        return $this->carried(new self(
             content: $this->content,
             alternateScreen: $enable,
             showCursor: $this->showCursor,
             enableMouse: $this->enableMouse,
-        );
+        ));
     }
 
     /**
      * Enable or disable cursor visibility.
      */
-    public function withShowCursor(bool $show): self
+    public function withShowCursor(bool $show): static
     {
-        return new self(
+        return $this->carried(new self(
             content: $this->content,
             alternateScreen: $this->alternateScreen,
             showCursor: $show,
             enableMouse: $this->enableMouse,
-        );
+        ));
     }
 
     /**
      * Enable or disable mouse tracking.
      */
-    public function withEnableMouse(bool $enable): self
+    public function withEnableMouse(bool $enable): static
     {
-        return new self(
+        return $this->carried(new self(
             content: $this->content,
             alternateScreen: $this->alternateScreen,
             showCursor: $this->showCursor,
             enableMouse: $enable,
-        );
+        ));
     }
 
     /**
      * Set new content.
      */
-    public function withContent(\SugarCraft\Charts\Plot\Foundation\Item $content): self
+    public function withContent(\SugarCraft\Charts\Plot\Foundation\Item $content): static
     {
-        return new self(
+        return $this->carried(new self(
             content: $content,
             alternateScreen: $this->alternateScreen,
             showCursor: $this->showCursor,
             enableMouse: $this->enableMouse,
-        );
+        ));
     }
 
     /**
      * Enable alternate screen buffer.
      */
-    public function withAlternateScreenEnabled(): self
+    public function withAlternateScreenEnabled(): static
     {
         return $this->withAlternateScreen(true);
     }
@@ -277,7 +295,7 @@ final class Screen implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     /**
      * Disable alternate screen buffer.
      */
-    public function withAlternateScreenDisabled(): self
+    public function withAlternateScreenDisabled(): static
     {
         return $this->withAlternateScreen(false);
     }

@@ -37,7 +37,7 @@ final class StackLayout implements Item, SizedItem
         return new self($items, 0, LayoutDirection::Horizontal);
     }
 
-    public function setSize(int $width, int $height): Sizer
+    public function setSize(int $width, int $height): static
     {
         $clone = clone $this;
         $clone->width = $width;
@@ -211,23 +211,41 @@ final class StackLayout implements Item, SizedItem
         return [$this->width ?? 0, $this->height ?? 0];
     }
 
-    public function withItems(array $items): self
+    /**
+     * D-16 (finding sugar-dashboard-012): the box is owned by setSize(), not
+     * by the constructor, so every rebuild in the wither family has to put it
+     * back — otherwise ->setSize(80,24)->with*() renders at natural size
+     * while ->with*()->setSize(80,24) does not, and the composition order
+     * decides whether the allocation survives. The GridLayout/TileLayout
+     * in-lib exemplar, factored into one call because the family carries
+     * eighty-odd wither sites.
+     */
+    private function carried(self $built): static
     {
-        return new self(
+        if ($this->width !== null && $this->height !== null) {
+            return $built->setSize($this->width, $this->height);
+        }
+
+        return $built;
+    }
+
+    public function withItems(array $items): static
+    {
+        return $this->carried(new self(
             items: $items,
             spacing: $this->spacing,
             direction: $this->direction,
-        );
+        ));
     }
 
-    public function withSpacing(int $spacing): self
+    public function withSpacing(int $spacing): static
     {
-        return new self(
+        return $this->carried(new self(
             items: $this->items,
             // D-157: the house clamp every sibling (HStack/VStack/Stack)
             // already applies — a negative gap is no gap.
             spacing: max(0, $spacing),
             direction: $this->direction,
-        );
+        ));
     }
 }

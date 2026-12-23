@@ -46,7 +46,7 @@ final class Pad implements \SugarCraft\Charts\Plot\Foundation\SizedItem, \SugarC
     /**
      * Set the allocated dimensions for this pad.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
+    public function setSize(int $width, int $height): static
     {
         $clone = clone $this;
         $clone->width = $width;
@@ -236,29 +236,47 @@ final class Pad implements \SugarCraft\Charts\Plot\Foundation\SizedItem, \SugarC
     // ─── Withers ──────────────────────────────────────────────────
 
     /**
+     * D-16 (finding sugar-dashboard-012): the box is owned by setSize(), not
+     * by the constructor, so every rebuild in the wither family has to put it
+     * back — otherwise ->setSize(80,24)->with*() renders at natural size
+     * while ->with*()->setSize(80,24) does not, and the composition order
+     * decides whether the allocation survives. The GridLayout/TileLayout
+     * in-lib exemplar, factored into one call because the family carries
+     * eighty-odd wither sites.
+     */
+    private function carried(self $built): static
+    {
+        if ($this->width !== null && $this->height !== null) {
+            return $built->setSize($this->width, $this->height);
+        }
+
+        return $built;
+    }
+
+    /**
      * Set uniform padding on all sides.
      */
-    public function withPadding(int $n): self
+    public function withPadding(int $n): static
     {
-        return new self(
+        return $this->carried(new self(
             content: $this->content,
             padding: [$n, $n, $n, $n],
             border: $this->border,
             verticalAlign: $this->verticalAlign,
-        );
+        ));
     }
 
     /**
      * Set padding with separate vertical and horizontal values.
      */
-    public function withPaddingXY(int $vertical, int $horizontal): self
+    public function withPaddingXY(int $vertical, int $horizontal): static
     {
-        return new self(
+        return $this->carried(new self(
             content: $this->content,
             padding: [$vertical, $horizontal, $vertical, $horizontal],
             border: $this->border,
             verticalAlign: $this->verticalAlign,
-        );
+        ));
     }
 
     /**
@@ -266,39 +284,39 @@ final class Pad implements \SugarCraft\Charts\Plot\Foundation\SizedItem, \SugarC
      *
      * @param array{int,int,int,int} $padding [top, right, bottom, left]
      */
-    public function withPaddingArray(array $padding): self
+    public function withPaddingArray(array $padding): static
     {
-        return new self(
+        return $this->carried(new self(
             content: $this->content,
             padding: $padding,
             border: $this->border,
             verticalAlign: $this->verticalAlign,
-        );
+        ));
     }
 
     /**
      * Enable or disable the border.
      */
-    public function withBorder(bool $border): self
+    public function withBorder(bool $border): static
     {
-        return new self(
+        return $this->carried(new self(
             content: $this->content,
             padding: $this->padding,
             border: $border,
             verticalAlign: $this->verticalAlign,
-        );
+        ));
     }
 
     /**
      * Set the vertical alignment.
      */
-    public function withVerticalAlign(VAlign $align): self
+    public function withVerticalAlign(VAlign $align): static
     {
-        return new self(
+        return $this->carried(new self(
             content: $this->content,
             padding: $this->padding,
             border: $this->border,
             verticalAlign: $align,
-        );
+        ));
     }
 }

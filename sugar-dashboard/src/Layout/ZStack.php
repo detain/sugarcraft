@@ -94,7 +94,7 @@ final class ZStack implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this stack.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
+    public function setSize(int $width, int $height): static
     {
         $clone = clone $this;
         $clone->width = $width;
@@ -248,71 +248,89 @@ final class ZStack implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     // ─── Withers ──────────────────────────────────────────────────
 
     /**
+     * D-16 (finding sugar-dashboard-012): the box is owned by setSize(), not
+     * by the constructor, so every rebuild in the wither family has to put it
+     * back — otherwise ->setSize(80,24)->with*() renders at natural size
+     * while ->with*()->setSize(80,24) does not, and the composition order
+     * decides whether the allocation survives. The GridLayout/TileLayout
+     * in-lib exemplar, factored into one call because the family carries
+     * eighty-odd wither sites.
+     */
+    private function carried(self $built): static
+    {
+        if ($this->width !== null && $this->height !== null) {
+            return $built->setSize($this->width, $this->height);
+        }
+
+        return $built;
+    }
+
+    /**
      * Set the items in this stack.
      *
      * @param list<\SugarCraft\Charts\Plot\Foundation\Item> $items
      */
-    public function withItems(array $items): self
+    public function withItems(array $items): static
     {
-        return new self(
+        return $this->carried(new self(
             items: $items,
             alignment: $this->alignment,
             vAlignment: $this->vAlignment,
-        );
+        ));
     }
 
     /**
      * Add an item to the top of the stack.
      */
-    public function withTop(\SugarCraft\Charts\Plot\Foundation\Item $item): self
+    public function withTop(\SugarCraft\Charts\Plot\Foundation\Item $item): static
     {
-        return new self(
+        return $this->carried(new self(
             items: [...$this->items, $item],
             alignment: $this->alignment,
             vAlignment: $this->vAlignment,
-        );
+        ));
     }
 
     /**
      * Add an item to the bottom of the stack.
      */
-    public function withBottom(\SugarCraft\Charts\Plot\Foundation\Item $item): self
+    public function withBottom(\SugarCraft\Charts\Plot\Foundation\Item $item): static
     {
-        return new self(
+        return $this->carried(new self(
             items: [$item, ...$this->items],
             alignment: $this->alignment,
             vAlignment: $this->vAlignment,
-        );
+        ));
     }
 
     /**
      * Set the horizontal alignment.
      */
-    public function withAlignment(HAlign $alignment): self
+    public function withAlignment(HAlign $alignment): static
     {
-        return new self(
+        return $this->carried(new self(
             items: $this->items,
             alignment: $alignment,
             vAlignment: $this->vAlignment,
-        );
+        ));
     }
 
     /**
      * Set the vertical alignment.
      */
-    public function withVAlignment(VAlign $alignment): self
+    public function withVAlignment(VAlign $alignment): static
     {
-        return new self(
+        return $this->carried(new self(
             items: $this->items,
             alignment: $this->alignment,
             vAlignment: $alignment,
-        );
+        ));
     }
 
     /**
      * Apply a theme, fanning it down to any theme-aware children.
      */
-    public function withTheme(Theme $theme): self
+    public function withTheme(Theme $theme): static
     {
         $themedItems = [];
         foreach ($this->items as $item) {
@@ -323,10 +341,10 @@ final class ZStack implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             }
         }
 
-        return new self(
+        return $this->carried(new self(
             items: $themedItems,
             alignment: $this->alignment,
             vAlignment: $this->vAlignment,
-        );
+        ));
     }
 }

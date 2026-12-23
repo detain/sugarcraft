@@ -79,7 +79,7 @@ final class Split implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this split.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
+    public function setSize(int $width, int $height): static
     {
         $clone = clone $this;
         $clone->width = $width;
@@ -363,18 +363,36 @@ final class Split implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     // ─── Withers ──────────────────────────────────────────────────
 
     /**
+     * D-16 (finding sugar-dashboard-012): the box is owned by setSize(), not
+     * by the constructor, so every rebuild in the wither family has to put it
+     * back — otherwise ->setSize(80,24)->with*() renders at natural size
+     * while ->with*()->setSize(80,24) does not, and the composition order
+     * decides whether the allocation survives. The GridLayout/TileLayout
+     * in-lib exemplar, factored into one call because the family carries
+     * eighty-odd wither sites.
+     */
+    private function carried(self $built): static
+    {
+        if ($this->width !== null && $this->height !== null) {
+            return $built->setSize($this->width, $this->height);
+        }
+
+        return $built;
+    }
+
+    /**
      * Set the split direction.
      */
-    public function withDirection(SplitDirection $direction): self
+    public function withDirection(SplitDirection $direction): static
     {
-        return new self(
+        return $this->carried(new self(
             panes: $this->panes,
             direction: $direction,
             ratios: $this->ratios,
             dividerColor: $this->dividerColor,
             showDividers: $this->showDividers,
             dividerSize: $this->dividerSize,
-        );
+        ));
     }
 
     /**
@@ -382,52 +400,52 @@ final class Split implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      *
      * @param list<float> $ratios
      */
-    public function withRatios(array $ratios): self
+    public function withRatios(array $ratios): static
     {
-        return new self(
+        return $this->carried(new self(
             panes: $this->panes,
             direction: $this->direction,
             ratios: $ratios,
             dividerColor: $this->dividerColor,
             showDividers: $this->showDividers,
             dividerSize: $this->dividerSize,
-        );
+        ));
     }
 
     /**
      * Show or hide dividers between panes.
      */
-    public function withShowDividers(bool $show): self
+    public function withShowDividers(bool $show): static
     {
-        return new self(
+        return $this->carried(new self(
             panes: $this->panes,
             direction: $this->direction,
             ratios: $this->ratios,
             dividerColor: $this->dividerColor,
             showDividers: $show,
             dividerSize: $this->dividerSize,
-        );
+        ));
     }
 
     /**
      * Set the divider color.
      */
-    public function withDividerColor(?Color $color): self
+    public function withDividerColor(?Color $color): static
     {
-        return new self(
+        return $this->carried(new self(
             panes: $this->panes,
             direction: $this->direction,
             ratios: $this->ratios,
             dividerColor: $color,
             showDividers: $this->showDividers,
             dividerSize: $this->dividerSize,
-        );
+        ));
     }
 
     /**
      * Apply a theme, fanning it down to any theme-aware children.
      */
-    public function withTheme(Theme $theme): self
+    public function withTheme(Theme $theme): static
     {
         $themedPanes = [];
         foreach ($this->panes as $pane) {
@@ -438,13 +456,13 @@ final class Split implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             }
         }
 
-        return new self(
+        return $this->carried(new self(
             panes: $themedPanes,
             direction: $this->direction,
             ratios: $this->ratios,
             dividerColor: $this->dividerColor,
             showDividers: $this->showDividers,
             dividerSize: $this->dividerSize,
-        );
+        ));
     }
 }

@@ -42,7 +42,7 @@ final class Center implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     /**
      * Create a new centered layout with minimum dimensions.
      */
-    public static function withMin(\SugarCraft\Charts\Plot\Foundation\Item $content, int $minWidth, int $minHeight): self
+    public static function withMin(\SugarCraft\Charts\Plot\Foundation\Item $content, int $minWidth, int $minHeight): static
     {
         return new self(
             content: $content,
@@ -54,7 +54,7 @@ final class Center implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this center layout.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
+    public function setSize(int $width, int $height): static
     {
         $clone = clone $this;
         $clone->width = $width;
@@ -173,38 +173,56 @@ final class Center implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     // ─── Withers ──────────────────────────────────────────────────
 
     /**
+     * D-16 (finding sugar-dashboard-012): the box is owned by setSize(), not
+     * by the constructor, so every rebuild in the wither family has to put it
+     * back — otherwise ->setSize(80,24)->with*() renders at natural size
+     * while ->with*()->setSize(80,24) does not, and the composition order
+     * decides whether the allocation survives. The GridLayout/TileLayout
+     * in-lib exemplar, factored into one call because the family carries
+     * eighty-odd wither sites.
+     */
+    private function carried(self $built): static
+    {
+        if ($this->width !== null && $this->height !== null) {
+            return $built->setSize($this->width, $this->height);
+        }
+
+        return $built;
+    }
+
+    /**
      * Set the minimum width.
      */
-    public function withMinWidth(int $minWidth): self
+    public function withMinWidth(int $minWidth): static
     {
-        return new self(
+        return $this->carried(new self(
             content: $this->content,
             minWidth: max(0, $minWidth),
             minHeight: $this->minHeight,
-        );
+        ));
     }
 
     /**
      * Set the minimum height.
      */
-    public function withMinHeight(int $minHeight): self
+    public function withMinHeight(int $minHeight): static
     {
-        return new self(
+        return $this->carried(new self(
             content: $this->content,
             minWidth: $this->minWidth,
             minHeight: max(0, $minHeight),
-        );
+        ));
     }
 
     /**
      * Set the content.
      */
-    public function withContent(\SugarCraft\Charts\Plot\Foundation\Item $content): self
+    public function withContent(\SugarCraft\Charts\Plot\Foundation\Item $content): static
     {
-        return new self(
+        return $this->carried(new self(
             content: $content,
             minWidth: $this->minWidth,
             minHeight: $this->minHeight,
-        );
+        ));
     }
 }

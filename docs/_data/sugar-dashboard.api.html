@@ -3921,7 +3921,7 @@
 <tr><td><code>__construct(private readonly \SugarCraft\Charts\Plot\Foundation\Item $content)</code></td><td></td></tr>
 <tr><td><code>static new(\SugarCraft\Charts\Plot\Foundation\Item $content): self</code></td><td>Create a new keymap with default styling.</td></tr>
 <tr><td><code>render(): string</code></td><td>Render the content managed by this keymap.</td></tr>
-<tr><td><code>setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer</code></td><td>Set the allocated dimensions for this keymap.</td></tr>
+<tr><td><code>setSize(int $width, int $height): static</code></td><td>Set the allocated dimensions for this keymap.</td></tr>
 <tr><td><code>innerSize(): array</code></td><td>Get the dimensions of the managed content.</td></tr>
 <tr><td><code>on(string $key, callable $action, bool $ctrl = false, bool $alt = false, bool $shift = false): self</code></td><td>Register an action for a key combination.</td></tr>
 <tr><td><code>onAny(callable $action): self</code></td><td>Register a global action that fires on any key.</td></tr>
@@ -3930,8 +3930,8 @@
 <tr><td><code>has(string $key, bool $ctrl = false, bool $alt = false, bool $shift = false): bool</code></td><td>Check if a key combination is registered. Accepts the same chord-string and named-argument grammar as on().</td></tr>
 <tr><td><code>registeredKeys(): array</code></td><td>Get all registered key combinations.</td></tr>
 <tr><td><code>hasGlobalActions(): bool</code></td><td>Check if any global actions are registered.</td></tr>
-<tr><td><code>withContent(\SugarCraft\Charts\Plot\Foundation\Item $content): self</code></td><td>Set new content.</td></tr>
-<tr><td><code>withAction(string $key, callable $action): self</code></td><td>Create a new KeyMap with an action registered for a simple key.</td></tr>
+<tr><td><code>withContent(\SugarCraft\Charts\Plot\Foundation\Item $content): static</code></td><td>Set new content.</td></tr>
+<tr><td><code>withAction(string $key, callable $action): static</code></td><td>Create a new KeyMap with an action registered for a simple key.</td></tr>
 <tr><td><code>handleKeyMsg(\SugarCraft\Core\Msg\KeyMsg $msg): array</code></td><td>Dispatch a decoded core key message through handle().</td></tr>
 </tbody>
 </table>
@@ -3994,13 +3994,13 @@
 <tbody>
 <tr><td><code>__construct(private readonly \SugarCraft\Charts\Plot\Foundation\Item $content, private readonly int $minWidth = 0, private readonly int $minHeight = 0)</code></td><td></td></tr>
 <tr><td><code>static new(\SugarCraft\Charts\Plot\Foundation\Item $content): self</code></td><td>Create a new centered layout with the given content.</td></tr>
-<tr><td><code>static withMin(\SugarCraft\Charts\Plot\Foundation\Item $content, int $minWidth, int $minHeight): self</code></td><td>Create a new centered layout with minimum dimensions.</td></tr>
-<tr><td><code>setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer</code></td><td>Set the allocated dimensions for this center layout.</td></tr>
+<tr><td><code>static withMin(\SugarCraft\Charts\Plot\Foundation\Item $content, int $minWidth, int $minHeight): static</code></td><td>Create a new centered layout with minimum dimensions.</td></tr>
+<tr><td><code>setSize(int $width, int $height): static</code></td><td>Set the allocated dimensions for this center layout.</td></tr>
 <tr><td><code>render(): string</code></td><td>Render the centered content.</td></tr>
 <tr><td><code>innerSize(): array</code></td><td>Calculate the natural dimensions of this layout.</td></tr>
-<tr><td><code>withMinWidth(int $minWidth): self</code></td><td>Set the minimum width.</td></tr>
-<tr><td><code>withMinHeight(int $minHeight): self</code></td><td>Set the minimum height.</td></tr>
-<tr><td><code>withContent(\SugarCraft\Charts\Plot\Foundation\Item $content): self</code></td><td>Set the content.</td></tr>
+<tr><td><code>withMinWidth(int $minWidth): static</code></td><td>Set the minimum width.</td></tr>
+<tr><td><code>withMinHeight(int $minHeight): static</code></td><td>Set the minimum height.</td></tr>
+<tr><td><code>withContent(\SugarCraft\Charts\Plot\Foundation\Item $content): static</code></td><td>Set the content.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-dashboard-layout-flexdirection"><code>FlexDirection</code> <small>enum</small></h4>
@@ -4015,16 +4015,16 @@
 <tr><td><code>__construct(private readonly array $items = [], private readonly FlexDirection $direction = FlexDirection::Row, private readonly FlexWrap $wrap = FlexWrap::NoWrap, private readonly JustifyContent $justify = JustifyContent::Start, private readonly AlignItems $alignItems = AlignItems::Start, private readonly int $gap = 0)</code></td><td></td></tr>
 <tr><td><code>static row(array $items = []): self</code></td><td>Create a new flex layout with row direction.</td></tr>
 <tr><td><code>static column(array $items = []): self</code></td><td>Create a new flex layout with column direction.</td></tr>
-<tr><td><code>setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer</code></td><td>Set the allocated dimensions for this flex layout.</td></tr>
+<tr><td><code>setSize(int $width, int $height): static</code></td><td>Set the allocated dimensions for this flex layout.</td></tr>
 <tr><td><code>render(): string</code></td><td>Render the flex layout.</td></tr>
 <tr><td><code>innerSize(): array</code></td><td>Calculate the natural dimensions of this layout.</td></tr>
-<tr><td><code>withItem(\SugarCraft\Charts\Plot\Foundation\Item $item): self</code></td><td>Add an item to the flex layout.</td></tr>
-<tr><td><code>withDirection(FlexDirection $direction): self</code></td><td>Set the flex direction.</td></tr>
-<tr><td><code>withWrap(FlexWrap $wrap): self</code></td><td>Set the flex wrap mode.</td></tr>
-<tr><td><code>withJustify(JustifyContent $justify): self</code></td><td>Set the justify content property.</td></tr>
-<tr><td><code>withAlignItems(AlignItems $alignItems): self</code></td><td>Set the align items property.</td></tr>
-<tr><td><code>withGap(int $gap): self</code></td><td>Set the gap between items.</td></tr>
-<tr><td><code>withTheme(Theme $theme): self</code></td><td>Apply a theme, fanning it down to any theme-aware children.</td></tr>
+<tr><td><code>withItem(\SugarCraft\Charts\Plot\Foundation\Item $item): static</code></td><td>Add an item to the flex layout.</td></tr>
+<tr><td><code>withDirection(FlexDirection $direction): static</code></td><td>Set the flex direction.</td></tr>
+<tr><td><code>withWrap(FlexWrap $wrap): static</code></td><td>Set the flex wrap mode.</td></tr>
+<tr><td><code>withJustify(JustifyContent $justify): static</code></td><td>Set the justify content property.</td></tr>
+<tr><td><code>withAlignItems(AlignItems $alignItems): static</code></td><td>Set the align items property.</td></tr>
+<tr><td><code>withGap(int $gap): static</code></td><td>Set the gap between items.</td></tr>
+<tr><td><code>withTheme(Theme $theme): static</code></td><td>Apply a theme, fanning it down to any theme-aware children.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-dashboard-layout-flexwrap"><code>FlexWrap</code> <small>enum</small></h4>
@@ -4057,17 +4057,17 @@
 <tbody>
 <tr><td><code>__construct(private readonly \SugarCraft\Charts\Plot\Foundation\Item $content, private readonly ?Border $border = null, private readonly ?Color $borderColor = null, private readonly array $padding = [1, 1, 1, 1], private readonly ?string $title = null, private readonly VAlign $verticalAlign = VAlign::Top)</code></td><td></td></tr>
 <tr><td><code>static new(\SugarCraft\Charts\Plot\Foundation\Item $content): self</code></td><td>Create a frame with the default rounded border and purple accent.</td></tr>
-<tr><td><code>setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer</code></td><td>Set the allocated dimensions for this frame.</td></tr>
+<tr><td><code>setSize(int $width, int $height): static</code></td><td>Set the allocated dimensions for this frame.</td></tr>
 <tr><td><code>render(): string</code></td><td>Render the frame with its content.</td></tr>
 <tr><td><code>innerSize(): array</code></td><td>Calculate the inner area available for content after borders are subtracted (before padding).</td></tr>
 <tr><td><code>naturalExtent(int $width): array</code></td><td>Chrome-inclusive natural extent (Measurable, finding 032): the two border rows/columns plus the padding ring on top of whatever the content wants. Content is measured at its own natural render — allocation-free, so this never bounces off the raw-passthrough legs.</td></tr>
-<tr><td><code>withBorder(Border $border): self</code></td><td></td></tr>
-<tr><td><code>withBorderColor(Color $color): self</code></td><td></td></tr>
-<tr><td><code>withPadding(int $n): self</code></td><td></td></tr>
-<tr><td><code>withPaddingXY(int $vertical, int $horizontal): self</code></td><td></td></tr>
-<tr><td><code>withTitle(string $title): self</code></td><td></td></tr>
-<tr><td><code>withVerticalAlign(VAlign $align): self</code></td><td></td></tr>
-<tr><td><code>withTheme(Theme $theme): self</code></td><td>Apply a theme, fanning it down to any theme-aware children.</td></tr>
+<tr><td><code>withBorder(Border $border): static</code></td><td></td></tr>
+<tr><td><code>withBorderColor(Color $color): static</code></td><td></td></tr>
+<tr><td><code>withPadding(int $n): static</code></td><td></td></tr>
+<tr><td><code>withPaddingXY(int $vertical, int $horizontal): static</code></td><td></td></tr>
+<tr><td><code>withTitle(string $title): static</code></td><td></td></tr>
+<tr><td><code>withVerticalAlign(VAlign $align): static</code></td><td></td></tr>
+<tr><td><code>withTheme(Theme $theme): static</code></td><td>Apply a theme, fanning it down to any theme-aware children.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-dashboard-layout-griditem"><code>GridItem</code> <small>final class</small></h4>
@@ -4112,15 +4112,15 @@
 <tr><td><code>static new(\SugarCraft\Charts\Plot\Foundation\Item ...$items): self</code></td><td>Create a new horizontal stack with default styling.</td></tr>
 <tr><td><code>static spaced(int $spacing, \SugarCraft\Charts\Plot\Foundation\Item ...$items): self</code></td><td>Create a horizontal stack with spacing between items.</td></tr>
 <tr><td><code>static centered(\SugarCraft\Charts\Plot\Foundation\Item ...$items): self</code></td><td>Create a horizontally centered stack.</td></tr>
-<tr><td><code>setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer</code></td><td>Set the allocated dimensions for this stack.</td></tr>
+<tr><td><code>setSize(int $width, int $height): static</code></td><td>Set the allocated dimensions for this stack.</td></tr>
 <tr><td><code>render(): string</code></td><td>Render the stack as a single line string.</td></tr>
 <tr><td><code>innerSize(): array</code></td><td>Calculate the natural dimensions of this stack.</td></tr>
-<tr><td><code>withItems(array $items): self</code></td><td>Set the items in this stack.</td></tr>
-<tr><td><code>withAppended(\SugarCraft\Charts\Plot\Foundation\Item $item): self</code></td><td>Add an item to the end of the stack.</td></tr>
-<tr><td><code>withPrepended(\SugarCraft\Charts\Plot\Foundation\Item $item): self</code></td><td>Add an item to the beginning of the stack.</td></tr>
-<tr><td><code>withSpacing(int $spacing): self</code></td><td>Set the spacing between items.</td></tr>
-<tr><td><code>withAlignment(HAlign $alignment): self</code></td><td>Set the horizontal alignment.</td></tr>
-<tr><td><code>withTheme(Theme $theme): self</code></td><td>Apply a theme, fanning it down to any theme-aware children.</td></tr>
+<tr><td><code>withItems(array $items): static</code></td><td>Set the items in this stack.</td></tr>
+<tr><td><code>withAppended(\SugarCraft\Charts\Plot\Foundation\Item $item): static</code></td><td>Add an item to the end of the stack.</td></tr>
+<tr><td><code>withPrepended(\SugarCraft\Charts\Plot\Foundation\Item $item): static</code></td><td>Add an item to the beginning of the stack.</td></tr>
+<tr><td><code>withSpacing(int $spacing): static</code></td><td>Set the spacing between items.</td></tr>
+<tr><td><code>withAlignment(HAlign $alignment): static</code></td><td>Set the horizontal alignment.</td></tr>
+<tr><td><code>withTheme(Theme $theme): static</code></td><td>Apply a theme, fanning it down to any theme-aware children.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-dashboard-layout-justifycontent"><code>JustifyContent</code> <small>enum</small></h4>
@@ -4168,15 +4168,15 @@
 <tbody>
 <tr><td><code>__construct(private readonly \SugarCraft\Charts\Plot\Foundation\Item $content, private readonly array $padding = [0, 0, 0, 0], private readonly bool $border = false, private readonly VAlign $verticalAlign = VAlign::Top)</code></td><td></td></tr>
 <tr><td><code>static new(\SugarCraft\Charts\Plot\Foundation\Item $content): self</code></td><td>Create a pad with default settings (no padding, no border).</td></tr>
-<tr><td><code>setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer</code></td><td>Set the allocated dimensions for this pad.</td></tr>
+<tr><td><code>setSize(int $width, int $height): static</code></td><td>Set the allocated dimensions for this pad.</td></tr>
 <tr><td><code>render(): string</code></td><td>Render the pad with its content.</td></tr>
 <tr><td><code>innerSize(): array</code></td><td>Calculate the inner area available for content after padding is subtracted (but before any border).</td></tr>
 <tr><td><code>naturalExtent(int $width): array</code></td><td>Chrome-inclusive natural extent (Measurable, finding 032): the padding ring (and the one-cell border ring when border is on) on top of the content&#039;s own allocation-free render.</td></tr>
-<tr><td><code>withPadding(int $n): self</code></td><td>Set uniform padding on all sides.</td></tr>
-<tr><td><code>withPaddingXY(int $vertical, int $horizontal): self</code></td><td>Set padding with separate vertical and horizontal values.</td></tr>
-<tr><td><code>withPaddingArray(array $padding): self</code></td><td>Set padding for each side individually.</td></tr>
-<tr><td><code>withBorder(bool $border): self</code></td><td>Enable or disable the border.</td></tr>
-<tr><td><code>withVerticalAlign(VAlign $align): self</code></td><td>Set the vertical alignment.</td></tr>
+<tr><td><code>withPadding(int $n): static</code></td><td>Set uniform padding on all sides.</td></tr>
+<tr><td><code>withPaddingXY(int $vertical, int $horizontal): static</code></td><td>Set padding with separate vertical and horizontal values.</td></tr>
+<tr><td><code>withPaddingArray(array $padding): static</code></td><td>Set padding for each side individually.</td></tr>
+<tr><td><code>withBorder(bool $border): static</code></td><td>Enable or disable the border.</td></tr>
+<tr><td><code>withVerticalAlign(VAlign $align): static</code></td><td>Set the vertical alignment.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-dashboard-layout-panemanager"><code>PaneManager</code> <small>final class</small></h4>
@@ -4212,17 +4212,17 @@
 <tr><td><code>__construct(private readonly \SugarCraft\Charts\Plot\Foundation\Item|string $content, private readonly ?string $title = null, private readonly \SugarCraft\Charts\Plot\Foundation\Item|string|null $header = null, private readonly \SugarCraft\Charts\Plot\Foundation\Item|string|null $footer = null, private readonly ?Color $borderColor = null, private readonly ?Color $titleColor = null, private readonly string $style = &#039;single&#039;)</code></td><td></td></tr>
 <tr><td><code>static new(\SugarCraft\Charts\Plot\Foundation\Item|string $content): self</code></td><td>Create a new panel with default styling.</td></tr>
 <tr><td><code>static titled(\SugarCraft\Charts\Plot\Foundation\Item|string $content, string $title): self</code></td><td>Create a panel with a title.</td></tr>
-<tr><td><code>setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer</code></td><td>Set the allocated dimensions for this panel.</td></tr>
+<tr><td><code>setSize(int $width, int $height): static</code></td><td>Set the allocated dimensions for this panel.</td></tr>
 <tr><td><code>render(): string</code></td><td>Render the panel as a string.</td></tr>
 <tr><td><code>innerSize(): array</code></td><td>Calculate the natural dimensions of this panel.</td></tr>
-<tr><td><code>withContent(\SugarCraft\Charts\Plot\Foundation\Item|string $content): self</code></td><td>Set the panel content.</td></tr>
-<tr><td><code>withTitle(?string $title): self</code></td><td>Set the panel title.</td></tr>
-<tr><td><code>withHeader(\SugarCraft\Charts\Plot\Foundation\Item|string|null $header): self</code></td><td>Set the panel header content.</td></tr>
-<tr><td><code>withFooter(\SugarCraft\Charts\Plot\Foundation\Item|string|null $footer): self</code></td><td>Set the panel footer.</td></tr>
-<tr><td><code>withBorderColor(?Color $color): self</code></td><td>Set the border color.</td></tr>
-<tr><td><code>withTitleColor(?Color $color): self</code></td><td>Set the title color.</td></tr>
-<tr><td><code>withStyle(string $style): self</code></td><td>Set the border style.</td></tr>
-<tr><td><code>withTheme(Theme $theme): self</code></td><td>Apply a theme, fanning it down to any theme-aware children.</td></tr>
+<tr><td><code>withContent(\SugarCraft\Charts\Plot\Foundation\Item|string $content): static</code></td><td>Set the panel content.</td></tr>
+<tr><td><code>withTitle(?string $title): static</code></td><td>Set the panel title.</td></tr>
+<tr><td><code>withHeader(\SugarCraft\Charts\Plot\Foundation\Item|string|null $header): static</code></td><td>Set the panel header content.</td></tr>
+<tr><td><code>withFooter(\SugarCraft\Charts\Plot\Foundation\Item|string|null $footer): static</code></td><td>Set the panel footer.</td></tr>
+<tr><td><code>withBorderColor(?Color $color): static</code></td><td>Set the border color.</td></tr>
+<tr><td><code>withTitleColor(?Color $color): static</code></td><td>Set the title color.</td></tr>
+<tr><td><code>withStyle(string $style): static</code></td><td>Set the border style.</td></tr>
+<tr><td><code>withTheme(Theme $theme): static</code></td><td>Apply a theme, fanning it down to any theme-aware children.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-dashboard-layout-screen"><code>Screen</code> <small>final class</small></h4>
@@ -4232,7 +4232,7 @@
 <tbody>
 <tr><td><code>__construct(private readonly \SugarCraft\Charts\Plot\Foundation\Item $content, private readonly bool $alternateScreen = true, private readonly bool $showCursor = false, private readonly bool $enableMouse = false)</code></td><td></td></tr>
 <tr><td><code>static new(\SugarCraft\Charts\Plot\Foundation\Item $content): self</code></td><td>Create a new screen with default settings.</td></tr>
-<tr><td><code>setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer</code></td><td>Set the allocated dimensions for this screen.</td></tr>
+<tr><td><code>setSize(int $width, int $height): static</code></td><td>Set the allocated dimensions for this screen.</td></tr>
 <tr><td><code>render(): string</code></td><td>Render one frame: clear, home, content.</td></tr>
 <tr><td><code>setup(): string</code></td><td>Session preamble: enter the alternate screen, hide the cursor, enable mouse tracking. Emit ONCE before the first render().</td></tr>
 <tr><td><code>teardown(): string</code></td><td>Session trailer matching setup(): disable mouse tracking, restore the cursor and leave the alternate screen. Pair with the same configuration the preamble was built from.</td></tr>
@@ -4241,12 +4241,12 @@
 <tr><td><code>static moveCursor(int $x, int $y): string</code></td><td>Move cursor to a specific position.</td></tr>
 <tr><td><code>static hide(): string</code></td><td>Hide the cursor.</td></tr>
 <tr><td><code>static show(): string</code></td><td>Show the cursor.</td></tr>
-<tr><td><code>withAlternateScreen(bool $enable): self</code></td><td>Enable or disable alternate screen buffer.</td></tr>
-<tr><td><code>withShowCursor(bool $show): self</code></td><td>Enable or disable cursor visibility.</td></tr>
-<tr><td><code>withEnableMouse(bool $enable): self</code></td><td>Enable or disable mouse tracking.</td></tr>
-<tr><td><code>withContent(\SugarCraft\Charts\Plot\Foundation\Item $content): self</code></td><td>Set new content.</td></tr>
-<tr><td><code>withAlternateScreenEnabled(): self</code></td><td>Enable alternate screen buffer.</td></tr>
-<tr><td><code>withAlternateScreenDisabled(): self</code></td><td>Disable alternate screen buffer.</td></tr>
+<tr><td><code>withAlternateScreen(bool $enable): static</code></td><td>Enable or disable alternate screen buffer.</td></tr>
+<tr><td><code>withShowCursor(bool $show): static</code></td><td>Enable or disable cursor visibility.</td></tr>
+<tr><td><code>withEnableMouse(bool $enable): static</code></td><td>Enable or disable mouse tracking.</td></tr>
+<tr><td><code>withContent(\SugarCraft\Charts\Plot\Foundation\Item $content): static</code></td><td>Set new content.</td></tr>
+<tr><td><code>withAlternateScreenEnabled(): static</code></td><td>Enable alternate screen buffer.</td></tr>
+<tr><td><code>withAlternateScreenDisabled(): static</code></td><td>Disable alternate screen buffer.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-dashboard-layout-sidebar"><code>Sidebar</code> <small>final class</small></h4>
@@ -4257,17 +4257,17 @@
 <tr><td><code>__construct(private readonly array $items = [], private readonly ?string $title = null, private readonly ?Color $borderColor = null, private readonly ?Color $activeColor = null, private readonly ?Color $inactiveColor = null, private readonly ?Color $bgColor = null, private readonly bool $collapsed = false)</code></td><td></td></tr>
 <tr><td><code>static new(array $items = []): self</code></td><td>Create a new sidebar with default styling.</td></tr>
 <tr><td><code>static title(string $title, array $items = []): self</code></td><td>Create a sidebar with a title.</td></tr>
-<tr><td><code>setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer</code></td><td>Set the allocated dimensions for this sidebar.</td></tr>
+<tr><td><code>setSize(int $width, int $height): static</code></td><td>Set the allocated dimensions for this sidebar.</td></tr>
 <tr><td><code>render(): string</code></td><td>Render the sidebar as a string.</td></tr>
 <tr><td><code>innerSize(): array</code></td><td>Calculate the natural dimensions of this sidebar.</td></tr>
-<tr><td><code>withItems(array $items): self</code></td><td>Set the sidebar items.</td></tr>
-<tr><td><code>withTitle(?string $title): self</code></td><td>Set the sidebar title.</td></tr>
-<tr><td><code>withBorderColor(?Color $color): self</code></td><td>Set the border color.</td></tr>
-<tr><td><code>withActiveColor(?Color $color): self</code></td><td>Set the active item color.</td></tr>
-<tr><td><code>withInactiveColor(?Color $color): self</code></td><td>Set the inactive item color.</td></tr>
-<tr><td><code>withBgColor(?Color $color): self</code></td><td>Set the background color.</td></tr>
-<tr><td><code>withCollapsed(bool $collapsed): self</code></td><td>Set the collapsed mode.</td></tr>
-<tr><td><code>withActiveItem(int $index): self</code></td><td>Mark an item as active by index.</td></tr>
+<tr><td><code>withItems(array $items): static</code></td><td>Set the sidebar items.</td></tr>
+<tr><td><code>withTitle(?string $title): static</code></td><td>Set the sidebar title.</td></tr>
+<tr><td><code>withBorderColor(?Color $color): static</code></td><td>Set the border color.</td></tr>
+<tr><td><code>withActiveColor(?Color $color): static</code></td><td>Set the active item color.</td></tr>
+<tr><td><code>withInactiveColor(?Color $color): static</code></td><td>Set the inactive item color.</td></tr>
+<tr><td><code>withBgColor(?Color $color): static</code></td><td>Set the background color.</td></tr>
+<tr><td><code>withCollapsed(bool $collapsed): static</code></td><td>Set the collapsed mode.</td></tr>
+<tr><td><code>withActiveItem(int $index): static</code></td><td>Mark an item as active by index.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-dashboard-layout-spacer"><code>Spacer</code> <small>final class</small></h4>
@@ -4297,14 +4297,14 @@
 <tr><td><code>__construct(private readonly array $panes, private readonly SplitDirection $direction = SplitDirection::Horizontal, private readonly array $ratios = [], private readonly ?Color $dividerColor = null, private readonly bool $showDividers = true, private readonly int $dividerSize = 1)</code></td><td></td></tr>
 <tr><td><code>static horizontal(array $panes, array $ratios = []): self</code></td><td>Create a new horizontal split (side-by-side panes).</td></tr>
 <tr><td><code>static vertical(array $panes, array $ratios = []): self</code></td><td>Create a new vertical split (stacked panes).</td></tr>
-<tr><td><code>setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer</code></td><td>Set the allocated dimensions for this split.</td></tr>
+<tr><td><code>setSize(int $width, int $height): static</code></td><td>Set the allocated dimensions for this split.</td></tr>
 <tr><td><code>innerSize(): array</code></td><td>Calculate the natural dimensions of this split.</td></tr>
 <tr><td><code>render(): string</code></td><td>Render the split container.</td></tr>
-<tr><td><code>withDirection(SplitDirection $direction): self</code></td><td>Set the split direction.</td></tr>
-<tr><td><code>withRatios(array $ratios): self</code></td><td>Set the pane ratios.</td></tr>
-<tr><td><code>withShowDividers(bool $show): self</code></td><td>Show or hide dividers between panes.</td></tr>
-<tr><td><code>withDividerColor(?Color $color): self</code></td><td>Set the divider color.</td></tr>
-<tr><td><code>withTheme(Theme $theme): self</code></td><td>Apply a theme, fanning it down to any theme-aware children.</td></tr>
+<tr><td><code>withDirection(SplitDirection $direction): static</code></td><td>Set the split direction.</td></tr>
+<tr><td><code>withRatios(array $ratios): static</code></td><td>Set the pane ratios.</td></tr>
+<tr><td><code>withShowDividers(bool $show): static</code></td><td>Show or hide dividers between panes.</td></tr>
+<tr><td><code>withDividerColor(?Color $color): static</code></td><td>Set the divider color.</td></tr>
+<tr><td><code>withTheme(Theme $theme): static</code></td><td>Apply a theme, fanning it down to any theme-aware children.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-dashboard-layout-splitdirection"><code>SplitDirection</code> <small>enum</small></h4>
@@ -4319,14 +4319,14 @@
 <tr><td><code>__construct(private readonly array $items = [], private readonly int $spacing = 0)</code></td><td></td></tr>
 <tr><td><code>static new(\SugarCraft\Charts\Plot\Foundation\Item ...$items): self</code></td><td>Create a new vertical stack with default styling.</td></tr>
 <tr><td><code>static spaced(int $spacing, \SugarCraft\Charts\Plot\Foundation\Item ...$items): self</code></td><td>Create a vertical stack with spacing between items.</td></tr>
-<tr><td><code>setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer</code></td><td>Set the allocated dimensions for this stack.</td></tr>
+<tr><td><code>setSize(int $width, int $height): static</code></td><td>Set the allocated dimensions for this stack.</td></tr>
 <tr><td><code>render(): string</code></td><td>Render the stack as a string.</td></tr>
 <tr><td><code>innerSize(): array</code></td><td>Calculate the natural dimensions of this stack.</td></tr>
-<tr><td><code>withItems(array $items): self</code></td><td>Add items to the stack.</td></tr>
-<tr><td><code>withAppended(\SugarCraft\Charts\Plot\Foundation\Item $item): self</code></td><td>Add an item to the end of the stack.</td></tr>
-<tr><td><code>withPrepended(\SugarCraft\Charts\Plot\Foundation\Item $item): self</code></td><td>Add an item to the beginning of the stack.</td></tr>
-<tr><td><code>withSpacing(int $spacing): self</code></td><td>Set the spacing between items.</td></tr>
-<tr><td><code>withTheme(Theme $theme): self</code></td><td>Apply a theme, fanning it down to any theme-aware children.</td></tr>
+<tr><td><code>withItems(array $items): static</code></td><td>Add items to the stack.</td></tr>
+<tr><td><code>withAppended(\SugarCraft\Charts\Plot\Foundation\Item $item): static</code></td><td>Add an item to the end of the stack.</td></tr>
+<tr><td><code>withPrepended(\SugarCraft\Charts\Plot\Foundation\Item $item): static</code></td><td>Add an item to the beginning of the stack.</td></tr>
+<tr><td><code>withSpacing(int $spacing): static</code></td><td>Set the spacing between items.</td></tr>
+<tr><td><code>withTheme(Theme $theme): static</code></td><td>Apply a theme, fanning it down to any theme-aware children.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-dashboard-layout-stacklayout"><code>StackLayout</code> <small>final class</small></h4>
@@ -4337,11 +4337,11 @@
 <tr><td><code>__construct(private readonly array $items = [], private readonly int $spacing = 0, private readonly LayoutDirection $direction = LayoutDirection::Vertical)</code></td><td></td></tr>
 <tr><td><code>static vertical(Item ...$items): self</code></td><td></td></tr>
 <tr><td><code>static horizontal(Item ...$items): self</code></td><td></td></tr>
-<tr><td><code>setSize(int $width, int $height): Sizer</code></td><td></td></tr>
+<tr><td><code>setSize(int $width, int $height): static</code></td><td></td></tr>
 <tr><td><code>render(): string</code></td><td></td></tr>
 <tr><td><code>innerSize(): array</code></td><td></td></tr>
-<tr><td><code>withItems(array $items): self</code></td><td></td></tr>
-<tr><td><code>withSpacing(int $spacing): self</code></td><td></td></tr>
+<tr><td><code>withItems(array $items): static</code></td><td></td></tr>
+<tr><td><code>withSpacing(int $spacing): static</code></td><td></td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-dashboard-layout-valign"><code>VAlign</code> <small>enum</small></h4>
@@ -4358,15 +4358,15 @@
 <tr><td><code>static spaced(int $spacing, \SugarCraft\Charts\Plot\Foundation\Item ...$items): self</code></td><td>Create a vertical stack with spacing between items.</td></tr>
 <tr><td><code>static centered(\SugarCraft\Charts\Plot\Foundation\Item ...$items): self</code></td><td>Create a vertically centered stack (items centered horizontally).</td></tr>
 <tr><td><code>static right(\SugarCraft\Charts\Plot\Foundation\Item ...$items): self</code></td><td>Create a right-aligned vertical stack.</td></tr>
-<tr><td><code>setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer</code></td><td>Set the allocated dimensions for this stack.</td></tr>
+<tr><td><code>setSize(int $width, int $height): static</code></td><td>Set the allocated dimensions for this stack.</td></tr>
 <tr><td><code>render(): string</code></td><td>Render the stack as a string.</td></tr>
 <tr><td><code>innerSize(): array</code></td><td>Calculate the natural dimensions of this stack.</td></tr>
-<tr><td><code>withItems(array $items): self</code></td><td>Set the items in this stack.</td></tr>
-<tr><td><code>withAppended(\SugarCraft\Charts\Plot\Foundation\Item $item): self</code></td><td>Add an item to the end of the stack.</td></tr>
-<tr><td><code>withPrepended(\SugarCraft\Charts\Plot\Foundation\Item $item): self</code></td><td>Add an item to the beginning of the stack.</td></tr>
-<tr><td><code>withSpacing(int $spacing): self</code></td><td>Set the spacing between items.</td></tr>
-<tr><td><code>withAlignment(HAlign $alignment): self</code></td><td>Set the horizontal alignment.</td></tr>
-<tr><td><code>withTheme(Theme $theme): self</code></td><td>Apply a theme, fanning it down to any theme-aware children.</td></tr>
+<tr><td><code>withItems(array $items): static</code></td><td>Set the items in this stack.</td></tr>
+<tr><td><code>withAppended(\SugarCraft\Charts\Plot\Foundation\Item $item): static</code></td><td>Add an item to the end of the stack.</td></tr>
+<tr><td><code>withPrepended(\SugarCraft\Charts\Plot\Foundation\Item $item): static</code></td><td>Add an item to the beginning of the stack.</td></tr>
+<tr><td><code>withSpacing(int $spacing): static</code></td><td>Set the spacing between items.</td></tr>
+<tr><td><code>withAlignment(HAlign $alignment): static</code></td><td>Set the horizontal alignment.</td></tr>
+<tr><td><code>withTheme(Theme $theme): static</code></td><td>Apply a theme, fanning it down to any theme-aware children.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-dashboard-layout-viewport"><code>Viewport</code> <small>final class</small></h4>
@@ -4394,18 +4394,18 @@
 <tbody>
 <tr><td><code>__construct(private readonly \SugarCraft\Charts\Plot\Foundation\Item $content, private readonly ?string $title = null, private readonly ?Color $titleColor = null, private readonly ?Color $borderColor = null, private readonly array $padding = [1, 1, 1, 1], private readonly string $controls = self::ControlsNone, private readonly bool $showShadow = false, private readonly VAlign $verticalAlign = VAlign::Top)</code></td><td></td></tr>
 <tr><td><code>static new(\SugarCraft\Charts\Plot\Foundation\Item $content, ?string $title = null): self</code></td><td>Create a new window with default styling.</td></tr>
-<tr><td><code>setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer</code></td><td>Set the allocated dimensions for this window.</td></tr>
+<tr><td><code>setSize(int $width, int $height): static</code></td><td>Set the allocated dimensions for this window.</td></tr>
 <tr><td><code>render(): string</code></td><td>Render the window with title bar and content.</td></tr>
 <tr><td><code>innerSize(): array</code></td><td>Calculate the inner area available for content.</td></tr>
 <tr><td><code>naturalExtent(int $width): array</code></td><td>Chrome-inclusive natural extent (Measurable, finding 032): borders, the title row and the padding ring on top of the content&#039;s own allocation-free render.</td></tr>
-<tr><td><code>withTitle(?string $title): self</code></td><td>Set the window title.</td></tr>
-<tr><td><code>withTitleColor(?Color $color): self</code></td><td>Set the title color.</td></tr>
-<tr><td><code>withBorderColor(?Color $color): self</code></td><td>Set the border color.</td></tr>
-<tr><td><code>withPadding(int $n): self</code></td><td>Set uniform padding on all sides.</td></tr>
-<tr><td><code>withPaddingXY(int $vertical, int $horizontal): self</code></td><td>Set padding with separate vertical and horizontal values.</td></tr>
-<tr><td><code>withControls(string $controls): self</code></td><td>Set the window control buttons.</td></tr>
-<tr><td><code>withShadow(bool $show): self</code></td><td>Enable or disable the shadow effect.</td></tr>
-<tr><td><code>withVerticalAlign(VAlign $align): self</code></td><td>Set the vertical alignment.</td></tr>
+<tr><td><code>withTitle(?string $title): static</code></td><td>Set the window title.</td></tr>
+<tr><td><code>withTitleColor(?Color $color): static</code></td><td>Set the title color.</td></tr>
+<tr><td><code>withBorderColor(?Color $color): static</code></td><td>Set the border color.</td></tr>
+<tr><td><code>withPadding(int $n): static</code></td><td>Set uniform padding on all sides.</td></tr>
+<tr><td><code>withPaddingXY(int $vertical, int $horizontal): static</code></td><td>Set padding with separate vertical and horizontal values.</td></tr>
+<tr><td><code>withControls(string $controls): static</code></td><td>Set the window control buttons.</td></tr>
+<tr><td><code>withShadow(bool $show): static</code></td><td>Enable or disable the shadow effect.</td></tr>
+<tr><td><code>withVerticalAlign(VAlign $align): static</code></td><td>Set the vertical alignment.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-dashboard-layout-zstack"><code>ZStack</code> <small>final class</small></h4>
@@ -4419,15 +4419,15 @@
 <tr><td><code>static right(\SugarCraft\Charts\Plot\Foundation\Item ...$items): self</code></td><td>Create a layered stack with all items right-aligned.</td></tr>
 <tr><td><code>static top(\SugarCraft\Charts\Plot\Foundation\Item ...$items): self</code></td><td>Create a layered stack with all items top-aligned.</td></tr>
 <tr><td><code>static bottom(\SugarCraft\Charts\Plot\Foundation\Item ...$items): self</code></td><td>Create a layered stack with all items bottom-aligned.</td></tr>
-<tr><td><code>setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer</code></td><td>Set the allocated dimensions for this stack.</td></tr>
+<tr><td><code>setSize(int $width, int $height): static</code></td><td>Set the allocated dimensions for this stack.</td></tr>
 <tr><td><code>render(): string</code></td><td>Render the layered stack as a string.</td></tr>
 <tr><td><code>innerSize(): array</code></td><td>Calculate the natural dimensions of this stack.</td></tr>
-<tr><td><code>withItems(array $items): self</code></td><td>Set the items in this stack.</td></tr>
-<tr><td><code>withTop(\SugarCraft\Charts\Plot\Foundation\Item $item): self</code></td><td>Add an item to the top of the stack.</td></tr>
-<tr><td><code>withBottom(\SugarCraft\Charts\Plot\Foundation\Item $item): self</code></td><td>Add an item to the bottom of the stack.</td></tr>
-<tr><td><code>withAlignment(HAlign $alignment): self</code></td><td>Set the horizontal alignment.</td></tr>
-<tr><td><code>withVAlignment(VAlign $alignment): self</code></td><td>Set the vertical alignment.</td></tr>
-<tr><td><code>withTheme(Theme $theme): self</code></td><td>Apply a theme, fanning it down to any theme-aware children.</td></tr>
+<tr><td><code>withItems(array $items): static</code></td><td>Set the items in this stack.</td></tr>
+<tr><td><code>withTop(\SugarCraft\Charts\Plot\Foundation\Item $item): static</code></td><td>Add an item to the top of the stack.</td></tr>
+<tr><td><code>withBottom(\SugarCraft\Charts\Plot\Foundation\Item $item): static</code></td><td>Add an item to the bottom of the stack.</td></tr>
+<tr><td><code>withAlignment(HAlign $alignment): static</code></td><td>Set the horizontal alignment.</td></tr>
+<tr><td><code>withVAlignment(VAlign $alignment): static</code></td><td>Set the vertical alignment.</td></tr>
+<tr><td><code>withTheme(Theme $theme): static</code></td><td>Apply a theme, fanning it down to any theme-aware children.</td></tr>
 </tbody>
 </table>
 <h3>SugarCraft\Dashboard\Layout\Boxer</h3>

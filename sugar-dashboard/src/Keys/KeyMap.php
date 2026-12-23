@@ -67,7 +67,7 @@ final class KeyMap implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this keymap.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
+    public function setSize(int $width, int $height): static
     {
         $newContent = $this->content;
         if ($newContent instanceof \SugarCraft\Charts\Plot\Foundation\Sizer) {
@@ -282,12 +282,23 @@ final class KeyMap implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     /**
      * Set new content.
      */
-    public function withContent(\SugarCraft\Charts\Plot\Foundation\Item $content): self
+    public function withContent(\SugarCraft\Charts\Plot\Foundation\Item $content): static
     {
         $clone = new self($content);
         $clone->actions = $this->actions;
         $clone->globalActions = $this->globalActions;
         $clone->size = $this->size;
+
+        // D-16 (finding sugar-dashboard-012): setSize() hands the box to the
+        // managed content, so a content swap has to hand it to the newcomer
+        // too — otherwise innerSize() keeps reporting a frame the new view
+        // was never given and ->setSize(80,24)->withContent() renders at
+        // natural size.
+        if ($this->size['width'] !== null && $this->size['height'] !== null
+            && $content instanceof \SugarCraft\Charts\Plot\Foundation\Sizer) {
+            return $clone->setSize($this->size['width'], $this->size['height']);
+        }
+
         return $clone;
     }
 
@@ -296,7 +307,7 @@ final class KeyMap implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      *
      * @param callable(Key): \SugarCraft\Charts\Plot\Foundation\Item $action
      */
-    public function withAction(string $key, callable $action): self
+    public function withAction(string $key, callable $action): static
     {
         return $this->on($key, $action);
     }

@@ -76,7 +76,7 @@ final class FlexLayout implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this flex layout.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
+    public function setSize(int $width, int $height): static
     {
         $clone = clone $this;
         $clone->width = $width;
@@ -629,99 +629,117 @@ final class FlexLayout implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     // ─── Withers ──────────────────────────────────────────────────
 
     /**
+     * D-16 (finding sugar-dashboard-012): the box is owned by setSize(), not
+     * by the constructor, so every rebuild in the wither family has to put it
+     * back — otherwise ->setSize(80,24)->with*() renders at natural size
+     * while ->with*()->setSize(80,24) does not, and the composition order
+     * decides whether the allocation survives. The GridLayout/TileLayout
+     * in-lib exemplar, factored into one call because the family carries
+     * eighty-odd wither sites.
+     */
+    private function carried(self $built): static
+    {
+        if ($this->width !== null && $this->height !== null) {
+            return $built->setSize($this->width, $this->height);
+        }
+
+        return $built;
+    }
+
+    /**
      * Add an item to the flex layout.
      */
-    public function withItem(\SugarCraft\Charts\Plot\Foundation\Item $item): self
+    public function withItem(\SugarCraft\Charts\Plot\Foundation\Item $item): static
     {
-        return new self(
+        return $this->carried(new self(
             items: [...$this->items, $item],
             direction: $this->direction,
             wrap: $this->wrap,
             justify: $this->justify,
             alignItems: $this->alignItems,
             gap: $this->gap,
-        );
+        ));
     }
 
     /**
      * Set the flex direction.
      */
-    public function withDirection(FlexDirection $direction): self
+    public function withDirection(FlexDirection $direction): static
     {
-        return new self(
+        return $this->carried(new self(
             items: $this->items,
             direction: $direction,
             wrap: $this->wrap,
             justify: $this->justify,
             alignItems: $this->alignItems,
             gap: $this->gap,
-        );
+        ));
     }
 
     /**
      * Set the flex wrap mode.
      */
-    public function withWrap(FlexWrap $wrap): self
+    public function withWrap(FlexWrap $wrap): static
     {
-        return new self(
+        return $this->carried(new self(
             items: $this->items,
             direction: $this->direction,
             wrap: $wrap,
             justify: $this->justify,
             alignItems: $this->alignItems,
             gap: $this->gap,
-        );
+        ));
     }
 
     /**
      * Set the justify content property.
      */
-    public function withJustify(JustifyContent $justify): self
+    public function withJustify(JustifyContent $justify): static
     {
-        return new self(
+        return $this->carried(new self(
             items: $this->items,
             direction: $this->direction,
             wrap: $this->wrap,
             justify: $justify,
             alignItems: $this->alignItems,
             gap: $this->gap,
-        );
+        ));
     }
 
     /**
      * Set the align items property.
      */
-    public function withAlignItems(AlignItems $alignItems): self
+    public function withAlignItems(AlignItems $alignItems): static
     {
-        return new self(
+        return $this->carried(new self(
             items: $this->items,
             direction: $this->direction,
             wrap: $this->wrap,
             justify: $this->justify,
             alignItems: $alignItems,
             gap: $this->gap,
-        );
+        ));
     }
 
     /**
      * Set the gap between items.
      */
-    public function withGap(int $gap): self
+    public function withGap(int $gap): static
     {
-        return new self(
+        return $this->carried(new self(
             items: $this->items,
             direction: $this->direction,
             wrap: $this->wrap,
             justify: $this->justify,
             alignItems: $this->alignItems,
             gap: max(0, $gap),
-        );
+        ));
     }
 
     /**
      * Apply a theme, fanning it down to any theme-aware children.
      */
-    public function withTheme(Theme $theme): self
+    public function withTheme(Theme $theme): static
     {
         $themedItems = [];
         foreach ($this->items as $item) {
@@ -732,13 +750,13 @@ final class FlexLayout implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             }
         }
 
-        return new self(
+        return $this->carried(new self(
             items: $themedItems,
             direction: $this->direction,
             wrap: $this->wrap,
             justify: $this->justify,
             alignItems: $this->alignItems,
             gap: $this->gap,
-        );
+        ));
     }
 }

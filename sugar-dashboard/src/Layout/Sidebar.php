@@ -80,7 +80,7 @@ final class Sidebar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this sidebar.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
+    public function setSize(int $width, int $height): static
     {
         $clone = clone $this;
         $clone->width = $width;
@@ -233,13 +233,31 @@ final class Sidebar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     // ─── Withers ──────────────────────────────────────────────────
 
     /**
+     * D-16 (finding sugar-dashboard-012): the box is owned by setSize(), not
+     * by the constructor, so every rebuild in the wither family has to put it
+     * back — otherwise ->setSize(80,24)->with*() renders at natural size
+     * while ->with*()->setSize(80,24) does not, and the composition order
+     * decides whether the allocation survives. The GridLayout/TileLayout
+     * in-lib exemplar, factored into one call because the family carries
+     * eighty-odd wither sites.
+     */
+    private function carried(self $built): static
+    {
+        if ($this->width !== null && $this->height !== null) {
+            return $built->setSize($this->width, $this->height);
+        }
+
+        return $built;
+    }
+
+    /**
      * Set the sidebar items.
      *
      * @param list<array{label: string, icon?: string, isActive?: bool, isDivider?: bool}> $items
      */
-    public function withItems(array $items): self
+    public function withItems(array $items): static
     {
-        return new self(
+        return $this->carried(new self(
             items: $items,
             title: $this->title,
             borderColor: $this->borderColor,
@@ -247,15 +265,15 @@ final class Sidebar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             inactiveColor: $this->inactiveColor,
             bgColor: $this->bgColor,
             collapsed: $this->collapsed,
-        );
+        ));
     }
 
     /**
      * Set the sidebar title.
      */
-    public function withTitle(?string $title): self
+    public function withTitle(?string $title): static
     {
-        return new self(
+        return $this->carried(new self(
             items: $this->items,
             title: $title,
             borderColor: $this->borderColor,
@@ -263,15 +281,15 @@ final class Sidebar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             inactiveColor: $this->inactiveColor,
             bgColor: $this->bgColor,
             collapsed: $this->collapsed,
-        );
+        ));
     }
 
     /**
      * Set the border color.
      */
-    public function withBorderColor(?Color $color): self
+    public function withBorderColor(?Color $color): static
     {
-        return new self(
+        return $this->carried(new self(
             items: $this->items,
             title: $this->title,
             borderColor: $color,
@@ -279,15 +297,15 @@ final class Sidebar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             inactiveColor: $this->inactiveColor,
             bgColor: $this->bgColor,
             collapsed: $this->collapsed,
-        );
+        ));
     }
 
     /**
      * Set the active item color.
      */
-    public function withActiveColor(?Color $color): self
+    public function withActiveColor(?Color $color): static
     {
-        return new self(
+        return $this->carried(new self(
             items: $this->items,
             title: $this->title,
             borderColor: $this->borderColor,
@@ -295,15 +313,15 @@ final class Sidebar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             inactiveColor: $this->inactiveColor,
             bgColor: $this->bgColor,
             collapsed: $this->collapsed,
-        );
+        ));
     }
 
     /**
      * Set the inactive item color.
      */
-    public function withInactiveColor(?Color $color): self
+    public function withInactiveColor(?Color $color): static
     {
-        return new self(
+        return $this->carried(new self(
             items: $this->items,
             title: $this->title,
             borderColor: $this->borderColor,
@@ -311,15 +329,15 @@ final class Sidebar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             inactiveColor: $color,
             bgColor: $this->bgColor,
             collapsed: $this->collapsed,
-        );
+        ));
     }
 
     /**
      * Set the background color.
      */
-    public function withBgColor(?Color $color): self
+    public function withBgColor(?Color $color): static
     {
-        return new self(
+        return $this->carried(new self(
             items: $this->items,
             title: $this->title,
             borderColor: $this->borderColor,
@@ -327,15 +345,15 @@ final class Sidebar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             inactiveColor: $this->inactiveColor,
             bgColor: $color,
             collapsed: $this->collapsed,
-        );
+        ));
     }
 
     /**
      * Set the collapsed mode.
      */
-    public function withCollapsed(bool $collapsed): self
+    public function withCollapsed(bool $collapsed): static
     {
-        return new self(
+        return $this->carried(new self(
             items: $this->items,
             title: $this->title,
             borderColor: $this->borderColor,
@@ -343,20 +361,20 @@ final class Sidebar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             inactiveColor: $this->inactiveColor,
             bgColor: $this->bgColor,
             collapsed: $collapsed,
-        );
+        ));
     }
 
     /**
      * Mark an item as active by index.
      */
-    public function withActiveItem(int $index): self
+    public function withActiveItem(int $index): static
     {
         $items = array_map(function (array $item, int $i) use ($index): array {
             $item['isActive'] = $i === $index;
             return $item;
         }, $this->items, array_keys($this->items));
 
-        return new self(
+        return $this->carried(new self(
             items: $items,
             title: $this->title,
             borderColor: $this->borderColor,
@@ -364,6 +382,6 @@ final class Sidebar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             inactiveColor: $this->inactiveColor,
             bgColor: $this->bgColor,
             collapsed: $this->collapsed,
-        );
+        ));
     }
 }

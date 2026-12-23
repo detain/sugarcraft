@@ -77,7 +77,7 @@ final class Panel implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this panel.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
+    public function setSize(int $width, int $height): static
     {
         $clone = clone $this;
         $clone->width = $width;
@@ -418,11 +418,29 @@ final class Panel implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     // ─── Withers ──────────────────────────────────────────────────
 
     /**
+     * D-16 (finding sugar-dashboard-012): the box is owned by setSize(), not
+     * by the constructor, so every rebuild in the wither family has to put it
+     * back — otherwise ->setSize(80,24)->with*() renders at natural size
+     * while ->with*()->setSize(80,24) does not, and the composition order
+     * decides whether the allocation survives. The GridLayout/TileLayout
+     * in-lib exemplar, factored into one call because the family carries
+     * eighty-odd wither sites.
+     */
+    private function carried(self $built): static
+    {
+        if ($this->width !== null && $this->height !== null) {
+            return $built->setSize($this->width, $this->height);
+        }
+
+        return $built;
+    }
+
+    /**
      * Set the panel content.
      */
-    public function withContent(\SugarCraft\Charts\Plot\Foundation\Item|string $content): self
+    public function withContent(\SugarCraft\Charts\Plot\Foundation\Item|string $content): static
     {
-        return new self(
+        return $this->carried(new self(
             content: $content,
             title: $this->title,
             header: $this->header,
@@ -430,15 +448,15 @@ final class Panel implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $this->borderColor,
             titleColor: $this->titleColor,
             style: $this->style,
-        );
+        ));
     }
 
     /**
      * Set the panel title.
      */
-    public function withTitle(?string $title): self
+    public function withTitle(?string $title): static
     {
-        return new self(
+        return $this->carried(new self(
             content: $this->content,
             title: $title,
             header: $this->header,
@@ -446,15 +464,15 @@ final class Panel implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $this->borderColor,
             titleColor: $this->titleColor,
             style: $this->style,
-        );
+        ));
     }
 
     /**
      * Set the panel header content.
      */
-    public function withHeader(\SugarCraft\Charts\Plot\Foundation\Item|string|null $header): self
+    public function withHeader(\SugarCraft\Charts\Plot\Foundation\Item|string|null $header): static
     {
-        return new self(
+        return $this->carried(new self(
             content: $this->content,
             title: $this->title,
             header: $header,
@@ -462,15 +480,15 @@ final class Panel implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $this->borderColor,
             titleColor: $this->titleColor,
             style: $this->style,
-        );
+        ));
     }
 
     /**
      * Set the panel footer.
      */
-    public function withFooter(\SugarCraft\Charts\Plot\Foundation\Item|string|null $footer): self
+    public function withFooter(\SugarCraft\Charts\Plot\Foundation\Item|string|null $footer): static
     {
-        return new self(
+        return $this->carried(new self(
             content: $this->content,
             title: $this->title,
             header: $this->header,
@@ -478,15 +496,15 @@ final class Panel implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $this->borderColor,
             titleColor: $this->titleColor,
             style: $this->style,
-        );
+        ));
     }
 
     /**
      * Set the border color.
      */
-    public function withBorderColor(?Color $color): self
+    public function withBorderColor(?Color $color): static
     {
-        return new self(
+        return $this->carried(new self(
             content: $this->content,
             title: $this->title,
             header: $this->header,
@@ -494,15 +512,15 @@ final class Panel implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $color,
             titleColor: $this->titleColor,
             style: $this->style,
-        );
+        ));
     }
 
     /**
      * Set the title color.
      */
-    public function withTitleColor(?Color $color): self
+    public function withTitleColor(?Color $color): static
     {
-        return new self(
+        return $this->carried(new self(
             content: $this->content,
             title: $this->title,
             header: $this->header,
@@ -510,15 +528,15 @@ final class Panel implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $this->borderColor,
             titleColor: $color,
             style: $this->style,
-        );
+        ));
     }
 
     /**
      * Set the border style.
      */
-    public function withStyle(string $style): self
+    public function withStyle(string $style): static
     {
-        return new self(
+        return $this->carried(new self(
             content: $this->content,
             title: $this->title,
             header: $this->header,
@@ -526,13 +544,13 @@ final class Panel implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $this->borderColor,
             titleColor: $this->titleColor,
             style: $style,
-        );
+        ));
     }
 
     /**
      * Apply a theme, fanning it down to any theme-aware children.
      */
-    public function withTheme(Theme $theme): self
+    public function withTheme(Theme $theme): static
     {
         $content = $this->content;
         if ($content instanceof Drawable) {
@@ -549,7 +567,7 @@ final class Panel implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             $footer = $footer->withTheme($theme);
         }
 
-        return new self(
+        return $this->carried(new self(
             content: $content,
             title: $this->title,
             header: $header,
@@ -557,6 +575,6 @@ final class Panel implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $this->borderColor,
             titleColor: $this->titleColor,
             style: $this->style,
-        );
+        ));
     }
 }
