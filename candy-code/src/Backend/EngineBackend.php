@@ -49,7 +49,6 @@ use SugarCraft\Code\Permissions\DenialKind;
 use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Permissions\PolicyPathGrants;
-use SugarCraft\Code\Permissions\ToolDeclaration;
 use SugarCraft\Code\Providers\HonoursHostPermissionMode;
 use SugarCraft\Code\Providers\HttpSettingsSnapshot;
 use SugarCraft\Code\Providers\MarksPromptCache;
@@ -4275,13 +4274,11 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
         // advertising the full list; a mode switch therefore rewrites the
         // request's tool block exactly once, the one prompt-cache break
         // accepted beside the cache law in docs/PROMPT_ENGINEERING.md.
+        // Where one person speaks alone, what their policy never lets them use
+        // is left out in every mode.
         $gate = $this->permissionGate;
-        if ($gate !== null && $gate->mode() === PermissionMode::Plan) {
-            $tools = array_values(array_filter(
-                $tools,
-                static fn (Tool $tool): bool => in_array($tool->name(), self::PLAN_MODE_ADVERTISED_NAMES, true)
-                    || !$gate->refuses(new ToolDeclaration($tool->name())),
-            ));
+        if ($gate !== null) {
+            $tools = array_values(array_filter($tools, static fn (Tool $tool): bool => $gate->offers($tool->name(), self::PLAN_MODE_ADVERTISED_NAMES)));
         }
 
         return $tools;
@@ -7162,6 +7159,11 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
         // policy guard this turn's grants snapshot. No-op when the chain
         // carries no built-in guards ({@see rebindBuiltInGuards()}).
         $manager->rebindBuiltInGuards($this->policyGrants);
+        $person = $this->permissionGate?->access()?->person();
+        $audit = $person === null ? null : $manager->hook(\SugarCraft\Code\Hooks\HookEvent::PostToolUse->value, \SugarCraft\Code\Hooks\BuiltIn\AuditHook::NAME);
+        if ($audit instanceof \SugarCraft\Code\Hooks\BuiltIn\AuditHook) {
+            $manager->register($audit->forPerson($person));
+        }
         $manager->register(new RepeatCallGuardHook($loopGuard));
         $manager->register(new RepeatCallCountHook($loopGuard));
 

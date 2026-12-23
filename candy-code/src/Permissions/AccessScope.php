@@ -10,6 +10,7 @@ use SugarCraft\Code\Tools\BuiltIn\ScriptTool;
 use SugarCraft\Code\Tools\BuiltIn\ShellSend;
 use SugarCraft\Code\Tools\McpToolBridge;
 use SugarCraft\Plugins\Authorization\AccessPolicy;
+use SugarCraft\Plugins\Authorization\Principal;
 
 /**
  * The tools of the one person a turn runs for ({@see AccessPolicy}), as
@@ -46,14 +47,35 @@ final class AccessScope
         private readonly array $deny,
         private readonly PermissionMode $ceiling,
         private readonly string $otherwise,
+        private readonly bool $alone = false,
+        private readonly ?Principal $person = null,
     ) {
     }
 
-    public static function of(AccessPolicy $policy): self
+    /** Whose work this is, for the record of it; null when it is nobody's. */
+    public function person(): ?Principal
+    {
+        return $this->person;
+    }
+
+    /** Whether nobody else speaks in the conversation; false unless it is known. */
+    public function isAlone(): bool
+    {
+        return $this->alone;
+    }
+
+    /** This scope in a conversation nobody else speaks in. */
+    public function alone(): self
+    {
+        return new self($this->tools, $this->deny, $this->ceiling, $this->otherwise, true, $this->person);
+    }
+
+    /** What $person may do under $policy; who they are is only written down with it ({@see person()}). */
+    public static function of(AccessPolicy $policy, ?Principal $person = null): self
     {
         $readable = static fn (string $pattern): bool => PermissionRule::patternRejectionReason($pattern) === null;
         if (array_filter($policy->deny, $readable) !== $policy->deny) {
-            return new self([], [], PermissionMode::Plan, 'what this person may not use is written in a way that cannot be read');
+            return new self([], [], PermissionMode::Plan, 'what this person may not use is written in a way that cannot be read', person: $person);
         }
 
         return new self(
@@ -62,6 +84,7 @@ final class AccessScope
             // The ceilings have the names of this host's modes; one it does not know caps at the strictest.
             PermissionMode::tryFrom($policy->modeCeiling->value) ?? PermissionMode::Plan,
             'this person may not use it',
+            person: $person,
         );
     }
 

@@ -267,7 +267,7 @@ final class GuardedSession
         )));
     }
 
-    /** The next answer to $request: the calls its last prompt asks for, one per step, then a word. */
+    /** The next answer to $request: the calls its last prompt asks for, one per step, then a word, or for `ECHO` the prompt as it was read. */
     private static function answer(CompleteRequest $request, string $lock): CompleteResponse
     {
         $prompt = '';
@@ -290,7 +290,7 @@ final class GuardedSession
         $next = $calls[$made] ?? null;
 
         return $next === null
-            ? new CompleteResponse(content: 'done')
+            ? new CompleteResponse(content: str_contains($prompt, 'ECHO') ? $prompt : 'done')
             : new CompleteResponse(content: '', toolCalls: [new ToolCall('call' . $made, $next[1], json_decode($next[2], true, flags: \JSON_THROW_ON_ERROR))]);
     }
 }

@@ -12,6 +12,7 @@ use SugarCraft\Code\Hooks\HookResult;
 use SugarCraft\Code\Memory\SecretRedactor;
 use SugarCraft\Code\Permissions\DenialKind;
 use SugarCraft\Code\Support\HomeDirectory;
+use SugarCraft\Plugins\Authorization\Principal;
 
 /**
  * One appended line per finished tool call: when, which session, which tool,
@@ -25,6 +26,11 @@ use SugarCraft\Code\Support\HomeDirectory;
  *     [Y-m-d H:i:s] <session> <tool> <input> => <output excerpt>
  *     [Y-m-d H:i:s] <session> <tool> <input> =! DENY <kind>: <reason>
  *     [Y-m-d H:i:s] <session> <tool> <input> =! WITHHELD "<hook>": <reason>
+ *
+ * In a session that people of a chat are authorized in, `by=<account>,<id>`
+ * stands before the tool: whose call it was, by the account the operator knows
+ * them by and the id their platform does, each percent-encoded
+ * ({@see forPerson()}).
  *
  * `<kind>` is {@see DenialKind::token()} (`hook`, `refused`, `unanswered`);
  * `<hook>` is the name of the `PostToolUse` hook that withheld the output, and
@@ -213,6 +219,18 @@ final class AuditHook implements HookInterface
         return self::$directoryPin;
     }
 
+    /** What stands before the tool in each record: whose calls these are, or nothing. */
+    private string $by = '';
+
+    /** This hook for the calls of $person. */
+    public function forPerson(Principal $person): self
+    {
+        $copy = clone $this;
+        $copy->by = 'by=' . \rawurlencode($person->account) . ',' . \rawurlencode($person->id) . ' ';
+
+        return $copy;
+    }
+
     public function __construct(?string $logFile = null)
     {
         $this->logFile = $logFile ?? self::defaultLogFile();
@@ -396,7 +414,7 @@ final class AuditHook implements HookInterface
 
     public function execute(HookContext $context): HookResult
     {
-        $this->append(self::line(
+        $this->append($this->line(
             $context,
             '=> ' . self::field(self::cut(self::secretFree($context->toolOutput), self::OUTPUT_EXCERPT_BYTES)),
         ));
@@ -421,7 +439,7 @@ final class AuditHook implements HookInterface
      */
     public function recordDenial(HookContext $context, DenialKind $kind, string $reason): bool
     {
-        return $this->append(self::line($context, sprintf('=! DENY %s: %s', $kind->token(), self::field(self::secretFree($reason)))));
+        return $this->append($this->line($context, sprintf('=! DENY %s: %s', $kind->token(), self::field(self::secretFree($reason)))));
     }
 
     /**
@@ -438,18 +456,19 @@ final class AuditHook implements HookInterface
     {
         $tag = $hook === null ? '=! WITHHELD: ' : '=! WITHHELD "' . self::field($hook) . '": ';
 
-        return $this->append(self::line($context, $tag . self::field(self::secretFree($reason))));
+        return $this->append($this->line($context, $tag . self::field(self::secretFree($reason))));
     }
 
     /**
      * The shared `[time] session tool input <tail>` record.
      */
-    private static function line(HookContext $context, string $tail): string
+    private function line(HookContext $context, string $tail): string
     {
         return sprintf(
-            "[%s] %s %s %s %s\n",
+            "[%s] %s %s%s %s %s\n",
             date('Y-m-d H:i:s'),
             self::field($context->sessionId),
+            $this->by,
             self::field($context->toolName),
             self::field(self::capInput(self::secretFree($context->toolInput))),
             $tail,

@@ -68,6 +68,16 @@ final class ChannelIdentity
     }
 
     /**
+     * Whether $identity is a conversation of one person with the bot. The
+     * conversation all direct messages share, where a channel is set up so, is
+     * none, and neither is one that nobody can tell.
+     */
+    public static function isDirectMessage(?string $identity): bool
+    {
+        return $identity !== null && preg_match('/^agent:[^:]*:[^:]+:dm:(?!main$)[^:]+$/D', $identity) === 1;
+    }
+
+    /**
      * What $metadata holds: nothing when it is empty, and null when it is
      * there and is no JSON object.
      *

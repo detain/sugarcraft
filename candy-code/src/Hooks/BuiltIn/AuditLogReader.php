@@ -96,7 +96,7 @@ final class AuditLogReader
      * @param string|null $logFile an explicit log path (the pin seam tests use); null reads the default
      * @param string|null $session when set, only records whose session field equals it
      *
-     * @return array{rows: list<array{time: string, session: string, tool: string, verdict: string, kind: ?string, reason: ?string}>, unreadable: bool}
+     * @return array{rows: list<array{time: string, session: string, tool: string, account?: string, principalId?: string, verdict: string, kind: ?string, reason: ?string}>, unreadable: bool}
      */
     public static function tail(
         int $limit = self::DEFAULT_ROWS,
@@ -143,29 +143,32 @@ final class AuditLogReader
      * Parse ONE record line into its row, or null when the line is not a
      * record this shape can name (junk, a torn final line, a future format).
      *
-     * @return ?array{time: string, session: string, tool: string, verdict: string, kind: ?string, reason: ?string}
+     * @return ?array{time: string, session: string, tool: string, account?: string, principalId?: string, verdict: string, kind: ?string, reason: ?string}
      */
     public static function parseLine(string $line): ?array
     {
-        if (\preg_match('/^\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\] (\S*) (\S+) (.*)$/', $line, $m) !== 1) {
+        if (\preg_match('/^\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\] (\S*) (?:by=([^\s,]+),(\S+) )?(\S+) (.*)$/', $line, $m) !== 1) {
             return null;
         }
 
         // The first verdict marker after the tool name splits input from
         // tail — see the class note on the format's one ambiguity.
-        $arrow = \strpos($m[4], ' => ');
-        $bang = \strpos($m[4], ' =! ');
+        $arrow = \strpos($m[6], ' => ');
+        $bang = \strpos($m[6], ' =! ');
         if ($arrow === false && $bang === false) {
             return null;
         }
 
-        $base = ['time' => $m[1], 'session' => $m[2], 'tool' => $m[3]];
+        $base = ['time' => $m[1], 'session' => $m[2], 'tool' => $m[5]];
+        if ($m[3] !== '') {
+            $base += ['account' => \rawurldecode($m[3]), 'principalId' => \rawurldecode($m[4])];
+        }
 
         if ($arrow !== false && ($bang === false || $arrow < $bang)) {
             return [...$base, 'verdict' => 'allow', 'kind' => null, 'reason' => null];
         }
 
-        $tail = (string) \substr($m[4], (int) $bang + 4);
+        $tail = (string) \substr($m[6], (int) $bang + 4);
 
         if (\preg_match('/^DENY (refused|unanswered|hook): (.*)$/s', $tail, $d) === 1) {
             return [...$base, 'verdict' => 'deny', 'kind' => $d[1], 'reason' => $d[2]];

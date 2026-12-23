@@ -1275,6 +1275,10 @@ export interface Methods {
         time: string
         session: string
         tool: string
+        /** In a session people of a chat are authorized in: the account of the person whose call it was. */
+        account?: string
+        /** The id of that person on their platform. */
+        principalId?: string
         verdict: "allow" | "deny" | "withheld"
         kind?: string | null
         reason?: string | null

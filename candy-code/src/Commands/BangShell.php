@@ -11,6 +11,7 @@ use SugarCraft\Core\Cmd;
 use SugarCraft\Code\Background\BackgroundSession;
 use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\App\BangShellResultMsg;
+use SugarCraft\Code\Host\SenderLine;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Permissions\PermissionDecision;
@@ -326,7 +327,7 @@ final class BangShell
     /** Whether $content is a row {@see row()} wrote, judged by its opening. */
     public static function isRow(string $content): bool
     {
-        return str_starts_with($content, self::ROW_OPENING);
+        return str_starts_with(SenderLine::without($content), self::ROW_OPENING);
     }
 
     /**

@@ -1752,6 +1752,11 @@ one it is:
   hook ran first — `registerBuiltIns()` is called ahead of every hook file — and
   wrote 200 bytes of the very output a secret scanner then refused.
 
+In a session that people of a chat are authorized in
+([PERMISSIONS.md](PERMISSIONS.md#people-of-a-chat)), `by=<account>,<platform id>`
+stands before the tool, both percent-encoded: whose call it was.
+`permission.audit` gives them as `account` and `principalId`.
+
 Every field written into a line is escaped. That means the session, the tool
 name, the input, the excerpt and the reason. C0 controls, DEL, NEL, U+2028 and
 U+2029 are written as `\n`, `\r`, `\t`, `\xNN` or `\u{NNNN}`. Invalid UTF-8

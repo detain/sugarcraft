@@ -211,7 +211,7 @@ trait SessionAdmission
                 // Nor does a turn that runs under another person's permissions.
                 $steerId = $this->workspace->backend instanceof InteractiveTurn && !$this->workflowTurn
                     && $this->access->mayJoin($turn, $options->authorizationId)
-                    ? $turn?->steer($text, $route === TurnController::ROUTE_INTERRUPT, $options->notice)
+                    ? $turn?->steer($options->notice ? $text : $this->said($text, $options->authorizationId), $route === TurnController::ROUTE_INTERRUPT, $options->notice)
                     : null;
                 // NEVER LOST, as in the TUI: a steer is also held as a
                 // follow-up, and the settle drops it if the turn read it (by

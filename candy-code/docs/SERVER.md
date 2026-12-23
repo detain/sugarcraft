@@ -824,6 +824,41 @@ chat:
 A row that answers text of the terminal, the web page or any other wire client
 never has the field.
 
+A chat plugin can also say *who* writes, so that several people share one session
+and each message runs under its own sender's permissions
+([PERMISSIONS.md](PERMISSIONS.md#people-of-a-chat)). `session.authorize` takes
+
+```json
+{"sessionId": "…",
+ "principal": {"platform": "msteams", "id": "user-1", "account": "jane@example.com", "label": "Jane"},
+ "policy": {"tools": ["Read", "Bash(git *)"], "deny": [], "modeCeiling": "accept-edits",
+            "commands": ["new", "model"], "approve": "own"}}
+```
+
+and answers `{authorizationId}`. Asked again for the same person it replaces
+their policy, ends the turn that ran under the old one, and answers the same id.
+Every key has to be there and no other may be; a shape that is not exact is
+refused `invalid_principal` or `invalid_policy`. Only a plugin that runs in this
+server may ask (`plugin_only`).
+
+The first one guards the session for good. What ran or waited then ends, and from
+then on `session.send`, `command.exec`, `permission.respond` and
+`session.cancel` need the `authorizationId` of the person they are made for:
+
+| `kind` | Why |
+|---|---|
+| `authorization_required` | the session is guarded and nobody is named. Every client other than a chat plugin of this server is nobody, whatever id it sends |
+| `authorization_unknown` | the session does not know the id, or not any more |
+| `authorization_denied` | the person's policy does not allow it |
+| `session_not_guarded` | the guard could not be stored, so nobody was authorized |
+
+Only the guard is stored. After a restart, or when an idle session was closed,
+nobody is known and everybody has to be authorized again; a policy is never
+written to disk. A message, goal or loop whose person is not known any more does
+not run, and a notice says so. `approval` changes nothing in a guarded session.
+`permission.requested` names in `principalId` whose turn raised the question, by
+their `principal.id`; it is absent where nobody is authorized.
+
 `session.cancel` stops the running turn: `mode: "hard"` (the default) at once,
 the way Esc Esc does; `mode: "soft"` at the next step boundary, letting the
 tool in flight finish, and of a workflow run that holds the session before its

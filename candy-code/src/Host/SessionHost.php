@@ -87,6 +87,7 @@ use SugarCraft\Code\Permissions\PermissionReply;
 use SugarCraft\Code\Permissions\SafetyClassifier;
 use SugarCraft\Code\Permissions\SessionPermissionMemo;
 use SugarCraft\Code\Permissions\StopAtRefusal;
+use SugarCraft\Code\Session\ChannelIdentity;
 use SugarCraft\Code\Session\EnhancedSessionStore;
 use SugarCraft\Code\Session\SessionLock;
 use SugarCraft\Code\ToolCall;
@@ -1474,9 +1475,10 @@ final class SessionHost
             if (!$msg instanceof BangShellResultMsg || $generation !== $this->generation) {
                 return;
             }
-            $this->history[] = ChatRow::kept($msg->message, $options->approval);
+            $this->history[] = $this->saidRow(ChatRow::kept($msg->message, $options->approval), $options->authorizationId);
             $this->turn = null;
             $this->save();
+            // Without the line for the model: the chat shows this to everybody.
             $this->announceTranscriptRow($msg->message, ChatReply::ShellOutput->facts($options->approval));
             $this->releaseQueue();
             if (!$this->isBusy()) {
@@ -1626,6 +1628,7 @@ final class SessionHost
             notice: $notice,
             judge: $this->chatJudge($approval, $modeCeiling, $authorizationId),
         );
+        $userTurn = $this->saidRow($userTurn, $authorizationId);
         $newTurnMessages = [...$reports, ...$notes, ...$attachmentNotes, $userTurn];
         if ($commandModelNotice !== null) {
             // C-EXT-2.e: the model fall-back sentence, reported immediately
@@ -2414,7 +2417,15 @@ final class SessionHost
      */
     private function limited(?PermissionGate $gate, ?AccessScope $access): ?PermissionGate
     {
-        return $this->channelScoped($gate)?->withAccess($access);
+        return $this->channelScoped($gate)?->withAccess(ChannelIdentity::isDirectMessage($this->channelIdentity()) ? $access?->alone() : $access);
+    }
+
+    /** Which chat the session belongs to. Kept once found: it never changes, and a row deleted under an open session must not take its limits off. */
+    private function channelIdentity(): ?string
+    {
+        return $this->channelIdentity ??= $this->ephemeral
+            ? $this->ephemeralName
+            : $this->workspace->sessionStore?->channelIdentity($this->sessionId);
     }
 
     /**
@@ -2441,13 +2452,7 @@ final class SessionHost
             return $gate;
         }
 
-        // Kept once found: an identity never changes, and a row deleted under
-        // an open session must not take its limits off.
-        $this->channelIdentity ??= $this->ephemeral
-            ? $this->ephemeralName
-            : $this->workspace->sessionStore?->channelIdentity($this->sessionId);
-
-        return $gate->withChannelScope($service->scopeFor($this->channelIdentity));
+        return $gate->withChannelScope($service->scopeFor($this->channelIdentity()));
     }
 
     private function root(): string

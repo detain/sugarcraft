@@ -10,13 +10,18 @@ use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Backend\PendingAsk;
 use SugarCraft\Code\Background\Schedule;
 use SugarCraft\Code\Background\ScheduleRegistry;
+use SugarCraft\Code\Commands\BangShell;
+use SugarCraft\Code\Context\HarnessRow;
 use SugarCraft\Code\Host\AccessRefusal;
 use SugarCraft\Code\Host\ChatApproval;
 use SugarCraft\Code\Host\QueuedSubmission;
+use SugarCraft\Code\Host\SenderLine;
 use SugarCraft\Code\Host\SessionAccess;
 use SugarCraft\Code\Lang;
+use SugarCraft\Code\Message;
 use SugarCraft\Code\Permissions\PolicyPathGrants;
 use SugarCraft\Code\Permissions\SessionPermissionMemo;
+use SugarCraft\Code\Role;
 use SugarCraft\Plugins\Authorization\AccessPolicy;
 use SugarCraft\Plugins\Authorization\Principal;
 
@@ -67,6 +72,22 @@ trait SessionPeople
     {
         $this->turn = $turn;
         $this->access->hold($turn, $authorizationId);
+    }
+
+    /** $text as it is put before the model: under the name of the person $authorizationId stands for, where people have names. */
+    private function said(string $text, ?string $authorizationId): string
+    {
+        $person = $this->access->person($authorizationId);
+
+        return $person === null ? $text : SenderLine::over($person->principal, $text);
+    }
+
+    /** {@see said()} for a row, unless it is not a person's or the model never reads it. */
+    private function saidRow(Message $row, ?string $authorizationId): Message
+    {
+        $own = $row->role === Role::User && !$row->uiOnly && (BangShell::isRow($row->content) || !HarnessRow::is($row));
+
+        return $own && $this->access->isGuarded() ? $row->withContent($this->said($row->content, $authorizationId)) : $row;
     }
 
     /** Why nothing may be done for $authorizationId, in words for whoever asked, or null. */

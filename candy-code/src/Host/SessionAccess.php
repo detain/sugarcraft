@@ -153,7 +153,7 @@ final class SessionAccess
         $person = $this->person($authorizationId);
 
         return match (true) {
-            $person !== null => AccessScope::of($person->policy),
+            $person !== null => AccessScope::of($person->policy, $person->principal),
             $this->isGuarded() => AccessScope::nobody(),
             default => null,
         };

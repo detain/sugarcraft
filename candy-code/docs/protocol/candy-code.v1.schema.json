@@ -4483,6 +4483,14 @@
                                 "tool": {
                                     "type": "string"
                                 },
+                                "account": {
+                                    "type": "string",
+                                    "description": "In a session people of a chat are authorized in: the account of the person whose call it was."
+                                },
+                                "principalId": {
+                                    "type": "string",
+                                    "description": "The id of that person on their platform."
+                                },
                                 "verdict": {
                                     "enum": [
                                         "allow",

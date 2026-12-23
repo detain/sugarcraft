@@ -1884,6 +1884,55 @@ cover every scope, and `import`.
 Text you type in the terminal or in the web page is yours and is not judged this
 way.
 
+## People of a chat
+
+A chat plugin can name the person behind each message (`session.authorize`,
+[SERVER.md](SERVER.md)). The session is then *guarded*: everything in it is done
+for one of the people named, with what their policy allows, or not at all
+(`src/Host/SessionAccess.php`). A policy says:
+
+| Key | What it does |
+|---|---|
+| `tools` | The tools they may use, as rule patterns: `Read`, `Bash(git *)`, `mcp__docs__*`. Nothing listed is nothing allowed |
+| `deny` | Patterns taken out again. One on `Bash` also refuses `ShellSend` and `Script`; one that cannot be read refuses everything |
+| `modeCeiling` | The most permissive mode their work runs in: `plan`, `default`, `accept-edits` or `auto`. A stricter session mode stays |
+| `commands` | The `/commands` they may type, under any of a command's names. A command file, a command of a bundle (`kit:review`) and a prompt of an MCP server are listed by their whole name |
+| `approve` | Which permission questions they may answer: `none`, `own` (of their own turns) or `any` |
+
+A policy only takes away. It is judged right after the channel's limits, ahead of
+every rule and mode, so `bypass-permissions` does not get past it, and your rules
+still hold inside it. An `mcp_call` is judged as the tool it calls. It reaches
+sub-agents and workflows, which a guarded session runs in the foreground only.
+
+**Commands.** Nothing runs that is not listed, not even `/status`. Being listed is
+enough for what only changes the conversation: `/model`, `/effort`, `/fast`,
+`/permissions`, `/goal`, `/grind`, `/loop` and `/agents use`. These change it for
+everybody in it. Nothing is saved in your settings unless `approve` is `any`. What
+reaches further (`/mcp login`, `/schedules add`, `/share serve`) needs both, and what
+does a tool's work is judged as that tool, as above. `/skill` is judged as `Skill`.
+
+**Questions.** Whoever may not answer one leaves it open, also when they say no.
+"Always", and the end of plan mode, take `approve: "any"`. An "always" counts in the turns
+of the person whose question it was, until the session closes or their policy changes;
+it is never saved as a rule. What you allowed for good yourself does not count for
+them.
+
+**Work that goes on.** A message that waits is judged by what its sender may do when it
+runs. Nobody's words go into another person's running turn; they wait. Stopping another
+person's turn needs `stop` in `commands`. Goals and loops run for whoever set them and end
+with their right to set one. Mail from other sessions, results of background work, and
+everything done after a turn (titles, suggestions) belong to nobody and are left out.
+A model that runs tools of its own (`claude-code`, `codex`) answers nobody there.
+
+**What the model sees.** The host writes `[Jane (account jane@example.com) wrote:]` over each
+message. Text that looks like that line is changed, so nobody can speak as somebody
+else (`src/Host/SenderLine.php`). In a direct message it is told only of the tools the
+person can use. Where several people talk it is told of all, because a list that changed
+with the speaker would lose the prompt cache; the calls are refused either way.
+
+The guard stays through a rename, a restart, `/branch` and `/handoff`. A session whose record cannot be read
+is nobody's to act in from a chat. Your own terminal, on a session you resume there, is not held to anybody's policy.
+
 ## Sandbox
 
 The gate decides *whether* a `Bash` call runs; it cannot bound what the shell

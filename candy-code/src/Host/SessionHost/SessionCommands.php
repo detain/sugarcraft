@@ -447,12 +447,13 @@ trait SessionCommands
             }
         }
 
-        $this->history = [...$this->history, ...array_map(static fn (Message $row): Message => ChatRow::kept($row, $approval), $result->rows)];
+        $rows = array_map(fn (Message $row): Message => $this->saidRow(ChatRow::kept($row, $approval), $authorizationId), $result->rows);
+        $this->history = [...$this->history, ...$rows];
         if (GoalState::activeIn($result->rows) !== null) {
             $this->access->pursueFor($authorizationId);
         }
         $this->save();
-        foreach ($result->rows as $row) {
+        foreach ($rows as $row) {
             $this->announceTranscriptRow($row, $row->role === Role::User ? [] : $facts);
         }
         if ($rewrite !== null) {

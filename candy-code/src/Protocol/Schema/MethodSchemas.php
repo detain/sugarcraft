@@ -482,6 +482,8 @@ final class MethodSchemas
                         'time' => Schema::string(19),
                         'session' => Schema::string(),
                         'tool' => Schema::string(),
+                        'account' => Schema::string()->describe('In a session people of a chat are authorized in: the account of the person whose call it was.'),
+                        'principalId' => Schema::string()->describe('The id of that person on their platform.'),
                         'verdict' => Schema::enum(AuditLogReader::verdicts()),
                         'kind' => Schema::string(512)->nullable(),
                         'reason' => Schema::string()->nullable(),

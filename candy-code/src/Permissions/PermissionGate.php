@@ -606,6 +606,41 @@ final class PermissionGate
         return $capped;
     }
 
+    /**
+     * Whether the model is told of $tool. What the person can never use is left
+     * out where they speak alone; in plan mode, so is what the mode refuses by
+     * declaration, but for $inPlanMode, which stand for something it allows.
+     *
+     * @param list<string> $inPlanMode
+     */
+    public function offers(string $tool, array $inPlanMode): bool
+    {
+        $gate = $this->forTheList();
+        if ($gate->access?->refusesEveryCallTo($tool) === true) {
+            return false;
+        }
+
+        return $gate->mode() !== PermissionMode::Plan
+            || \in_array($tool, $inPlanMode, true)
+            || !$gate->refuses(new ToolDeclaration($tool));
+    }
+
+    /**
+     * The gate the list of tools is made by, which no call is ever judged by. Where several people speak it is
+     * the conversation's own, whoever speaks now, so that the list stays what
+     * the model has read already; the calls are judged by this gate all the same.
+     */
+    private function forTheList(): self
+    {
+        if ($this->access === null || $this->access->isAlone()) {
+            return $this;
+        }
+        $shared = clone ($this->uncapped ?? $this);
+        $shared->access = null;
+
+        return $shared;
+    }
+
     /** Whose tools this gate judges by, or null when it does not look at the person. */
     public function access(): ?AccessScope
     {
