@@ -172,7 +172,8 @@ final class DetachedWorkTest extends TestCase
         ), $text);
 
         $this->assertSame([], $result->effects);
-        $this->assertSame(Lang::t('host.bg.limited'), $result->rows[1]->content);
+        $this->assertSame(Lang::t($command instanceof ForkCommand ? 'host.fork.limited' : 'host.bg.limited'), $result->rows[1]->content);
+        $this->assertStringContainsString('would not keep them', $result->rows[1]->content);
         $this->assertCount(1, $store->listSessions(), 'no copy of the conversation was made');
         $this->assertCount(1, $registry->all());
         $this->assertFalse($registry->get('kept')?->enabled);
