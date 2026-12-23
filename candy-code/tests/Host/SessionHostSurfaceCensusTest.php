@@ -309,7 +309,7 @@ final class SessionHostSurfaceCensusTest extends TestCase
             "  private dispatchCommand(string \$text, ?SugarCraft\\Code\\Host\\ChatApproval \$approval = null, ?string \$authorizationId = null): ?SugarCraft\\Code\\Host\\Commands\\CommandResult hidden\n",
             "  private drainSessionMail(): array hidden\n",
             "  private drop(Closure \$which): int hidden\n",
-            "  private dropFor(?string \$authorizationId): int hidden\n",
+            "  private dropFor(?SugarCraft\\Code\\Host\\SessionAuthorization \$person): int hidden\n",
             "  private endGoal(SugarCraft\\Code\\Goal\\GoalState \$goal, string \$status, string \$notice): void hidden\n",
             "  private endTurn(): bool hidden\n",
             "  public ephemeralName(): ?string public\n",
