@@ -85,7 +85,11 @@ final readonly class TerminalReplyEvent implements Event
 
     public readonly array $params;
 
-    /** How many parameters the wire carried beyond {@see MAX_PARAMS}. */
+    /**
+     * How many parameter runs the wire carried that {@see $params} does not
+     * hold: those past {@see MAX_PARAMS}, plus a within-cap run the digit law
+     * refuses.
+     */
     public readonly int $paramsDropped;
 
     /**
@@ -112,9 +116,11 @@ final readonly class TerminalReplyEvent implements Event
      *                                 or when a drained CSI reply frame passed the
      *                                 decoder's raw-retention cap and only its head
      *                                 rides on the event.
-     * @param int           $paramsDropped Runs beyond {@see MAX_PARAMS} the caller
-     *                                 counted on the wire but did not materialize
-     *                                 in $params — the decoder scans to the true
+     * @param int           $paramsDropped Runs the wire carried that $params
+     *                                 does not hold: those beyond {@see MAX_PARAMS}
+     *                                 plus a within-cap run the decoder's digit law
+     *                                 refuses (over 9 digits), which is skipped,
+     *                                 never coerced. The decoder scans to the true
      *                                 sequence end and stores only the head. Added
      *                                 to the excess $params itself carries; a
      *                                 negative count is invented arithmetic and

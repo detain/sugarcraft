@@ -178,7 +178,7 @@ while (!$driver->isEof()) {
 <tr><td>PasteEvent</td><td>truncated: bool</td><td>True when content was clipped to the cap</td></tr>
 <tr><td>PasteEvent</td><td>truncationNotice(): ?string</td><td>Localized one-liner explaining the clip, or null</td></tr>
 <tr><td>TerminalReplyEvent</td><td>family: string</td><td>One of the eight reply families (see <code>FAMILIES</code>)</td></tr>
-<tr><td>TerminalReplyEvent</td><td>params / paramsDropped / raw / body / truncated</td><td>Parsed reply parameters (first <code>MAX_PARAMS</code> = 32 ride the event; the count the wire carried beyond the cap rides <code>paramsDropped</code>) and the bytes that carried them</td></tr>
+<tr><td>TerminalReplyEvent</td><td>params / paramsDropped / raw / body / truncated</td><td>Parsed reply parameters (first <code>MAX_PARAMS</code> = 32 ride the event; <code>paramsDropped</code> counts every run the wire carried that the event does not hold — cap-excess plus a within-cap run the digit law refuses, i.e. over 9 digits) and the bytes that carried them</td></tr>
 <tr><td>TerminalReplyEvent</td><td>is(string $family): bool</td><td>Family check</td></tr>
 <tr><td>ResizeEvent</td><td>cols, rows: int</td><td>New terminal dimensions</td></tr>
 <tr><td>KeyModifier</td><td>none() / shift() / alt() / ctrl() / altShift() / ctrlShift() / altCtrl() / shiftAltCtrl()</td><td>Named factories (memoized)</td></tr>

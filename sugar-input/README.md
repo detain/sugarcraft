@@ -300,7 +300,7 @@ never re-surfaced as its own event.
 | `FocusEvent` | `gained`, `raw` (`?string` — the `CSI I`/`CSI O` frame; null on host-synthesized events) |
 | `PasteEvent` | `content`, `truncated`, `truncationNotice(): ?string` |
 | `ResizeEvent` | `cols`, `rows` — both must be >= 1, refused at the constructor otherwise — produced by `SignalResizeDriver` (see [Input drivers](#input-drivers)) |
-| `TerminalReplyEvent` | `family`, `params` (head-clamped to `MAX_PARAMS`, overflow counted in `paramsDropped`), `raw`, `body`, `truncated` |
+| `TerminalReplyEvent` | `family`, `params` (head-clamped to `MAX_PARAMS`; `paramsDropped` counts every run the event does not hold — cap-excess and digit-law skips alike), `raw`, `body`, `truncated` |
 
 Every event class is also host-constructable: the named factories
 `KeyEvent::plain()` / `KeyEvent::named()` and `MouseEvent::scrollUp()` /
