@@ -867,7 +867,7 @@ host that wants localized prompts supplies them pre-localized.
 - The vi submode indicator is verbatim copy too (recorded 2026-12-21):
   `--NORMAL--`/`--VISUAL--`/`--INSERT--` name the vi ecosystem states, not
   words, and each is a fixed 10-cell string whose width the row budget is
-  pinned against — the indicator row rides the shared `RowFit` clip (sr-S20),
+  pinned against — the indicator row rides the shared `RowFit` clip,
   whose narrow-terminal test asserts `--INSER…` inside an 8-cell bound. A
   length-changing translation would desync exactly that arithmetic.
 - The localized-usage story: the `examples/` pass English prompts as plain
