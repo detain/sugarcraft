@@ -732,10 +732,13 @@ final class ModelTest extends TestCase
             ->withSuffixer(new DefaultSuffixer())
             ->withViewport(80, 24);
 
-        // sugar-treelist-042: the name promised style application but the body
-        // only asserted non-emptiness. Pin the real bytes: the cursor row
-        // carries currentStyle, the non-cursor row carries lineStyle, and both
-        // close with the SGR reset.
+        // sugar-treelist-061 (renumbered off the treelist-16 leg that cited
+        // 042 — the audit ledger books 042 for the removeItem/clear/sort
+        // demotion, which README.md's deprecation paragraph cites): the name
+        // promised style application but the body only asserted
+        // non-emptiness. Pin the real bytes: the cursor row carries
+        // currentStyle, the non-cursor row carries lineStyle, and both close
+        // with the SGR reset.
         $lines = $m->lines();
         $this->assertCount(2, $lines);
         $this->assertStringStartsWith("\x1b[1m", $lines[0], 'cursor row opens with currentStyle');
