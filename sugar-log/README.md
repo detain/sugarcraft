@@ -689,10 +689,13 @@ contract, per concern:
   `withFirstBytes()`), and, while the window does not start at offset 0 or
   just after a newline (`WindowBoundary::LineStart`, `withBoundary()`), a
   window 4 times as long (`ByteWindow::GROWTH`, `withGrowth()`), so the
-  window's first line is always whole. The read is not bounded: a file with
-  no newline near its end (one very long last line) grows the window until
-  it starts after a newline or at offset 0, so that line, or the whole file,
-  is read.
+  window's first line is always whole. With no `withMaxLineBytes()` cap the
+  growth has none either: a file with no newline near its end (one very long
+  last line) grows the window until it starts after a newline or at offset
+  0, so that line, or the whole file, is read. A cap stops the growth one
+  first window plus the cap from the end — the farthest back a line no
+  longer than the cap can begin — and bytes older than that are not a whole
+  line, so the window leaves them out.
 - **Result.** `tailWindow()` returns a `WindowTail`: the last `$n` complete
   lines inside the window as records (`->records`), the offset the window
   began at (`->start`), and `->cut()`, which says whether the file holds
