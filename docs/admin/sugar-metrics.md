@@ -131,9 +131,9 @@ Registration is idempotent — duplicate names are ignored.
 
 | Metric | Type | Labels | Meaning |
 |--------|------|--------|---------|
-| `ssh.session.connect` | counter | `user`, `term` | New SSH sessions opened |
-| `ssh.session.duration` | histogram | `user`, `term` | Session lifetime distribution |
-| `ssh.session.error` | counter | `user`, `term`, `exception` | Session-level errors |
+| `ssh_session_connect` | counter | `user`, `term` | New SSH sessions opened |
+| `ssh_session_duration` | histogram | `user`, `term` | Session lifetime distribution |
+| `ssh_session_error` | counter | `user`, `term`, `exception` | Session-level errors |
 
 ### Histogram SLI/SLO queries
 
