@@ -811,10 +811,11 @@ signal delivery), or a `SIGCHLD` handler the loop does not own (one
 installed with `pcntl_signal()` directly, such as
 `SignalForwarder::attachSigchld()`, or `SIG_IGN`), which the loop's listener
 would otherwise replace. A handler installed after `onExit()` silences the
-loop's listener. `SignalForwarder::attachSigchld()` and every later
-`onExit()` or `waitAsync()` call compare the `SIGCHLD` disposition with the
-one each pending listener armed under and switch a displaced one to the
-fallback probe at once; a once-a-second re-check of the disposition (it never
+loop's listener. `SignalForwarder::attachSigchld()`, `SignalForwarder::reset()`
+and every later `onExit()` or `waitAsync()` call compare the `SIGCHLD`
+disposition with the one each pending listener armed under and switch a
+displaced one to the fallback probe at once; a once-a-second re-check of the
+disposition (it never
 probes the child) catches a bare `pcntl_signal()`, so that exit is still
 reported, up to about a second late. The handler is put back when the
 listener goes. Install such a handler before calling `onExit()` to avoid the

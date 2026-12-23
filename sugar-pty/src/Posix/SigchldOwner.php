@@ -64,10 +64,11 @@ final class SigchldOwner
     /**
      * Run every live handover, so each armed listener compares the SIGCHLD
      * disposition with the one it armed under and starts its fallback poll if
-     * another handler has taken the signal. Called where a new handler can be
-     * seen arriving: SignalForwarder::attachSigchld() and each onExit() call.
-     * A bare pcntl_signal() passes neither, so each listener also re-checks on
-     * its own slow one-shot timer.
+     * another handler has taken the signal. Called where this library's own
+     * hand changes the disposition: SignalForwarder::attachSigchld(),
+     * SignalForwarder::reset() and each onExit() call. A bare pcntl_signal()
+     * passes none of these, so each listener also re-checks on its own slow
+     * one-shot timer.
      */
     public static function checkDisplaced(): void
     {

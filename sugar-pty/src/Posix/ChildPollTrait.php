@@ -272,9 +272,10 @@ trait ChildPollTrait
      * A handler installed AFTER this call replaces the loop's and silences the
      * listener. Each check compares the SIGCHLD disposition with the one this
      * listener armed under and, on a change, starts the fallback poll for it,
-     * so $fn still runs. The check runs at once where a handler can be seen
-     * arriving ({@see \SugarCraft\Pty\SignalForwarder::attachSigchld()} and
-     * every later onExit() or waitAsync() call), and on the once-a-second
+     * so $fn still runs. The check runs at once where this library's own hand
+     * changes the disposition ({@see \SugarCraft\Pty\SignalForwarder::attachSigchld()},
+     * {@see \SugarCraft\Pty\SignalForwarder::reset()} and every later
+     * onExit() or waitAsync() call), and on the once-a-second
      * disposition re-check otherwise, so a handler installed with a bare
      * `pcntl_signal()` delays the exit report by up to about a second. Install
      * such a handler before calling onExit() to avoid that delay: this call
@@ -429,9 +430,9 @@ trait ChildPollTrait
             }
         };
 
-        // A bare pcntl_signal() passes neither point checkDisplaced() runs at,
-        // so a one-shot re-check, re-armed while the listener still watches,
-        // is the only thing that sees it.
+        // A bare pcntl_signal() passes none of the points checkDisplaced()
+        // runs at, so a one-shot re-check, re-armed while the listener still
+        // watches, is the only thing that sees it.
         $armRecheck = static function () use (&$armRecheck, &$recheck, &$watchId, $loop, $handover): void {
             $recheck = $loop->addTimer(self::SIGCHLD_RECHECK_SECONDS, static function () use (&$armRecheck, &$recheck, &$watchId, $handover): void {
                 $recheck = null;
