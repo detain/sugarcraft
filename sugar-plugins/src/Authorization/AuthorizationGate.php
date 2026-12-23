@@ -25,8 +25,9 @@ use function React\Promise\resolve;
  * sends meanwhile, one lookup runs for them at a time.
  *
  * An answer holds for the address and the guest flag it was asked with. Once a
- * message shows another one, the older answer is not used any more, and one that
- * is still on its way is not kept.
+ * message shows another one, the older answer is not used any more. One that is
+ * still on its way lets nobody in, not even the message that asked, and leaves no
+ * account pin: that would last for good.
  *
  * MUTABLE ON PURPOSE: it holds the answers of one running bot.
  */
@@ -175,24 +176,36 @@ final class AuthorizationGate
         $this->running[$key] = ['person' => $person, 'promise' => $promise, 'outdated' => false];
         $started = ($this->clock)();
 
-        $finish = function (PersonAccess $access, float $seconds) use ($person, $key, $deferred, $started): void {
+        // Exactly one of the two runs, once, and looks first whether the answer still
+        // matters: judge() writes a pin, which nothing takes back.
+        $fail = function (\Throwable $e) use ($person, $key, $deferred): void {
             $outdated = $this->running[$key]['outdated'];
             unset($this->running[$key]);
-            if ($outdated && $access->isAllowedAnywhere()) {
-                // Good for the message that asked, but nothing later may rest on it.
-                $deferred->resolve($access);
-
-                return;
-            }
-            $deferred->resolve($this->conclude($person, $access, $seconds === 0.0 ? 0.0 : $started + $seconds));
-        };
-        $fail = static function (\Throwable $e) use ($finish): void {
-            $failure = match (true) {
+            $access = PersonAccess::everywhere(AccessDecision::unavailable(match (true) {
+                $outdated => AuthorizerFailure::Outdated,
                 $e instanceof AuthorizerException => $e->failure,
                 $e instanceof TimeoutException => AuthorizerFailure::TimedOut,
                 default => null,
-            };
-            $finish(PersonAccess::everywhere(AccessDecision::unavailable($failure)), 0.0);
+            }));
+            // The newer message decides what becomes of an older answer.
+            $deferred->resolve($outdated ? $access : $this->conclude($person, $access, 0.0));
+        };
+        $finish = function (AuthorizerAnswer $answer) use ($person, $key, $deferred, $started, $fail): void {
+            if ($this->running[$key]['outdated']) {
+                $fail(new AuthorizerException(AuthorizerFailure::Outdated));
+
+                return;
+            }
+            try {
+                $access = $this->judge($person, $answer);
+            } catch (\Throwable $e) {
+                $fail($e);
+
+                return;
+            }
+            unset($this->running[$key]);
+            $seconds = $access->isAllowedAnywhere() ? $this->config->cacheSeconds : self::REFUSAL_SECONDS;
+            $deferred->resolve($this->conclude($person, $access, $started + $seconds));
         };
 
         try {
@@ -205,19 +218,17 @@ final class AuthorizationGate
 
             return $promise;
         }
-        AsyncOps::withDeadline($asked, $this->deadlineSeconds, $this->loop)
-            ->then(fn (AuthorizerAnswer $answer): PersonAccess => $this->judge($person, $answer))
-            ->then(
-                fn (PersonAccess $access) => $finish(
-                    $access,
-                    (float) ($access->isAllowedAnywhere() ? $this->config->cacheSeconds : self::REFUSAL_SECONDS),
-                ),
-                $fail,
-            );
+        AsyncOps::withDeadline($asked, $this->deadlineSeconds, $this->loop)->then(
+            static fn (mixed $answer) => $answer instanceof AuthorizerAnswer
+                ? $finish($answer)
+                : $fail(new AuthorizerException(AuthorizerFailure::Malformed)),
+            $fail,
+        );
 
         return $promise;
     }
 
+    /** Writes a pin, so only for an answer that counts: see {@see lookup()}. */
     private function judge(PersonIdentity $person, AuthorizerAnswer $answer): PersonAccess
     {
         if (!$answer->allowed) {

@@ -14,6 +14,7 @@ enum AuthorizerFailure: string
     case TooLong = 'too-long';
     case Malformed = 'malformed';
     case LeftProcesses = 'left-processes';
+    case Outdated = 'outdated';
 
     public function describe(): string
     {
@@ -25,6 +26,7 @@ enum AuthorizerFailure: string
             self::TooLong => 'the answer of the authorizer is too long',
             self::Malformed => 'the answer of the authorizer does not have the documented shape',
             self::LeftProcesses => 'the authorizer exited but left a process holding its output open',
+            self::Outdated => 'the address or guest status of this person changed during the lookup',
         };
     }
 }

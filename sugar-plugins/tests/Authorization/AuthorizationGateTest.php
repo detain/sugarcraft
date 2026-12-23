@@ -240,7 +240,7 @@ final class AuthorizationGateTest extends TestCase
         self::assertCount(1, $this->lookups);
 
         $this->lookups[0]['answer']->resolve(self::yes());
-        self::assertTrue($old()?->isAllowed());
+        self::assertSame(AuthorizerFailure::Outdated, $old()?->failure);
         self::assertNull($new());
         self::assertSame('jane.new@example.com', $this->lookups[1]['person']->email);
         $this->lookups[1]['answer']->resolve(AuthorizerAnswer::refuse());
@@ -418,7 +418,8 @@ final class AuthorizationGateTest extends TestCase
         $third = self::decisionOf($gate->authorize(self::person(), Place::Dm));
 
         $this->lookups[0]['answer']->resolve(self::yes());
-        self::assertTrue($first()?->isAllowed());
+        self::assertSame(AccessOutcome::Unavailable, $first()?->outcome);
+        self::assertSame(AuthorizerFailure::Outdated, $first()->failure);
         self::assertNull($gate->current(self::person(), Place::Dm));
         self::assertNull($third(), 'a message after the refusal needs a lookup of its own');
 
@@ -435,6 +436,49 @@ final class AuthorizationGateTest extends TestCase
         $this->lookups[0]['answer']->resolve(self::yes());
 
         self::assertNull($gate->current(self::person(), Place::Dm));
+    }
+
+    public function testAPersonRefusedDuringALookupDoesNotTakeTheAccount(): void
+    {
+        $gate = $this->gate();
+        $gate->authorize(self::person(), Place::Dm);
+        $gate->authorize(self::person(guest: true), Place::Dm);
+        $this->lookups[0]['answer']->resolve(self::yes('42'));
+
+        self::assertNull($this->pins->accountOf('msteams', 't', 'u-1'));
+        self::assertTrue($this->decide($gate, self::yes('42'), self::person('u-2'))->isAllowed(), 'the owner of the account');
+    }
+
+    public function testTheAccountOfAnOlderAddressIsNotPinned(): void
+    {
+        $gate = $this->gate();
+        $gate->authorize(self::person(), Place::Dm);
+        $new = self::decisionOf($gate->authorize(self::person(email: 'jane.new@example.com'), Place::Dm));
+        $this->lookups[0]['answer']->resolve(self::yes('42'));
+        self::assertNull($this->pins->accountOf('msteams', 't', 'u-1'));
+
+        self::assertNull($this->lookups[1]['pinned']);
+        $this->lookups[1]['answer']->resolve(self::yes('43'));
+        self::assertTrue($new()?->isAllowed());
+        self::assertSame('43', $this->pins->accountOf('msteams', 't', 'u-1'));
+    }
+
+    public function testAnOutdatedAnswerChangesNothingForTheListeners(): void
+    {
+        $gate = $this->gate();
+        $heard = [];
+        $gate->onChange(static function (PersonIdentity $person, PersonAccess $access) use (&$heard): void {
+            $heard[] = $access->dm->outcome;
+        });
+        $this->decide($gate, self::yes());
+        $this->now += 300;
+        $gate->authorize(self::person(), Place::Dm);
+        $gate->authorize(self::person(email: 'jane.new@example.com'), Place::Dm);
+        $this->lookups[1]['answer']->resolve(AuthorizerAnswer::refuse());
+        self::assertSame([], $heard, 'the lookup for the new address decides');
+
+        $this->lookups[2]['answer']->resolve(AuthorizerAnswer::refuse());
+        self::assertSame([AccessOutcome::Refused], $heard);
     }
 
     public function testAnAuthorizerThatNeverAnswersIsGivenUp(): void
