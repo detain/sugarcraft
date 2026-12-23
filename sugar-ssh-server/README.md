@@ -854,8 +854,11 @@ via `withValue()`, set a deadline via `withDeadline()`, or make the context
 cancelable via `withCancelable()`. The terminal middleware (Spawn /
 BubbleTea) never call `$next`, short-circuiting the chain. A context bounds
 the machinery cooperatively — between dispatch hops, at await entry, at the
-in-process pump's loop head and idle ticks, and between interactive-auth
-prompts — never by preempting a blocking read, and never as a leash on a
+in-process pump's loop head and idle ticks, and inside interactive-auth
+prompt reads, where the deadline shortens each read's wait through
+`stream_select()` readiness on selectable streams (an injected stream that
+cannot report readiness keeps the legacy blocking shape) — no signal
+preempts a syscall in flight, and a bound is never a leash on a
 ForceCommand child's lifetime under sshd (that is SIGHUP's job).
 
 | Context method | What it does |

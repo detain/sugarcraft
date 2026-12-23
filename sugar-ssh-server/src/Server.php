@@ -358,9 +358,10 @@ final class Server
      *
      * **Context scope.** `$ctx` bounds the middleware phases this run
      * walks — dispatch between hops, await entry, the in-process pump's
-     * loop head and idle ticks, and the challenge loop between prompts
-     * (audit sugar-ssh-server-017). It never preempts a blocking read,
-     * and it is not a leash on the user's child process: a ForceCommand
+     * loop head and idle ticks, and the challenge loop, where the deadline
+     * bounds each prompt read through stream readiness on selectable
+     * streams (audit sugar-ssh-server-017). No signal preempts a syscall
+     * in flight, and it is not a leash on the user's child process: a ForceCommand
      * child running under sshd is hung up by sshd at session end, not
      * by a PHP timer. When a bound fires, serve() reports it by
      * raising the context's own error after the child is reaped; an

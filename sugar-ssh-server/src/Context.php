@@ -34,8 +34,11 @@ use SugarCraft\Async\CancellationSource;
  * in-process pump's loop head and idle ticks (a deadline is armed as the
  * pump's own bound; a cancel calls SIGHUP on the child once, from the
  * next idle tick — the same signal sshd sends at session end), and
- * `KeyboardInteractive`'s challenge loop between prompts. Nothing
- * shortens a blocking read that never returns: bound those streams
+ * `KeyboardInteractive`'s challenge loop, where since STEP-23 the
+ * deadline also bounds each prompt read through `stream_select()`
+ * readiness on selectable streams. No signal preempts a syscall in
+ * flight, and a stream that cannot report readiness (an injected
+ * `php://memory`) keeps the legacy blocking shape: bound those streams
  * yourselves.
  */
 final class Context
