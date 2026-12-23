@@ -77,6 +77,14 @@ final class WorkflowCommand implements HostCommand
         }
 
         [$command, $args] = self::subcommand($inputText);
+        if ($context->onlyOwn() && trim($args) !== '' && \in_array($command, ['pause', 'resume', 'status', 'view'], true)) {
+            $own = self::ownRun($engine, trim($args), (string) $context->currentSessionId(), $command === 'resume');
+            if ($own === null) {
+                // One answer for another conversation's run and for none.
+                return self::respond($inputText, Lang::t('host.workflow.error', ['error' => Lang::t('host.workflow.no_run', ['id' => WorkflowRunId::printable(trim($args))])]), true);
+            }
+            $args = $own;
+        }
 
         return match ($command) {
             '', 'help' => self::help($inputText),
@@ -835,9 +843,59 @@ final class WorkflowCommand implements HostCommand
             }
         }
 
+        self::holdResume($engine, $runId, $context);
+
         $background = WorkflowDaemonControl::resume($context, $inputText, $runId, self::registryFor($context));
 
-        return $background instanceof CommandResult ? $background : self::resume($engine, $inputText, $named, $context, $background);
+        return $background instanceof CommandResult ? $background : self::resume($engine, $inputText, $context->chat === null ? $named : $runId, $context, $background);
+    }
+
+    /**
+     * The run of conversation $sessionId that $named, a run ID or a workflow's
+     * name, means: of a name its latest run, or for $resume the latest that can
+     * go on. Null when this conversation started none.
+     */
+    private static function ownRun(WorkflowEngineInterface $engine, string $named, string $sessionId, bool $resume): ?string
+    {
+        if (!$engine instanceof WorkflowEngine) {
+            return null;
+        }
+        $directory = $engine->runRecordDirectory();
+        $latest = null;
+        foreach (WorkflowRunCatalog::in($directory)->ofSession($sessionId) as $run) {
+            if ($run->id === $named) {
+                return $run->id;
+            }
+            if ($run->name !== $named) {
+                continue;
+            }
+            $latest ??= $run->id;
+            if (!$resume) {
+                break;
+            }
+            if (ResumableRuns::canResume($directory, $run->id, $run->isPlanRun() ? '' : $run->name)) {
+                return $run->id;
+            }
+        }
+
+        return $latest;
+    }
+
+    /** Hold a chat's sender to the call that resuming $runId is, by the name its workflow is saved under. */
+    private static function holdResume(WorkflowEngineInterface $engine, string $runId, CommandContext $context): void
+    {
+        if ($context->chat === null || $runId === '') {
+            return;
+        }
+        $saved = null;
+        if ($engine instanceof WorkflowEngine) {
+            try {
+                $saved = WorkflowRunId::isValid($runId) ? $engine->planToResume($runId)['saved'] : $engine->savedWorkflowToResume($runId);
+            } catch (\Throwable) {
+                // The resume meets the same trouble and words it.
+            }
+        }
+        $context->chat->hold(new ToolCall('Workflow', ['workflow' => $saved ?? self::nameOfRun($engine, $runId) ?? $runId, 'resumeFrom' => $runId]));
     }
 
     /**

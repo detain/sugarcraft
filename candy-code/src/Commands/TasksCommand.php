@@ -79,7 +79,7 @@ final class TasksCommand implements HostCommand
 
     private function listing(CommandContext $context, ?BackgroundShellRegistry $registry, ?string $owner): string
     {
-        $groups = self::groups($registry, $context->backgroundSupervisor, $this->agents, $owner, \microtime(true));
+        $groups = self::groups($registry, $context->backgroundSupervisor, $this->agents, $owner, \microtime(true), $context->onlyOwn());
 
         $sections = [];
         foreach (self::KINDS as $kind) {
@@ -107,6 +107,7 @@ final class TasksCommand implements HostCommand
      * @param ?AgentLiveRegistry $agents the session's live sub-agent registry, if wired
      * @param ?string $owner the session whose shells and agent runs are listed
      * @param float $now the time session and agent ages are measured against
+     * @param bool $onlyOwn leave out the sessions and workflow runs $owner did not start
      * @return array{shells: list<string>, sessions: list<string>, workflows: list<string>, agents: list<string>}
      */
     public static function groups(
@@ -115,6 +116,7 @@ final class TasksCommand implements HostCommand
         ?AgentLiveRegistry $agents,
         ?string $owner,
         float $now,
+        bool $onlyOwn = false,
     ): array {
         $shells = [];
         if ($registry !== null) {
@@ -137,6 +139,9 @@ final class TasksCommand implements HostCommand
         if ($supervisor !== null) {
             $progress = $agents === null ? [] : WorkflowRunProjection::of($agents)->progress();
             foreach ($supervisor->activeSessions() as $id => $session) {
+                if ($onlyOwn && $session->parentSessionId() !== $owner) {
+                    continue;
+                }
                 $ended = $session->isSettled() ? Lang::t('host.tasks.ended_state', ['status' => $session->status->value]) : null;
                 $runId = WorkflowRunProjection::workflowRunId($session);
                 if ($runId !== null) {

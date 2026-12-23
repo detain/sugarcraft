@@ -110,7 +110,6 @@ final class ChatCommandPolicyTest extends TestCase
     #[TestWith(['generate', '/generate a cat', 'GenerateImage(a cat)'])]
     #[TestWith(['bg', '/bg count the files', 'Task(bg)'])]
     #[TestWith(['shells', '/shells stop 3', 'ShellStop(3)'])]
-    #[TestWith(['shells', '/shells send 3 y', 'ShellSend(3)'])]
     public function testThisIsTheToolCallItStandsFor(string $name, string $text, string $call): void
     {
         self::assertNotNull($this->refusal($name, $text, ChatApproval::Named, PermissionAction::Deny));

@@ -54,11 +54,16 @@ final class BackgroundCommand implements HostCommand
             return CommandResult::reply($text, Lang::t('host.bg.usage'));
         }
 
+        $startedBy = $context->onlyOwn() ? (string) $context->sessionId : null;
         if (strcasecmp($task, 'stop') === 0) {
-            return CommandResult::reply($text, self::stopUsage($supervisor));
+            return CommandResult::reply($text, self::stopUsage($supervisor, $startedBy));
         }
 
-        $stopTarget = self::stopTarget($supervisor, $task);
+        $stopTarget = self::stopTarget($supervisor, $task, $startedBy);
+        if ($stopTarget !== null && $startedBy !== null && $supervisor->session($stopTarget)?->parentSessionId() !== $startedBy) {
+            // One answer for another conversation's session and for none.
+            return CommandResult::echo($text)->withRows(self::stopRow(new BackgroundSessionStoppedMsg($stopTarget, BackgroundStopOutcome::UnknownSession, null)));
+        }
         if ($stopTarget !== null) {
             // A stop is driven by the loop like a spawn, so it queues the same wake-up:
             // without it an idle TUI waits for the next poll tick to advance the stop.
@@ -265,26 +270,38 @@ final class BackgroundCommand implements HostCommand
         };
     }
 
-    /** The session id `/bg stop <id>` names, or null when $argument is a task. */
-    public static function stopTarget(BackgroundSupervisor $supervisor, string $argument): ?string
+    /**
+     * The session id `/bg stop <id>` names, or null when $argument is a task.
+     *
+     * @param string|null $startedBy know only what this conversation started
+     */
+    public static function stopTarget(BackgroundSupervisor $supervisor, string $argument, ?string $startedBy = null): ?string
     {
         if (preg_match('/^stop\s+(\S+)$/i', $argument, $m) !== 1) {
             return null;
         }
 
         $id = $m[1];
-        if ($supervisor->session($id) !== null || preg_match(BackgroundSupervisor::SESSION_ID_PATTERN, $id) === 1) {
+        $session = $supervisor->session($id);
+        if (($session !== null && ($startedBy === null || $session->parentSessionId() === $startedBy)) || preg_match(BackgroundSupervisor::SESSION_ID_PATTERN, $id) === 1) {
             return $id;
         }
 
         return null;
     }
 
-    /** Usage for a bare `/bg stop`, listing what there is to stop. */
-    public static function stopUsage(BackgroundSupervisor $supervisor): string
+    /**
+     * Usage for a bare `/bg stop`, listing what there is to stop.
+     *
+     * @param string|null $startedBy list only what this conversation started
+     */
+    public static function stopUsage(BackgroundSupervisor $supervisor, ?string $startedBy = null): string
     {
         $active = [];
         foreach ($supervisor->liveSessions() as $id => $session) {
+            if ($startedBy !== null && $session->parentSessionId() !== $startedBy) {
+                continue;
+            }
             $active[] = "{$id} ('{$session->name}')";
         }
 

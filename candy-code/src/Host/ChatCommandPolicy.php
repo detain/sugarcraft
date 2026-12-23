@@ -9,7 +9,6 @@ use SugarCraft\Code\Host\Commands\GoalHostCommand;
 use SugarCraft\Code\Host\Commands\McpAuthHostCommand;
 use SugarCraft\Code\Host\Commands\SchedulesCommand;
 use SugarCraft\Code\Host\Commands\ShellsCommand;
-use SugarCraft\Code\Host\Commands\WorkflowCommand;
 use SugarCraft\Code\ToolCall;
 
 /**
@@ -109,8 +108,8 @@ final class ChatCommandPolicy
         return match ($name) {
             'commit' => $judge->shell('git commit -m ' . escapeshellarg($argument)),
             'diff' => $judge->shell('git diff'),
-            // Judged by the command, which alone knows the file it will open or write.
-            'export', 'context', 'sendto', 'play' => null,
+            // Judged by the command, which alone knows the file it will open or write, and the workflow or run it means.
+            'export', 'context', 'sendto', 'play', 'workflow' => null,
             // A link gives whoever has it the conversation.
             'share' => \in_array($verb, ['serve', 'list', 'revoke'], true) ? $judge->needsNamed() : null,
             'memory' => match ($words[0] ?? '') {
@@ -123,23 +122,18 @@ final class ChatCommandPolicy
             'undo', 'redo' => $judge->write('.'),
             'websearch' => $judge->refusal(new ToolCall('WebSearch', ['query' => $argument])),
             'generate' => $judge->refusal(new ToolCall('GenerateImage', ['prompt' => $argument])),
-            // `run` and `lint` are judged by the command, which parses the name and the files.
-            'workflow' => WorkflowCommand::answersAtOnce($text) || \in_array($verb, ['pause', 'lint', 'run'], true)
-                ? null
-                : $judge->refusal(new ToolCall('Workflow', ['workflow' => $words[1] ?? ''])),
             'bg', 'fork' => self::detaches($name, $argument, $judge),
             'handoff' => $verb === '--remote' ? $judge->needsNamed() : null,
-            'tasks' => \in_array($verb, ['', 'list', 'tail'], true)
-                ? null
-                : $judge->refusal(new ToolCall('Task', ['description' => $argument, 'prompt' => $argument])),
+            'tasks' => match ($verb) {
+                'tail' => $judge->refusal(new ToolCall('ShellOutput', ['shell_id' => $words[1] ?? ''])),
+                'stop' => $judge->refusal(new ToolCall('ShellStop', ['shell_id' => $words[1] ?? ''])),
+                default => null,
+            },
             'shells' => match (true) {
-                $verb === '' || $verb === 'list' => null,
+                // The keys of `send` are the rest of the line as it stands, which the command reads and has judged.
+                $verb === '' || $verb === 'list' || $verb === 'send' => null,
                 ShellsCommand::isReadOnlyVerb($verb) => $judge->refusal(new ToolCall('ShellOutput', ['shell_id' => $words[1] ?? ''])),
-                $verb === 'stop' => $judge->refusal(new ToolCall('ShellStop', ['shell_id' => $words[1] ?? ''])),
-                default => $judge->refusal(new ToolCall('ShellSend', [
-                    'shell_id' => $words[1] ?? '',
-                    'keys' => implode(' ', \array_slice($words, 2)),
-                ])),
+                default => $judge->refusal(new ToolCall('ShellStop', ['shell_id' => $words[1] ?? ''])),
             },
         };
     }

@@ -11,6 +11,7 @@ use SugarCraft\Code\App\ShellSendSettledMsg;
 use SugarCraft\Code\Background\BackgroundShellRegistry;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
+use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\Tools\BuiltIn\PtyRun;
 use SugarCraft\Code\Tools\BuiltIn\ShellSend;
 
@@ -71,7 +72,7 @@ final class ShellsCommand implements HostCommand
         return match ($verb) {
             'list' => CommandResult::reply($text, self::listing($registry, $owner)),
             'output' => self::output($text, $registry, $words, $owner),
-            'send' => self::send($text, $registry, $words, $owner, $context->transcriptEpoch),
+            'send' => self::send($text, $registry, $words, $owner, $context),
             'stop' => self::stop($text, $registry, $words, $owner),
             default => CommandResult::errorReply($text, Lang::t('host.shells.usage')),
         };
@@ -184,8 +185,9 @@ final class ShellsCommand implements HostCommand
      *
      * @param list<string> $words
      */
-    private static function send(string $text, BackgroundShellRegistry $registry, array $words, ?string $owner, int $transcriptEpoch): CommandResult
+    private static function send(string $text, BackgroundShellRegistry $registry, array $words, ?string $owner, CommandContext $context): CommandResult
     {
+        $transcriptEpoch = $context->transcriptEpoch;
         $id = $words[2] ?? '';
         if ($id === '') {
             return CommandResult::errorReply($text, Lang::t('host.shells.usage'));
@@ -198,6 +200,7 @@ final class ShellsCommand implements HostCommand
         if ($rest === '') {
             return CommandResult::errorReply($text, Lang::t('host.shells.send_empty'));
         }
+        $context->chat?->hold(new ToolCall('ShellSend', ['shell_id' => $id, 'keys' => $rest]));
         // No second empty-check after the decode: the grammar only ADDS
         // (see ShellSend's own door), so a non-empty rest can never type
         // nothing — a refusal branch here would be a path no call reaches.

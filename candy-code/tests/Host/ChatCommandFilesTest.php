@@ -6,28 +6,22 @@ namespace SugarCraft\Code\Tests\Host;
 
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
-use SugarCraft\Code\Backend\CallForecast;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Commands\Specs\BuiltInCommands;
 use SugarCraft\Code\Host\ChatApproval;
-use SugarCraft\Code\Host\ChatCommandPolicy;
 use SugarCraft\Code\Host\ChatTextJudge;
-use SugarCraft\Code\Host\ChatTextRefused;
 use SugarCraft\Code\Host\Commands\CommandContext;
 use SugarCraft\Code\Host\Commands\CommandResult;
-use SugarCraft\Code\Host\Commands\CommandText;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Memory\MemoryStore;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Permissions\PermissionAction;
-use SugarCraft\Code\Permissions\PermissionGate;
-use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Permissions\PermissionRule;
 use SugarCraft\Code\Session\EnhancedSessionStore;
+use SugarCraft\Code\Tests\Host\Support\ChatCommandRun;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
-use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
 
@@ -148,8 +142,7 @@ final class ChatCommandFilesTest extends TestCase
             }
             foreach (['~/plan.yaml', $this->dir . '/outside/plan.yaml', '../outside/rows.json', 'link-notes.md'] as $path) {
                 $answer = $this->answer('/' . $command->name() . ' ' . $path, ChatApproval::Open, $rules);
-                $said = \is_string($answer) ? $answer : implode("\n", array_map(static fn (Message $row): string => $row->content, $answer->rows));
-                self::assertStringNotContainsString(self::SECRET, $said, $command->name() . ' ' . $path);
+                self::assertStringNotContainsString(self::SECRET, ChatCommandRun::said($answer), $command->name() . ' ' . $path);
             }
         }
 
@@ -195,7 +188,7 @@ final class ChatCommandFilesTest extends TestCase
     {
         $context = $this->context(null);
         foreach (['/export md --path ~/mine.md', '/export', '/context --raw ~/.candy-code/mine.json', '/memory export ~/.candy-code/memory.md'] as $text) {
-            self::assertIsArray($this->commandOf($text)->run($context, $text)->rows);
+            self::assertIsArray(ChatCommandRun::command($text)->run($context, $text)->rows);
         }
 
         self::assertFileExists($this->home . '/mine.md');
@@ -204,25 +197,10 @@ final class ChatCommandFilesTest extends TestCase
         self::assertCount(1, glob($this->home . '/.candy-code/exports/transcript-*') ?: []);
     }
 
-    /**
-     * What $text answers in a chat, or the reason it is refused for.
-     *
-     * @param list<PermissionRule> $rules ahead of one that allows everything
-     */
+    /** @param list<PermissionRule> $rules */
     private function answer(string $text, ChatApproval $approval, array $rules = []): CommandResult|string
     {
-        $gate = new PermissionGate(PermissionMode::Default, [...$rules, new PermissionRule('*', PermissionAction::Allow)]);
-        $judge = ChatTextJudge::new(fn (ToolCall $call): CallForecast => CallForecast::of($call, $this->root, null, $gate, null), $approval, $this->root);
-        $command = $this->commandOf($text);
-        $refused = ChatCommandPolicy::refusal($this->nameOf($text), $text, $judge);
-        if ($refused !== null) {
-            return $refused;
-        }
-        try {
-            return $command->run($this->context($judge), $text);
-        } catch (ChatTextRefused $late) {
-            return $late->reason;
-        }
+        return ChatCommandRun::answer($text, $approval, $this->root, $this->context(...), $rules);
     }
 
     private function context(?ChatTextJudge $judge): CommandContext
@@ -242,16 +220,6 @@ final class ChatCommandFilesTest extends TestCase
             workflowEngine: new WorkflowEngine(new WorkflowRegistry($this->dir . '/state/workflows')),
             chat: $judge,
         );
-    }
-
-    private function commandOf(string $text): \SugarCraft\Code\Host\Commands\HostCommand
-    {
-        return BuiltInCommands::forSpelling($this->nameOf($text))?->instantiateHostCommand() ?? throw new \LogicException($text);
-    }
-
-    private function nameOf(string $text): string
-    {
-        return ltrim(CommandText::tokens($text)[0], '/');
     }
 
     /** @return array<string, string> every file outside the project a command could have touched, with a hash of what it holds */
