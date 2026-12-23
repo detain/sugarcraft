@@ -967,6 +967,9 @@ printf 'ok\n'
                 self::ownZombieCount(),
                 'the stopped child was never waited for',
             );
+            // On a busy host the child may still be going when the promise
+            // settles; its reaper then has a timer here until it is gone.
+            \React\EventLoop\Loop::get()->run();
         } finally {
             unlink($script);
         }
