@@ -854,7 +854,7 @@ final class WorkflowCommand implements HostCommand
         $name = WorkflowRunCatalog::in($engine->runRecordDirectory())->run($runId)->name;
 
         // As the heading of the reply can say it ({@see WorkflowReply}).
-        return preg_match("/^[^'\\p{C}]{1,200}$/uD", $name) === 1 ? $name : null;
+        return preg_match('/^\P{C}{1,200}$/uD', $name) === 1 ? $name : null;
     }
 
     /** Whether the run that ended with $result can be resumed. */

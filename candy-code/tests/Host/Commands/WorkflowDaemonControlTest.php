@@ -189,6 +189,20 @@ final class WorkflowDaemonControlTest extends TestCase
         self::assertSame(CommandEffectKind::Async, (new WorkflowCommand())->run($this->context($supervisor), '/workflow resume ' . $this->claim())->effects[0]->kind ?? null, 'another run is not in question');
     }
 
+    /** An answer whose launch never ran (its client went away) is in nobody's way. */
+    public function testAResumeThatNeverLaunchedCanBeAskedForAgainAtOnce(): void
+    {
+        $runId = $this->claim();
+        $supervisor = new BackgroundSupervisor(tempRoot: $this->dir);
+        $ask = fn (): CommandResult => (new WorkflowCommand())->run($this->context($supervisor), '/workflow resume ' . $runId);
+
+        $dropped = $ask();
+        self::assertSame([], $ask()->effects, 'while it may still launch, one is enough');
+        unset($dropped);
+
+        self::assertSame(CommandEffectKind::Async, $ask()->effects[0]->kind ?? null);
+    }
+
     /** What the user has to put right first is said where the resume is offered. */
     public function testTheStatusSaysWhenTheFileOfTheWorkflowIsGone(): void
     {

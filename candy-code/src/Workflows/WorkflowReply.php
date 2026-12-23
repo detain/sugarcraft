@@ -14,10 +14,10 @@ namespace SugarCraft\Code\Workflows;
 final readonly class WorkflowReply
 {
     /** The heading with the workflow's name, the line of the id, and the line that ends in the verdict. */
-    private const SHAPE = "/^\\*\\*[^'\\n]*'([^'\\n]*)'[^\\n]*\\*\\*\\n\\n[^`\\n]*`([^`\\n]+)`\\n[^\\n]*?\\b([a-z]+)(?:, (\\d+) optional stages? failed)?(?:\\n|$)/D";
+    private const SHAPE = "/^\\*\\*[^'\\n]*'([^\\n]*)'[^'\\n]*\\*\\*\\n\\n[^`\\n]*`([^`\\n]+)`\\n[^\\n]*?\\b([a-z]+)(?:, (\\d+) optional stages? failed)?(?:\\n|$)/D";
 
     /** A reply whose lines are others than these, and one of an older transcript, is known by its English heading. */
-    private const HEADING = "/^\\*\\*Workflow '([^']*)' (?:resumed and )?([a-z]+)(?:, (\\d+) optional stages? failed)?\\*\\*/";
+    private const HEADING = "/^\\*\\*Workflow '([^\\n]*?)' (?:resumed and )?([a-z]+)(?:, (\\d+) optional stages? failed)?\\*\\*/";
 
     private function __construct(
         public string $name,

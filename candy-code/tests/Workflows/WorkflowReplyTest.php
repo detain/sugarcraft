@@ -58,11 +58,25 @@ final class WorkflowReplyTest extends TestCase
         ));
     }
 
+    /** A script may call its workflow anything that fits on a line. */
+    #[DataProvider('locales')]
+    public function testANameWithAnApostropheIsReadWhole(string $locale): void
+    {
+        T::setLocale($locale);
+        foreach (["Bob's ship", "'ship'", "it's 'now' or never"] as $name) {
+            $text = WorkflowCommand::describeWorkflowResult($name, self::ended('ship-00000001', WorkflowStatus::Completed, 1), true);
+            $reply = WorkflowReply::read($text, true);
+
+            self::assertSame([$name, 'completed', 'ship-00000001', 1], [$reply?->name, $reply?->status, $reply?->runId, $reply?->optionalFailed]);
+        }
+    }
+
     /** @return iterable<string, array{0: string, 1: ?array{0: string, 1: string, 2: ?string, 3: int}}> */
     public static function texts(): iterable
     {
         yield 'a heading and no more' => ["**Workflow 'ship' completed**", ['ship', 'completed', null, 0]];
         yield 'resumed' => ["**Workflow 'ship' resumed and completed, 2 optional stages failed**\n\nID: `wf-1`", ['ship', 'completed', 'wf-1', 2]];
+        yield 'a name with an apostrophe' => ["**Workflow 'Bob's ship' completed**\n\nID: `wf-1`", ["Bob's ship", 'completed', 'wf-1', 0]];
         yield 'a word that is no code' => ["**Workflow 'ship' abgeschlossen**\n\nID: `wf-1`\nStatus: ?", ['ship', 'abgeschlossen', 'wf-1', 0]];
         yield 'the status of a run' => ['Workflow `ship-00000001` status: **completed**', null];
         yield 'other bold text' => ["**The 'ship' is done**\n\nSee `ship.md`\nand it is completed.", null];

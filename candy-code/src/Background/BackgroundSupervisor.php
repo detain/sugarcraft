@@ -355,7 +355,7 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
     /** Seconds an {@see expectTag()} holds for a spawn that never comes. */
     private const EXPECTED_TAG_SECONDS = 10.0;
 
-    /** @var array<string, float> tag => when it was announced, by {@see expectTag()} */
+    /** @var array<string, array{float, \WeakReference<object>}> tag => when it was announced, and what goes on to launch it ({@see expectTag()}) */
     private array $expectedTags = [];
 
     /**
@@ -1352,19 +1352,21 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
     /**
      * Say that a session with the tag $tag is about to be launched: the effect
      * that launches it runs after the command that asked for it has answered,
-     * and a second one may be asked for in between.
+     * and a second one may be asked for in between. It holds only as long as
+     * $launch does, which that effect keeps: one that is dropped unrun
+     * launches nothing.
      */
-    public function expectTag(string $tag): void
+    public function expectTag(string $tag, object $launch): void
     {
-        $this->expectedTags[$tag] = hrtime(true) / 1e9;
+        $this->expectedTags[$tag] = [hrtime(true) / 1e9, \WeakReference::create($launch)];
     }
 
     /** Whether {@see expectTag()} announced $tag and its session has not been launched yet. */
     public function expectsTag(string $tag): bool
     {
-        $since = $this->expectedTags[$tag] ?? null;
+        [$since, $launch] = $this->expectedTags[$tag] ?? [0.0, null];
 
-        return $since !== null && hrtime(true) / 1e9 - $since < self::EXPECTED_TAG_SECONDS;
+        return $launch?->get() !== null && hrtime(true) / 1e9 - $since < self::EXPECTED_TAG_SECONDS;
     }
 
     /**

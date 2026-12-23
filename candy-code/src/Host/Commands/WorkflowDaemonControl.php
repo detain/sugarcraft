@@ -127,12 +127,13 @@ final class WorkflowDaemonControl
         }
 
         // Asked for again before the effect below has run, it is on its way.
-        $supervisor->expectTag(WorkflowRunProjection::RUN_TAG_PREFIX . $runId);
+        $held = new \stdClass();
+        $supervisor->expectTag(WorkflowRunProjection::RUN_TAG_PREFIX . $runId, $held);
 
         // The daemon resumes the record this engine keeps, so it is handed the
         // directory that record lives under.
         return CommandResult::reply($inputText, Lang::t('host.workflow.resume_background', ['id' => $runId]) . ($edited ? ' ' . Lang::t('host.workflow.resume_edited', ['name' => (string) $saved]) : ''))
-            ->withEffect(self::spawn($supervisor, $inputText, $launch->arguments($runId, $workflow->name, self::inConversation($backend, $context), \dirname($recordDirectory), $recordDirectory, resumeToken: $token)));
+            ->withEffect(self::spawn($supervisor, $inputText, $launch->arguments($runId, $workflow->name, self::inConversation($backend, $context), \dirname($recordDirectory), $recordDirectory, resumeToken: $token), $held));
     }
 
     /**
@@ -202,10 +203,11 @@ final class WorkflowDaemonControl
     }
 
     /** @param array<string, mixed> $arguments {@see WorkflowBackgroundLaunch::arguments()} */
-    private static function spawn(BackgroundSupervisor $supervisor, string $inputText, array $arguments): CommandEffect
+    private static function spawn(BackgroundSupervisor $supervisor, string $inputText, array $arguments, ?object $held = null): CommandEffect
     {
         $name = (string) $arguments['name'];
-        $thunk = static function () use ($supervisor, $arguments, $name, $inputText): PromiseInterface {
+        // $held is only kept, so that what waits for this ends with it ({@see BackgroundSupervisor::expectTag()}).
+        $thunk = static function () use ($supervisor, $arguments, $name, $inputText, $held): PromiseInterface {
             $command = trim($inputText);
             try {
                 $spawned = $supervisor->spawnSessionAsync(...$arguments);
