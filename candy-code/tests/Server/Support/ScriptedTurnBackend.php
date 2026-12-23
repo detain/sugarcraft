@@ -33,6 +33,9 @@ final class ScriptedTurnBackend implements InteractiveTurn
     /** @var list<PermissionResolved> every settlement a question reached */
     public array $settled = [];
 
+    /** Whether a cancelled turn ends at once, or, like one in a child process, later or never. */
+    public bool $endsWhenCancelled = true;
+
     private ?Deferred $deferred = null;
 
     private ?\Closure $onEvent = null;
@@ -71,8 +74,10 @@ final class ScriptedTurnBackend implements InteractiveTurn
         $this->onStep = $onStep === null ? null : \Closure::fromCallable($onStep);
         $this->onReasoning = $onReasoning === null ? null : \Closure::fromCallable($onReasoning);
         $this->cancellation = $cancellation;
-        $cancellation?->onCancel(static function () use ($deferred): void {
-            $deferred->reject(new \RuntimeException('cancelled'));
+        $cancellation?->onCancel(function () use ($deferred): void {
+            if ($this->endsWhenCancelled) {
+                $deferred->reject(new \RuntimeException('cancelled'));
+            }
         });
 
         return $deferred->promise();

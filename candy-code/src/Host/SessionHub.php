@@ -202,12 +202,21 @@ final class SessionHub
             if (!$force) {
                 return false;
             }
+            $isTold = $host->turnId() === null;
+            $forget = $host->onEvent(static function (SessionEvent $event) use (&$isTold): void {
+                $isTold = $isTold || $event->type === SessionEvent::TURN_COMPLETED;
+            });
             $host->cancel();
             // Once more for a workflow whose closing stages were still to run:
             // it keeps its host after one cancel. Nobody could reach them once
             // the host is gone, and they would hold the engine for the other
             // sessions. With nothing left to cancel this does nothing.
             $host->cancel();
+            $forget();
+            if (!$isTold) {
+                // A turn that takes a moment to end does so when nobody hears this host any more.
+                $host->announce(SessionEvent::new(SessionEvent::SESSION_STATUS, ['status' => 'idle'], $sessionId));
+            }
         }
 
         unset($this->hosts[$sessionId]);

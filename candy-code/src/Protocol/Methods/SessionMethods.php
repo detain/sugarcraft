@@ -378,6 +378,8 @@ final class SessionMethods
         $force = $params->bool('force');
         $hub = $call->server->hub();
         if (!$hub->isOpen($sessionId)) {
+            $call->server->unfollow($sessionId, $call->client);
+
             return ['closed' => false];
         }
         if (!$hub->close($sessionId, $force)) {

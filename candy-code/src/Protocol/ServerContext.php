@@ -888,7 +888,8 @@ final class ServerContext
             unset($this->followers[$sessionId]);
         }
 
-        return ($this->feed($sessionId)?->unsubscribe($client) ?? false) || $waits;
+        // Not feed(): that of a host closed a moment ago still stands, and hands its followers on.
+        return (($this->feeds[$sessionId] ?? null)?->unsubscribe($client) ?? false) || $waits;
     }
 
     /**

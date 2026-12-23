@@ -741,6 +741,10 @@ trait SessionAdmission
                 if ($this->turn === null) {
                     $this->releaseQueue();
                 }
+                if ($this->turn === null) {
+                    // Whoever was told that the submission waits hears of no turn that ends.
+                    $this->announceSessionStatus('idle');
+                }
             },
         );
     }

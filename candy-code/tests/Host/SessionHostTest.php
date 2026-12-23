@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Host;
 
 use PHPUnit\Framework\TestCase;
+use React\EventLoop\Loop;
 use React\EventLoop\StreamSelectLoop;
 use React\Promise\Deferred;
 use React\Promise\PromiseInterface;
@@ -25,6 +26,7 @@ use SugarCraft\Code\Hooks\HookInterface;
 use SugarCraft\Code\Hooks\HookManager;
 use SugarCraft\Code\Hooks\HookRegistry;
 use SugarCraft\Code\Hooks\HookResult;
+use SugarCraft\Code\Hooks\ScriptHook;
 use SugarCraft\Code\Host\ClientTools\ClientToolRegistry;
 use SugarCraft\Code\Host\ClientTools\ClientToolSpec;
 use SugarCraft\Code\Host\EventLog;
@@ -601,6 +603,26 @@ final class SessionHostTest extends TestCase
         self::assertSame(Role::System, $noting->history()[0]->role);
     }
 
+    /** Whoever sent it was told that it waits, and no turn starts that could end. */
+    public function testAPromptThatAScriptRefusesLeavesTheSessionIdleAndSaysSo(): void
+    {
+        $backend = self::scripted();
+        $host = $this->host($backend, [new ScriptHook('freeze', HookEvent::UserPromptSubmit, '.*', 'echo frozen >&2; exit 2', '')]);
+        $statuses = [];
+        $host->onEvent(static function (SessionEvent $event) use (&$statuses): void {
+            if ($event->type === SessionEvent::SESSION_STATUS) {
+                $statuses[] = $event->data['status'];
+            }
+        });
+
+        self::assertSame(TurnTicket::PENDING, $host->submit('deploy')->admitted);
+        self::assertSame([], $statuses);
+        self::assertTrue(self::settled($host));
+
+        self::assertSame([], $backend->sent);
+        self::assertSame(['idle'], $statuses);
+    }
+
     public function testTheSpendCapRefusesTheNextTurn(): void
     {
         $backend = self::scripted();
@@ -718,6 +740,23 @@ final class SessionHostTest extends TestCase
             WorkspaceContext::new(sessionStore: $this->store, backend: $backend, hooks: $manager),
             customCommands: [],
         );
+    }
+
+    /** Runs the loop until nothing holds the session any more. */
+    private static function settled(SessionHost $host): bool
+    {
+        $loop = Loop::get();
+        $poll = $loop->addPeriodicTimer(0.01, static function () use ($host, $loop): void {
+            if (!$host->isBusy()) {
+                $loop->stop();
+            }
+        });
+        $guard = $loop->addTimer(30.0, static fn () => $loop->stop());
+        $loop->run();
+        $loop->cancelTimer($poll);
+        $loop->cancelTimer($guard);
+
+        return !$host->isBusy();
     }
 
     private static function hook(HookEvent $event, HookResult $verdict): HookInterface

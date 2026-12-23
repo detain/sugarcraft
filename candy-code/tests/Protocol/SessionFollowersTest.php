@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Protocol;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Host\SessionEvent;
 use SugarCraft\Code\Server\ServerConfig;
@@ -119,11 +120,36 @@ final class SessionFollowersTest extends TestCase
             $close($test);
             $test->fixture->context->removeClient($test->client());
         }];
+        yield 'unsubscribed before the server noticed that it was closed' => [static function (self $test): void {
+            $test->fixture->hub->close($test->session);
+            self::assertSame(['unsubscribed' => true], $test->client->call('session.unsubscribe', ['sessionId' => $test->session]));
+            $test->fixture->context->pump();
+        }];
         yield 'closed it' => [static fn (self $test) => $test->client->call('session.close', ['sessionId' => $test->session])];
+        yield 'closed it when it was already closed' => [static function (self $test) use ($close): void {
+            $close($test);
+            self::assertSame(['closed' => false], $test->client->call('session.close', ['sessionId' => $test->session]));
+        }];
         yield 'the server stopped' => [static function (self $test) use ($close): void {
             $close($test);
             $test->fixture->context->dropFeeds();
         }];
+    }
+
+    /** The turn that is cancelled with it may end when nobody hears the closed host any more. */
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testWhoeverFollowsHearsOnceThatNothingRunsInASessionClosedByForce(bool $endsAtOnce): void
+    {
+        $this->fixture->backend->endsWhenCancelled = $endsAtOnce;
+        $this->client->call('session.subscribe', ['sessionId' => $this->session]);
+        $this->client->call('session.send', ['sessionId' => $this->session, 'text' => 'hello']);
+        $this->fixture->run();
+        self::assertSame(['busy'], $this->statuses());
+
+        self::assertSame(['closed' => true], $this->fixture->client('c2')->call('session.close', ['sessionId' => $this->session, 'force' => true]));
+
+        self::assertSame(['busy', 'idle'], $this->statuses());
     }
 
     public function testADeletedSessionHasNoFollowers(): void
@@ -161,6 +187,12 @@ final class SessionFollowersTest extends TestCase
     private function announce(string $callId): void
     {
         $this->fixture->hub->get($this->session)?->announce(SessionEvent::new(SessionEvent::MESSAGE_CREATED, ['text' => $callId], $this->session, null, 1_700_000_000_000));
+    }
+
+    /** @return list<string> */
+    private function statuses(): array
+    {
+        return array_map(static fn (array $event): string => $event['data']['status'], $this->client->events(SessionEvent::SESSION_STATUS));
     }
 
     /** @return list<string> */
