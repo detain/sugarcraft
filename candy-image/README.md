@@ -110,13 +110,15 @@ binaries are consulted opportunistically: `stty(1)` answers the
 terminal-size rescue rungs, and being inside `tmux` is what makes the
 default `--passthrough=auto` wrap frames in its envelope.
 
-**No released version yet.** Packagist serves `dev-master` only — there is
-no *release* tag (the only tag, `candy-image/latest`, is the rolling phar's
-channel anchor below) and no branch-alias — so in a project with the default
+**No released version yet.** Packagist serves `dev-master` only — no release
+has ever published (the tags are `candy-image/latest`, the rolling phar's
+channel anchor below, and `candy-image/v0.1.0`, a 2026-12-15 release attempt
+that failed and published nothing — see [CHANGELOG.md](CHANGELOG.md)) and
+there is no branch-alias — so in a project with the default
 `minimum-stability: stable`, a bare `composer require sugarcraft/candy-image`
 cannot resolve.
-Ask for the dev package explicitly (the Packagist version badge above
-renders nothing until the first tag, for the same reason):
+Ask for the dev package explicitly (the Packagist version badge above has no
+published release to render, for the same reason):
 
 ```bash
 composer require "sugarcraft/candy-image:@dev"
