@@ -7,6 +7,8 @@ namespace SugarCraft\Plugins\Authorization;
 use React\EventLoop\LoopInterface;
 use React\Promise\Deferred;
 use React\Promise\PromiseInterface;
+use SugarCraft\Async\AsyncOps;
+use SugarCraft\Async\TimeoutException;
 
 use function React\Promise\resolve;
 
@@ -22,19 +24,30 @@ use function React\Promise\resolve;
  * reused for a minute and a failure not at all. However many messages one person
  * sends meanwhile, one lookup runs for them at a time.
  *
+ * An answer holds for the address and the guest flag it was asked with. Once a
+ * message shows another one, the older answer is not used any more, and one that
+ * is still on its way is not kept.
+ *
  * MUTABLE ON PURPOSE: it holds the answers of one running bot.
  */
 final class AuthorizationGate
 {
     public const REFUSAL_SECONDS = 60;
 
+    /**
+     * What a lookup may take beyond the authorizer's own limit, which normally ends it
+     * first. Without this end, an authorizer that never answers would leave a person
+     * waiting for as long as the bot runs.
+     */
+    private const EXTRA_SECONDS = 2.0;
+
     /** How long an outdated "yes" is remembered, to notice what the next lookup changes. */
     private const MEMORY_SECONDS = 3600;
 
-    /** @var array<string, array{email: ?string, access: PersonAccess, until: float}> */
+    /** @var array<string, array{person: PersonIdentity, access: PersonAccess, until: float}> */
     private array $answers = [];
 
-    /** @var array<string, array{email: string, promise: PromiseInterface<PersonAccess>}> */
+    /** @var array<string, array{person: PersonIdentity, promise: PromiseInterface<PersonAccess>, outdated: bool}> */
     private array $running = [];
 
     /** @var array<int, \Closure(PersonIdentity, PersonAccess): void> */
@@ -45,6 +58,8 @@ final class AuthorizationGate
     /** @var \Closure(): float */
     private readonly \Closure $clock;
 
+    private readonly float $deadlineSeconds;
+
     /**
      * @param null|\Closure(): float $clock seconds that never run backwards; null for the system's
      */
@@ -52,11 +67,13 @@ final class AuthorizationGate
         private readonly AuthorizationConfig $config,
         private readonly AuthorizerInterface $authorizer,
         private readonly AccountPins $pins,
+        private readonly LoopInterface $loop,
         ?\Closure $clock = null,
     ) {
-        if (!$config->enabled) {
+        if (!$config->enabled || $config->authorizer === null) {
             throw new \LogicException('Access control is switched off; there is nothing to decide.');
         }
+        $this->deadlineSeconds = $config->authorizer->longestSeconds + self::EXTRA_SECONDS;
         $this->clock = $clock ?? static fn (): float => \hrtime(true) / 1e9;
     }
 
@@ -70,7 +87,7 @@ final class AuthorizationGate
             throw new \LogicException('Access control is switched off; there is nothing to decide.');
         }
 
-        return new self($config, $config->authorizer->build($loop), $pins, $clock);
+        return new self($config, $config->authorizer->build($loop), $pins, $loop, $clock);
     }
 
     /** @return PromiseInterface<AccessDecision> */
@@ -81,12 +98,16 @@ final class AuthorizationGate
 
     /**
      * The person's decision if they have an allowed one that has not run out, else
-     * null. Never starts a lookup.
+     * null. Also null when the person is not the one that was asked about: a guest now,
+     * or somebody with another address. Never starts a lookup.
      */
-    public function current(string $platform, string $tenantId, string $userId, Place $place): ?AccessDecision
+    public function current(PersonIdentity $person, Place $place): ?AccessDecision
     {
-        $answer = $this->answers[PersonIdentity::keyOf($platform, $tenantId, $userId)] ?? null;
-        if ($answer === null || ($this->clock)() >= $answer['until']) {
+        $answer = $this->answers[$person->key()] ?? null;
+        if ($answer === null
+            || ($this->clock)() >= $answer['until']
+            || !self::isSame($answer['person'], $person)
+            || $this->config->identityRefusal($person) !== null) {
             return null;
         }
         $decision = $answer['access']->in($place);
@@ -117,6 +138,9 @@ final class AuthorizationGate
     private function access(PersonIdentity $person): PromiseInterface
     {
         $key = $person->key();
+        if (isset($this->running[$key]) && !self::isSame($this->running[$key]['person'], $person)) {
+            $this->running[$key]['outdated'] = true;
+        }
         $refusal = $this->config->identityRefusal($person);
         if ($refusal !== null) {
             // Costs nothing to work out again, and must also end an older "yes".
@@ -124,15 +148,18 @@ final class AuthorizationGate
         }
 
         $answer = $this->answers[$key] ?? null;
-        if ($answer !== null && $answer['email'] === $person->email && ($this->clock)() < $answer['until']) {
+        if ($answer !== null && !self::isSame($answer['person'], $person)) {
+            // Ends it now, and keeps it only to notice what the next lookup changes.
+            $this->answers[$key]['until'] = \min($answer['until'], ($this->clock)());
+        } elseif ($answer !== null && ($this->clock)() < $answer['until']) {
             return resolve($answer['access']);
         }
 
         $running = $this->running[$key] ?? null;
         if ($running !== null) {
-            return $running['email'] === $person->email
+            return !$running['outdated']
                 ? $running['promise']
-                // The address changed while a lookup for the old one runs: ask after it.
+                // It asks about somebody the person no longer is, or was not in between.
                 : $running['promise']->then(fn (): PromiseInterface => $this->access($person));
         }
 
@@ -145,15 +172,26 @@ final class AuthorizationGate
         $key = $person->key();
         $deferred = new Deferred();
         $promise = $deferred->promise();
-        $this->running[$key] = ['email' => (string) $person->email, 'promise' => $promise];
+        $this->running[$key] = ['person' => $person, 'promise' => $promise, 'outdated' => false];
         $started = ($this->clock)();
 
         $finish = function (PersonAccess $access, float $seconds) use ($person, $key, $deferred, $started): void {
+            $outdated = $this->running[$key]['outdated'];
             unset($this->running[$key]);
+            if ($outdated && $access->isAllowedAnywhere()) {
+                // Good for the message that asked, but nothing later may rest on it.
+                $deferred->resolve($access);
+
+                return;
+            }
             $deferred->resolve($this->conclude($person, $access, $seconds === 0.0 ? 0.0 : $started + $seconds));
         };
         $fail = static function (\Throwable $e) use ($finish): void {
-            $failure = $e instanceof AuthorizerException ? $e->failure : null;
+            $failure = match (true) {
+                $e instanceof AuthorizerException => $e->failure,
+                $e instanceof TimeoutException => AuthorizerFailure::TimedOut,
+                default => null,
+            };
             $finish(PersonAccess::everywhere(AccessDecision::unavailable($failure)), 0.0);
         };
 
@@ -167,7 +205,7 @@ final class AuthorizationGate
 
             return $promise;
         }
-        $asked
+        AsyncOps::withDeadline($asked, $this->deadlineSeconds, $this->loop)
             ->then(fn (AuthorizerAnswer $answer): PersonAccess => $this->judge($person, $answer))
             ->then(
                 fn (PersonAccess $access) => $finish(
@@ -185,12 +223,18 @@ final class AuthorizationGate
         if (!$answer->allowed) {
             return PersonAccess::everywhere(AccessDecision::refuse(AccessReason::NotInDirectory));
         }
-        if (!$this->pins->pin($person->platform, $person->tenantId, $person->userId, $answer->account)) {
+        $ids = [$person->platform, $person->tenantId, $person->userId, $answer->account];
+        if (!$this->pins->agrees(...$ids)) {
             return PersonAccess::everywhere(AccessDecision::refuse(AccessReason::OtherAccount));
         }
         $principal = new Principal($person->platform, $person->userId, $answer->account, $answer->label);
+        $access = self::accessFor($this->config->profiles, $principal, $answer->grants);
 
-        return self::accessFor($this->config->profiles, $principal, $answer->grants);
+        // Only somebody who gets in is tied to the account. Another process may have
+        // tied one of the two since the look above, so the answer counts again.
+        return !$access->isAllowedAnywhere() || $this->pins->pin(...$ids)
+            ? $access
+            : PersonAccess::everywhere(AccessDecision::refuse(AccessReason::OtherAccount));
     }
 
     /**
@@ -219,10 +263,10 @@ final class AuthorizationGate
         $now = ($this->clock)();
         if ($until > $now) {
             $this->forgetOutdated($now);
-            $this->answers[$key] = ['email' => $person->email, 'access' => $access, 'until' => $until];
+            $this->answers[$key] = ['person' => $person, 'access' => $access, 'until' => $until];
         } elseif ($access->isAllowedAnywhere()) {
             // Allowed by a lookup that took longer than the answer is good for.
-            $this->answers[$key] = ['email' => $person->email, 'access' => $access, 'until' => $now];
+            $this->answers[$key] = ['person' => $person, 'access' => $access, 'until' => $now];
         } else {
             unset($this->answers[$key]);
         }
@@ -238,6 +282,12 @@ final class AuthorizationGate
         }
 
         return $access;
+    }
+
+    /** Whether an answer about the one is an answer about the other; both have the same ids. */
+    private static function isSame(PersonIdentity $one, PersonIdentity $other): bool
+    {
+        return $one->email === $other->email && $one->guest === $other->guest;
     }
 
     private function forgetOutdated(float $now): void

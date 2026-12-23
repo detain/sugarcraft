@@ -44,12 +44,7 @@ final class PersonIdentity
     /** One string per person, for use as an array key. */
     public function key(): string
     {
-        return self::keyOf($this->platform, $this->tenantId, $this->userId);
-    }
-
-    public static function keyOf(string $platform, string $tenantId, string $userId): string
-    {
         // Identifiers hold no control characters, so NUL cannot occur in one.
-        return "{$platform}\0{$tenantId}\0{$userId}";
+        return "{$this->platform}\0{$this->tenantId}\0{$this->userId}";
     }
 }

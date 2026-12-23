@@ -6,7 +6,9 @@ namespace SugarCraft\Plugins\Tests\Authorization;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use React\EventLoop\LoopInterface;
 use React\EventLoop\StreamSelectLoop;
+use React\EventLoop\TimerInterface;
 use React\Promise\Deferred;
 use React\Promise\PromiseInterface;
 use SugarCraft\Plugins\Authorization\AccessDecision;
@@ -46,7 +48,7 @@ final class AuthorizationGateTest extends TestCase
     }
 
     /** @param array<string, mixed> $change */
-    private function gate(array $change = [], ?AuthorizerInterface $authorizer = null): AuthorizationGate
+    private function gate(array $change = [], ?AuthorizerInterface $authorizer = null, ?LoopInterface $loop = null): AuthorizationGate
     {
         $config = AuthorizationConfig::fromArray($change + [
             'enabled' => true,
@@ -74,7 +76,7 @@ final class AuthorizationGateTest extends TestCase
             }
         };
 
-        return new AuthorizationGate($config, $authorizer, $this->pins, fn (): float => $this->now);
+        return new AuthorizationGate($config, $authorizer, $this->pins, $loop ?? new StreamSelectLoop(), fn (): float => $this->now);
     }
 
     private static function person(string $userId = 'u-1', ?string $email = 'jane@example.com', bool $guest = false): PersonIdentity
@@ -156,9 +158,9 @@ final class AuthorizationGateTest extends TestCase
         $this->answer(self::yes());
 
         $this->now += 5.9;
-        self::assertNotNull($gate->current('msteams', 't', 'u-1', Place::Dm));
+        self::assertNotNull($gate->current(self::person(), Place::Dm));
         $this->now += 0.1;
-        self::assertNull($gate->current('msteams', 't', 'u-1', Place::Dm));
+        self::assertNull($gate->current(self::person(), Place::Dm));
     }
 
     public function testANoIsReusedForAMinute(): void
@@ -185,7 +187,7 @@ final class AuthorizationGateTest extends TestCase
         self::assertSame(AccessOutcome::Unavailable, $decision->outcome);
         self::assertSame($failure, $decision->failure);
         self::assertFalse($decision->isAllowed());
-        self::assertNull($gate->current('msteams', 't', 'u-1', Place::Dm));
+        self::assertNull($gate->current(self::person(), Place::Dm));
         self::assertTrue($this->decide($gate, self::yes())->isAllowed(), 'the next message asks again');
     }
 
@@ -313,20 +315,20 @@ final class AuthorizationGateTest extends TestCase
         $this->now += 60;
         $dmOnly = $this->decide($gate, self::yes('42', ['perm:shell']), null, Place::Room);
         self::assertSame(AccessReason::NoProfile, $dmOnly->reason);
-        self::assertNull($gate->current('msteams', 't', 'u-1', Place::Room));
-        self::assertNotNull($gate->current('msteams', 't', 'u-1', Place::Dm));
+        self::assertNull($gate->current(self::person(), Place::Room));
+        self::assertNotNull($gate->current(self::person(), Place::Dm));
     }
 
     public function testCurrentNeverStartsALookup(): void
     {
         $gate = $this->gate();
-        self::assertNull($gate->current('msteams', 't', 'u-1', Place::Dm));
+        self::assertNull($gate->current(self::person(), Place::Dm));
         self::assertCount(0, $this->lookups);
 
         $this->decide($gate, self::yes());
-        self::assertTrue($gate->current('msteams', 't', 'u-1', Place::Dm)?->isAllowed());
-        self::assertNull($gate->current('msteams', 'other', 'u-1', Place::Dm));
-        self::assertNull($gate->current('msteams', 't', 'U-1', Place::Dm));
+        self::assertTrue($gate->current(self::person(), Place::Dm)?->isAllowed());
+        self::assertNull($gate->current(new PersonIdentity('msteams', 'other', 'u-1', 'jane@example.com'), Place::Dm));
+        self::assertNull($gate->current(self::person('U-1'), Place::Dm));
         self::assertCount(1, $this->lookups);
     }
 
@@ -373,8 +375,104 @@ final class AuthorizationGateTest extends TestCase
         $this->decide($gate, self::yes());
         $gate->authorize(self::person(guest: true), Place::Dm);
 
-        self::assertNull($gate->current('msteams', 't', 'u-1', Place::Dm));
+        self::assertNull($gate->current(self::person(), Place::Dm));
         self::assertSame(1, $heard);
+    }
+
+    public function testAnAnswerCountsOnlyForThePersonItWasAskedAbout(): void
+    {
+        $gate = $this->gate(['identity' => ['allowGuests' => true, 'emailDomains' => ['example.com']]]);
+        $this->decide($gate, self::yes());
+
+        self::assertNotNull($gate->current(self::person(), Place::Dm));
+        self::assertNull($gate->current(self::person(guest: true), Place::Dm));
+        self::assertNull($gate->current(self::person(email: 'jane.new@example.com'), Place::Dm));
+        self::assertNull($gate->current(self::person(email: null), Place::Dm));
+        self::assertNotNull($gate->current(self::person(), Place::Dm), 'looking changes nothing');
+    }
+
+    public function testAGuestDoesNotGetTheAnswerOfAMember(): void
+    {
+        $gate = $this->gate(['identity' => ['allowGuests' => true]]);
+        $this->decide($gate, self::yes());
+        $decision = $this->decide($gate, AuthorizerAnswer::refuse(), self::person(guest: true));
+
+        self::assertTrue($this->lookups[1]['person']->guest);
+        self::assertFalse($decision->isAllowed());
+    }
+
+    public function testANewAddressEndsTheOldAnswerBeforeItsOwnLookupIsDone(): void
+    {
+        $gate = $this->gate();
+        $this->decide($gate, self::yes());
+        $gate->authorize(self::person(email: 'jane.new@example.com'), Place::Dm);
+
+        self::assertNull($gate->current(self::person(), Place::Dm));
+    }
+
+    public function testALookupThatEndsAfterANewerRefusalIsNotKept(): void
+    {
+        $gate = $this->gate();
+        $first = self::decisionOf($gate->authorize(self::person(), Place::Dm));
+        self::assertSame(AccessReason::Guest, self::decisionOf($gate->authorize(self::person(guest: true), Place::Dm))()?->reason);
+        $third = self::decisionOf($gate->authorize(self::person(), Place::Dm));
+
+        $this->lookups[0]['answer']->resolve(self::yes());
+        self::assertTrue($first()?->isAllowed());
+        self::assertNull($gate->current(self::person(), Place::Dm));
+        self::assertNull($third(), 'a message after the refusal needs a lookup of its own');
+
+        $this->lookups[1]['answer']->resolve(self::yes());
+        self::assertTrue($third()?->isAllowed());
+        self::assertNotNull($gate->current(self::person(), Place::Dm));
+    }
+
+    public function testALookupForAnOlderAddressIsNotKept(): void
+    {
+        $gate = $this->gate();
+        $gate->authorize(self::person(), Place::Dm);
+        $gate->authorize(self::person(email: 'jane.new@example.com'), Place::Dm);
+        $this->lookups[0]['answer']->resolve(self::yes());
+
+        self::assertNull($gate->current(self::person(), Place::Dm));
+    }
+
+    public function testAnAuthorizerThatNeverAnswersIsGivenUp(): void
+    {
+        $timers = [];
+        $loop = $this->createStub(LoopInterface::class);
+        $loop->method('addTimer')->willReturnCallback(function (float $seconds, callable $do) use (&$timers): TimerInterface {
+            $timers[] = [$seconds, $do];
+
+            return $this->createStub(TimerInterface::class);
+        });
+        $gate = $this->gate([
+            'authorizer' => ['type' => 'http', 'url' => 'https://directory.example.com/', 'timeoutSeconds' => 7],
+        ], null, $loop);
+        $decision = self::decisionOf($gate->authorize(self::person(), Place::Dm));
+
+        self::assertCount(1, $timers);
+        self::assertGreaterThan(7.0, $timers[0][0], 'the authorizer ends its own lookup first');
+        $timers[0][1]();
+        self::assertSame(AccessOutcome::Unavailable, $decision()?->outcome);
+        self::assertSame(AuthorizerFailure::TimedOut, $decision()->failure);
+
+        $this->lookups[0]['answer']->resolve(self::yes());
+        self::assertNull($gate->current(self::person(), Place::Dm), 'an answer that is too late does not count');
+        self::assertNull($this->pins->accountOf('msteams', 't', 'u-1'));
+        $gate->authorize(self::person(), Place::Dm);
+        self::assertCount(2, $this->lookups, 'the next message asks again');
+    }
+
+    public function testSomebodyWhoGetsInNowhereIsNotTiedToAnAccount(): void
+    {
+        $gate = $this->gate();
+        $this->decide($gate, self::yes('42', ['role:other']));
+        self::assertNull($this->pins->accountOf('msteams', 't', 'u-1'));
+
+        self::assertTrue($this->decide($gate, self::yes('42'), self::person('u-2'))->isAllowed());
+        $this->now += 60;
+        self::assertSame(AccessReason::OtherAccount, $this->decide($gate, self::yes('42', ['role:other']))->reason);
     }
 
     public function testAFaultyListenerDoesNotKeepTheDecisionBack(): void
