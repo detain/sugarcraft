@@ -14,6 +14,12 @@ namespace SugarCraft\Top\Collect;
  * output cap and was killed and reaped at the cap: the binary exists and
  * reached the driver, it just misbehaved, so it costs no stuck-child
  * penalty and must not read as the same failure.
+ *
+ * A probe for a panel notice to thread these verdicts into
+ * (candy-top-STEP-10) found none: GpuPanel and GpuFeed carry no
+ * user-visible failure sentence — a transient round surfaces only as
+ * unmeasured devices held through n/a by GpuHold — so the verdict
+ * stays a collector-side distinction, not copy.
  */
 enum GpuOutcome
 {
