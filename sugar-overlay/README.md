@@ -734,7 +734,7 @@ from. (These three figures are pinned live by `tests/ReadmeByteFigureTest.php`
 Extended color operands saturate before any arithmetic runs: a `38;5;n`
 palette index is clamped to 0–255 and `38;2;r;g;b` components to 0–255
 each, so a hostile `38;5;300` cannot push the grayscale-ramp formula
-(38;5;232-255 is the grey ramp, not the 6×6×6 color cube) past the
+(38;5;232–255 is the grey ramp, not the 6×6×6 color cube) past the
 `0xRRGGBB` range the cell model stores (unclamped, it would have run the
 ramp to 688 per channel — a value no frame can round-trip).
 
