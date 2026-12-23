@@ -51,6 +51,44 @@ composer require sugarcraft/sugar-dashboard
 > genuinely dashboard-local: `Measurable`, `EnumCoerce`, `EdgeStyle`,
 > `DivergingScale`, `Segment`, `StyleParser`.
 
+### Namespace map — which name to type in new code
+
+> **Dogfood law (finding sugar-dashboard-068).** Inside `src/`, the thirteen fused
+> names are spelled canonically: the P3-12 fusion (2026-12-09) rewired every
+> internal signature to the charts FQNs, so the only occurrences of a fused
+> `SugarCraft\Dashboard\Foundation\*` name left in `src/` are the thirteen
+> `class_alias` literals in the shim files themselves. `examples/` and `tests/`
+> keep the dash spelling on purpose — they are the compatibility surface the
+> shims exist for. New downstream code names the canonical FQN from the map
+> below; the dash spelling keeps resolving unchanged until the 2.0 removal.
+
+| Dash name (`SugarCraft\Dashboard\Foundation\`) | Type in new code | Status |
+|---|---|---|
+| `Buffer` | `\SugarCraft\Charts\Plot\Foundation\Buffer` | deprecated alias until 2.0 |
+| `Cell` | `\SugarCraft\Charts\Plot\Foundation\Cell` | deprecated alias until 2.0 |
+| `ColorMode` | `\SugarCraft\Charts\Plot\Foundation\ColorMode` | deprecated alias until 2.0 |
+| `Drawable` | `\SugarCraft\Charts\Plot\Foundation\Drawable` | deprecated alias until 2.0 |
+| `GradientStore` | `\SugarCraft\Charts\Plot\Foundation\GradientStore` | deprecated alias until 2.0 |
+| `Item` | `\SugarCraft\Charts\Plot\Foundation\Item` | deprecated alias until 2.0 |
+| `NetAutoScale` | `\SugarCraft\Charts\Plot\Foundation\NetAutoScale` | deprecated alias until 2.0 |
+| `Rect` | `\SugarCraft\Charts\Plot\Foundation\Rect` | deprecated alias until 2.0 |
+| `SizedItem` | `\SugarCraft\Charts\Plot\Foundation\SizedItem` | deprecated alias until 2.0 |
+| `Sizer` | `\SugarCraft\Charts\Plot\Foundation\Sizer` | deprecated alias until 2.0 |
+| `Style` | `\SugarCraft\Charts\Plot\Foundation\Style` | deprecated alias until 2.0 |
+| `Theme` | `\SugarCraft\Charts\Plot\Foundation\Theme` | deprecated alias until 2.0 |
+| `Threshold` | `\SugarCraft\Charts\Plot\Foundation\Threshold` | deprecated alias until 2.0 |
+| `DivergingScale` | `SugarCraft\Dashboard\Foundation\DivergingScale` | canonical (dashboard-local) |
+| `EdgeStyle` | `SugarCraft\Dashboard\Foundation\EdgeStyle` | canonical (dashboard-local) |
+| `EnumCoerce` | `SugarCraft\Dashboard\Foundation\EnumCoerce` | canonical (dashboard-local) |
+| `Measurable` | `SugarCraft\Dashboard\Foundation\Measurable` | canonical (dashboard-local) |
+| `Segment` | `SugarCraft\Dashboard\Foundation\Segment` | canonical (dashboard-local) |
+| `StyleParser` | `SugarCraft\Dashboard\Foundation\StyleParser` | canonical (dashboard-local) |
+
+The six dashboard-local rows are why `grep -r "Dashboard\\Foundation" src/` still
+finds hits outside the shim files: the `Measurable` natural-extent contract and
+the `EnumCoerce` coercion helper have no charts twin — genuinely this library's,
+named as survivors by the ownership decision above.
+
 ### Interfaces & Contracts
 
 | Type | Description | Key Methods |
