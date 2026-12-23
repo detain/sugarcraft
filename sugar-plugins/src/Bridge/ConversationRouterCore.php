@@ -1309,7 +1309,7 @@ abstract class ConversationRouterCore
             return \React\Promise\resolve($existing);
         }
         if (isset($this->creating[$key])) {
-            return $this->creating[$key];
+            return $this->orForOneself($this->creating[$key], $key, $ref, $serve);
         }
 
         // The memo is set BEFORE the create's settlement can run: an in-process host
@@ -1339,6 +1339,21 @@ abstract class ConversationRouterCore
         }
 
         return $deferred->promise();
+    }
+
+    /**
+     * The session $pending makes, which may be for somebody else. If they were removed
+     * meanwhile that says nothing about whoever waits here, who then has it made for themselves.
+     *
+     * @param PromiseInterface<string> $pending
+     *
+     * @return PromiseInterface<string>
+     */
+    protected function orForOneself(PromiseInterface $pending, string $key, array $ref, ServeClient $serve): PromiseInterface
+    {
+        return $pending->then(null, fn (\Throwable $error): PromiseInterface => $error instanceof AccessRefused
+            ? $this->sessionFor($key, $ref, $serve)
+            : throw $error);
     }
 
     /**

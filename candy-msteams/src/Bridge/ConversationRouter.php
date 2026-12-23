@@ -172,7 +172,7 @@ final class ConversationRouter extends ConversationRouterCore
 
         $pending = $this->creating[$key] ?? null;
         if ($pending !== null) {
-            return $pending;
+            return $this->orForOneself($pending, $key, $ref, $serve);
         }
 
         // The memo is set before the create can settle: an in-process host settles at once, and

@@ -112,6 +112,19 @@ final class AccessTurnTest extends TestCase
         self::assertSame([Lang::t('channels.msteams.access.ended')], $this->said());
     }
 
+    public function testSomebodyElsesRemovalDoesNotLoseAMessage(): void
+    {
+        $this->boot();
+        $this->host->hold = true;
+        $this->take($this->room(Members::BOB, 'one'), $this->room(Members::ALICE, 'two'));
+        $this->people->withdraw($this->members()->unnamed($this->senderOf(Members::BOB)));
+        $this->host->release();
+        $this->rest();
+
+        self::assertSame(['create', 'create', 'send s2 queue two for acc-01'], $this->done());
+        self::assertSame([Lang::t('channels.msteams.access.ended')], $this->said(), 'for Bob, and nobody else');
+    }
+
     private function members(): \CandyCode\Bundles\MsTeams\Access\MemberLookup
     {
         return (new \ReflectionProperty($this->door, 'members'))->getValue($this->door);

@@ -125,6 +125,21 @@ final class RouterAccessTest extends TestCase
         self::assertSame(['create', 'authorize s1 bob Read', 'send s1 queue hello for bob'], self::plain($this->bench->host->calls));
     }
 
+    /** Alice wrote while the first session of the conversation was being made for Bob. */
+    public function testSomebodyElsesRemovalDoesNotLoseAMessage(): void
+    {
+        $this->store->bindings = [];
+        $this->bench->host->hold = true;
+        $this->say('bob', 'one');
+        $this->say('alice', 'two');
+        $this->say('alice', 'three');
+        $this->bench->people->withdraw(AccessBench::person('bob'));
+        $this->bench->host->release();
+
+        self::assertSame(['create', 'create', 'send s2 queue two for alice', 'send s2 queue three for alice'], $this->done());
+        self::assertSame(['access ended'], $this->face->delivered, 'for Bob, and nobody else');
+    }
+
     public function testWhoWroteLastIsNotStoredWithTheReplyAddress(): void
     {
         $this->command('alice', 'new');
