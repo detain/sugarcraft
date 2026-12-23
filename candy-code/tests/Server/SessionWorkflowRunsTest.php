@@ -341,6 +341,15 @@ final class SessionWorkflowRunsTest extends TestCase
         self::assertSame([['w1', 'running']], array_map(static fn (array $row): array => [$row['toolCallId'], $row['status']], $this->runs()));
     }
 
+    /** As the replies of older transcripts have it. */
+    public function testARunCalledByItsIdKeepsTheNameOfItsWorkflow(): void
+    {
+        WorkflowProgressJournal::forRun($this->engine->runRecordDirectory(), $this->run)->runStarted($this->run, 'survey', ['look'], $this->session);
+        $this->toolCall("Workflow '{$this->run}' completed: 1 of 1 stage succeeded, 10 tokens, \$0.0000. Run ID {$this->run} (resumeFrom).");
+
+        self::assertSame([['survey', $this->run]], array_map(static fn (array $row): array => [$row['name'], $row['workflowId']], $this->runs()));
+    }
+
     public function testARunInsideATurnIsNamedAsSoonAsItSaysItsId(): void
     {
         $this->client->call('session.send', ['sessionId' => $this->session, 'text' => 'go']);

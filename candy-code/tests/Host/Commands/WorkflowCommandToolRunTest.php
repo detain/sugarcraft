@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Host\Commands;
 
 use PHPUnit\Framework\TestCase;
+use React\EventLoop\Loop;
 use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\Agents\AgentResult;
 use SugarCraft\Code\Agents\AgentStatus;
@@ -17,6 +18,7 @@ use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Tests\Support\WorkflowRunOnDisk;
 use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
+use SugarCraft\Code\Workflows\WorkflowReply;
 use SugarCraft\Code\Workflows\WorkflowResult;
 use SugarCraft\Code\Workflows\WorkflowStatus;
 
@@ -57,6 +59,29 @@ final class WorkflowCommandToolRunTest extends TestCase
 
         self::assertStringContainsString($runId, $reply);
         self::assertStringContainsString('completed', $reply);
+    }
+
+    /** The list of a session's runs has the name from the heading of this reply. */
+    public function testTheReplyOfAResumeByIdNamesTheWorkflow(): void
+    {
+        $engine = $this->engine();
+        $runId = $engine->claimPlanRun("name: ship-it\nstages:\n  - name: a\n    prompt: go\n");
+
+        $reply = null;
+        $guard = Loop::addTimer(20.0, static fn () => Loop::stop());
+        (WorkflowCommand::resume($engine, '/workflow resume ' . $runId, $runId)->effects[0]->run())()->then(
+            static function (mixed $said) use (&$reply, $guard): void {
+                $reply = $said;
+                Loop::cancelTimer($guard);
+                Loop::stop();
+            },
+        );
+        Loop::run();
+        self::assertIsString($reply);
+
+        $read = WorkflowReply::read($reply, true);
+        self::assertNotNull($read, $reply);
+        self::assertSame([$runId, 'ship-it', 'completed'], [$read->runId, $read->name, $read->status]);
     }
 
     /** What a client without a terminal answers, where a terminal opens the run's view. */

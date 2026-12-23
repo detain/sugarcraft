@@ -77,6 +77,10 @@ final class SessionWorkflows
         }
         foreach ($byRun as $runId => $at) {
             $runId = (string) $runId;
+            if ($current[$at]['name'] === $runId) {
+                // Resumed by its ID, which the reply had for a name once.
+                $current[$at]['name'] = $this->name($runId) ?: ($live[$runId]['name'] ?? $runId);
+            }
             if (!isset($live[$runId]) && !$this->isOwnRow($current[$at], $runId)) {
                 // Told of in a transcript this session was forked from: not its run to open or stop.
                 unset($current[$at]['workflowId']);

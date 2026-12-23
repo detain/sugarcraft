@@ -30,6 +30,7 @@ use SugarCraft\Code\Workflows\WorkflowLoadException;
 use SugarCraft\Code\Workflows\WorkflowNotFoundException;
 use SugarCraft\Code\Workflows\WorkflowProgressJournal;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
+use SugarCraft\Code\Workflows\WorkflowReply;
 use SugarCraft\Code\Workflows\WorkflowResult;
 use SugarCraft\Code\Workflows\WorkflowRunCatalog;
 use SugarCraft\Code\Workflows\WorkflowRunId;
@@ -841,6 +842,21 @@ final class WorkflowCommand implements HostCommand
         return $background instanceof CommandResult ? $background : self::resume($engine, $inputText, $named, $context, $background);
     }
 
+    /**
+     * The name of the workflow that run $runId is of, or null when no journal
+     * has it. A run is resumed by its ID as well, and that is not its name.
+     */
+    private static function nameOfRun(WorkflowEngineInterface $engine, string $runId): ?string
+    {
+        if (!$engine instanceof WorkflowEngine || !WorkflowRunId::isRun($runId)) {
+            return null;
+        }
+        $name = WorkflowRunCatalog::in($engine->runRecordDirectory())->run($runId)->name;
+
+        // As the heading of the reply can say it ({@see WorkflowReply}).
+        return preg_match("/^[^'\\p{C}]{1,200}$/uD", $name) === 1 ? $name : null;
+    }
+
     /** Whether the run that ended with $result can be resumed. */
     private static function canGoOn(WorkflowEngineInterface $engine, WorkflowResult $result): bool
     {
@@ -882,7 +898,7 @@ final class WorkflowCommand implements HostCommand
             try {
                 $result = $local->execute(static fn (): WorkflowResult => $engine->resume($workflowId, $cancellation));
 
-                return self::describeWorkflowResult($workflowId, $result, resumed: true, resumable: self::canGoOn($engine, $result));
+                return self::describeWorkflowResult(self::nameOfRun($engine, $result->workflowId) ?? $workflowId, $result, resumed: true, resumable: self::canGoOn($engine, $result));
             } catch (\Throwable $e) {
                 // WorkflowNotRunningException (nothing paused under that id),
                 // WorkflowNotFoundException (the definition is gone) and the
