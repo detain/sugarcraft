@@ -395,11 +395,12 @@ final class PermissionGate
     /**
      * This gate's rules, classifier and reviewer in a process of their own
      * under $mode: no session answer, no turn grant and no mode to go back to
-     * comes with them.
+     * comes with them. A chat channel's limits do: they are not the session's
+     * to leave behind.
      */
     public function relaunchedIn(PermissionMode $mode, ?string $source = null): self
     {
-        return new self($mode, $this->rules, $this->classifier, $source ?? $this->modeSource, $this->reviewer);
+        return (new self($mode, $this->rules, $this->classifier, $source ?? $this->modeSource, $this->reviewer))->withChannelScope($this->channelScope);
     }
 
     /**

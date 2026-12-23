@@ -51,12 +51,12 @@ final class DelegatedPermissionGate
         }
 
         if ($asked->isBypass() && !$gate->mode()->isBypass()) {
-            return $backend->withPermissionGate(new PermissionGate(
+            return $backend->withPermissionGate((new PermissionGate(
                 PermissionMode::BypassPermissions,
                 $gate->rules(),
                 null,
                 'bypass-permissions inherited from the session that started ' . $starter,
-            ));
+            ))->withChannelScope($gate->channelScope()));
         }
 
         if ($asked === $gate->mode() || $asked->isStricterThan($gate->mode())) {

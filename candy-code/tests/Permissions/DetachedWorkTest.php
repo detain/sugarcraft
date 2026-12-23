@@ -11,6 +11,7 @@ use SugarCraft\Code\Agents\AgentManager;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Background\BackgroundSession;
 use SugarCraft\Code\Background\BackgroundSupervisor;
+use SugarCraft\Code\Background\DelegatedPermissionGate;
 use SugarCraft\Code\Background\Schedule;
 use SugarCraft\Code\Background\ScheduleRegistry;
 use SugarCraft\Code\Channels\ChannelsStore;
@@ -175,6 +176,27 @@ final class DetachedWorkTest extends TestCase
         $this->assertCount(1, $store->listSessions(), 'no copy of the conversation was made');
         $this->assertCount(1, $registry->all());
         $this->assertFalse($registry->get('kept')?->enabled);
+    }
+
+    /** @return iterable<string, array{PermissionMode, PermissionMode}> the backend's own mode, and the one asked for */
+    public static function delegations(): iterable
+    {
+        yield 'bypass is inherited' => [PermissionMode::Default, PermissionMode::BypassPermissions];
+        yield 'the same mode' => [PermissionMode::Default, PermissionMode::Default];
+        yield 'a stricter mode' => [PermissionMode::AcceptEdits, PermissionMode::Plan];
+    }
+
+    /** No door hands such a session's work over today; if one ever does, the limits go along. */
+    #[DataProvider('delegations')]
+    public function testAGateMadeForDelegatedWorkCarriesTheLimits(PermissionMode $own, PermissionMode $asked): void
+    {
+        $limited = (new PermissionGate($own))->withChannelScope(self::limits());
+        $backend = EngineBackend::new(new ScriptedProvider([]), 'm')->withPermissionGate($limited);
+
+        $clamped = DelegatedPermissionGate::clamp($backend, $asked->value, 'this run')->permissionGate();
+        $this->assertSame($asked, $clamped?->mode());
+        $this->assertSame($limited->channelScope(), $clamped->channelScope());
+        $this->assertSame($limited->channelScope(), DelegatedPermissionGate::foresee($limited)->channelScope());
     }
 
     public function testATypedWorkflowRunsInThisProcessInstead(): void
