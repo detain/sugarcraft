@@ -450,7 +450,7 @@ candy-code/tests/Agents/WorkerExitCodeAttributionTest.php	2.343	2
 candy-code/tests/Integration/WorkflowExecutionTest.php	2.326	6
 candy-code/tests/Tools/UserTools/UserScriptToolTest.php	2.326	11
 candy-code/tests/Channels/ChannelRegistryTest.php	2.313	19
-candy-code/tests/Integration/WorkflowResumptionTest.php	2.310	9
+candy-code/tests/Integration/WorkflowResumptionTest.php	2.310	11
 candy-code/tests/Support/HomeDirectoryPathReaderInventoryTest.php	2.309	7
 candy-code/tests/Backend/ForkChannelAskRoundTripTest.php	2.307	10
 candy-code/tests/Chat/CompactModelSummaryTest.php	2.307	38

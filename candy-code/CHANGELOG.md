@@ -21,7 +21,16 @@ tagged commit's author date (`git log -1 --format=%ad <tag>`).
 |---|---|---|---|
 | `candy-code/v0.1.0` | 2026-10-20 | Original build, Remediation pass, Second audit pass, Feature-parity pass, Review wave (2026-10-14) | everything below it in time |
 | `candy-code/v0.1.1` | 2026-10-20 | (same set as v0.1.0 — a same-day re-tag) | Security and one-shot hardening (2026-10-21) onward |
-| `candy-code/latest` | rolling (last moved 2026-12-22, `dccac639f3`) | everything through the first part of round 6 (2026-12-22) | round 6, second to twelfth part (2026-12-22, 2026-12-23) |
+| `candy-code/latest` | rolling (last moved 2026-12-22, `dccac639f3`) | everything through the first part of round 6 (2026-12-22) | round 6, second to thirteenth part (2026-12-22, 2026-12-23) |
+
+## Fixed — issue sweep round 6, thirteenth part, 2026-12-23
+
+- **A workflow run ended by Ctrl-C or a TERM signal** (`9e8b897125`).
+  - Its record is kept also when the signal comes while that record is being
+    written. Before, the run then waited five seconds and ended without it.
+  - The exit code is 130 or 143 as documented, and 3 for `candy-code workflow run`
+    and `resume`. When the signal came while a file was being read, it could be
+    255.
 
 ## Fixed — issue sweep round 6, twelfth part, 2026-12-23
 
