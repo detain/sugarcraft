@@ -23,6 +23,48 @@ tagged commit's author date (`git log -1 --format=%ad <tag>`).
 | `candy-code/v0.1.1` | 2026-10-20 | (same set as v0.1.0 — a same-day re-tag) | Security and one-shot hardening (2026-10-21) onward |
 | `candy-code/latest` | rolling (last moved 2026-12-22, `dccac639f3`) | everything through the first part of round 6 (2026-12-22) | round 6, second to thirteenth part (2026-12-22, 2026-12-23) |
 
+## Added and fixed — chat channels, 2026-12-23
+
+What people write to the bot in Teams or Discord is held to the permissions of the
+session, and an approver sees what they allow. This changes how a channel behaves
+also without new settings.
+
+- **`!` lines, `@` mentions, skills and commands from a chat** are judged like the
+  tool call they stand for. What the rules allow runs, what they deny is refused with
+  the reason, and what they ask about runs only for somebody who may answer approvals
+  (`bae90b07e5`).
+  - A command names its file once, and that file is judged and used. From a chat
+    nothing outside the project is read or written, so `/export` and `/share` need a
+    file name there (`dc9d9d68df`, `ce1536d4ea`, `895ec369fc`).
+  - `/loop`, `/goal`, `/grind` and the operator's own memory notes need a named
+    approver. Everybody may stop the loops of their own session
+    (`10e9d9962e`, `783410b969`, `25a5922c25`).
+  - `/tasks`, `/schedules` and `/memory` show nothing of other sessions
+    (`b7f0294264`).
+  - MCP servers a rule denies can't be reached through `@mcp:` or their prompts either
+    (`728e568eae`, `d314c5a530`).
+- **Tool limits of a channel** cover the whole call, the work a session delegates, and
+  a session that was renamed, branched or handed off. With limits configured, a
+  session whose stored data can't be read gets no tools
+  (`d80d5410b1`, `b61b09ee49`, `ee313d78c2`, `7298e065b0`).
+- **Approvals.**
+  - A request shows the whole call, or offers only Deny (`a42e2b49db`).
+  - It counts as shown only where its message arrived (`145d4deae9`).
+  - Somebody who is no approver gets told so, and the request stays open
+    (`2122a39a3f`).
+  - An account's own row can't change the channel's approvers (`79d5e262ff`).
+- **Answers reach the room**: output of a `!` line that ran later, answers of queued
+  commands and refusals (`83fc2d5e2a`). Text of other people in them is shown as
+  typed, without links, mentions or formatting (`ed122ef12e`).
+- **Discord** can open sessions on the server that hosts it (`fe0ebe8f74`), and its
+  approval cards follow the platform's current format.
+- **A `!` line reaches the shell as it was typed** (`e55f4afd03`), and the model reads
+  it escaped (`fff995cb63`).
+- **Access control for chat channels, first part** (`sugar-plugins`): a program, a web
+  service, a list or an SQL query can say who a chat user is and what they may do.
+  `authorizer-check` shows the result for one person. The channels don't use it yet
+  (`ef347f3738`, `0793f842b1`, `a01730087d`).
+
 ## Fixed — issue sweep round 6, thirteenth part, 2026-12-23
 
 - **A workflow run ended by Ctrl-C or a TERM signal** (`9e8b897125`).

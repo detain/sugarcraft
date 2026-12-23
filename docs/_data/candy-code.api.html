@@ -778,6 +778,7 @@
 <tr><td><code>permissionGate(): ?PermissionGate</code></td><td>The gate this backend was built with, or null when it has none.</td></tr>
 <tr><td><code>hookDispatcher(): ?HookDispatcher</code></td><td>The session&#039;s hook dispatcher over the hooks it was given — the same registry dispatchTurnHooks() judges tool calls against, handed out so collaborators that are NOT tools can announce lifecycle events the way the turn path does (C6: the workflow engine&#039;s stage events). Null exactly when the backend was built without a HookManager; the dispatcher is cheap to re-mint, so no memo.</td></tr>
 <tr><td><code>withSubAgentGrant(?\SugarCraft\Code\Hooks\BuiltIn\SubAgentGrantHook $grant): self</code></td><td>Hold every call the turns of this copy make to a delegated sub-agent&#039;s own tool declaration (step 4.2) — see \SugarCraft\Code\Hooks\BuiltIn\SubAgentGrantHook for why the name-narrowed roster alone left <code>Bash(git *)</code> meaning &quot;any Bash&quot;.</td></tr>
+<tr><td><code>foresee(\SugarCraft\Code\ToolCall $call, string $root): CallForecast</code></td><td>What this engine&#039;s whole chain would answer to $call, without making it or moving anything a real call is judged by (CallForecast).</td></tr>
 <tr><td><code>agentGrant(): ?\SugarCraft\Code\Hooks\BuiltIn\SubAgentGrantHook</code></td><td>What this engine&#039;s own calls are held to: the delegated run&#039;s lists, or else the primary agent&#039;s.</td></tr>
 <tr><td><code>withPrimaryGrant(?\SugarCraft\Code\Hooks\BuiltIn\SubAgentGrantHook $grant): self</code></td><td>Hold every call of this session&#039;s own turns to its primary agent&#039;s declaration; null removes it.</td></tr>
 <tr><td><code>withPermissionApprover(\Closure $approver): self</code></td><td>Attach the approver that settles an ASK — from PermissionGateHook or from any other PreToolUse hook — into a real allow/deny.</td></tr>
@@ -1012,6 +1013,7 @@
 <tr><td><code>getSessionByName(string $name): ?array</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>renameSession(string $id, string $name, TitleSource $source = TitleSource::User): bool</code></td><td></td></tr>
 <tr><td><code>renameSessionIfUnnamed(string $id, string $name): bool</code></td><td></td></tr>
+<tr><td><code>channelIdentity(string $id): ?string</code></td><td></td></tr>
 <tr><td><code>clearSessionName(string $id): bool</code></td><td></td></tr>
 <tr><td><code>setPinned(string $id, bool $pinned): bool</code></td><td></td></tr>
 <tr><td><code>archive(string $id): bool</code></td><td></td></tr>
@@ -1031,7 +1033,7 @@
 <tr><td><code>pruneSessions(int $daysOld = 30, ?string $exemptSessionId = null): int</code></td><td></td></tr>
 <tr><td><code>pruneReport(): array</code></td><td></td></tr>
 <tr><td><code>permissionGrants(string $sessionId): array</code></td><td>The &quot;always&quot; grants $sessionId was given — the \SugarCraft\Code\Permissions\SessionPermissionMemo grant-map keys — kept in the <code>sessions.metadata</code> JSON under <code>permissionGrants</code>, so a resumed session (<code>--resume</code>, the picker, a tab) is not asked again what it already answered. [] when the row, the column or the key is missing or unreadable.</td></tr>
-<tr><td><code>savePermissionGrants(string $sessionId, array $grants): bool</code></td><td>Replace $sessionId&#039;s remembered grants (permissionGrants()), keeping the rest of its metadata. False when no such session row exists. Does not touch <code>updated_at</code>: answering a question is not using the session.</td></tr>
+<tr><td><code>savePermissionGrants(string $sessionId, array $grants): bool</code></td><td>Replace $sessionId&#039;s remembered grants (permissionGrants()), keeping the rest of its metadata. False when no such session row exists, or its metadata cannot be read: what is in there may say which chat&#039;s limits hold for it (ChannelIdentity). Does not touch <code>updated_at</code>: answering a question is not using the session.</td></tr>
 <tr><td><code>sessionMeta(string $sessionId): ?SessionMeta</code></td><td>Get enhanced metadata for a session.</td></tr>
 <tr><td><code>getSessionMeta(string $sessionId): ?SessionMeta</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>saveSessionMeta(SessionMeta $meta): void</code></td><td>Save enhanced metadata for a session.</td></tr>
@@ -1105,7 +1107,7 @@
 <tr><td><code>__construct(private readonly WorkflowRegistry $registry = new WorkflowRegistry(), private readonly AgentWorkerPool $pool = new AgentWorkerPool(), private ?AgentManager $agentManager = null, private readonly string $model = &#039;claude-sonnet-4-6&#039;, private readonly string $provider = &#039;anthropic&#039;, private ?PermissionGate $permissionGate = null, private readonly ?string $environmentRoot = null, private readonly ?array $toolRegistry = null, private ?HookDispatcher $hookDispatcher = null)</code></td><td></td></tr>
 <tr><td><code>model(): string</code></td><td>The model every stage&#039;s agent is dispatched on.</td></tr>
 <tr><td><code>provider(): string</code></td><td>The provider label every stage&#039;s agent carries.</td></tr>
-<tr><td><code>permissionGate(): ?PermissionGate</code></td><td>The gate this engine&#039;s sub-agents carry, or null when none was given.</td></tr>
+<tr><td><code>permissionGate(): ?PermissionGate</code></td><td>The gate the next run is judged by, or null when none was given. A live run has its own ($runGates).</td></tr>
 <tr><td><code>setAgentManager(AgentManager $agentManager): void</code></td><td>Attach the AgentManager that parallel-stage sub-agents register with.</td></tr>
 <tr><td><code>setAgentRoster(?iterable $roster): void</code></td><td>P1-6: the agent roster a task&#039;s <code>preset: &lt;name&gt;</code> resolves against — the list \SugarCraft\Code\Cli\Bootstrap::agentRoster() builds (built-ins &lt; foreign &lt; native project &lt; native user presets), the same tiers <code>Task</code> resolves names in. Without one the engine falls back to its AgentManager&#039;s roster; with neither, a plan naming a preset is refused before anything is dispatched. Null clears it.</td></tr>
 <tr><td><code>setAgentRosterSource(?\Closure $source): void</code></td><td>P1-6 / C5: setAgentRoster(), deferred — $source is called (once) the first time a preset has to be resolved or named, so a host can wire the session&#039;s roster (which reads preset files from disk) without paying for it on a run that names no preset. A source that throws leaves the engine with no roster, which refuses a preset run loudly.</td></tr>
@@ -1130,7 +1132,7 @@
 <tr><td><code>bindEngineBackend(EngineBackend $engine): void</code></td><td>Point this engine&#039;s stages at the session&#039;s CURRENT backend, so every stage agent runs that backend&#039;s real tool loop (EngineExecutor).</td></tr>
 <tr><td><code>askThrough(?ForkedQuestions $questions): void</code></td><td>Put the permission questions of the stages&#039; agents through $questions; null refuses them, as a run nobody watches does.</td></tr>
 <tr><td><code>isRunning(): bool</code></td><td>Whether a run is under way on this engine, which would refuse another.</td></tr>
-<tr><td><code>judgeBy(PermissionGate $gate): bool</code></td><td>Judge the runs that start from now on by $gate. A live run keeps the gate it started under, so while there is one the answer is whether that gate refuses at least as much as $gate: false means that a run started now would be allowed more than its session.</td></tr>
+<tr><td><code>judgeBy(?PermissionGate $gate): void</code></td><td>Judge the runs that start from now on by $gate, null for the one this engine was built with. A live run keeps the gate it started under.</td></tr>
 <tr><td><code>bindHookDispatcher(?HookDispatcher $hookDispatcher): void</code></td><td>Late and mutable for the same reason as bindEngineBackend(): the session build site owns the hook chain and hands it over only after the launch workspace closes, through \SugarCraft\Code\Hooks\HookManager::armWorkflow(), before the engine&#039;s first run. Null keeps the constructor&#039;s documented unarmed contract — the engine announces nothing. The CLI verb seat never calls this, so a headless run stays byte-identical to the shape it has always had.</td></tr>
 <tr><td><code>run(string $workflowPath, array $context = [], ?CancellationSource $cancellation = null, ?int $budgetTokens = null): WorkflowResult</code></td><td>Load a workflow from the registry and execute it with the given context.</td></tr>
 <tr><td><code>endClosingStages(?CancellationSource $of = null): bool</code></td><td>End the closing stages of the run that was cancelled, also when they have not begun: what a second cancel does, for whom the first has already let go of the run.</td></tr>
@@ -1195,13 +1197,13 @@
 <li><code>SugarCraft\Code\App\Tabs</code>: 8 public types</li>
 <li><code>SugarCraft\Code\Attachments</code>: 4 public types</li>
 <li><code>SugarCraft\Code\Automation</code>: 4 public types</li>
-<li><code>SugarCraft\Code\Backend</code>: 36 public types, 1 of them with a row above</li>
+<li><code>SugarCraft\Code\Backend</code>: 37 public types, 1 of them with a row above</li>
 <li><code>SugarCraft\Code\Background</code>: 27 public types</li>
 <li><code>SugarCraft\Code\Bundles</code>: 7 public types</li>
 <li><code>SugarCraft\Code\Channels</code>: 6 public types</li>
 <li><code>SugarCraft\Code\Chat</code>: 8 public types</li>
 <li><code>SugarCraft\Code\Chat\Handlers</code>: 9 public types</li>
-<li><code>SugarCraft\Code\Cli</code>: 34 public types, 2 of them with a row above</li>
+<li><code>SugarCraft\Code\Cli</code>: 35 public types, 2 of them with a row above</li>
 <li><code>SugarCraft\Code\Cli\Serve</code>: 3 public types</li>
 <li><code>SugarCraft\Code\Commands</code>: 42 public types</li>
 <li><code>SugarCraft\Code\Commands\Specs</code>: 6 public types</li>
@@ -1222,11 +1224,11 @@
 <li><code>SugarCraft\Code\Goal</code>: 5 public types</li>
 <li><code>SugarCraft\Code\Hooks</code>: 19 public types</li>
 <li><code>SugarCraft\Code\Hooks\BuiltIn</code>: 19 public types</li>
-<li><code>SugarCraft\Code\Host</code>: 37 public types</li>
+<li><code>SugarCraft\Code\Host</code>: 44 public types</li>
 <li><code>SugarCraft\Code\Host\ClientTools</code>: 3 public types</li>
-<li><code>SugarCraft\Code\Host\Commands</code>: 71 public types</li>
+<li><code>SugarCraft\Code\Host\Commands</code>: 72 public types</li>
 <li><code>SugarCraft\Code\Host\Runs</code>: 9 public types</li>
-<li><code>SugarCraft\Code\Host\SessionHost</code>: 5 public types</li>
+<li><code>SugarCraft\Code\Host\SessionHost</code>: 6 public types</li>
 <li><code>SugarCraft\Code\LSP</code>: 13 public types</li>
 <li><code>SugarCraft\Code\Lint</code>: 4 public types</li>
 <li><code>SugarCraft\Code\MCP</code>: 18 public types</li>
@@ -1241,7 +1243,7 @@
 <li><code>SugarCraft\Code\Notebook</code>: 2 public types</li>
 <li><code>SugarCraft\Code\Observability</code>: 10 public types</li>
 <li><code>SugarCraft\Code\Palette</code>: 8 public types</li>
-<li><code>SugarCraft\Code\Permissions</code>: 55 public types</li>
+<li><code>SugarCraft\Code\Permissions</code>: 56 public types</li>
 <li><code>SugarCraft\Code\Protocol</code>: 26 public types</li>
 <li><code>SugarCraft\Code\Protocol\Methods</code>: 27 public types</li>
 <li><code>SugarCraft\Code\Protocol\Schema</code>: 7 public types</li>
@@ -1256,7 +1258,7 @@
 <li><code>SugarCraft\Code\Server\Push</code>: 5 public types</li>
 <li><code>SugarCraft\Code\Server\Workspace</code>: 6 public types</li>
 <li><code>SugarCraft\Code\Server\Ws</code>: 6 public types</li>
-<li><code>SugarCraft\Code\Session</code>: 20 public types, 1 of them with a row above</li>
+<li><code>SugarCraft\Code\Session</code>: 21 public types, 1 of them with a row above</li>
 <li><code>SugarCraft\Code\Session\Gc</code>: 5 public types</li>
 <li><code>SugarCraft\Code\Session\Import</code>: 9 public types</li>
 <li><code>SugarCraft\Code\Share</code>: 4 public types</li>

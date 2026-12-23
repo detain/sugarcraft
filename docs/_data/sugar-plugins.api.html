@@ -27,7 +27,393 @@
 <tr><td><code>static for(string $plugin, string $name, ?string $root, LoopInterface $loop, ?\Closure $log = null, array $config = [], ?string $stateDir = null, ?HostServices $host = null): self</code></td><td></td></tr>
 </tbody>
 </table>
+<h3>SugarCraft\Plugins\Authorization</h3>
+<h4 id="api-sugarcraft-plugins-authorization-accessdecision"><code>AccessDecision</code> <small>final class</small></h4>
+<p>The answer for one person in one kind of place.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static allow(Principal $principal, AccessPolicy $policy, array $profiles): self</code></td><td></td></tr>
+<tr><td><code>static refuse(AccessReason $reason): self</code></td><td></td></tr>
+<tr><td><code>static unavailable(?AuthorizerFailure $failure): self</code></td><td></td></tr>
+<tr><td><code>isAllowed(): bool</code></td><td>True only with a principal and a policy at hand.</td></tr>
+<tr><td><code>sameRightsAs(self $other): bool</code></td><td>Whether a turn started under $other could go on under this decision unchanged.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-authorization-accessoutcome"><code>AccessOutcome</code> <small>enum</small></h4>
+<p>Whether a person may use the bot. Only Allowed lets anything through.</p>
+<p>Cases: <code>Allowed</code> · <code>Refused</code> · <code>Unavailable</code></p>
+<p>PHP also provides <code>cases()</code>, <code>from()</code> and <code>tryFrom()</code>.</p>
+<h4 id="api-sugarcraft-plugins-authorization-accesspolicy"><code>AccessPolicy</code> <small>final class</small></h4>
+<p>What one person&#039;s turns may do. It can only restrict: a tool it names still goes through the host&#039;s rules and approval prompts.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(public readonly array $tools, public readonly array $deny, public readonly ModeCeiling $modeCeiling, public readonly array $commands, public readonly ApproveLevel $approve)</code></td><td></td></tr>
+<tr><td><code>toArray(): array</code></td><td></td></tr>
+<tr><td><code>static fromArray(array $data): self</code></td><td>Exactly the shape toArray() writes: every key present, no other key.</td></tr>
+<tr><td><code>equals(self $other): bool</code></td><td>Whether both allow the same things; the order of a list does not matter.</td></tr>
+<tr><td><code>static requirePatterns(array $patterns, string $path): void</code></td><td></td></tr>
+<tr><td><code>static requireCommands(array $commands, string $path): void</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-authorization-accessreason"><code>AccessReason</code> <small>enum</small></h4>
+<p>Why somebody was let in or not, as a word for the operator&#039;s log.</p>
+<p>Cases: <code>Granted</code> · <code>Guest</code> · <code>NoEmail</code> · <code>EmailDomain</code> · <code>NotInDirectory</code> · <code>OtherAccount</code> · <code>NoProfile</code> · <code>LookupFailed</code></p>
+<p>PHP also provides <code>cases()</code>, <code>from()</code> and <code>tryFrom()</code>.</p>
+<h4 id="api-sugarcraft-plugins-authorization-accountpins"><code>AccountPins</code> <small>final class</small></h4>
+<p>Remembers which account a chat user was matched to first.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static pathIn(string $stateDir, string $channel): string</code></td><td>Where a channel keeps its pins inside the bot&#039;s state directory.</td></tr>
+<tr><td><code>static open(string $path): self</code></td><td>Opens the file, and creates it (0600, in a 0700 directory) when it is missing.</td></tr>
+<tr><td><code>static openExisting(string $path): ?self</code></td><td>Opens the file for looking and forget() only when it is there; null when it is not.</td></tr>
+<tr><td><code>accountOf(string $platform, string $tenantId, string $userId): ?string</code></td><td>The account this user is tied to, or null.</td></tr>
+<tr><td><code>userOf(string $platform, string $tenantId, string $accountId): ?string</code></td><td>The user this account is tied to, or null.</td></tr>
+<tr><td><code>agrees(string $platform, string $tenantId, string $userId, string $accountId): bool</code></td><td>Whether this user and this account belong together: they are tied to each other, or neither is tied to anybody yet. Changes nothing.</td></tr>
+<tr><td><code>pin(string $platform, string $tenantId, string $userId, string $accountId): bool</code></td><td>Ties a user to an account, and answers whether they are tied to each other now.</td></tr>
+<tr><td><code>forget(string $platform, string $tenantId, string $userId): bool</code></td><td>Removes a user&#039;s pin, so that the next match ties them anew. False when there was none.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-authorization-approvelevel"><code>ApproveLevel</code> <small>enum</small></h4>
+<p>Whose approval requests a person may answer, lowest first.</p>
+<p>Cases: <code>None</code> · <code>Own</code> · <code>Any</code></p>
+<p>PHP also provides <code>cases()</code>, <code>from()</code> and <code>tryFrom()</code>.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>rank(): int</code></td><td>0 for the lowest.</td></tr>
+<tr><td><code>higher(self $other): self</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-authorization-authorizationconfig"><code>AuthorizationConfig</code> <small>final class</small></h4>
+<p>The <code>authorization</code> section of a channel&#039;s settings.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static fromArray(#[\SensitiveParameter] mixed $section, string $path = &#039;authorization&#039;): self</code></td><td></td></tr>
+<tr><td><code>identityRefusal(PersonIdentity $person): ?AccessReason</code></td><td>Why this person is refused before the directory is asked, or null.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-authorization-authorizationgate"><code>AuthorizationGate</code> <small>final class</small></h4>
+<p>Decides whether a person may use the bot, and with which policy.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(private readonly AuthorizationConfig $config, private readonly AuthorizerInterface $authorizer, private readonly AccountPins $pins, private readonly LoopInterface $loop, ?\Closure $clock = null)</code></td><td></td></tr>
+<tr><td><code>static fromConfig(AuthorizationConfig $config, AccountPins $pins, LoopInterface $loop, ?\Closure $clock = null): self</code></td><td>The gate with the authorizer the configuration names. Throws when that cannot work, and then the channel must not start.</td></tr>
+<tr><td><code>authorize(PersonIdentity $person, Place $place): PromiseInterface</code></td><td></td></tr>
+<tr><td><code>current(PersonIdentity $person, Place $place): ?AccessDecision</code></td><td>The person&#039;s decision if they have an allowed one that has not run out, else null. Also null when the person is not the one that was asked about: a guest now, or somebody with another address. Never starts a lookup and never changes a stored answer.</td></tr>
+<tr><td><code>onChange(\Closure $listener): \Closure</code></td><td>Calls $listener when a new lookup takes rights away from somebody who had some, or changes them: another policy, another account, a refusal, or no answer. It is called before the promise of that lookup settles.</td></tr>
+<tr><td><code>close(): void</code></td><td>For the moment the bot stops: ends every lookup, with the program or request behind it, and settles it as unavailable. From then on nobody is allowed, and the listeners hear nothing more. Does not wait, and may be called again.</td></tr>
+<tr><td><code>static accessFor(ProfileMap $profiles, Principal $principal, array $grants): PersonAccess</code></td><td>What the profiles give somebody with these grants.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-authorization-authorizeranswer"><code>AuthorizerAnswer</code> <small>final class</small></h4>
+<p>What an authorizer said about one person: no, or yes with the account and its grants. Grants are opaque strings; what they mean is up to the profiles.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static refuse(): self</code></td><td></td></tr>
+<tr><td><code>static allow(string $account, string $label, array $grants): self</code></td><td></td></tr>
+<tr><td><code>toJson(): string</code></td><td></td></tr>
+<tr><td><code>static fromJson(#[\SensitiveParameter] string $json): self</code></td><td>Accepts exactly the two documented shapes. A &quot;no&quot; that names an account, or a &quot;yes&quot; that lacks one, comes from a broken program and is neither.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-authorization-authorizerexception"><code>AuthorizerException</code> <small>final class</small></h4>
+<p>A lookup that gave no answer.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(public readonly AuthorizerFailure $failure, ?int $status = null)</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-authorization-authorizerfailure"><code>AuthorizerFailure</code> <small>enum</small></h4>
+<p>Why a lookup gave no answer. The values are words for a log line.</p>
+<p>Cases: <code>NotStarted</code> · <code>Busy</code> · <code>TimedOut</code> · <code>Failed</code> · <code>TooLong</code> · <code>Malformed</code> · <code>LeftProcesses</code> · <code>Outdated</code> · <code>Stopped</code></p>
+<p>PHP also provides <code>cases()</code>, <code>from()</code> and <code>tryFrom()</code>.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>describe(): string</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-authorization-authorizerinterface"><code>AuthorizerInterface</code> <small>interface</small></h4>
+<p>Asks the operator&#039;s directory about one person.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>authorize(PersonIdentity $person, ?string $pinnedAccount): PromiseInterface</code></td><td>Must settle within a bounded time and must not block the event loop. It rejects, normally with an AuthorizerException, when the question could not be answered; a person the directory does not know is an answer.</td></tr>
+<tr><td><code>close(): void</code></td><td>Ends the lookups that are running, at once: they and every later one reject with AuthorizerFailure::Stopped. Does not wait, and may be called again.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-authorization-authorizerrequest"><code>AuthorizerRequest</code> <small>final class</small></h4>
+<p>The question an authorizer gets, as one JSON object.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(public readonly PersonIdentity $person, public readonly ?string $pinnedAccount)</code></td><td></td></tr>
+<tr><td><code>toJson(): string</code></td><td></td></tr>
+<tr><td><code>static fromJson(#[\SensitiveParameter] string $json): self</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-authorization-authorizersettings"><code>AuthorizerSettings</code> <small>final class</small></h4>
+<p>The <code>authorizer</code> part of the configuration: which kind, and its options.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static fromArray(#[\SensitiveParameter] mixed $data, string $path): self</code></td><td></td></tr>
+<tr><td><code>build(LoopInterface $loop): AuthorizerInterface</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-authorization-commandauthorizer"><code>CommandAuthorizer</code> <small>final class</small></h4>
+<p>Asks a program of the operator&#039;s: one JSON object on its stdin, one on its stdout, exit status 0.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(private readonly array $argv, private readonly float $timeoutSeconds, private readonly LoopInterface $loop)</code></td><td></td></tr>
+<tr><td><code>static longestSeconds(float $timeoutSeconds): float</code></td><td>The longest a person can wait for an answer: until everybody before them had their turn, and their own.</td></tr>
+<tr><td><code>authorize(PersonIdentity $person, ?string $pinnedAccount): PromiseInterface</code></td><td></td></tr>
+<tr><td><code>close(): void</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-authorization-detachedcommand"><code>DetachedCommand</code> <small>final class</small></h4>
+<p>Puts a command into a process group of its own, so that killing the group reaches what the command started, except for a process that leaves the group, with setsid or by becoming a daemon.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static wrap(array $argv, ?array $setsid = null): array</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-authorization-emailaddress"><code>EmailAddress</code> <small>final class</small></h4>
+<p>Brings an email address into the one spelling that is compared.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static normalize(string $address): ?string</code></td><td>The address in lower case, or null when it is not one plain address.</td></tr>
+<tr><td><code>static domain(string $normalized): string</code></td><td>The part after the @ of an address normalize() returned.</td></tr>
+<tr><td><code>static isDomain(string $domain): bool</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-authorization-httpauthorizer"><code>HttpAuthorizer</code> <small>final class</small></h4>
+<p>Asks a web service of the operator&#039;s: the request object is POSTed, and the answer object comes back with status 200.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(#[\SensitiveParameter] private readonly string $url, private readonly float $timeoutSeconds, private readonly LoopInterface $loop, private readonly ?string $tokenFile = null, ?\Closure $post = null)</code></td><td></td></tr>
+<tr><td><code>static available(): bool</code></td><td></td></tr>
+<tr><td><code>static urlProblem(#[\SensitiveParameter] string $url): ?string</code></td><td>What is wrong with an address, in words that do not repeat it, or null.</td></tr>
+<tr><td><code>authorize(PersonIdentity $person, ?string $pinnedAccount): PromiseInterface</code></td><td></td></tr>
+<tr><td><code>close(): void</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-authorization-identifier"><code>Identifier</code> <small>final class</small></h4>
+<p>The rule for a string that identifies something: a platform, a person, an account, a grant. It is compared exactly and written to logs, so characters nobody can see (controls, zero-width and direction marks) are refused, and so is space at either end.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static problem(string $value): ?string</code></td><td>What is wrong with $value, in words that do not repeat it, or null.</td></tr>
+<tr><td><code>static check(#[\SensitiveParameter] string $value, string $path): string</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-authorization-invalidshapeexception"><code>InvalidShapeException</code> <small>final class</small></h4>
+<p>A configuration, policy or answer that does not have the required shape.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(public readonly string $path, string $problem)</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-authorization-lang"><code>Lang</code> <small>final class</small></h4>
+<p>Translations of this library&#039;s own command line tools (<code>lang/</code>).</p>
+<h4 id="api-sugarcraft-plugins-authorization-modeceiling"><code>ModeCeiling</code> <small>enum</small></h4>
+<p>The most permissive permission mode a person&#039;s turn may run in, strictest first.</p>
+<p>Cases: <code>Plan</code> · <code>Default</code> · <code>AcceptEdits</code> · <code>Auto</code></p>
+<p>PHP also provides <code>cases()</code>, <code>from()</code> and <code>tryFrom()</code>.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>rank(): int</code></td><td>0 for the strictest.</td></tr>
+<tr><td><code>stricter(self $other): self</code></td><td></td></tr>
+<tr><td><code>looser(self $other): self</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-authorization-oneline"><code>OneLine</code> <small>final class</small></h4>
+<p>Cuts a name somebody else chose down to one short, visible line.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static of(string $text, int $maxCharacters): string</code></td><td>The cleaned text, which is &#039;&#039; when nothing visible is left.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-authorization-personaccess"><code>PersonAccess</code> <small>final class</small></h4>
+<p>What one lookup means for one person, in a direct message and in a room.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(public readonly AccessDecision $dm, public readonly AccessDecision $room)</code></td><td></td></tr>
+<tr><td><code>static everywhere(AccessDecision $decision): self</code></td><td>The same decision everywhere.</td></tr>
+<tr><td><code>in(Place $place): AccessDecision</code></td><td></td></tr>
+<tr><td><code>isAllowedAnywhere(): bool</code></td><td></td></tr>
+<tr><td><code>sameRightsAs(self $other): bool</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-authorization-personidentity"><code>PersonIdentity</code> <small>final class</small></h4>
+<p>Who the chat platform says sent a message.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(public readonly string $platform, public readonly string $tenantId, public readonly string $userId, ?string $email, ?string $upn = null, string $name = &#039;&#039;, bool $guest = false)</code></td><td></td></tr>
+<tr><td><code>key(): string</code></td><td>One string per person, for use as an array key.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-authorization-place"><code>Place</code> <small>enum</small></h4>
+<p>Where a message was written: alone with the bot, or where others read along.</p>
+<p>Cases: <code>Dm</code> · <code>Room</code></p>
+<p>PHP also provides <code>cases()</code>, <code>from()</code> and <code>tryFrom()</code>.</p>
+<h4 id="api-sugarcraft-plugins-authorization-policywarning"><code>PolicyWarning</code> <small>enum</small></h4>
+<p>A kind of tool that makes other limits of a policy pointless.</p>
+<p>Cases: <code>Shell</code> · <code>Write</code> · <code>Read</code> · <code>Sessions</code></p>
+<p>PHP also provides <code>cases()</code>, <code>from()</code> and <code>tryFrom()</code>.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static in(AccessPolicy $policy, string $ownFile): array</code></td><td>The tools of each kind that a policy lets through.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-authorization-principal"><code>Principal</code> <small>final class</small></h4>
+<p>The person a turn runs for: who they are on the chat platform, and the account the operator&#039;s directory knows them by.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(public readonly string $platform, public readonly string $id, public readonly string $account, string $label)</code></td><td></td></tr>
+<tr><td><code>toArray(): array</code></td><td></td></tr>
+<tr><td><code>static fromArray(array $data): self</code></td><td>Exactly the shape toArray() writes: every key present, no other key.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-authorization-privatefile"><code>PrivateFile</code> <small>final class</small></h4>
+<p>Reads a file that holds credentials or decides who gets access, and refuses one that anybody else could have read or changed.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static read(string $path, string $what, ?int $uid = null): string</code></td><td></td></tr>
+<tr><td><code>static secret(string $path, string $what): string</code></td><td>A secret kept alone in a file, without the line break an editor adds.</td></tr>
+<tr><td><code>static processUid(): ?int</code></td><td>This process&#039;s user id, or null where there is none (Windows). Without the posix extension the owner of a file this process creates tells it.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-authorization-privatefileexception"><code>PrivateFileException</code> <small>final class</small></h4>
+<p>A private file that is missing or not private. The message never names its path.</p>
+<h4 id="api-sugarcraft-plugins-authorization-profile"><code>Profile</code> <small>final class</small></h4>
+<p>One named set of rights from the configuration, before profiles are merged.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static fromArray(mixed $data, string $path): self</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-authorization-profilemap"><code>ProfileMap</code> <small>final class</small></h4>
+<p>Turns the grants of one person into one policy.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(private readonly array $profiles, private readonly array $assign, private readonly ?string $default, private readonly ModeCeiling $roomCeiling)</code></td><td></td></tr>
+<tr><td><code>matching(array $grants, Place $place): array</code></td><td>The names of the profiles that count for these grants, in configuration order.</td></tr>
+<tr><td><code>policy(array $grants, Place $place): ?AccessPolicy</code></td><td>The merged policy, or null for somebody who has no profile here and is refused.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-authorization-staticauthorizer"><code>StaticAuthorizer</code> <small>final class</small></h4>
+<p>Answers from a fixed list in the configuration, for a small team or a test.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static fromList(#[\SensitiveParameter] array $people, string $path = &#039;people&#039;): self</code></td><td></td></tr>
+<tr><td><code>authorize(PersonIdentity $person, ?string $pinnedAccount): PromiseInterface</code></td><td></td></tr>
+<tr><td><code>close(): void</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-authorization-toolpattern"><code>ToolPattern</code> <small>final class</small></h4>
+<p>Checks the spelling of a tool pattern: <code>Name</code> or <code>Name(argument)</code>, both halves globs, the syntax of the host&#039;s <code>permissionRules</code>.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static problem(string $pattern): ?string</code></td><td>What is wrong with $pattern, in words that do not repeat it, or null.</td></tr>
+<tr><td><code>static name(string $pattern): string</code></td><td>The half before the parenthesis.</td></tr>
+<tr><td><code>static argument(string $pattern): ?string</code></td><td>The half inside the parentheses, or null for &quot;any argument&quot;, which <code>Name()</code> also means.</td></tr>
+</tbody>
+</table>
+<h3>SugarCraft\Plugins\Authorization\Cli</h3>
+<h4 id="api-sugarcraft-plugins-authorization-cli-authorizercheckexception"><code>AuthorizerCheckException</code> <small>final class</small></h4>
+<p>Ends the check tool with a message for the operator that is already translated.</p>
+<h4 id="api-sugarcraft-plugins-authorization-cli-authorizercheckprogram"><code>AuthorizerCheckProgram</code> <small>final class</small></h4>
+<p><code>authorizer-check</code>: asks the authorizer a channel is configured with about one person and shows what the bot would let them do, in a direct message and in a room. With <code>--forget</code> it removes a person&#039;s account pin instead.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(private $out, private $err)</code></td><td></td></tr>
+<tr><td><code>run(array $arguments): int</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-authorization-cli-authorizersqlprogram"><code>AuthorizerSqlProgram</code> <small>final class</small></h4>
+<p><code>authorizer-sql --config=&lt;file&gt;</code>: an authorizer that looks people up in a database.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static run(array $arguments, $in, $out, $err): int</code></td><td></td></tr>
+<tr><td><code>static configPath(array $arguments): ?string</code></td><td>The file the arguments name, or null when they are not exactly <code>--config=&lt;file&gt;</code>.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-authorization-cli-fatalreport"><code>FatalReport</code> <small>final class</small></h4>
+<p>Says on stderr that a program died, and where, but not why: PHP&#039;s own message can quote a value. Without this the programs, which keep PHP quiet for that reason, would end with no output at all.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static install(string $program, int $status): void</code></td><td></td></tr>
+<tr><td><code>static describe(\Throwable $e): string</code></td><td>The kind and the place of an error nobody foresaw, without its message.</td></tr>
+</tbody>
+</table>
+<h3>SugarCraft\Plugins\Authorization\Sql</h3>
+<h4 id="api-sugarcraft-plugins-authorization-sql-sqldirectory"><code>SqlDirectory</code> <small>final class</small></h4>
+<p>Finds one person&#039;s account and grants in a database.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static connect(SqlDirectoryConfig $config): self</code></td><td></td></tr>
+<tr><td><code>find(AuthorizerRequest $request): AuthorizerAnswer</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-authorization-sql-sqldirectoryconfig"><code>SqlDirectoryConfig</code> <small>final class</small></h4>
+<p>The configuration file of <code>authorizer-sql</code>, read as strictly as the bot&#039;s own.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static fromJson(#[\SensitiveParameter] string $json): self</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-authorization-sql-sqldirectoryexception"><code>SqlDirectoryException</code> <small>final class</small></h4>
+<p>A database that could not be asked. The message says which step failed and at most the SQLSTATE: what a driver writes names the host, the user and the values.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static at(string $step, \PDOException $e): self</code></td><td></td></tr>
+</tbody>
+</table>
 <h3>SugarCraft\Plugins\Bridge</h3>
+<h4 id="api-sugarcraft-plugins-bridge-approvalprompt"><code>ApprovalPrompt</code> <small>final readonly class</small></h4>
+<p>An approval ask as a chat shows it: what is shown is what runs, or the chat does not offer to allow it.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static of(array $ask, \Closure $redact, \Closure $t): self</code></td><td></td></tr>
+<tr><td><code>denyOnly(string $why): self</code></td><td>This prompt where only &quot;deny&quot; is taken for an answer, because of $why.</td></tr>
+<tr><td><code>unanswerable(string $why): self</code></td><td>This prompt where no answer counts, because of $why.</td></tr>
+<tr><td><code>withoutAlways(): self</code></td><td>This prompt where nobody may allow the call always.</td></tr>
+<tr><td><code>fitting(\Closure $fits): self</code></td><td>This prompt if $fits takes it, otherwise what it takes: first without the offer to allow it always, whose scope may be the long part, then with the call cut and nothing to allow.</td></tr>
+<tr><td><code>allows(string $verdict): bool</code></td><td>Whether the chat may give $verdict (<code>once</code>, <code>always</code> or <code>reject</code>) on what it is shown here.</td></tr>
+<tr><td><code>words(): array</code></td><td></td></tr>
+<tr><td><code>text(): string</code></td><td>The whole prompt in one text, for a chat that gets no buttons. It is not escaped.</td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-plugins-bridge-bridgelog"><code>BridgeLog</code> <small>interface</small></h4>
 <p>The structured log the router writes to. Each row is an event name plus scalar fields; the router never writes message text or secrets into it.</p>
 <table class="api-table">
@@ -39,12 +425,31 @@
 <tr><td><code>error(string $event, array $fields = []): void</code></td><td></td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-plugins-bridge-chatreplytext"><code>ChatReplyText</code> <small>final class</small></h4>
+<p>An answer of the host, given at once or late (see ChatReply), as the text a chat gets. A refusal is no such answer: it quotes the sender and goes out literally.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static of(ChatReply $kind, string $content, TextGuard $safety, \Closure $cutNote): string</code></td><td></td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-plugins-bridge-chunksplitter"><code>ChunkSplitter</code> <small>interface</small></h4>
 <p>Splits one reply into platform-sized pieces. Bundles implement this on their chunker; the router passes the face&#039;s own limits on every call.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>chunk(string $text, int $limit, int $maxLines): array</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-bridge-commandline"><code>CommandLine</code> <small>final class</small></h4>
+<p>Whether the host may take a message for a command: a <code>!</code> line, which it runs in a shell, or a slash command.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static is(string $text): bool</code></td><td></td></tr>
+<tr><td><code>static isShell(string $text): bool</code></td><td>A <code>!</code> line is one line: a pasted block that begins with <code>!</code> is prose to the host.</td></tr>
+<tr><td><code>static standsAlone(string $text): bool</code></td><td>Whether $text has to be a prompt of its own: a command, or what begins like one, since that may be a slip.</td></tr>
+<tr><td><code>static together(array $texts): string</code></td><td></td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-plugins-bridge-conversationkey"><code>ConversationKey</code> <small>final class</small></h4>
@@ -65,13 +470,13 @@
 <tr><td><code>channel(string $name): ?PlatformFace</code></td><td></td></tr>
 <tr><td><code>channelFor(string $conversationKey): ?PlatformFace</code></td><td>The face that owns a docs/SPEC.md §9.1 conversation key.</td></tr>
 <tr><td><code>allChannels(): array</code></td><td></td></tr>
-<tr><td><code>claimInbound(string $platform, string $inboundId): bool</code></td><td>First-delivery claim for a platform message id. Faces call this before dispatching anything that is not idempotent (commands), since inbound() only claims prompts.</td></tr>
-<tr><td><code>confirmInbound(string $platform, string $inboundId): void</code></td><td>Release the crash window: the claimed inbound reached its dispatch stage (043).</td></tr>
+<tr><td><code>claimInbound(string $platform, string $account, string $inboundId): bool</code></td><td>First-delivery claim for a platform message id. Faces call this before dispatching anything that is not idempotent (commands), since inbound() only claims prompts.</td></tr>
+<tr><td><code>confirmInbound(string $platform, string $account, string $inboundId): void</code></td><td>Release the crash window: the claimed inbound reached its dispatch stage (043).</td></tr>
 <tr><td><code>releaseBinding(string $key): void</code></td><td>(042) an archived thread releases its binding so the sidecar stops growing monotonically.</td></tr>
-<tr><td><code>inbound(string $platform, string $key, array $ref, string $text, bool $isMention, ?string $inboundId = null, array $images = [], array $documents = []): void</code></td><td>One inbound human message.</td></tr>
-<tr><td><code>runCommand(string $platform, string $key, array $ref, array $command): void</code></td><td></td></tr>
-<tr><td><code>answerApproval(string $sessionId, string $askId, string $verdict, array $actor, string $nonce = &#039;&#039;, ?string $conversationKey = null, string $face = &#039;text&#039;): void</code></td><td>A human answered (button press, card submit, or the text fallback).</td></tr>
-<tr><td><code>answerByAskId(string $askId, string $verdict, array $actor, string $nonce = &#039;&#039;, ?string $conversationKey = null, string $face = &#039;text&#039;): void</code></td><td>The ask-first spelling an adapter reaches with an askId and the answer&#039;s own context: the session is whatever the ask was presented on. Unknown asks (answered after a restart, before the re-follow landed) resolve through <code>permission.pending</code> so the TEXT <code>/approve</code> recovery keeps working — but C-1 binds every answer here too: the nonce/conversation gate in answerApproval() refuses a stale button from a dead process fail-closed (the re-follow re-presents the ask with a fresh card), and a text answer must arrive on the session&#039;s own conversation.</td></tr>
+<tr><td><code>inbound(string $platform, string $key, array $ref, string $text, bool $isMention, ?string $inboundId = null, array $images = [], array $documents = [], array $actor = [], array $quotedAuthors = []): void</code></td><td>One inbound human message.</td></tr>
+<tr><td><code>runCommand(string $platform, string $key, array $ref, array $command): void</code></td><td>One command from the chat. Its sender rides in <code>$ref[&#039;__actor&#039;]</code> (<code>userId</code>, <code>name</code>).</td></tr>
+<tr><td><code>answerApproval(string $sessionId, string $askId, string $verdict, array $actor, string $nonce = &#039;&#039;, ?string $conversationKey = null, string $face = &#039;text&#039;, array $answerRef = []): void</code></td><td>A human answered (button press, card submit, or the text fallback).</td></tr>
+<tr><td><code>answerByAskId(string $askId, string $verdict, array $actor, string $nonce = &#039;&#039;, ?string $conversationKey = null, string $face = &#039;text&#039;, array $answerRef = []): void</code></td><td>The ask-first spelling an adapter reaches with an askId and the answer&#039;s own context: the session is whatever the ask was presented on. Unknown asks (answered after a restart, before the re-follow landed) resolve through <code>permission.pending</code> so the TEXT <code>/approve</code> recovery keeps working — but C-1 binds every answer here too: the nonce/conversation gate in answerApproval() refuses a stale button from a dead process fail-closed (the re-follow re-presents the ask with a fresh card), and a text answer must arrive on the session&#039;s own conversation.</td></tr>
 <tr><td><code>setQueueGate(QueueGate $gate): void</code></td><td>The collect-mode coalescing gate (docs/SPEC.md §9.2). Swapped in by the channel owner whenever the serve connection (and so the router) is rebuilt.</td></tr>
 <tr><td><code>setPairHandler(\Closure $handler): void</code></td><td><code>/pair</code> lands here: the account face owns the pairing store, so the router only hands over (conversation key, reply-ref, args).</td></tr>
 <tr><td><code>adoptBindings(): void</code></td><td>After a serve rebuild: re-subscribe every bound conversation, so the cursor-carrying follows resume where the SQLite map left them.</td></tr>
@@ -87,7 +492,7 @@
 <tr><td><code>onFollowResult(\Closure $listener): void</code></td><td></td></tr>
 <tr><td><code>call(string $method, array $params = []): PromiseInterface</code></td><td></td></tr>
 <tr><td><code>follow(string $sessionId, ?int $afterSeq, ?\Closure $cursor = null): PromiseInterface</code></td><td></td></tr>
-<tr><td><code>send(string $sessionId, string $text, string $delivery = &#039;queue&#039;, ?string $idempotencyKey = null, array $images = [], array $documents = []): PromiseInterface</code></td><td></td></tr>
+<tr><td><code>send(string $sessionId, string $text, string $delivery = &#039;queue&#039;, ?string $idempotencyKey = null, array $images = [], array $documents = [], ApprovalRight $approval = ApprovalRight::None): PromiseInterface</code></td><td></td></tr>
 <tr><td><code>createSession(?string $name = null, ?string $permissionMode = null): PromiseInterface</code></td><td></td></tr>
 <tr><td><code>respondPermission(string $sessionId, string $askId, string $reply, ?string $note = null): PromiseInterface</code></td><td></td></tr>
 <tr><td><code>cancel(string $sessionId, string $mode = &#039;hard&#039;): PromiseInterface</code></td><td></td></tr>
@@ -102,17 +507,38 @@
 <tr><td><code>textChunkLimit(): int</code></td><td>The largest text a single outbound message may carry on this platform.</td></tr>
 <tr><td><code>maxLinesPerMessage(): int</code></td><td>The most lines a single outbound message may carry on this platform.</td></tr>
 <tr><td><code>deliver(array $ref, string $chunk): PromiseInterface</code></td><td>Send one already-chunked piece of text to the conversation the reply address names. The router chains these so chunks land in order.</td></tr>
-<tr><td><code>promptApproval(array $ref, string $sessionId, array $ask, string $nonce = &#039;&#039;): void</code></td><td>Present an open approval ask. The nonce is the per-ask answer secret the router later checks on a button or card answer.</td></tr>
+<tr><td><code>approvalFits(ApprovalPrompt $prompt): bool</code></td><td>Whether promptApproval() can show all of $prompt in one message.</td></tr>
+<tr><td><code>promptApproval(array $ref, string $sessionId, array $ask, string $nonce, ApprovalPrompt $prompt): PromiseInterface</code></td><td>Present an open approval ask with buttons for what $prompt allows, and no others. The nonce is the per-ask answer secret the router later checks on a button or card answer.</td></tr>
 <tr><td><code>retireApproval(string $askId, string $line): void</code></td><td>Replace an approval&#039;s presentation with its resolved line.</td></tr>
 <tr><td><code>typing(array $ref): void</code></td><td>Show the platform&#039;s typing indicator in the conversation the reply address names.</td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-plugins-bridge-progressline"><code>ProgressLine</code> <small>enum</small></h4>
+<p>Which open progress line (&quot;working…&quot;) of a conversation a text may take over. A conversation has one line at a time, and it is that of the message that opened it. What answers another message is posted beside it.</p>
+<p>Cases: <code>Any</code> · <code>OfACommand</code> · <code>WithoutATurn</code></p>
+<p>PHP also provides <code>cases()</code>.</p>
 <h4 id="api-sugarcraft-plugins-bridge-queuegate"><code>QueueGate</code> <small>interface</small></h4>
 <p>The collect-mode coalescing gate: plain queued text for one conversation waits a short debounce window and flushes as one prompt. The router only pushes; the gate owns the timers.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>push(string $key, string $text, callable $flush): int</code></td><td>Queue text for a conversation key. The flush closure receives every item gathered by the time the window closes.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-bridge-readablejson"><code>ReadableJson</code> <small>final class</small></h4>
+<p>JSON whose reader has to judge it by eye: letters stay where they are plainly letters of one language, and everything else outside ASCII is written as <code>\uXXXX</code>.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static of(string $json): string</code></td><td>$json, which has its characters unescaped, with everything that may mislead written out.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-bridge-retrylater"><code>RetryLater</code> <small>interface</small></h4>
+<p>A platform&#039;s refusal that ends by itself, such as a rate limit.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>retryAfter(): float</code></td><td>Seconds until it is worth trying again, 0 when waiting does not help.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-plugins-bridge-serveclient"><code>ServeClient</code> <small>interface</small></h4>
@@ -124,7 +550,7 @@
 <tr><td><code>onFollowResult(\Closure $listener): void</code></td><td>Receive each follow result (pending asks, reset snapshots) keyed by session.</td></tr>
 <tr><td><code>call(string $method, array $params = []): PromiseInterface</code></td><td>Raw RPC call, for the few methods the router reads directly (command.exec, session.get, permission.pending).</td></tr>
 <tr><td><code>follow(string $sessionId, ?int $afterSeq, ?\Closure $cursor = null): PromiseInterface</code></td><td>Follow a session&#039;s event stream from a cursor. The cursor closure reports the stored sequence so a reconnect resumes where it stopped.</td></tr>
-<tr><td><code>send(string $sessionId, string $text, string $delivery = &#039;queue&#039;, ?string $idempotencyKey = null, array $images = [], array $documents = []): PromiseInterface</code></td><td>Admit one prompt. The delivery word is the serve queue vocabulary (queue, steer, collect, interrupt).</td></tr>
+<tr><td><code>send(string $sessionId, string $text, string $delivery = &#039;queue&#039;, ?string $idempotencyKey = null, array $images = [], array $documents = [], ApprovalRight $approval = ApprovalRight::None): PromiseInterface</code></td><td>Admit one prompt. The delivery word is the serve queue vocabulary (queue, steer, collect, interrupt). $approval says whether the sender may answer approvals; the host judges what the text would run by it.</td></tr>
 <tr><td><code>createSession(?string $name = null, ?string $permissionMode = null): PromiseInterface</code></td><td></td></tr>
 <tr><td><code>respondPermission(string $sessionId, string $askId, string $reply, ?string $note = null): PromiseInterface</code></td><td></td></tr>
 <tr><td><code>cancel(string $sessionId, string $mode = &#039;hard&#039;): PromiseInterface</code></td><td></td></tr>
@@ -242,8 +668,37 @@
 </tbody>
 </table>
 <h3>SugarCraft\Plugins\Host</h3>
+<h4 id="api-sugarcraft-plugins-host-approvalright"><code>ApprovalRight</code> <small>enum</small></h4>
+<p>Whether the sender of a chat message may answer approvals.</p>
+<p>Cases: <code>None</code> · <code>Open</code> · <code>Named</code></p>
+<p>PHP also provides <code>cases()</code>, <code>from()</code> and <code>tryFrom()</code>.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static lowest(self ...$rights): self</code></td><td>The right of a prompt several people wrote: the lowest of theirs, so nobody&#039;s words borrow the right of the person they were merged with. No author at all is None.</td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-plugins-host-askexpiry"><code>AskExpiry</code> <small>final class</small></h4>
 <p>The approval ceiling a plugin&#039;s pending permission question is held to.</p>
+<h4 id="api-sugarcraft-plugins-host-chatreply"><code>ChatReply</code> <small>enum</small></h4>
+<p>Why a transcript row is an answer the chat still has to see.</p>
+<p>Cases: <code>ShellOutput</code> · <code>CommandOutput</code> · <code>Refused</code></p>
+<p>PHP also provides <code>cases()</code>, <code>from()</code> and <code>tryFrom()</code>.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static on(array $row): ?self</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-host-hostrefusal"><code>HostRefusal</code> <small>final readonly class</small></h4>
+<p>The host&#039;s own sentence to the person whose message or command it did not take.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static in(\Throwable $error): ?self</code></td><td>The refusal in $error, or in what it wraps; null when the host wrote nothing for the user.</td></tr>
+<tr><td><code>static plain(string $text, int $max = self::MAX_CHARS): string</code></td><td>$text without control characters and at most $max characters long. Line breaks may be the host&#039;s layout, so they stay; the indent of a line, which some chats read as code, does not.</td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-plugins-host-hostservices"><code>HostServices</code> <small>interface</small></h4>
 <p>The calls a channel plugin makes into the host it runs inside.</p>
 <table class="api-table">
@@ -252,12 +707,12 @@
 <tr><td><code>hello(): PromiseInterface</code></td><td>Mirrors the wire call server.hello (inventory row 1).</td></tr>
 <tr><td><code>subscribeSession(string $sessionId, ?int $afterSeq, ?\Closure $cursor): PromiseInterface</code></td><td>Mirrors the wire call session.subscribe (row 2).</td></tr>
 <tr><td><code>unsubscribeSession(string $sessionId): PromiseInterface</code></td><td>Mirrors the wire call session.unsubscribe (row 3).</td></tr>
-<tr><td><code>sendTurn(string $sessionId, string $text, string $delivery, ?string $idempotencyKey, array $images, array $documents): PromiseInterface</code></td><td>Mirrors the wire call session.send (row 4).</td></tr>
+<tr><td><code>sendTurn(string $sessionId, string $text, string $delivery, ?string $idempotencyKey, array $images, array $documents, string $approval = &#039;none&#039;): PromiseInterface</code></td><td>Mirrors the wire call session.send (row 4).</td></tr>
 <tr><td><code>createSession(?string $name, ?string $permissionMode): PromiseInterface</code></td><td>Mirrors the wire call session.create (row 5). The resolved result carries the new session id.</td></tr>
 <tr><td><code>respondPermission(string $sessionId, string $askId, string $reply, ?string $note): PromiseInterface</code></td><td>Mirrors the wire call permission.respond (row 6).</td></tr>
 <tr><td><code>cancelSession(string $sessionId, string $mode): PromiseInterface</code></td><td>Mirrors the wire call session.cancel (row 7).</td></tr>
 <tr><td><code>sessionSnapshot(string $sessionId, int $limit): PromiseInterface</code></td><td>Mirrors the wire call session.get (row 8).</td></tr>
-<tr><td><code>execCommand(string $sessionId, string $name, string $args): PromiseInterface</code></td><td>Mirrors the wire call command.exec (row 9).</td></tr>
+<tr><td><code>execCommand(string $sessionId, string $name, string $args, string $approval = &#039;none&#039;): PromiseInterface</code></td><td>Mirrors the wire call command.exec (row 9). $approval is as in sendTurn().</td></tr>
 <tr><td><code>pendingPermissions(): PromiseInterface</code></td><td>Mirrors the wire call permission.pending (row 10).</td></tr>
 <tr><td><code>connect(): PromiseInterface</code></td><td>Opens the host connection (row 13). Resolves once the host is ready to serve calls.</td></tr>
 <tr><td><code>disconnect(): PromiseInterface</code></td><td>Closes the host connection (row 13).</td></tr>
@@ -510,6 +965,14 @@
 <tr><td><code>fence(string $untrusted): string</code></td><td>Untrusted channel text → prompt-safe text, byte-for-byte inert against the roster.</td></tr>
 <tr><td><code>addSecret(string $secret): void</code></td><td>Runtime-issued secrets (pairing codes, docs/SPEC.md §7.3) join the roster as they are minted. This is the ONE deliberate mutation on this value object — a pairing code cannot be pre-registered at boot, and the additive rule keeps the floor monotonic: secrets only ever enter, never leave, for the lifetime of the channel.</td></tr>
 <tr><td><code>outbound(string $text): string</code></td><td>Model/server output about to echo into a channel: redact, do NOT fence.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-support-unknownsettings"><code>UnknownSettings</code> <small>final class</small></h4>
+<p>The names in a settings section that the plugin does not read.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static names(array $settings, array $known): array</code></td><td></td></tr>
 </tbody>
 </table>
 <h3>SugarCraft\Plugins\Trust</h3>
