@@ -244,10 +244,12 @@ final class SeatbeltTest extends TestCase
             $at = $where('(param "' . $name . '")');
             self::assertStringContainsString('(deny file-write*', $lines[$at], $name . ' must be a deny');
         }
-        self::assertSame(JailPaths::normalise($gitDir . '/hooks'), $params['GITHATCH_1'] ?? null);
-        self::assertSame(JailPaths::normalise($gitDir . '/config'), $params['GITHATCH_2'] ?? null);
-        self::assertSame(JailPaths::normalise($common . '/hooks'), $params['GITHATCH_4'] ?? null);
-        self::assertSame(JailPaths::normalise($common . '/config'), $params['GITHATCH_5'] ?? null);
+        // The hatches need not be there, and only what is there can be resolved: on macOS
+        // the temporary directory is reached through a link.
+        self::assertSame(JailPaths::normalise($gitDir) . '/hooks', $params['GITHATCH_1'] ?? null);
+        self::assertSame(JailPaths::normalise($gitDir) . '/config', $params['GITHATCH_2'] ?? null);
+        self::assertSame(JailPaths::normalise($common) . '/hooks', $params['GITHATCH_4'] ?? null);
+        self::assertSame(JailPaths::normalise($common) . '/config', $params['GITHATCH_5'] ?? null);
 
         self::assertGreaterThan($where('(param "GIT_0")'), $where('(param "GITHATCH_1")'), 'the hatch deny must FOLLOW its allow — last match wins');
         self::assertGreaterThan($where('(param "GIT_3")'), $where('(param "GITHATCH_4")'));
