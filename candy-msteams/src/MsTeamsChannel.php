@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace CandyCode\Bundles\MsTeams;
 
+use CandyCode\Bundles\MsTeams\Access\AccessControl;
 use CandyCode\Bundles\MsTeams\Bridge\ConversationRouter;
 use CandyCode\Bundles\MsTeams\Candy\ServeError;
 use CandyCode\Bundles\MsTeams\MsTeams\Commands;
@@ -34,6 +35,7 @@ use SugarCraft\Plugins\Channel\ChannelInterface;
 use SugarCraft\Plugins\Channel\CredentialWriter;
 use SugarCraft\Plugins\Channel\WritesCredentials;
 use SugarCraft\Plugins\Bridge\HostServicesServeClient;
+use SugarCraft\Plugins\Bridge\ServeClient;
 use SugarCraft\Plugins\Host\HostServices;
 
 // Entrypoint self-bootstrap: the P1 loader require_once's THIS file and
@@ -87,7 +89,10 @@ final class MsTeamsChannel implements ChannelInterface, AcceptsHttpRequests, Wri
 
     private ?SessionMap $map = null;
 
-    private ?HostServicesServeClient $serve = null;
+    private ?ServeClient $serve = null;
+
+    /** Null while access control is off. */
+    private ?AccessControl $access = null;
 
     /** The in-process host the serve calls go to (PL-5d). */
     private ?HostServices $host = null;
@@ -156,7 +161,7 @@ final class MsTeamsChannel implements ChannelInterface, AcceptsHttpRequests, Wri
      * is a typo, and a typo used to fall silently into the ladder's
      * `!== 'pairing'` arm and read as `allowlist` (candy-msteams-030).
      */
-    private const DM_POLICIES = ['pairing', 'allowlist', 'open', 'disabled'];
+    private const DM_POLICIES = ['pairing', 'allowlist', 'open', 'disabled', MsTeamsAccount::DM_DIRECTORY];
 
     /** What an unreadable spelling is folded to: the shipped default. */
     private const DM_POLICY_DEFAULT = 'pairing';
@@ -298,6 +303,36 @@ final class MsTeamsChannel implements ChannelInterface, AcceptsHttpRequests, Wri
             }
         }
 
+        try {
+            $this->access = AccessControl::fromSettings(
+                $cfg,
+                $this->host,
+                $context->stateDir,
+                $this->loop,
+                $this->log,
+                ServeError::fromHost(...),
+            );
+        } catch (\RuntimeException $e) {
+            ($context->log)("channels.msteams: {$e->getMessage()} — refusing to start.");
+
+            return;
+        }
+        $faceConfigs = [];
+        foreach (\array_keys($credentials) as $account) {
+            $faceConfigs[$account] = $this->faceConfig($cfg, (string) $account);
+            if ($this->access !== null && $faceConfigs[$account]['dmScope'] === Keys::DM_MAIN) {
+                // One session for everybody's direct messages would show each person what the others wrote.
+                ($context->log)("channels.msteams: access control is on, and access.dmScope 'main' puts the direct messages of account '{$account}' into one session — refusing to start. Use '" . Keys::DM_PER_PEER . "'.");
+                $this->access->close();
+                $this->access = null;
+
+                return;
+            }
+        }
+        if ($this->access !== null && (array) (((array) ($cfg['approvals'] ?? []))['approvers'] ?? []) !== []) {
+            $this->log->warn('channels.msteams.approvers_not_used', ['why' => 'access control decides who may approve']);
+        }
+
         $dir = $context->stateDir . '/msteams';
         if (!is_dir($dir)) {
             // msteams-20 leg 030: a read-only config tree must cost ONE clean
@@ -323,7 +358,7 @@ final class MsTeamsChannel implements ChannelInterface, AcceptsHttpRequests, Wri
 
         // The serve client and the router exist before any face: a face takes its router at
         // construction, so there is no placeholder to swap in when the serve answers.
-        $this->serve = new HostServicesServeClient(
+        $this->serve = $this->access->people ?? new HostServicesServeClient(
             $this->host,
             static fn (string $method, \Throwable $e): \Throwable => ServeError::fromHost($method, $e),
         );
@@ -395,7 +430,7 @@ final class MsTeamsChannel implements ChannelInterface, AcceptsHttpRequests, Wri
                 $triple['appId'],
                 $rest,
                 $router,
-                $this->faceConfig($cfg, $account),
+                $faceConfigs[$account],
                 $this->log,
                 $pairing,
                 $this->safety,
@@ -583,6 +618,9 @@ final class MsTeamsChannel implements ChannelInterface, AcceptsHttpRequests, Wri
         $this->pruneTimer = null;
         $this->dialTimer = null;
 
+        // Nothing comes in any more, and what runs for somebody must not outlive the control over it.
+        $this->access?->close();
+
         // Drain before the router and serve go: a reply already on the wire
         // should land, and anything still open after the window is cancelled.
         foreach ($this->faces as $face) {
@@ -600,6 +638,7 @@ final class MsTeamsChannel implements ChannelInterface, AcceptsHttpRequests, Wri
             $this->log?->info('channels.msteams.serve_lost', ['reason' => 'disposed']);
         }
         $this->host?->disconnect();
+        $this->access = null;
         $this->host = null;
         $this->serve = null;
         $this->router = null;
@@ -699,7 +738,8 @@ final class MsTeamsChannel implements ChannelInterface, AcceptsHttpRequests, Wri
 
         // Who approves is one list for the whole channel: the router asks that one, and a pairing
         // approved by another would admit somebody its approvers never saw.
-        $face['approvalRoster'] = (array) ($approvals['approvers'] ?? []);
+        // With access control on, each person's policy says so instead.
+        $face['approvalRoster'] = $this->access === null ? (array) ($approvals['approvers'] ?? []) : [];
         $face['approvals'] = ['approvers' => $face['approvalRoster']] + (array) $face['approvals'];
 
         // One trusted value for every dmPolicy comparison site downstream.
@@ -708,13 +748,18 @@ final class MsTeamsChannel implements ChannelInterface, AcceptsHttpRequests, Wri
         // booted on a good top-level one (candy-msteams-030).
         $face['dmPolicy'] = $this->normaliseDmPolicy($face['dmPolicy'] ?? null, $account);
 
+        if ($this->access === null && $face['dmPolicy'] === MsTeamsAccount::DM_DIRECTORY) {
+            $this->log->warn('channels.msteams.dm_policy_directory_without_access_control', ['account' => $account, 'effect' => 'nobody can write a direct message']);
+        }
+
         // Footgun warning, boot-time, once per account: approvals ENABLED
         // with an EMPTY roster means any paired user in the ask's target
         // conversation may answer it (always/deny gating aside, the roster
         // is not consulted). The settings help carries the sentence on the
         // host side; the log says it here so the shape is announced at
         // startup rather than discovered by accident during an ask.
-        if ((bool) ($approvals['enabled'] ?? true)
+        if ($this->access === null
+            && (bool) ($approvals['enabled'] ?? true)
             && $face['approvalRoster'] === []
             && !isset($this->openRosterWarned[$account])) {
             $this->openRosterWarned[$account] = true;

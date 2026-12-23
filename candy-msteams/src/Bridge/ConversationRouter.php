@@ -134,10 +134,13 @@ final class ConversationRouter extends ConversationRouterCore
      * then on), and a failure leaves no trace — the next inbound mints a
      * fresh attempt instead of riding a poisoned promise forever.
      *
+     * @param ?ServeClient $serve the connection of the person it is made for; null for the router's own
+     *
      * @return PromiseInterface<string>
      */
-    protected function sessionFor(string $key, array $ref): PromiseInterface
+    protected function sessionFor(string $key, array $ref, ?ServeClient $serve = null): PromiseInterface
     {
+        $serve ??= $this->serve;
         $existing = $this->map->sessionIdFor($key);
         if ($existing !== null) {
             return \React\Promise\resolve($existing);
@@ -153,7 +156,7 @@ final class ConversationRouter extends ConversationRouterCore
         $deferred = new \React\Promise\Deferred();
         $this->creating[$key] = $deferred->promise();
         try {
-            $this->serve->createSession($this->sessionName($key))->then(
+            $serve->createSession($this->sessionName($key))->then(
                 function (array $created) use ($key, $ref, $deferred): void {
                     unset($this->creating[$key]);
                     try {
@@ -162,7 +165,7 @@ final class ConversationRouter extends ConversationRouterCore
                             throw new NoSessionIdException('session.create returned no id');
                         }
                         $this->map->bind($key, $sessionId);
-                        $this->map->rememberConversation($sessionId, $key, $ref);
+                        $this->map->rememberConversation($sessionId, $key, self::address($ref));
                         $this->followNow($sessionId, $key);
                         $deferred->resolve($sessionId);
                     } catch (\Throwable $e) {
@@ -290,9 +293,11 @@ final class ConversationRouter extends ConversationRouterCore
      * gets exactly one retry without attachments plus a disclosed notice —
      * the text was never the problem, and silent drops are not an option.
      *
+     * @param ?ServeClient $serve the connection of the person it is sent for; null for the router's own
+     *
      * @return PromiseInterface<mixed>
      */
-    protected function sendPrompt(\SugarCraft\Plugins\Bridge\PlatformFace $channel, array $ref, string $sessionId, string $fenced, string $delivery, array $images = [], array $documents = [], ApprovalRight $approval = ApprovalRight::None): PromiseInterface
+    protected function sendPrompt(\SugarCraft\Plugins\Bridge\PlatformFace $channel, array $ref, string $sessionId, string $fenced, string $delivery, array $images = [], array $documents = [], ApprovalRight $approval = ApprovalRight::None, ?ServeClient $serve = null): PromiseInterface
     {
         // The placeholder of an earlier message stays open: its turn still runs.
         $awaits = CommandLine::is($fenced) ? AwaitedReply::Answer : AwaitedReply::Turn;
@@ -303,7 +308,7 @@ final class ConversationRouter extends ConversationRouterCore
         // visible line: the host's own sentence when it wrote one for the
         // user, else a generic one. Any other wire error text stays log-only.
         // Callers do not chain on this promise, so the rejection ends here.
-        return $this->sendPromptOnWire($channel, $ref, $sessionId, $fenced, $delivery, $images, $documents, $approval)->then(
+        return $this->sendPromptOnWire($serve ?? $this->serve, $channel, $ref, $sessionId, $fenced, $delivery, $images, $documents, $approval)->then(
             static function (mixed $result) use ($channel, $ref, $awaits, $isItsOwn): void {
                 if ($isItsOwn && \is_string($result['admitted'] ?? null)) {
                     $channel->awaitReply($ref, $awaits->admittedAs($result['admitted']));
@@ -323,30 +328,30 @@ final class ConversationRouter extends ConversationRouterCore
     }
 
     /** @return PromiseInterface<mixed> */
-    private function sendPromptOnWire(\SugarCraft\Plugins\Bridge\PlatformFace $channel, array $ref, string $sessionId, string $fenced, string $delivery, array $images, array $documents, ApprovalRight $approval): PromiseInterface
+    private function sendPromptOnWire(ServeClient $serve, \SugarCraft\Plugins\Bridge\PlatformFace $channel, array $ref, string $sessionId, string $fenced, string $delivery, array $images, array $documents, ApprovalRight $approval): PromiseInterface
     {
         if ($images === [] && $documents === []) {
-            return $this->serve->send($sessionId, $fenced, $delivery, approval: $approval)->then(function (mixed $result) use ($sessionId, $delivery): mixed {
+            return $serve->send($sessionId, $fenced, $delivery, approval: $approval)->then(function (mixed $result) use ($sessionId, $delivery): mixed {
                 $this->log->info('prompt_admitted', ['session' => $sessionId, 'delivery' => $delivery]);
 
                 return $result;
             });
         }
 
-        return $this->serve->send($sessionId, $fenced, $delivery, null, $images, $documents, $approval)->then(
+        return $serve->send($sessionId, $fenced, $delivery, null, $images, $documents, $approval)->then(
             function (mixed $result) use ($sessionId, $delivery): mixed {
                 $this->log->info('prompt_admitted', ['session' => $sessionId, 'delivery' => $delivery, 'media' => 1]);
 
                 return $result;
             },
-            function (\Throwable $error) use ($channel, $ref, $sessionId, $fenced, $delivery, $approval): PromiseInterface {
+            function (\Throwable $error) use ($serve, $channel, $ref, $sessionId, $fenced, $delivery, $approval): PromiseInterface {
                 if (!$this->isMediaRefusal($error)) {
                     throw $error;
                 }
                 $this->log->warn('media_refused', ['session' => $sessionId, 'kind' => $error instanceof ServeError ? $error->kind : 'unknown']);
                 $this->deliver($channel, $ref, Lang::t('channels.msteams.media.refused'));
 
-                return $this->serve->send($sessionId, $fenced, $delivery, approval: $approval);
+                return $serve->send($sessionId, $fenced, $delivery, approval: $approval);
             },
         );
     }

@@ -57,6 +57,9 @@ use CandyCode\Bundles\MsTeams\Lang;
  */
 final class MsTeamsAccount implements PlatformFace, StreamingFace
 {
+    /** The `dmPolicy` with which access control alone decides who may write to the bot. */
+    public const DM_DIRECTORY = 'directory';
+
     private const BOT_ID_PREFIXES = ['28:', 'app:'];
 
     /** The refresh tick: cheap, because the throttle below decides what actually reaches Teams. */
@@ -638,7 +641,7 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
             if ($dmPolicy === 'open') {
                 return true;
             }
-            if ($dmPolicy === 'disabled') {
+            if ($dmPolicy === 'disabled' || $dmPolicy === self::DM_DIRECTORY) {
                 return false;
             }
             if ($dmPolicy !== 'pairing') {
@@ -673,7 +676,7 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
         if ($dmPolicy === 'open') {
             return true;
         }
-        if ($dmPolicy === 'disabled') {
+        if ($dmPolicy === 'disabled' || $dmPolicy === self::DM_DIRECTORY) {
             return false;
         }
         if ($dmPolicy !== 'pairing') {
@@ -1133,7 +1136,7 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
         $this->rememberConversation($activity, $conversationType);
 
         $isDm = $conversationType === 'personal';
-        if ($isDm && $this->strCfg('dmPolicy', 'pairing') === 'disabled') {
+        if ($isDm && !$this->dmIsServed()) {
             return; // a disabled DM door has nothing to welcome anyone into
         }
         $lines = [Lang::t('channels.msteams.welcome.connected')];
@@ -1226,7 +1229,7 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
         }
         $isDm = (string) ($stored['conversationType'] ?? 'personal') === 'personal';
         $stillServed = $isDm
-            ? $this->strCfg('dmPolicy', 'pairing') !== 'disabled'
+            ? $this->dmIsServed()
             : $this->groupServed($conversationId);
         if (!$stillServed) {
             return \React\Promise\reject(new \RuntimeException('msteams notify refused: the conversation is no longer served'));
@@ -1249,6 +1252,12 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
         $groups = $this->mapCfg('groups');
 
         return \is_array($groups[$conversationId] ?? null) ? $groups[$conversationId] : null;
+    }
+
+    /** Whether anybody at all may write a direct message. */
+    private function dmIsServed(): bool
+    {
+        return !\in_array($this->strCfg('dmPolicy', 'pairing'), ['disabled', self::DM_DIRECTORY], true);
     }
 
     /** Whether the conversation is served at all (the docs/SPEC.md §8.3 door, without the mention arms). */

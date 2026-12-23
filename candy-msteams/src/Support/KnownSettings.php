@@ -72,6 +72,8 @@ final class KnownSettings
         'ambient' => self::AMBIENT,
         'threadContext' => self::THREAD_CONTEXT,
         'accounts' => ['*' => self::ACCOUNT],
+        // Access control reads its section itself; an unknown key in it keeps the channel from starting.
+        'authorization' => true,
     ];
 
     /**

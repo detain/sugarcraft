@@ -346,7 +346,7 @@ abstract class ConversationRouterCore
      *
      * @return array<string,mixed>
      */
-    private static function address(array $ref): array
+    final protected static function address(array $ref): array
     {
         unset($ref['__actor'][Speaker::KEY]);
 
