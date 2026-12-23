@@ -213,9 +213,10 @@ final class StreamInputDriver implements InputDriver
      * false. Once the stream has reached EOF nothing can arrive to complete
      * it: the partial is stranded, hasPending() would stay true forever, and
      * a poll loop following the class contract would spin past the end of
-     * the stream. Call this after read() has answered null at EOF: it drains
-     * the stranded remainder through the decoder's reset() — the decoder
-     * epoch ends with the stream, counters included — and latches the fact.
+     * the stream. Call this after read() has answered null at EOF: it
+     * discards the stranded remainder through discardStrandedTail() — one
+     * counted drop that outlives the epoch — then closes the epoch with
+     * reset(), whose counters do end with the stream, and latches the fact.
      * The bool answers "was a partial stranded here?" and keeps answering
      * true after the first drain, so the hatch is idempotent. Returns false
      * while the stream is live: a completable partial is left untouched.
@@ -226,7 +227,7 @@ final class StreamInputDriver implements InputDriver
             return $this->drainedPartial;
         }
 
-        if ($this->decoder->remainder() !== '') {
+        if ($this->decoder->discardStrandedTail()) {
             $this->decoder->reset();
             $this->drainedPartial = true;
         }

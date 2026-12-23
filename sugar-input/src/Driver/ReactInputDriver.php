@@ -286,7 +286,11 @@ final class ReactInputDriver implements ReadableStreamInterface
      * into literal keys**: the decoder's own cap law (bufferRemainder /
      * discardUntilSequenceEnd) established that escape-tail bytes are
      * parameter traffic, not keystrokes, and surfacing leftovers as synthetic
-     * keys was the bug class that law closed. reset() after the flush ends
+     * keys was the bug class that law closed. The discard is COUNTED, not
+     * silent: discardStrandedTail() records it in the session-stable counter
+     * before reset() runs, because droppedStrandedTailCount() survives the
+     * reset that ends every other counter's epoch. reset() after the flush
+     * ends
      * the decoder epoch (it also clears a paste left open by a missing 201~,
      * whose body must never become keys either); the counters it zeroes are
      * documented as since-last-reset, so the stream-end epoch boundary is
@@ -319,6 +323,7 @@ final class ReactInputDriver implements ReadableStreamInterface
             }
             $this->emit('data', [$event]);
         }
+        $this->decoder->discardStrandedTail();
         $this->decoder->reset();
 
         $this->emit('end');

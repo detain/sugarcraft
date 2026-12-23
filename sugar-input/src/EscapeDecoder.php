@@ -214,6 +214,14 @@ final class EscapeDecoder
      */
     private int $droppedUnknownCount = 0;
 
+    /**
+     * Incomplete sequence tails thrown away at a stream's EOF door by
+     * discardStrandedTail() — counted over the decoder instance's whole
+     * session, deliberately NOT zeroed by reset(): both EOF doors discard
+     * through the very reset() that would erase the evidence.
+     */
+    private int $droppedStrandedTailCount = 0;
+
     /** Protocol toggles gating mouse / Kitty / focus / paste parsing. */
     private readonly EscapeDecoderOptions $options;
 
@@ -2568,6 +2576,49 @@ final class EscapeDecoder
     }
 
     /**
+     * Discard the incomplete sequence tail still held in the buffer at a
+     * stream's end-of-file door: no byte can ever arrive to complete it, and
+     * the decoder's cap law (bufferRemainder / discardUntilSequenceEnd) has
+     * already decided that escape-tail bytes are parameter traffic, never
+     * keystrokes. The discard is counted rather than silent — one increment
+     * per stranded tail, not one per byte, the same per-fragment law the
+     * paste-start resync keeps in droppedUnknownCount().
+     *
+     * Returns true when a tail was actually discarded (the buffer was
+     * non-empty), false on an already-drained decoder — so an EOF door can
+     * answer "was a partial stranded here?" without reading the counter.
+     */
+    public function discardStrandedTail(): bool
+    {
+        if ($this->remainder === '') {
+            return false;
+        }
+
+        $this->remainder = '';
+        $this->droppedStrandedTailCount++;
+
+        return true;
+    }
+
+    /**
+     * Count of stranded incomplete-escape tails discarded by
+     * discardStrandedTail() over the decoder instance's whole session — the
+     * one counter reset() does NOT zero. The epoch split is deliberate: both
+     * EOF doors (ReactInputDriver::handleEnd() and
+     * StreamInputDriver::eofDrainedPartial()) discard the tail as part of
+     * the same reset() that ends the decoder epoch, so a since-reset counter
+     * would read zero the instant it was written and the throw-away would
+     * stay unobservable to any host polling after the stream ends. This
+     * number measures the instance's lifetime; drainedReplyCount(),
+     * droppedUnknownCount() and discardedPasteBytes() keep their
+     * since-reset meaning.
+     */
+    public function droppedStrandedTailCount(): int
+    {
+        return $this->droppedStrandedTailCount;
+    }
+
+    /**
      * Bytes of paste body dropped past the 1 MiB cap: the clip applied to a
      * truncated PasteEvent announce (which fires once, at the cap or at the
      * terminator, whichever the paste closes on first) plus every byte
@@ -2624,6 +2675,9 @@ final class EscapeDecoder
      * states, and reply counters. This is the host's recovery lever for a
      * forged paste whose 201~ terminator never arrives (the decoder otherwise
      * keeps discarding, by design, so no attacker byte can become a key).
+     * droppedStrandedTailCount() is deliberately left alone — the EOF doors
+     * discard through this very reset(), so zeroing it here would make the
+     * counted discard unreadable exactly when it happens.
      */
     public function reset(): void
     {

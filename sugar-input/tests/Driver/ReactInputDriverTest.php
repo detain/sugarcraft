@@ -735,4 +735,38 @@ final class ReactInputDriverTest extends TestCase
         $this->assertSame([], $events);
         $this->assertGreaterThanOrEqual(1, $driver->escapeDecoder()->droppedUnknownCount());
     }
-}
+
+    /**
+     * SI-S28: the unterminated-tail discard at stream end is COUNTED, not
+     * silent. `ESC [ 3 1` held at 'end' is discarded by handleEnd() through
+     * the session-stable counter — observable after the very reset() that
+     * ends the epoch (the since-reset counters read zero there by contract).
+     */
+    public function testEndCountsStrandedTailDiscard(): void
+    {
+        $upstream = new ThroughStream();
+        $driver = new ReactInputDriver($upstream);
+
+        $upstream->write("\x1b[31");
+        $this->assertSame(0, $driver->escapeDecoder()->droppedStrandedTailCount(), 'a live stream holds the partial — nothing discarded yet');
+
+        $upstream->emit('end');
+
+        $this->assertSame(1, $driver->escapeDecoder()->droppedStrandedTailCount(), 'the EOF discard is observable at the public surface');
+        $this->assertSame(0, $driver->escapeDecoder()->droppedUnknownCount(), 'reset() still zeroes the since-epoch counters');
+    }
+
+    /**
+     * SI-S28 normal-path pin: a stream that ends with nothing stranded
+     * counts no discard.
+     */
+    public function testEndCountsNoStrandedTailOnCleanStream(): void
+    {
+        $upstream = new ThroughStream();
+        $driver = new ReactInputDriver($upstream);
+
+        $upstream->write("a\x1b[A");
+        $upstream->emit('end');
+
+        $this->assertSame(0, $driver->escapeDecoder()->droppedStrandedTailCount(), 'a drained stream strands no tail');
+    }}

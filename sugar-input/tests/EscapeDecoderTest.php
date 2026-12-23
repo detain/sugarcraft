@@ -3528,4 +3528,38 @@ final class EscapeDecoderTest extends TestCase
         $this->assertSame(65535, $events[0]->y);
         $this->assertSame($before + 3, $this->decoder->droppedUnknownCount());
     }
-}
+
+    // ─── Counted stranded-tail discard (sugar-input-015 / STEP-28) ─────────
+
+    public function testDiscardStrandedTailCountsOnePerTailNotPerByte(): void
+    {
+        $this->decoder->decode("\x1b[31");
+        $this->assertSame("\x1b[31", $this->decoder->remainder(), 'an incomplete tail is held while the stream is live');
+
+        $this->assertTrue($this->decoder->discardStrandedTail(), 'a held tail is a real discard');
+        $this->assertSame('', $this->decoder->remainder());
+        $this->assertSame(1, $this->decoder->droppedStrandedTailCount(), 'one counted drop per stranded tail, not one per byte');
+
+        $this->assertFalse($this->decoder->discardStrandedTail(), 'an already-drained decoder discards nothing');
+        $this->assertSame(1, $this->decoder->droppedStrandedTailCount(), 'the no-op leg never counts');
+    }
+
+    public function testResetPreservesTheStrandedTailCounter(): void
+    {
+        $this->decoder->decode("\x1b[");
+        $this->assertTrue($this->decoder->discardStrandedTail());
+
+        $this->decoder->reset();
+
+        $this->assertSame(1, $this->decoder->droppedStrandedTailCount(), 'the session counter survives the epoch boundary reset() draws around the others');
+        $this->assertSame(0, $this->decoder->droppedUnknownCount(), 'the epoch counters keep their since-reset meaning');
+    }
+
+    public function testStrandedTailCounterStaysZeroOnNormalPaths(): void
+    {
+        $this->decoder->decode("\x1b[A");
+        $this->decoder->decode('abc');
+        $this->decoder->reset();
+
+        $this->assertSame(0, $this->decoder->droppedStrandedTailCount(), 'complete sequences strand nothing to discard');
+    }}
