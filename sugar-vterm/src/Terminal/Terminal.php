@@ -20,4 +20,4 @@ namespace SugarCraft\Vterm\Terminal;
  * to this namespace) so the registration cannot be misread against the
  * `SugarCraft\Vterm\Terminal\` prefix this file sits under.
  */
-class_alias(\SugarCraft\Vterm\Emulator::class, 'SugarCraft\\Vterm\\Terminal\\Terminal');
+class_alias(\SugarCraft\Vterm\Emulator::class, 'SugarCraft\Vterm\Terminal\Terminal');
