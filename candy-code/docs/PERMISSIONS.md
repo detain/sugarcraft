@@ -1835,8 +1835,10 @@ nothing. What the session would ask about runs for a sender who may answer it:
 anybody when no approver is named, else a named approver. For everybody else it
 is refused, with the advice to ask for it in words, so that the model makes the
 call and an approver gets the question. A session without a gate asks about
-everything, and so does `auto` mode where only its reviewer could tell. Judging
-does not count as a block in `auto` mode. A `PreToolUse` hook of your own that
+everything, and so does `auto` mode where only its reviewer could tell. What
+stands for a tool the session does not have, or that `disabledTools`,
+`allowedTools` or `--restricted` takes away, is refused. Judging does not count as
+a block in `auto` mode. A `PreToolUse` hook of your own that
 would see the call is a program that may not run for a question, so such a
 shortcut is refused too.
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Backend;
 
+use SugarCraft\Code\Cli\LaunchToolFilter;
 use SugarCraft\Code\Hooks\BuiltIn\PermissionGateHook;
 use SugarCraft\Code\Hooks\BuiltIn\SubAgentGrantHook;
 use SugarCraft\Code\Hooks\HookContext;
@@ -12,6 +13,8 @@ use SugarCraft\Code\Permissions\PermissionDecision;
 use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PolicyPathGrants;
 use SugarCraft\Code\ToolCall;
+use SugarCraft\Code\Tools\Catalog\CatalogEntry;
+use SugarCraft\Code\Tools\Catalog\ToolCatalog;
 
 /**
  * What a session's whole chain would answer to a tool call nobody has made:
@@ -28,13 +31,6 @@ use SugarCraft\Code\ToolCall;
  */
 final class CallForecast
 {
-    /**
-     * Tools every session has unless somebody took them away. A name outside
-     * this list may be missing for other reasons (no key, no server), which
-     * its own code reports better.
-     */
-    private const ALWAYS_THERE = ['Bash', 'Read', 'Write', 'WebFetch', 'Skill'];
-
     private function __construct(
         public readonly PermissionDecision $decision,
         /** Whether it is refused only because a hook of the project's own would have to see the real call. */
@@ -56,7 +52,7 @@ final class CallForecast
         ?PolicyPathGrants $policyGrants = null,
         string $sessionId = '',
     ): self {
-        if ($tools !== null && \in_array($call->name, self::ALWAYS_THERE, true) && !\in_array($call->name, $tools, true)) {
+        if (!\in_array($call->name, $tools ?? [], true) && self::isTakenAway($call->name, $tools !== null)) {
             return new self(PermissionDecision::Deny);
         }
 
@@ -92,5 +88,23 @@ final class CallForecast
             $guards === PermissionDecision::Allow => new self($decision),
             default => new self($guards),
         };
+    }
+
+    /**
+     * Whether a tool the session does not list is one somebody took from it.
+     * One that the settings would let through may be missing for want of a key
+     * or a server, which its own code reports better.
+     *
+     * @param bool $listed whether the session said which tools it has
+     */
+    private static function isTakenAway(string $name, bool $listed): bool
+    {
+        if (!LaunchToolFilter::current()->offers($name)) {
+            return true;
+        }
+
+        return $listed
+            && !\in_array($name, ToolCatalog::CONDITIONAL_BUILDS, true)
+            && \in_array($name, array_map(static fn (CatalogEntry $entry): string => $entry->name, ToolCatalog::entries()), true);
     }
 }

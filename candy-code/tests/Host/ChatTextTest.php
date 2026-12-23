@@ -34,6 +34,7 @@ use SugarCraft\Code\Tests\Support\ScriptedProvider;
 use SugarCraft\Code\Tests\Support\StubSandbox;
 use SugarCraft\Code\Tools\BuiltIn\Bash;
 use SugarCraft\Code\Tools\BuiltIn\Read;
+use SugarCraft\Code\Tools\BuiltIn\Recall;
 use SugarCraft\Code\Tools\BuiltIn\SkillTool;
 use SugarCraft\Code\Tools\BuiltIn\WebFetch;
 use SugarCraft\Code\Tools\BuiltIn\Write;
@@ -389,7 +390,7 @@ final class ChatTextTest extends TestCase
         $skills = new SkillRegistry();
         $engine = EngineBackend::new(new ScriptedProvider(array_fill(0, 8, $answer)), 'm')
             ->withPermissionGate($gate)
-            ->withTools([$bash ?? new Bash(), new Read(), new Write(), new WebFetch(), new SkillTool($skills)]);
+            ->withTools([$bash ?? new Bash(), new Read(), new Write(), new WebFetch(), new SkillTool($skills), Recall::new()]);
         $this->fixture = ProtocolFixture::new(arrange: function ($workspace, string $root) use ($engine, $files, $skills, $schedules) {
             foreach ($files as $path => $content) {
                 if (!is_dir(\dirname($root . '/' . $path))) {

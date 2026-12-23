@@ -10016,35 +10016,9 @@ public static function useMaxCost(?string $maxCost): void
      */
     private static function toolSetUnder(array $tools, array $config): array
     {
-        $allow = is_array($config['allowedTools'] ?? null) ? $config['allowedTools'] : [];
-        $deny = is_array($config['disabledTools'] ?? null) ? $config['disabledTools'] : [];
+        $filter = LaunchToolFilter::of($config);
 
-        if ($allow === [] && $deny === []) {
-            return $tools;
-        }
-
-        $matches = static function (array $patterns, string $name): bool {
-            foreach ($patterns as $pattern) {
-                if (is_string($pattern) && PermissionRule::matchesToolName($pattern, $name)) {
-                    return true;
-                }
-            }
-
-            return false;
-        };
-
-        return array_values(array_filter(
-            $tools,
-            static function (Tool $tool) use ($allow, $deny, $matches): bool {
-                $name = $tool->name();
-
-                if ($allow !== [] && !$matches($allow, $name)) {
-                    return false;
-                }
-
-                return !$matches($deny, $name);
-            },
-        ));
+        return array_values(array_filter($tools, static fn (Tool $tool): bool => $filter->offers($tool->name())));
     }
 
     /**

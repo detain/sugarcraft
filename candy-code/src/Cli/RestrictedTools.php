@@ -34,7 +34,8 @@ final class RestrictedTools
             : $tools;
     }
 
-    private static function runsCode(string $name): bool
+    /** Whether the restricted mode takes the tool $name away. */
+    public static function runsCode(string $name): bool
     {
         return \in_array($name, Bootstrap::RESTRICTED_TOOL_NAMES, true)
             || str_starts_with($name, Runtime::MCP_TOOL_PREFIX)
