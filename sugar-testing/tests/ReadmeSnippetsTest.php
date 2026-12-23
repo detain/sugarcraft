@@ -153,7 +153,12 @@ final class ReadmeSnippetsTest extends TestCase
                     . '$model = ' . self::counterExpr() . ';'
                     . '$previousDir = \getcwd(); \chdir(' . \var_export($fixtureDir, true) . ');';
                 try {
-                    eval($prologue . "\n" . $php);
+                    // The golden() fence anchors at `__DIR__` exactly as a
+                    // reader's test file would; that token is substituted with
+                    // the scratch fixture dir (the GoldenFile test's sanctioned
+                    // idiom) so the proof never touches the repo tree.
+                    $dir = \var_export($fixtureDir . '/tests', true);
+                    eval($prologue . "\n" . \str_replace('__DIR__', $dir, $php));
                 } finally {
                     \chdir((string) $previousDir);
                 }
@@ -309,7 +314,7 @@ final class ReadmeSnippetsTest extends TestCase
         }
 
         $methods = [
-            \SugarCraft\Testing\Snapshot\Assertions::class => ['assertGoldenAnsi', 'assertCellGrid', 'assertAnsiEquals', 'assertViewIdempotent'],
+            \SugarCraft\Testing\Snapshot\Assertions::class => ['assertGoldenAnsi', 'golden', 'assertCellGrid', 'assertAnsiEquals', 'assertViewIdempotent'],
             \SugarCraft\Testing\Snapshot\GoldenFile::class => ['resolve', 'load', 'save', 'create', 'update'],
             \SugarCraft\Testing\Graphics\GraphicsAssertions::class => ['assertRendersTo', 'assertInlineImageDimensions', 'assertProtocolRoundTrip'],
             \SugarCraft\Testing\Graphics\Mode::class => ['detect'],

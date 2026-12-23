@@ -18,7 +18,8 @@ decoding.
   intercepting control messages at the dispatch layer exactly as `Program` does
   (see [Simulation subset](#simulation-subset))
 - **`ScriptedInput`** — fluent builder for message sequences (`->key('q')->enter()`)
-- **Snapshot assertions** — `assertGoldenAnsi`, `assertCellGrid`, `assertAnsiEquals`,
+- **Snapshot assertions** — `assertGoldenAnsi`, `golden` (the fixtures-relative
+  wrapper over `assertGoldenAnsi`), `assertCellGrid`, `assertAnsiEquals`,
   `assertViewIdempotent`. The parsers reject malformed expectation shapes at the
   boundary, so an assertion that would compare nothing fails loudly instead of
   passing. Caveat: `assertViewIdempotent`'s model-unchanged leg uses a shallow
@@ -375,6 +376,10 @@ use SugarCraft\Testing\Snapshot\Assertions;
 
 // Golden ANSI snapshot. Argument order: (golden path, actual bytes).
 Assertions::assertGoldenAnsi('tests/fixtures/view.golden', $actual);
+
+// The same golden through `golden()`: pass the test file's own directory and
+// the name inside its `fixtures` sibling — the path survives the file moving.
+Assertions::golden(__DIR__, 'view.golden', $actual);
 
 // Cell-grid diff against a Buffer — schema below.
 Assertions::assertCellGrid($grid, $buffer);
