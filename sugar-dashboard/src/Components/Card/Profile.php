@@ -434,7 +434,7 @@ final class Profile implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withName(string $name): self
     {
-        return new self(
+        $next = new self(
             name: $name,
             role: $this->role,
             bio: $this->bio,
@@ -448,6 +448,9 @@ final class Profile implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $this->borderColor,
             layout: $this->layout,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -455,7 +458,7 @@ final class Profile implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withRole(string $role): self
     {
-        return new self(
+        $next = new self(
             name: $this->name,
             role: $role,
             bio: $this->bio,
@@ -469,6 +472,9 @@ final class Profile implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $this->borderColor,
             layout: $this->layout,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -476,7 +482,7 @@ final class Profile implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBio(string $bio): self
     {
-        return new self(
+        $next = new self(
             name: $this->name,
             role: $this->role,
             bio: $bio,
@@ -490,6 +496,9 @@ final class Profile implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $this->borderColor,
             layout: $this->layout,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -497,7 +506,7 @@ final class Profile implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withAvatar(?string $avatar): self
     {
-        return new self(
+        $next = new self(
             name: $this->name,
             role: $this->role,
             bio: $this->bio,
@@ -511,6 +520,9 @@ final class Profile implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $this->borderColor,
             layout: $this->layout,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -518,7 +530,7 @@ final class Profile implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withEmail(?string $email): self
     {
-        return new self(
+        $next = new self(
             name: $this->name,
             role: $this->role,
             bio: $this->bio,
@@ -532,6 +544,9 @@ final class Profile implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $this->borderColor,
             layout: $this->layout,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -539,7 +554,7 @@ final class Profile implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withLocation(?string $location): self
     {
-        return new self(
+        $next = new self(
             name: $this->name,
             role: $this->role,
             bio: $this->bio,
@@ -553,6 +568,9 @@ final class Profile implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $this->borderColor,
             layout: $this->layout,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -560,7 +578,7 @@ final class Profile implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withAvatarBgColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             name: $this->name,
             role: $this->role,
             bio: $this->bio,
@@ -574,6 +592,9 @@ final class Profile implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $this->borderColor,
             layout: $this->layout,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -581,7 +602,7 @@ final class Profile implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withNameColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             name: $this->name,
             role: $this->role,
             bio: $this->bio,
@@ -595,6 +616,9 @@ final class Profile implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $this->borderColor,
             layout: $this->layout,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -602,7 +626,7 @@ final class Profile implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withRoleColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             name: $this->name,
             role: $this->role,
             bio: $this->bio,
@@ -616,6 +640,9 @@ final class Profile implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $this->borderColor,
             layout: $this->layout,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -623,7 +650,7 @@ final class Profile implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBioColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             name: $this->name,
             role: $this->role,
             bio: $this->bio,
@@ -637,6 +664,9 @@ final class Profile implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $this->borderColor,
             layout: $this->layout,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -644,7 +674,7 @@ final class Profile implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBorderColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             name: $this->name,
             role: $this->role,
             bio: $this->bio,
@@ -658,6 +688,9 @@ final class Profile implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $color,
             layout: $this->layout,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -665,7 +698,7 @@ final class Profile implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withLayout(string $layout): self
     {
-        return new self(
+        $next = new self(
             name: $this->name,
             role: $this->role,
             bio: $this->bio,
@@ -679,5 +712,8 @@ final class Profile implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $this->borderColor,
             layout: $layout,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

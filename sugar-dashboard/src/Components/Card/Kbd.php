@@ -188,7 +188,7 @@ final class Kbd implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBackgroundColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             keys: $this->keys,
             bgColor: $color,
             borderColor: $this->borderColor,
@@ -196,6 +196,9 @@ final class Kbd implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             showShadow: $this->showShadow,
             rounded: $this->rounded,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -222,7 +225,7 @@ final class Kbd implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBorderColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             keys: $this->keys,
             bgColor: $this->bgColor,
             borderColor: $color,
@@ -230,6 +233,9 @@ final class Kbd implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             showShadow: $this->showShadow,
             rounded: $this->rounded,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -237,7 +243,7 @@ final class Kbd implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTextColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             keys: $this->keys,
             bgColor: $this->bgColor,
             borderColor: $this->borderColor,
@@ -245,6 +251,9 @@ final class Kbd implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             showShadow: $this->showShadow,
             rounded: $this->rounded,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -252,7 +261,7 @@ final class Kbd implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withShowShadow(bool $show): self
     {
-        return new self(
+        $next = new self(
             keys: $this->keys,
             bgColor: $this->bgColor,
             borderColor: $this->borderColor,
@@ -260,6 +269,9 @@ final class Kbd implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             showShadow: $show,
             rounded: $this->rounded,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -267,7 +279,7 @@ final class Kbd implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withRounded(bool $rounded): self
     {
-        return new self(
+        $next = new self(
             keys: $this->keys,
             bgColor: $this->bgColor,
             borderColor: $this->borderColor,
@@ -275,5 +287,8 @@ final class Kbd implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             showShadow: $this->showShadow,
             rounded: $rounded,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

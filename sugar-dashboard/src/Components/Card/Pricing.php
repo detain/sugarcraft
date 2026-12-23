@@ -517,7 +517,7 @@ final class Pricing implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withPlans(array $plans): self
     {
-        return new self(
+        $next = new self(
             plans: array_map(function (array $plan): array {
                 return [
                     'name' => $plan['name'] ?? '',
@@ -536,6 +536,9 @@ final class Pricing implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             featureColor: $this->featureColor,
             showBorders: $this->showBorders,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -543,7 +546,7 @@ final class Pricing implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withHeaderColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             plans: $this->plans,
             headerColor: $color,
             priceColor: $this->priceColor,
@@ -552,6 +555,9 @@ final class Pricing implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             featureColor: $this->featureColor,
             showBorders: $this->showBorders,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -559,7 +565,7 @@ final class Pricing implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withPriceColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             plans: $this->plans,
             headerColor: $this->headerColor,
             priceColor: $color,
@@ -568,6 +574,9 @@ final class Pricing implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             featureColor: $this->featureColor,
             showBorders: $this->showBorders,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -575,7 +584,7 @@ final class Pricing implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBorderColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             plans: $this->plans,
             headerColor: $this->headerColor,
             priceColor: $this->priceColor,
@@ -584,6 +593,9 @@ final class Pricing implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             featureColor: $this->featureColor,
             showBorders: $this->showBorders,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -591,7 +603,7 @@ final class Pricing implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withHighlightColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             plans: $this->plans,
             headerColor: $this->headerColor,
             priceColor: $this->priceColor,
@@ -600,6 +612,9 @@ final class Pricing implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             featureColor: $this->featureColor,
             showBorders: $this->showBorders,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -607,7 +622,7 @@ final class Pricing implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withFeatureColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             plans: $this->plans,
             headerColor: $this->headerColor,
             priceColor: $this->priceColor,
@@ -616,6 +631,9 @@ final class Pricing implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             featureColor: $color,
             showBorders: $this->showBorders,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -623,7 +641,7 @@ final class Pricing implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBorders(bool $show): self
     {
-        return new self(
+        $next = new self(
             plans: $this->plans,
             headerColor: $this->headerColor,
             priceColor: $this->priceColor,
@@ -632,5 +650,8 @@ final class Pricing implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             featureColor: $this->featureColor,
             showBorders: $show,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

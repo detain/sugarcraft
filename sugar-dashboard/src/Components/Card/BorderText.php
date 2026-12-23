@@ -286,7 +286,7 @@ final class BorderText implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBorderColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             content: $this->content,
             borderColor: $color,
             textColor: $this->textColor,
@@ -294,6 +294,9 @@ final class BorderText implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             topPadding: $this->topPadding,
             bottomPadding: $this->bottomPadding,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -301,7 +304,7 @@ final class BorderText implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTextColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             content: $this->content,
             borderColor: $this->borderColor,
             textColor: $color,
@@ -309,6 +312,9 @@ final class BorderText implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             topPadding: $this->topPadding,
             bottomPadding: $this->bottomPadding,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -316,7 +322,7 @@ final class BorderText implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withStyle(string $style): self
     {
-        return new self(
+        $next = new self(
             content: $this->content,
             borderColor: $this->borderColor,
             textColor: $this->textColor,
@@ -324,6 +330,9 @@ final class BorderText implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             topPadding: $this->topPadding,
             bottomPadding: $this->bottomPadding,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -331,7 +340,7 @@ final class BorderText implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withPadding(int $top, int $bottom): self
     {
-        return new self(
+        $next = new self(
             content: $this->content,
             borderColor: $this->borderColor,
             textColor: $this->textColor,
@@ -339,6 +348,9 @@ final class BorderText implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             topPadding: $top,
             bottomPadding: $bottom,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -346,7 +358,7 @@ final class BorderText implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withContent(\SugarCraft\Charts\Plot\Foundation\Item|string $content): self
     {
-        return new self(
+        $next = new self(
             content: $content,
             borderColor: $this->borderColor,
             textColor: $this->textColor,
@@ -354,5 +366,8 @@ final class BorderText implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             topPadding: $this->topPadding,
             bottomPadding: $this->bottomPadding,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

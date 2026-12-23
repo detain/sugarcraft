@@ -355,11 +355,14 @@ final class BadgeGroup implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBadges(array $badges): self
     {
-        return new self(
+        $next = new self(
             badges: $badges,
             gap: $this->gap,
             wrap: $this->wrap,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -367,11 +370,14 @@ final class BadgeGroup implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withAppended(Badge $badge): self
     {
-        return new self(
+        $next = new self(
             badges: [...$this->badges, $badge],
             gap: $this->gap,
             wrap: $this->wrap,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -379,11 +385,14 @@ final class BadgeGroup implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withGap(int $gap): self
     {
-        return new self(
+        $next = new self(
             badges: $this->badges,
             gap: max(0, $gap),
             wrap: $this->wrap,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -391,10 +400,13 @@ final class BadgeGroup implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withWrap(bool $wrap): self
     {
-        return new self(
+        $next = new self(
             badges: $this->badges,
             gap: $this->gap,
             wrap: $wrap,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

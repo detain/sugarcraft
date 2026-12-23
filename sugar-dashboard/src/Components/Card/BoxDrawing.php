@@ -273,7 +273,7 @@ final class BoxDrawing implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTitle(?string $title): self
     {
-        return new self(
+        $next = new self(
             title: $title,
             subtitle: $this->subtitle,
             borderColor: $this->borderColor,
@@ -286,6 +286,9 @@ final class BoxDrawing implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             showTitleBar: $title !== null,
             showSubtitleBar: $this->showSubtitleBar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -293,7 +296,7 @@ final class BoxDrawing implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withSubtitle(?string $subtitle): self
     {
-        return new self(
+        $next = new self(
             title: $this->title,
             subtitle: $subtitle,
             borderColor: $this->borderColor,
@@ -306,6 +309,9 @@ final class BoxDrawing implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             showTitleBar: $this->showTitleBar,
             showSubtitleBar: $subtitle !== null,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -313,7 +319,7 @@ final class BoxDrawing implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBorderColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             title: $this->title,
             subtitle: $this->subtitle,
             borderColor: $color,
@@ -326,6 +332,9 @@ final class BoxDrawing implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             showTitleBar: $this->showTitleBar,
             showSubtitleBar: $this->showSubtitleBar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -333,7 +342,7 @@ final class BoxDrawing implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBackgroundColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             title: $this->title,
             subtitle: $this->subtitle,
             borderColor: $this->borderColor,
@@ -346,6 +355,9 @@ final class BoxDrawing implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             showTitleBar: $this->showTitleBar,
             showSubtitleBar: $this->showSubtitleBar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -372,7 +384,7 @@ final class BoxDrawing implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withStyle(string $style): self
     {
-        return new self(
+        $next = new self(
             title: $this->title,
             subtitle: $this->subtitle,
             borderColor: $this->borderColor,
@@ -385,6 +397,9 @@ final class BoxDrawing implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             showTitleBar: $this->showTitleBar,
             showSubtitleBar: $this->showSubtitleBar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -396,7 +411,7 @@ final class BoxDrawing implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         ?bool $left = null,
         ?bool $right = null,
     ): self {
-        return new self(
+        $next = new self(
             title: $this->title,
             subtitle: $this->subtitle,
             borderColor: $this->borderColor,
@@ -409,5 +424,8 @@ final class BoxDrawing implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             showTitleBar: $this->showTitleBar,
             showSubtitleBar: $this->showSubtitleBar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

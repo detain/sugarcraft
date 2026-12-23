@@ -245,7 +245,7 @@ final class ActivityFeed implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withEvents(array $events): self
     {
-        return new self(
+        $next = new self(
             events: $events,
             showIcons: $this->showIcons,
             showTimestamps: $this->showTimestamps,
@@ -255,6 +255,9 @@ final class ActivityFeed implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             textColor: $this->textColor,
             maxItems: $this->maxItems,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -262,7 +265,7 @@ final class ActivityFeed implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withShowIcons(bool $show): self
     {
-        return new self(
+        $next = new self(
             events: $this->events,
             showIcons: $show,
             showTimestamps: $this->showTimestamps,
@@ -272,6 +275,9 @@ final class ActivityFeed implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             textColor: $this->textColor,
             maxItems: $this->maxItems,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -279,7 +285,7 @@ final class ActivityFeed implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withShowTimestamps(bool $show): self
     {
-        return new self(
+        $next = new self(
             events: $this->events,
             showIcons: $this->showIcons,
             showTimestamps: $show,
@@ -289,6 +295,9 @@ final class ActivityFeed implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             textColor: $this->textColor,
             maxItems: $this->maxItems,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -296,7 +305,7 @@ final class ActivityFeed implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withMaxItems(int $max): self
     {
-        return new self(
+        $next = new self(
             events: $this->events,
             showIcons: $this->showIcons,
             showTimestamps: $this->showTimestamps,
@@ -306,5 +315,8 @@ final class ActivityFeed implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             textColor: $this->textColor,
             maxItems: $max,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

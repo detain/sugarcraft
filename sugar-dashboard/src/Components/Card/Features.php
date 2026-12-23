@@ -250,7 +250,7 @@ final class Features implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withItems(array $items): self
     {
-        return new self(
+        $next = new self(
             items: array_map(fn($f) => [
                 'icon' => $f['icon'] ?? '•',
                 'title' => $f['title'] ?? '',
@@ -264,6 +264,9 @@ final class Features implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $this->borderColor,
             borderChar: $this->borderChar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -271,7 +274,7 @@ final class Features implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withColumns(int $columns): self
     {
-        return new self(
+        $next = new self(
             items: $this->items,
             columns: $columns,
             iconColor: $this->iconColor,
@@ -280,6 +283,9 @@ final class Features implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $this->borderColor,
             borderChar: $this->borderChar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -287,7 +293,7 @@ final class Features implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withIconColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             items: $this->items,
             columns: $this->columns,
             iconColor: $color,
@@ -296,6 +302,9 @@ final class Features implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $this->borderColor,
             borderChar: $this->borderChar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -303,7 +312,7 @@ final class Features implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTitleColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             items: $this->items,
             columns: $this->columns,
             iconColor: $this->iconColor,
@@ -312,6 +321,9 @@ final class Features implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $this->borderColor,
             borderChar: $this->borderChar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -319,7 +331,7 @@ final class Features implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withDescriptionColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             items: $this->items,
             columns: $this->columns,
             iconColor: $this->iconColor,
@@ -328,6 +340,9 @@ final class Features implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $this->borderColor,
             borderChar: $this->borderChar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -335,7 +350,7 @@ final class Features implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBorderColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             items: $this->items,
             columns: $this->columns,
             iconColor: $this->iconColor,
@@ -344,6 +359,9 @@ final class Features implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $color,
             borderChar: $this->borderChar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -351,7 +369,7 @@ final class Features implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBorderChar(string $char): self
     {
-        return new self(
+        $next = new self(
             items: $this->items,
             columns: $this->columns,
             iconColor: $this->iconColor,
@@ -360,5 +378,8 @@ final class Features implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $this->borderColor,
             borderChar: $char,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

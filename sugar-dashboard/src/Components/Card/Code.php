@@ -302,7 +302,7 @@ final class Code implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withLanguage(?string $language): self
     {
-        return new self(
+        $next = new self(
             code: $this->code,
             language: $language,
             maxWidth: $this->maxWidth,
@@ -313,6 +313,9 @@ final class Code implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $this->borderColor,
             languageColor: $this->languageColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -320,7 +323,7 @@ final class Code implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withMaxWidth(?int $maxWidth): self
     {
-        return new self(
+        $next = new self(
             code: $this->code,
             language: $this->language,
             maxWidth: $maxWidth,
@@ -331,6 +334,9 @@ final class Code implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $this->borderColor,
             languageColor: $this->languageColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -338,7 +344,7 @@ final class Code implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withWordWrap(bool $wordWrap): self
     {
-        return new self(
+        $next = new self(
             code: $this->code,
             language: $this->language,
             maxWidth: $this->maxWidth,
@@ -349,6 +355,9 @@ final class Code implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $this->borderColor,
             languageColor: $this->languageColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -356,7 +365,7 @@ final class Code implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withHorizontalAlign(HAlign $align): self
     {
-        return new self(
+        $next = new self(
             code: $this->code,
             language: $this->language,
             maxWidth: $this->maxWidth,
@@ -367,6 +376,9 @@ final class Code implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $this->borderColor,
             languageColor: $this->languageColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -374,7 +386,7 @@ final class Code implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBackgroundColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             code: $this->code,
             language: $this->language,
             maxWidth: $this->maxWidth,
@@ -385,6 +397,9 @@ final class Code implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $this->borderColor,
             languageColor: $this->languageColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -392,7 +407,7 @@ final class Code implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTextColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             code: $this->code,
             language: $this->language,
             maxWidth: $this->maxWidth,
@@ -403,6 +418,9 @@ final class Code implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $this->borderColor,
             languageColor: $this->languageColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -410,7 +428,7 @@ final class Code implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBorderColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             code: $this->code,
             language: $this->language,
             maxWidth: $this->maxWidth,
@@ -421,6 +439,9 @@ final class Code implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $color,
             languageColor: $this->languageColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -428,7 +449,7 @@ final class Code implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withLanguageColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             code: $this->code,
             language: $this->language,
             maxWidth: $this->maxWidth,
@@ -439,6 +460,9 @@ final class Code implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $this->borderColor,
             languageColor: $color,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -446,7 +470,7 @@ final class Code implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withCode(string $code): self
     {
-        return new self(
+        $next = new self(
             code: $code,
             language: $this->language,
             maxWidth: $this->maxWidth,
@@ -457,5 +481,8 @@ final class Code implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $this->borderColor,
             languageColor: $this->languageColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

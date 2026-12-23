@@ -193,10 +193,13 @@ final class Transformer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withUpper(): self
     {
-        return new self(
+        $next = new self(
             content: $this->content,
             transform: self::Upper,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -204,10 +207,13 @@ final class Transformer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withLower(): self
     {
-        return new self(
+        $next = new self(
             content: $this->content,
             transform: self::Lower,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -215,10 +221,13 @@ final class Transformer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTitle(): self
     {
-        return new self(
+        $next = new self(
             content: $this->content,
             transform: self::Title,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -226,10 +235,13 @@ final class Transformer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withUpperFirst(): self
     {
-        return new self(
+        $next = new self(
             content: $this->content,
             transform: self::UpperFirst,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -237,9 +249,12 @@ final class Transformer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withUpperWords(): self
     {
-        return new self(
+        $next = new self(
             content: $this->content,
             transform: self::UpperWords,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

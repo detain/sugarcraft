@@ -359,7 +359,7 @@ final class Header implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTitle(string $title): self
     {
-        return new self(
+        $next = new self(
             title: $title,
             subtitle: $this->subtitle,
             alignment: $this->alignment,
@@ -368,6 +368,9 @@ final class Header implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $this->borderColor,
             showDivider: $this->showDivider,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -375,7 +378,7 @@ final class Header implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withSubtitle(string $subtitle): self
     {
-        return new self(
+        $next = new self(
             title: $this->title,
             subtitle: $subtitle,
             alignment: $this->alignment,
@@ -384,6 +387,9 @@ final class Header implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $this->borderColor,
             showDivider: $this->showDivider,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -391,7 +397,7 @@ final class Header implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withAlignment(HAlign|string $alignment): self
     {
-        return new self(
+        $next = new self(
             title: $this->title,
             subtitle: $this->subtitle,
             alignment: $alignment,
@@ -400,6 +406,9 @@ final class Header implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $this->borderColor,
             showDivider: $this->showDivider,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -407,7 +416,7 @@ final class Header implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTitleColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             title: $this->title,
             subtitle: $this->subtitle,
             alignment: $this->alignment,
@@ -416,6 +425,9 @@ final class Header implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $this->borderColor,
             showDivider: $this->showDivider,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -423,7 +435,7 @@ final class Header implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withSubtitleColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             title: $this->title,
             subtitle: $this->subtitle,
             alignment: $this->alignment,
@@ -432,6 +444,9 @@ final class Header implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $this->borderColor,
             showDivider: $this->showDivider,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -439,7 +454,7 @@ final class Header implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBorderColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             title: $this->title,
             subtitle: $this->subtitle,
             alignment: $this->alignment,
@@ -448,6 +463,9 @@ final class Header implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $color,
             showDivider: $this->showDivider,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -455,7 +473,7 @@ final class Header implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withDivider(bool $show = true): self
     {
-        return new self(
+        $next = new self(
             title: $this->title,
             subtitle: $this->subtitle,
             alignment: $this->alignment,
@@ -464,5 +482,8 @@ final class Header implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $this->borderColor,
             showDivider: $show,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

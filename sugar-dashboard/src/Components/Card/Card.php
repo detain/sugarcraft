@@ -361,7 +361,7 @@ final class Card implements \SugarCraft\Charts\Plot\Foundation\SizedItem, Drawab
      */
     public function withContent(\SugarCraft\Charts\Plot\Foundation\Item|string $content): self
     {
-        return new self(
+        $next = new self(
             content: $content,
             title: $this->title,
             footer: $this->footer,
@@ -370,6 +370,9 @@ final class Card implements \SugarCraft\Charts\Plot\Foundation\SizedItem, Drawab
             style: $this->style,
             padding: $this->padding,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -377,7 +380,7 @@ final class Card implements \SugarCraft\Charts\Plot\Foundation\SizedItem, Drawab
      */
     public function withTitle(?string $title): self
     {
-        return new self(
+        $next = new self(
             content: $this->content,
             title: $title,
             footer: $this->footer,
@@ -386,6 +389,9 @@ final class Card implements \SugarCraft\Charts\Plot\Foundation\SizedItem, Drawab
             style: $this->style,
             padding: $this->padding,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -393,7 +399,7 @@ final class Card implements \SugarCraft\Charts\Plot\Foundation\SizedItem, Drawab
      */
     public function withFooter(\SugarCraft\Charts\Plot\Foundation\Item|string|null $footer): self
     {
-        return new self(
+        $next = new self(
             content: $this->content,
             title: $this->title,
             footer: $footer,
@@ -402,6 +408,9 @@ final class Card implements \SugarCraft\Charts\Plot\Foundation\SizedItem, Drawab
             style: $this->style,
             padding: $this->padding,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -409,7 +418,7 @@ final class Card implements \SugarCraft\Charts\Plot\Foundation\SizedItem, Drawab
      */
     public function withBorderColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             content: $this->content,
             title: $this->title,
             footer: $this->footer,
@@ -418,6 +427,9 @@ final class Card implements \SugarCraft\Charts\Plot\Foundation\SizedItem, Drawab
             style: $this->style,
             padding: $this->padding,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -425,7 +437,7 @@ final class Card implements \SugarCraft\Charts\Plot\Foundation\SizedItem, Drawab
      */
     public function withTitleColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             content: $this->content,
             title: $this->title,
             footer: $this->footer,
@@ -434,6 +446,9 @@ final class Card implements \SugarCraft\Charts\Plot\Foundation\SizedItem, Drawab
             style: $this->style,
             padding: $this->padding,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -441,7 +456,7 @@ final class Card implements \SugarCraft\Charts\Plot\Foundation\SizedItem, Drawab
      */
     public function withStyle(string $style): self
     {
-        return new self(
+        $next = new self(
             content: $this->content,
             title: $this->title,
             footer: $this->footer,
@@ -450,6 +465,9 @@ final class Card implements \SugarCraft\Charts\Plot\Foundation\SizedItem, Drawab
             style: $style,
             padding: $this->padding,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -457,7 +475,7 @@ final class Card implements \SugarCraft\Charts\Plot\Foundation\SizedItem, Drawab
      */
     public function withPadding(int $padding): self
     {
-        return new self(
+        $next = new self(
             content: $this->content,
             title: $this->title,
             footer: $this->footer,
@@ -466,6 +484,9 @@ final class Card implements \SugarCraft\Charts\Plot\Foundation\SizedItem, Drawab
             style: $this->style,
             padding: $padding,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -474,7 +495,7 @@ final class Card implements \SugarCraft\Charts\Plot\Foundation\SizedItem, Drawab
      */
     public function withTheme(Theme $theme): self
     {
-        return new self(
+        $next = new self(
             content: $this->content,
             title: $this->title,
             footer: $this->footer,
@@ -483,6 +504,9 @@ final class Card implements \SugarCraft\Charts\Plot\Foundation\SizedItem, Drawab
             style: $this->style,
             padding: $this->padding,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     // ─── Drawable implementation ──────────────────────────────────

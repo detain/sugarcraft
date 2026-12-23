@@ -196,7 +196,7 @@ final class Chip implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withLabel(string $label): self
     {
-        return new self(
+        $next = new self(
             label: $label,
             foregroundColor: $this->foregroundColor,
             backgroundColor: $this->backgroundColor,
@@ -204,6 +204,9 @@ final class Chip implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             deletable: $this->deletable,
             deleteIcon: $this->deleteIcon,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -211,7 +214,7 @@ final class Chip implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withForegroundColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             label: $this->label,
             foregroundColor: $color,
             backgroundColor: $this->backgroundColor,
@@ -219,6 +222,9 @@ final class Chip implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             deletable: $this->deletable,
             deleteIcon: $this->deleteIcon,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -226,7 +232,7 @@ final class Chip implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBackgroundColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             label: $this->label,
             foregroundColor: $this->foregroundColor,
             backgroundColor: $color,
@@ -234,6 +240,9 @@ final class Chip implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             deletable: $this->deletable,
             deleteIcon: $this->deleteIcon,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -241,7 +250,7 @@ final class Chip implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withSelected(bool $selected): self
     {
-        return new self(
+        $next = new self(
             label: $this->label,
             foregroundColor: $this->foregroundColor,
             backgroundColor: $this->backgroundColor,
@@ -249,6 +258,9 @@ final class Chip implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             deletable: $this->deletable,
             deleteIcon: $this->deleteIcon,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -256,7 +268,7 @@ final class Chip implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withDeletable(bool $deletable): self
     {
-        return new self(
+        $next = new self(
             label: $this->label,
             foregroundColor: $this->foregroundColor,
             backgroundColor: $this->backgroundColor,
@@ -264,6 +276,9 @@ final class Chip implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             deletable: $deletable,
             deleteIcon: $this->deleteIcon,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -271,7 +286,7 @@ final class Chip implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withDeleteIcon(string $icon): self
     {
-        return new self(
+        $next = new self(
             label: $this->label,
             foregroundColor: $this->foregroundColor,
             backgroundColor: $this->backgroundColor,
@@ -279,5 +294,8 @@ final class Chip implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             deletable: $this->deletable,
             deleteIcon: $icon,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

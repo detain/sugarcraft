@@ -288,7 +288,7 @@ final class Badge implements \SugarCraft\Charts\Plot\Foundation\SizedItem, Drawa
      */
     public function withBackgroundColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             text: $this->text,
             bgColor: $color,
             textColor: $this->textColor,
@@ -296,6 +296,9 @@ final class Badge implements \SugarCraft\Charts\Plot\Foundation\SizedItem, Drawa
             size: $this->size,
             icon: $this->icon,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -322,7 +325,7 @@ final class Badge implements \SugarCraft\Charts\Plot\Foundation\SizedItem, Drawa
      */
     public function withTextColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             text: $this->text,
             bgColor: $this->bgColor,
             textColor: $color,
@@ -330,6 +333,9 @@ final class Badge implements \SugarCraft\Charts\Plot\Foundation\SizedItem, Drawa
             size: $this->size,
             icon: $this->icon,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -337,7 +343,7 @@ final class Badge implements \SugarCraft\Charts\Plot\Foundation\SizedItem, Drawa
      */
     public function withStyle(string $style): self
     {
-        return new self(
+        $next = new self(
             text: $this->text,
             bgColor: $this->bgColor,
             textColor: $this->textColor,
@@ -345,6 +351,9 @@ final class Badge implements \SugarCraft\Charts\Plot\Foundation\SizedItem, Drawa
             size: $this->size,
             icon: $this->icon,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -352,7 +361,7 @@ final class Badge implements \SugarCraft\Charts\Plot\Foundation\SizedItem, Drawa
      */
     public function withSize(string $size): self
     {
-        return new self(
+        $next = new self(
             text: $this->text,
             bgColor: $this->bgColor,
             textColor: $this->textColor,
@@ -360,6 +369,9 @@ final class Badge implements \SugarCraft\Charts\Plot\Foundation\SizedItem, Drawa
             size: $size,
             icon: $this->icon,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -367,7 +379,7 @@ final class Badge implements \SugarCraft\Charts\Plot\Foundation\SizedItem, Drawa
      */
     public function withIcon(?string $icon): self
     {
-        return new self(
+        $next = new self(
             text: $this->text,
             bgColor: $this->bgColor,
             textColor: $this->textColor,
@@ -375,6 +387,9 @@ final class Badge implements \SugarCraft\Charts\Plot\Foundation\SizedItem, Drawa
             size: $this->size,
             icon: $icon,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -382,7 +397,7 @@ final class Badge implements \SugarCraft\Charts\Plot\Foundation\SizedItem, Drawa
      */
     public function withTheme(Theme $theme): self
     {
-        return new self(
+        $next = new self(
             text: $this->text,
             bgColor: $theme->primary(),
             textColor: $theme->foreground(),
@@ -390,6 +405,9 @@ final class Badge implements \SugarCraft\Charts\Plot\Foundation\SizedItem, Drawa
             size: $this->size,
             icon: $this->icon,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     // ─── Drawable implementation ──────────────────────────────────

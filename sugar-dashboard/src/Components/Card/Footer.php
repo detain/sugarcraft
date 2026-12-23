@@ -228,7 +228,7 @@ final class Footer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withContent(string $content): self
     {
-        return new self(
+        $next = new self(
             content: $content,
             align: $this->align,
             borderColor: $this->borderColor,
@@ -236,6 +236,9 @@ final class Footer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             bgColor: $this->bgColor,
             borderPosition: $this->borderPosition,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -243,7 +246,7 @@ final class Footer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withAlign(HAlign|string $align): self
     {
-        return new self(
+        $next = new self(
             content: $this->content,
             align: $align,
             borderColor: $this->borderColor,
@@ -251,6 +254,9 @@ final class Footer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             bgColor: $this->bgColor,
             borderPosition: $this->borderPosition,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -258,7 +264,7 @@ final class Footer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBorderColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             content: $this->content,
             align: $this->align,
             borderColor: $color,
@@ -266,6 +272,9 @@ final class Footer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             bgColor: $this->bgColor,
             borderPosition: $this->borderPosition,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -273,7 +282,7 @@ final class Footer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTextColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             content: $this->content,
             align: $this->align,
             borderColor: $this->borderColor,
@@ -281,6 +290,9 @@ final class Footer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             bgColor: $this->bgColor,
             borderPosition: $this->borderPosition,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -288,7 +300,7 @@ final class Footer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBackgroundColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             content: $this->content,
             align: $this->align,
             borderColor: $this->borderColor,
@@ -296,6 +308,9 @@ final class Footer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             bgColor: $color,
             borderPosition: $this->borderPosition,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -322,7 +337,7 @@ final class Footer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBorderPosition(string $position): self
     {
-        return new self(
+        $next = new self(
             content: $this->content,
             align: $this->align,
             borderColor: $this->borderColor,
@@ -330,5 +345,8 @@ final class Footer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             bgColor: $this->bgColor,
             borderPosition: $position,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

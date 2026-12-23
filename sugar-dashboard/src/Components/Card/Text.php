@@ -303,12 +303,15 @@ final class Text implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withMaxWidth(int $maxWidth): self
     {
-        return new self(
+        $next = new self(
             text: $this->text,
             maxWidth: $maxWidth,
             trim: $this->trim,
             horizontalAlign: $this->horizontalAlign,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -316,12 +319,15 @@ final class Text implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTrim(bool $trim): self
     {
-        return new self(
+        $next = new self(
             text: $this->text,
             maxWidth: $this->maxWidth,
             trim: $trim,
             horizontalAlign: $this->horizontalAlign,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -329,12 +335,15 @@ final class Text implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withHorizontalAlign(HAlign $align): self
     {
-        return new self(
+        $next = new self(
             text: $this->text,
             maxWidth: $this->maxWidth,
             trim: $this->trim,
             horizontalAlign: $align,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -342,11 +351,14 @@ final class Text implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withText(string $text): self
     {
-        return new self(
+        $next = new self(
             text: $text,
             maxWidth: $this->maxWidth,
             trim: $this->trim,
             horizontalAlign: $this->horizontalAlign,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

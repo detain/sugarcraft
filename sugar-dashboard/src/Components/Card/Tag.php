@@ -215,13 +215,16 @@ final class Tag implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withLabel(string $label): self
     {
-        return new self(
+        $next = new self(
             label: $label,
             foregroundColor: $this->foregroundColor,
             backgroundColor: $this->backgroundColor,
             style: $this->style,
             icon: $this->icon,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -229,13 +232,16 @@ final class Tag implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withForegroundColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             label: $this->label,
             foregroundColor: $color,
             backgroundColor: $this->backgroundColor,
             style: $this->style,
             icon: $this->icon,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -243,13 +249,16 @@ final class Tag implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBackgroundColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             label: $this->label,
             foregroundColor: $this->foregroundColor,
             backgroundColor: $color,
             style: $this->style,
             icon: $this->icon,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -257,13 +266,16 @@ final class Tag implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withStyle(string $style): self
     {
-        return new self(
+        $next = new self(
             label: $this->label,
             foregroundColor: $this->foregroundColor,
             backgroundColor: $this->backgroundColor,
             style: $style,
             icon: $this->icon,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -271,12 +283,15 @@ final class Tag implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withIcon(string $icon): self
     {
-        return new self(
+        $next = new self(
             label: $this->label,
             foregroundColor: $this->foregroundColor,
             backgroundColor: $this->backgroundColor,
             style: $this->style,
             icon: $icon,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

@@ -414,12 +414,15 @@ final class Markdown implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withContent(string $content): self
     {
-        return new self(
+        $next = new self(
             content: $content,
             theme: $this->theme,
             enableLinks: $this->enableLinks,
             enableCodeHighlighting: $this->enableCodeHighlighting,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -427,12 +430,15 @@ final class Markdown implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTheme(string $theme): self
     {
-        return new self(
+        $next = new self(
             content: $this->content,
             theme: $theme,
             enableLinks: $this->enableLinks,
             enableCodeHighlighting: $this->enableCodeHighlighting,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -440,12 +446,15 @@ final class Markdown implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withEnableLinks(bool $enable): self
     {
-        return new self(
+        $next = new self(
             content: $this->content,
             theme: $this->theme,
             enableLinks: $enable,
             enableCodeHighlighting: $this->enableCodeHighlighting,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -453,11 +462,14 @@ final class Markdown implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withEnableCodeHighlighting(bool $enable): self
     {
-        return new self(
+        $next = new self(
             content: $this->content,
             theme: $this->theme,
             enableLinks: $this->enableLinks,
             enableCodeHighlighting: $enable,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

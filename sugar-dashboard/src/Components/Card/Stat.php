@@ -183,7 +183,7 @@ final class Stat implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withLabel(?string $label): self
     {
-        return new self(
+        $next = new self(
             label: $label,
             value: $this->value,
             subLabel: $this->subLabel,
@@ -193,6 +193,9 @@ final class Stat implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             align: $this->align,
             decimalPlaces: $this->decimalPlaces,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -200,7 +203,7 @@ final class Stat implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withValue(?string $value): self
     {
-        return new self(
+        $next = new self(
             label: $this->label,
             value: $value,
             subLabel: $this->subLabel,
@@ -210,6 +213,9 @@ final class Stat implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             align: $this->align,
             decimalPlaces: $this->decimalPlaces,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -217,7 +223,7 @@ final class Stat implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withSubLabel(?string $subLabel): self
     {
-        return new self(
+        $next = new self(
             label: $this->label,
             value: $this->value,
             subLabel: $subLabel,
@@ -227,6 +233,9 @@ final class Stat implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             align: $this->align,
             decimalPlaces: $this->decimalPlaces,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -234,7 +243,7 @@ final class Stat implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withValueColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             label: $this->label,
             value: $this->value,
             subLabel: $this->subLabel,
@@ -244,6 +253,9 @@ final class Stat implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             align: $this->align,
             decimalPlaces: $this->decimalPlaces,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -251,7 +263,7 @@ final class Stat implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withLabelColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             label: $this->label,
             value: $this->value,
             subLabel: $this->subLabel,
@@ -261,6 +273,9 @@ final class Stat implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             align: $this->align,
             decimalPlaces: $this->decimalPlaces,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -268,7 +283,7 @@ final class Stat implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTrend(?string $trend): self
     {
-        return new self(
+        $next = new self(
             label: $this->label,
             value: $this->value,
             subLabel: $this->subLabel,
@@ -278,6 +293,9 @@ final class Stat implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             align: $this->align,
             decimalPlaces: $this->decimalPlaces,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -285,7 +303,7 @@ final class Stat implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withAlign(HAlign $align): self
     {
-        return new self(
+        $next = new self(
             label: $this->label,
             value: $this->value,
             subLabel: $this->subLabel,
@@ -295,6 +313,9 @@ final class Stat implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             align: $align,
             decimalPlaces: $this->decimalPlaces,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -302,7 +323,7 @@ final class Stat implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withDecimalPlaces(int $places): self
     {
-        return new self(
+        $next = new self(
             label: $this->label,
             value: $this->value,
             subLabel: $this->subLabel,
@@ -312,5 +333,8 @@ final class Stat implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             align: $this->align,
             decimalPlaces: $places,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

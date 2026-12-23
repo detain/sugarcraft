@@ -204,11 +204,14 @@ final class Cover implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withAlignment(HAlign $horizontalAlign): self
     {
-        return new self(
+        $next = new self(
             content: $this->content,
             horizontalAlign: $horizontalAlign,
             verticalAlign: $this->verticalAlign,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -216,11 +219,14 @@ final class Cover implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withVerticalAlign(VAlign $verticalAlign): self
     {
-        return new self(
+        $next = new self(
             content: $this->content,
             horizontalAlign: $this->horizontalAlign,
             verticalAlign: $verticalAlign,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -228,10 +234,13 @@ final class Cover implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withContent(\SugarCraft\Charts\Plot\Foundation\Item $content): self
     {
-        return new self(
+        $next = new self(
             content: $content,
             horizontalAlign: $this->horizontalAlign,
             verticalAlign: $this->verticalAlign,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

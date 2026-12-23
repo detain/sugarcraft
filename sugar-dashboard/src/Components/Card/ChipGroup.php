@@ -339,11 +339,14 @@ final class ChipGroup implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withChips(array $chips): self
     {
-        return new self(
+        $next = new self(
             chips: $chips,
             gap: $this->gap,
             wrap: $this->wrap,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -351,11 +354,14 @@ final class ChipGroup implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withAppended(Chip $chip): self
     {
-        return new self(
+        $next = new self(
             chips: [...$this->chips, $chip],
             gap: $this->gap,
             wrap: $this->wrap,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -363,11 +369,14 @@ final class ChipGroup implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withGap(int $gap): self
     {
-        return new self(
+        $next = new self(
             chips: $this->chips,
             gap: max(0, $gap),
             wrap: $this->wrap,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -375,10 +384,13 @@ final class ChipGroup implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withWrap(bool $wrap): self
     {
-        return new self(
+        $next = new self(
             chips: $this->chips,
             gap: $this->gap,
             wrap: $wrap,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

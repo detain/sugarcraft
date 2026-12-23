@@ -219,7 +219,7 @@ final class CTA implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withLabel(string $label): self
     {
-        return new self(
+        $next = new self(
             label: $label,
             description: $this->description,
             bgColor: $this->bgColor,
@@ -229,6 +229,9 @@ final class CTA implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             style: $this->style,
             showArrow: $this->showArrow,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -236,7 +239,7 @@ final class CTA implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withDescription(string $description): self
     {
-        return new self(
+        $next = new self(
             label: $this->label,
             description: $description,
             bgColor: $this->bgColor,
@@ -246,6 +249,9 @@ final class CTA implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             style: $this->style,
             showArrow: $this->showArrow,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -253,7 +259,7 @@ final class CTA implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBackgroundColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             label: $this->label,
             description: $this->description,
             bgColor: $color,
@@ -263,6 +269,9 @@ final class CTA implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             style: $this->style,
             showArrow: $this->showArrow,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -289,7 +298,7 @@ final class CTA implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTextColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             label: $this->label,
             description: $this->description,
             bgColor: $this->bgColor,
@@ -299,6 +308,9 @@ final class CTA implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             style: $this->style,
             showArrow: $this->showArrow,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -306,7 +318,7 @@ final class CTA implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBorderColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             label: $this->label,
             description: $this->description,
             bgColor: $this->bgColor,
@@ -316,6 +328,9 @@ final class CTA implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             style: $this->style,
             showArrow: $this->showArrow,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -323,7 +338,7 @@ final class CTA implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBorderChar(string $char): self
     {
-        return new self(
+        $next = new self(
             label: $this->label,
             description: $this->description,
             bgColor: $this->bgColor,
@@ -333,6 +348,9 @@ final class CTA implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             style: $this->style,
             showArrow: $this->showArrow,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -340,7 +358,7 @@ final class CTA implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withStyle(string $style): self
     {
-        return new self(
+        $next = new self(
             label: $this->label,
             description: $this->description,
             bgColor: $this->bgColor,
@@ -350,6 +368,9 @@ final class CTA implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             style: $style,
             showArrow: $this->showArrow,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -357,7 +378,7 @@ final class CTA implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withShowArrow(bool $show): self
     {
-        return new self(
+        $next = new self(
             label: $this->label,
             description: $this->description,
             bgColor: $this->bgColor,
@@ -367,5 +388,8 @@ final class CTA implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             style: $this->style,
             showArrow: $show,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

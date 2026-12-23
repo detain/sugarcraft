@@ -543,7 +543,7 @@ final class Paragraph implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withMaxWidth(int $maxWidth): self
     {
-        return new self(
+        $next = new self(
             text: $this->text,
             maxWidth: $maxWidth,
             trim: $this->trim,
@@ -553,6 +553,9 @@ final class Paragraph implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             marginBottom: $this->marginBottom,
             verticalAlign: $this->verticalAlign,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -560,7 +563,7 @@ final class Paragraph implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTrim(bool $trim): self
     {
-        return new self(
+        $next = new self(
             text: $this->text,
             maxWidth: $this->maxWidth,
             trim: $trim,
@@ -570,6 +573,9 @@ final class Paragraph implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             marginBottom: $this->marginBottom,
             verticalAlign: $this->verticalAlign,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -577,7 +583,7 @@ final class Paragraph implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withHorizontalAlign(HAlign $align): self
     {
-        return new self(
+        $next = new self(
             text: $this->text,
             maxWidth: $this->maxWidth,
             trim: $this->trim,
@@ -587,6 +593,9 @@ final class Paragraph implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             marginBottom: $this->marginBottom,
             verticalAlign: $this->verticalAlign,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -596,7 +605,7 @@ final class Paragraph implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withLeading(float $leading): self
     {
-        return new self(
+        $next = new self(
             text: $this->text,
             maxWidth: $this->maxWidth,
             trim: $this->trim,
@@ -606,6 +615,9 @@ final class Paragraph implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             marginBottom: $this->marginBottom,
             verticalAlign: $this->verticalAlign,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -613,7 +625,7 @@ final class Paragraph implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withMarginTop(int $margin): self
     {
-        return new self(
+        $next = new self(
             text: $this->text,
             maxWidth: $this->maxWidth,
             trim: $this->trim,
@@ -623,6 +635,9 @@ final class Paragraph implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             marginBottom: $this->marginBottom,
             verticalAlign: $this->verticalAlign,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -630,7 +645,7 @@ final class Paragraph implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withMarginBottom(int $margin): self
     {
-        return new self(
+        $next = new self(
             text: $this->text,
             maxWidth: $this->maxWidth,
             trim: $this->trim,
@@ -640,6 +655,9 @@ final class Paragraph implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             marginBottom: max(0, $margin),
             verticalAlign: $this->verticalAlign,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -647,7 +665,7 @@ final class Paragraph implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withVerticalAlign(VAlign $align): self
     {
-        return new self(
+        $next = new self(
             text: $this->text,
             maxWidth: $this->maxWidth,
             trim: $this->trim,
@@ -657,6 +675,9 @@ final class Paragraph implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             marginBottom: $this->marginBottom,
             verticalAlign: $align,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -664,7 +685,7 @@ final class Paragraph implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withText(string $text): self
     {
-        return new self(
+        $next = new self(
             text: $text,
             maxWidth: $this->maxWidth,
             trim: $this->trim,
@@ -674,5 +695,8 @@ final class Paragraph implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             marginBottom: $this->marginBottom,
             verticalAlign: $this->verticalAlign,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

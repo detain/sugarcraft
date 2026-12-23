@@ -308,7 +308,7 @@ final class MetricsGrid implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withMetrics(array $metrics): self
     {
-        return new self(
+        $next = new self(
             metrics: $metrics,
             columns: $this->columns,
             showTrends: $this->showTrends,
@@ -318,6 +318,9 @@ final class MetricsGrid implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             valueColor: $this->valueColor,
             labelColor: $this->labelColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -325,7 +328,7 @@ final class MetricsGrid implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withColumns(int $columns): self
     {
-        return new self(
+        $next = new self(
             metrics: $this->metrics,
             columns: max(1, $columns),
             showTrends: $this->showTrends,
@@ -335,6 +338,9 @@ final class MetricsGrid implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             valueColor: $this->valueColor,
             labelColor: $this->labelColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -342,7 +348,7 @@ final class MetricsGrid implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withShowTrends(bool $show): self
     {
-        return new self(
+        $next = new self(
             metrics: $this->metrics,
             columns: $this->columns,
             showTrends: $show,
@@ -352,6 +358,9 @@ final class MetricsGrid implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             valueColor: $this->valueColor,
             labelColor: $this->labelColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -359,7 +368,7 @@ final class MetricsGrid implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withShowLabels(bool $show): self
     {
-        return new self(
+        $next = new self(
             metrics: $this->metrics,
             columns: $this->columns,
             showTrends: $this->showTrends,
@@ -369,6 +378,9 @@ final class MetricsGrid implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             valueColor: $this->valueColor,
             labelColor: $this->labelColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -376,7 +388,7 @@ final class MetricsGrid implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withCompact(bool $compact): self
     {
-        return new self(
+        $next = new self(
             metrics: $this->metrics,
             columns: $this->columns,
             showTrends: $this->showTrends,
@@ -386,5 +398,8 @@ final class MetricsGrid implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             valueColor: $this->valueColor,
             labelColor: $this->labelColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

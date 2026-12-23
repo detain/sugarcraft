@@ -174,13 +174,16 @@ final class Divider implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withStyle(string $style): self
     {
-        return new self(
+        $next = new self(
             label: $this->label,
             style: $style,
             color: $this->color,
             horizontal: $this->horizontal,
             thickness: $this->thickness,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -188,13 +191,16 @@ final class Divider implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             label: $this->label,
             style: $this->style,
             color: $color,
             horizontal: $this->horizontal,
             thickness: $this->thickness,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -202,13 +208,16 @@ final class Divider implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withLabel(?string $label): self
     {
-        return new self(
+        $next = new self(
             label: $label,
             style: $this->style,
             color: $this->color,
             horizontal: $this->horizontal,
             thickness: $this->thickness,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -216,13 +225,16 @@ final class Divider implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withHorizontal(bool $horizontal): self
     {
-        return new self(
+        $next = new self(
             label: $this->label,
             style: $this->style,
             color: $this->color,
             horizontal: $horizontal,
             thickness: $this->thickness,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -230,12 +242,15 @@ final class Divider implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withThickness(int $thickness): self
     {
-        return new self(
+        $next = new self(
             label: $this->label,
             style: $this->style,
             color: $this->color,
             horizontal: $this->horizontal,
             thickness: max(1, $thickness),
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

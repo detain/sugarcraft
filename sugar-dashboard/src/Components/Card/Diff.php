@@ -264,7 +264,7 @@ final class Diff implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withLineNumbers(bool $show): self
     {
-        return new self(
+        $next = new self(
             oldText: $this->oldText,
             newText: $this->newText,
             showLineNumbers: $show,
@@ -274,6 +274,9 @@ final class Diff implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             removedColor: $this->removedColor,
             unchangedColor: $this->unchangedColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
     }
 
     /**
@@ -281,7 +284,7 @@ final class Diff implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withContext(bool $show): self
     {
-        return new self(
+        $next = new self(
             oldText: $this->oldText,
             newText: $this->newText,
             showLineNumbers: $this->showLineNumbers,
@@ -291,6 +294,9 @@ final class Diff implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             removedColor: $this->removedColor,
             unchangedColor: $this->unchangedColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
     }
 
     /**
@@ -298,7 +304,7 @@ final class Diff implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withContextLines(int $count): self
     {
-        return new self(
+        $next = new self(
             oldText: $this->oldText,
             newText: $this->newText,
             showLineNumbers: $this->showLineNumbers,
@@ -308,6 +314,9 @@ final class Diff implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             removedColor: $this->removedColor,
             unchangedColor: $this->unchangedColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
     }
 
     /**
@@ -315,7 +324,7 @@ final class Diff implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withAddedColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             oldText: $this->oldText,
             newText: $this->newText,
             showLineNumbers: $this->showLineNumbers,
@@ -325,6 +334,9 @@ final class Diff implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             removedColor: $this->removedColor,
             unchangedColor: $this->unchangedColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
     }
 
     /**
@@ -332,7 +344,7 @@ final class Diff implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withRemovedColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             oldText: $this->oldText,
             newText: $this->newText,
             showLineNumbers: $this->showLineNumbers,
@@ -342,5 +354,8 @@ final class Diff implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             removedColor: $color,
             unchangedColor: $this->unchangedColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
     }
 }

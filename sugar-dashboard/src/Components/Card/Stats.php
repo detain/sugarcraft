@@ -294,7 +294,7 @@ final class Stats implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withItems(array $items): self
     {
-        return new self(
+        $next = new self(
             items: array_map(fn($s) => [
                 'label' => $s['label'] ?? '',
                 'value' => $s['value'] ?? '',
@@ -306,6 +306,9 @@ final class Stats implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             separator: $this->separator,
             alignment: $this->alignment,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -313,7 +316,7 @@ final class Stats implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withLabelColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             items: $this->items,
             labelColor: $color,
             valueColor: $this->valueColor,
@@ -321,6 +324,9 @@ final class Stats implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             separator: $this->separator,
             alignment: $this->alignment,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -328,7 +334,7 @@ final class Stats implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withValueColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             items: $this->items,
             labelColor: $this->labelColor,
             valueColor: $color,
@@ -336,6 +342,9 @@ final class Stats implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             separator: $this->separator,
             alignment: $this->alignment,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -343,7 +352,7 @@ final class Stats implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withSeparatorColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             items: $this->items,
             labelColor: $this->labelColor,
             valueColor: $this->valueColor,
@@ -351,6 +360,9 @@ final class Stats implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             separator: $this->separator,
             alignment: $this->alignment,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -358,7 +370,7 @@ final class Stats implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withSeparator(string $separator): self
     {
-        return new self(
+        $next = new self(
             items: $this->items,
             labelColor: $this->labelColor,
             valueColor: $this->valueColor,
@@ -366,6 +378,9 @@ final class Stats implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             separator: $separator,
             alignment: $this->alignment,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -373,7 +388,7 @@ final class Stats implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withAlignment(string $alignment): self
     {
-        return new self(
+        $next = new self(
             items: $this->items,
             labelColor: $this->labelColor,
             valueColor: $this->valueColor,
@@ -381,5 +396,8 @@ final class Stats implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             separator: $this->separator,
             alignment: $alignment,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

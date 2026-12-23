@@ -218,13 +218,16 @@ final class Label implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withText(string $text): self
     {
-        return new self(
+        $next = new self(
             text: $text,
             required: $this->required,
             helpText: $this->helpText,
             color: $this->color,
             requiredIndicator: $this->requiredIndicator,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -232,13 +235,16 @@ final class Label implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withRequired(bool $required): self
     {
-        return new self(
+        $next = new self(
             text: $this->text,
             required: $required,
             helpText: $this->helpText,
             color: $this->color,
             requiredIndicator: $this->requiredIndicator,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -246,13 +252,16 @@ final class Label implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withHelpText(?string $helpText): self
     {
-        return new self(
+        $next = new self(
             text: $this->text,
             required: $this->required,
             helpText: $helpText,
             color: $this->color,
             requiredIndicator: $this->requiredIndicator,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -260,13 +269,16 @@ final class Label implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             text: $this->text,
             required: $this->required,
             helpText: $this->helpText,
             color: $color,
             requiredIndicator: $this->requiredIndicator,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -274,12 +286,15 @@ final class Label implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withRequiredIndicator(string $indicator): self
     {
-        return new self(
+        $next = new self(
             text: $this->text,
             required: $this->required,
             helpText: $this->helpText,
             color: $this->color,
             requiredIndicator: $indicator,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

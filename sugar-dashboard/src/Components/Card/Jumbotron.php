@@ -408,7 +408,7 @@ final class Jumbotron implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTitle(string $title): self
     {
-        return new self(
+        $next = new self(
             title: $title,
             subtitle: $this->subtitle,
             buttonText: $this->buttonText,
@@ -420,6 +420,9 @@ final class Jumbotron implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             showBorder: $this->showBorder,
             showShadow: $this->showShadow,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -427,7 +430,7 @@ final class Jumbotron implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withSubtitle(string $subtitle): self
     {
-        return new self(
+        $next = new self(
             title: $this->title,
             subtitle: $subtitle,
             buttonText: $this->buttonText,
@@ -439,6 +442,9 @@ final class Jumbotron implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             showBorder: $this->showBorder,
             showShadow: $this->showShadow,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -446,7 +452,7 @@ final class Jumbotron implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withButtonText(string $buttonText): self
     {
-        return new self(
+        $next = new self(
             title: $this->title,
             subtitle: $this->subtitle,
             buttonText: $buttonText,
@@ -458,6 +464,9 @@ final class Jumbotron implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             showBorder: $this->showBorder,
             showShadow: $this->showShadow,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -465,7 +474,7 @@ final class Jumbotron implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withAlignment(string $alignment): self
     {
-        return new self(
+        $next = new self(
             title: $this->title,
             subtitle: $this->subtitle,
             buttonText: $this->buttonText,
@@ -477,6 +486,9 @@ final class Jumbotron implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             showBorder: $this->showBorder,
             showShadow: $this->showShadow,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -484,7 +496,7 @@ final class Jumbotron implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTitleColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             title: $this->title,
             subtitle: $this->subtitle,
             buttonText: $this->buttonText,
@@ -496,6 +508,9 @@ final class Jumbotron implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             showBorder: $this->showBorder,
             showShadow: $this->showShadow,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -503,7 +518,7 @@ final class Jumbotron implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withSubtitleColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             title: $this->title,
             subtitle: $this->subtitle,
             buttonText: $this->buttonText,
@@ -515,6 +530,9 @@ final class Jumbotron implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             showBorder: $this->showBorder,
             showShadow: $this->showShadow,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -522,7 +540,7 @@ final class Jumbotron implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withButtonColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             title: $this->title,
             subtitle: $this->subtitle,
             buttonText: $this->buttonText,
@@ -534,6 +552,9 @@ final class Jumbotron implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             showBorder: $this->showBorder,
             showShadow: $this->showShadow,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -541,7 +562,7 @@ final class Jumbotron implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBorderColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             title: $this->title,
             subtitle: $this->subtitle,
             buttonText: $this->buttonText,
@@ -553,6 +574,9 @@ final class Jumbotron implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             showBorder: $this->showBorder,
             showShadow: $this->showShadow,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -560,7 +584,7 @@ final class Jumbotron implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBorder(bool $show): self
     {
-        return new self(
+        $next = new self(
             title: $this->title,
             subtitle: $this->subtitle,
             buttonText: $this->buttonText,
@@ -572,6 +596,9 @@ final class Jumbotron implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             showBorder: $show,
             showShadow: $this->showShadow,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -579,7 +606,7 @@ final class Jumbotron implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withShadow(bool $show): self
     {
-        return new self(
+        $next = new self(
             title: $this->title,
             subtitle: $this->subtitle,
             buttonText: $this->buttonText,
@@ -591,5 +618,8 @@ final class Jumbotron implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             showBorder: $this->showBorder,
             showShadow: $show,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

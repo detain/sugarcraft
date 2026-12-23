@@ -258,7 +258,7 @@ final class Leaderboard implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withRankStyle(string $style): self
     {
-        return new self(
+        $next = new self(
             items: $this->items,
             rankStyle: $style,
             topHighlight: $this->topHighlight,
@@ -268,6 +268,9 @@ final class Leaderboard implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             valueColor: $this->valueColor,
             valueFormat: $this->valueFormat,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -275,7 +278,7 @@ final class Leaderboard implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTopHighlight(int $count): self
     {
-        return new self(
+        $next = new self(
             items: $this->items,
             rankStyle: $this->rankStyle,
             topHighlight: $count,
@@ -285,6 +288,9 @@ final class Leaderboard implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             valueColor: $this->valueColor,
             valueFormat: $this->valueFormat,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -292,7 +298,7 @@ final class Leaderboard implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withValueFormat(string $format): self
     {
-        return new self(
+        $next = new self(
             items: $this->items,
             rankStyle: $this->rankStyle,
             topHighlight: $this->topHighlight,
@@ -302,6 +308,9 @@ final class Leaderboard implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             valueColor: $this->valueColor,
             valueFormat: $format,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -309,7 +318,7 @@ final class Leaderboard implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withShowValue(bool $show): self
     {
-        return new self(
+        $next = new self(
             items: $this->items,
             rankStyle: $this->rankStyle,
             topHighlight: $this->topHighlight,
@@ -319,6 +328,9 @@ final class Leaderboard implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             valueColor: $this->valueColor,
             valueFormat: $this->valueFormat,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -326,7 +338,7 @@ final class Leaderboard implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withShowTrend(bool $show): self
     {
-        return new self(
+        $next = new self(
             items: $this->items,
             rankStyle: $this->rankStyle,
             topHighlight: $this->topHighlight,
@@ -336,6 +348,9 @@ final class Leaderboard implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             valueColor: $this->valueColor,
             valueFormat: $this->valueFormat,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -343,7 +358,7 @@ final class Leaderboard implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withHighlightColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             items: $this->items,
             rankStyle: $this->rankStyle,
             topHighlight: $this->topHighlight,
@@ -353,6 +368,9 @@ final class Leaderboard implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             valueColor: $this->valueColor,
             valueFormat: $this->valueFormat,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -360,7 +378,7 @@ final class Leaderboard implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withValueColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             items: $this->items,
             rankStyle: $this->rankStyle,
             topHighlight: $this->topHighlight,
@@ -370,5 +388,8 @@ final class Leaderboard implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             valueColor: $color,
             valueFormat: $this->valueFormat,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

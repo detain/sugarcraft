@@ -267,7 +267,7 @@ final class Testimonial implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withItems(array $items): self
     {
-        return new self(
+        $next = new self(
             items: array_map(fn($t) => [
                 'text' => $t['text'] ?? '',
                 'author' => $t['author'] ?? '',
@@ -282,6 +282,9 @@ final class Testimonial implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             openQuote: $this->openQuote,
             closeQuote: $this->closeQuote,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -289,7 +292,7 @@ final class Testimonial implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withQuoteColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             items: $this->items,
             quoteColor: $color,
             authorColor: $this->authorColor,
@@ -298,6 +301,9 @@ final class Testimonial implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             openQuote: $this->openQuote,
             closeQuote: $this->closeQuote,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -305,7 +311,7 @@ final class Testimonial implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withAuthorColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             items: $this->items,
             quoteColor: $this->quoteColor,
             authorColor: $color,
@@ -314,6 +320,9 @@ final class Testimonial implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             openQuote: $this->openQuote,
             closeQuote: $this->closeQuote,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -321,7 +330,7 @@ final class Testimonial implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withRoleColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             items: $this->items,
             quoteColor: $this->quoteColor,
             authorColor: $this->authorColor,
@@ -330,6 +339,9 @@ final class Testimonial implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             openQuote: $this->openQuote,
             closeQuote: $this->closeQuote,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -337,7 +349,7 @@ final class Testimonial implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withAccentColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             items: $this->items,
             quoteColor: $this->quoteColor,
             authorColor: $this->authorColor,
@@ -346,6 +358,9 @@ final class Testimonial implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             openQuote: $this->openQuote,
             closeQuote: $this->closeQuote,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -353,7 +368,7 @@ final class Testimonial implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withQuoteChars(string $open, string $close): self
     {
-        return new self(
+        $next = new self(
             items: $this->items,
             quoteColor: $this->quoteColor,
             authorColor: $this->authorColor,
@@ -362,5 +377,8 @@ final class Testimonial implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             openQuote: $open,
             closeQuote: $close,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

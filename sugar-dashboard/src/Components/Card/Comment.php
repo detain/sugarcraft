@@ -200,7 +200,7 @@ final class Comment implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withAuthor(string $author): self
     {
-        return new self(
+        $next = new self(
             author: $author,
             body: $this->body,
             timestamp: $this->timestamp,
@@ -209,6 +209,9 @@ final class Comment implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             isEdited: $this->isEdited,
             headerColor: $this->headerColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -216,7 +219,7 @@ final class Comment implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBody(string $body): self
     {
-        return new self(
+        $next = new self(
             author: $this->author,
             body: $body,
             timestamp: $this->timestamp,
@@ -225,6 +228,9 @@ final class Comment implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             isEdited: $this->isEdited,
             headerColor: $this->headerColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -232,7 +238,7 @@ final class Comment implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTimestamp(?string $timestamp): self
     {
-        return new self(
+        $next = new self(
             author: $this->author,
             body: $this->body,
             timestamp: $timestamp,
@@ -241,6 +247,9 @@ final class Comment implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             isEdited: $this->isEdited,
             headerColor: $this->headerColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -248,7 +257,7 @@ final class Comment implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withAvatar(?Avatar $avatar): self
     {
-        return new self(
+        $next = new self(
             author: $this->author,
             body: $this->body,
             timestamp: $this->timestamp,
@@ -257,6 +266,9 @@ final class Comment implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             isEdited: $this->isEdited,
             headerColor: $this->headerColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -264,7 +276,7 @@ final class Comment implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withIsReply(bool $isReply): self
     {
-        return new self(
+        $next = new self(
             author: $this->author,
             body: $this->body,
             timestamp: $this->timestamp,
@@ -273,6 +285,9 @@ final class Comment implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             isEdited: $this->isEdited,
             headerColor: $this->headerColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -280,7 +295,7 @@ final class Comment implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withIsEdited(bool $isEdited): self
     {
-        return new self(
+        $next = new self(
             author: $this->author,
             body: $this->body,
             timestamp: $this->timestamp,
@@ -289,6 +304,9 @@ final class Comment implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             isEdited: $isEdited,
             headerColor: $this->headerColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -296,7 +314,7 @@ final class Comment implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withHeaderColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             author: $this->author,
             body: $this->body,
             timestamp: $this->timestamp,
@@ -305,5 +323,8 @@ final class Comment implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             isEdited: $this->isEdited,
             headerColor: $color,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

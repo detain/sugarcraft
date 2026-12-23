@@ -281,7 +281,7 @@ final class Metric implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withValue(float $value): self
     {
-        return new self(
+        $next = new self(
             value: $value,
             label: $this->label,
             widthConstraint: $this->widthConstraint,
@@ -294,6 +294,9 @@ final class Metric implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             trendSpacing: $this->trendSpacing,
             horizontalAlign: $this->horizontalAlign,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -301,7 +304,7 @@ final class Metric implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withLabel(?string $label): self
     {
-        return new self(
+        $next = new self(
             value: $this->value,
             label: $label,
             widthConstraint: $this->widthConstraint,
@@ -314,6 +317,9 @@ final class Metric implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             trendSpacing: $this->trendSpacing,
             horizontalAlign: $this->horizontalAlign,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -321,7 +327,7 @@ final class Metric implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withWidth(int $width): self
     {
-        return new self(
+        $next = new self(
             value: $this->value,
             label: $this->label,
             widthConstraint: $width,
@@ -334,6 +340,9 @@ final class Metric implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             trendSpacing: $this->trendSpacing,
             horizontalAlign: $this->horizontalAlign,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -341,7 +350,7 @@ final class Metric implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTrend(MetricTrend $trend): self
     {
-        return new self(
+        $next = new self(
             value: $this->value,
             label: $this->label,
             widthConstraint: $this->widthConstraint,
@@ -354,6 +363,9 @@ final class Metric implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             trendSpacing: $this->trendSpacing,
             horizontalAlign: $this->horizontalAlign,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -361,7 +373,7 @@ final class Metric implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withDecimals(?int $decimals): self
     {
-        return new self(
+        $next = new self(
             value: $this->value,
             label: $this->label,
             widthConstraint: $this->widthConstraint,
@@ -374,6 +386,9 @@ final class Metric implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             trendSpacing: $this->trendSpacing,
             horizontalAlign: $this->horizontalAlign,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -381,7 +396,7 @@ final class Metric implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withShowTrend(bool $show): self
     {
-        return new self(
+        $next = new self(
             value: $this->value,
             label: $this->label,
             widthConstraint: $this->widthConstraint,
@@ -394,6 +409,9 @@ final class Metric implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             trendSpacing: $this->trendSpacing,
             horizontalAlign: $this->horizontalAlign,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -401,7 +419,7 @@ final class Metric implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withValueColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             value: $this->value,
             label: $this->label,
             widthConstraint: $this->widthConstraint,
@@ -414,6 +432,9 @@ final class Metric implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             trendSpacing: $this->trendSpacing,
             horizontalAlign: $this->horizontalAlign,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -421,7 +442,7 @@ final class Metric implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withLabelColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             value: $this->value,
             label: $this->label,
             widthConstraint: $this->widthConstraint,
@@ -434,6 +455,9 @@ final class Metric implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             trendSpacing: $this->trendSpacing,
             horizontalAlign: $this->horizontalAlign,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -441,7 +465,7 @@ final class Metric implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTrendColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             value: $this->value,
             label: $this->label,
             widthConstraint: $this->widthConstraint,
@@ -454,6 +478,9 @@ final class Metric implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             trendSpacing: $this->trendSpacing,
             horizontalAlign: $this->horizontalAlign,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -461,7 +488,7 @@ final class Metric implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTrendSpacing(string $spacing): self
     {
-        return new self(
+        $next = new self(
             value: $this->value,
             label: $this->label,
             widthConstraint: $this->widthConstraint,
@@ -474,6 +501,9 @@ final class Metric implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             trendSpacing: $spacing,
             horizontalAlign: $this->horizontalAlign,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -481,7 +511,7 @@ final class Metric implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withHorizontalAlign(HAlign $align): self
     {
-        return new self(
+        $next = new self(
             value: $this->value,
             label: $this->label,
             widthConstraint: $this->widthConstraint,
@@ -494,5 +524,8 @@ final class Metric implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             trendSpacing: $this->trendSpacing,
             horizontalAlign: $align,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

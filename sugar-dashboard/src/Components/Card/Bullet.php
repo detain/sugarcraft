@@ -211,7 +211,7 @@ final class Bullet implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withActual(float $actual): self
     {
-        return new self(
+        $next = new self(
             actual: $actual,
             target: $this->target,
             widthConstraint: $this->widthConstraint,
@@ -227,6 +227,9 @@ final class Bullet implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             targetChar: $this->targetChar,
             comparativeChar: $this->comparativeChar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
     }
 
     /**
@@ -234,7 +237,7 @@ final class Bullet implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTarget(float $target): self
     {
-        return new self(
+        $next = new self(
             actual: $this->actual,
             target: $target,
             widthConstraint: $this->widthConstraint,
@@ -250,6 +253,9 @@ final class Bullet implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             targetChar: $this->targetChar,
             comparativeChar: $this->comparativeChar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
     }
 
     /**
@@ -257,7 +263,7 @@ final class Bullet implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withWidth(int $width): self
     {
-        return new self(
+        $next = new self(
             actual: $this->actual,
             target: $this->target,
             widthConstraint: $width,
@@ -273,6 +279,9 @@ final class Bullet implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             targetChar: $this->targetChar,
             comparativeChar: $this->comparativeChar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
     }
 
     /**
@@ -280,7 +289,7 @@ final class Bullet implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withShowTarget(bool $show): self
     {
-        return new self(
+        $next = new self(
             actual: $this->actual,
             target: $this->target,
             widthConstraint: $this->widthConstraint,
@@ -296,6 +305,9 @@ final class Bullet implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             targetChar: $this->targetChar,
             comparativeChar: $this->comparativeChar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
     }
 
     /**
@@ -303,7 +315,7 @@ final class Bullet implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withShowComparative(bool $show): self
     {
-        return new self(
+        $next = new self(
             actual: $this->actual,
             target: $this->target,
             widthConstraint: $this->widthConstraint,
@@ -319,6 +331,9 @@ final class Bullet implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             targetChar: $this->targetChar,
             comparativeChar: $this->comparativeChar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
     }
 
     /**
@@ -326,7 +341,7 @@ final class Bullet implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withComparative(?float $value): self
     {
-        return new self(
+        $next = new self(
             actual: $this->actual,
             target: $this->target,
             widthConstraint: $this->widthConstraint,
@@ -342,6 +357,9 @@ final class Bullet implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             targetChar: $this->targetChar,
             comparativeChar: $this->comparativeChar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
     }
 
     /**
@@ -349,7 +367,7 @@ final class Bullet implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withActualColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             actual: $this->actual,
             target: $this->target,
             widthConstraint: $this->widthConstraint,
@@ -365,6 +383,9 @@ final class Bullet implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             targetChar: $this->targetChar,
             comparativeChar: $this->comparativeChar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
     }
 
     /**
@@ -372,7 +393,7 @@ final class Bullet implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTargetColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             actual: $this->actual,
             target: $this->target,
             widthConstraint: $this->widthConstraint,
@@ -388,6 +409,9 @@ final class Bullet implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             targetChar: $this->targetChar,
             comparativeChar: $this->comparativeChar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
     }
 
     /**
@@ -395,7 +419,7 @@ final class Bullet implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withComparativeColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             actual: $this->actual,
             target: $this->target,
             widthConstraint: $this->widthConstraint,
@@ -411,6 +435,9 @@ final class Bullet implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             targetChar: $this->targetChar,
             comparativeChar: $this->comparativeChar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
     }
 
     /**
@@ -418,7 +445,7 @@ final class Bullet implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBackgroundColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             actual: $this->actual,
             target: $this->target,
             widthConstraint: $this->widthConstraint,
@@ -434,6 +461,9 @@ final class Bullet implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             targetChar: $this->targetChar,
             comparativeChar: $this->comparativeChar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
     }
 
     /**
@@ -441,7 +471,7 @@ final class Bullet implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withChars(string $filled, string $empty): self
     {
-        return new self(
+        $next = new self(
             actual: $this->actual,
             target: $this->target,
             widthConstraint: $this->widthConstraint,
@@ -457,5 +487,8 @@ final class Bullet implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             targetChar: $this->targetChar,
             comparativeChar: $this->comparativeChar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
     }
 }
