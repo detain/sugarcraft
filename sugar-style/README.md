@@ -1154,6 +1154,13 @@ rebuild the chain each time. `copy()` carries a still-valid memo; every
 setter and `inherit()` correctly resets it, so only the repeated-render
 path pays off.
 
+The keyed cache does not have to be hand-rolled:
+`Renderer::styleFor($key, $build)` runs `$build` once per key on that
+renderer and hands back the identical immutable `Style` on every later
+call. The memo is per-renderer instance state (a derived renderer
+starts empty), bounded to 32 entries with oldest-entry eviction, so a
+hot render loop can register styles by name without growing memory.
+
 On the layout side, `Solver::solve()` intentionally constructs a fresh
 solver per call (the layout layer is stateless) — what the process-level
 memoization removes is the `getenv()` decision, not the allocation
