@@ -468,9 +468,11 @@ final class SmithWatermanMatcher implements FuzzyMatcher
         // matched-length track variant of this arm was implemented and benched
         // against HEAD in the same process, and LOST — its per-cell overhead
         // exceeds the O(query+candidates)-step walk it skips, so the fallback
-        // population ran ~15% SLOWER than HEAD (full figures in
-        // reviews/exec/sugar-fuzzy-STEP-10.log.md). The residual skipped case
-        // here is a best ending on the last query row that still does not
+        // population ran ~15% SLOWER than HEAD (best-of-5 in the same
+        // process: single q='ai' vs a 1000-char haystack 1.839 ms vs
+        // 1.591 ms; the 1000-path sweep 93.5 ms vs 81.5 ms). The residual
+        // skipped case here is a best ending on the last query row that
+        // still does not
         // cover (vertical gap steps): the walk happens and may be discarded,
         // exactly as before. And the +58%/+60% aggregate the finding measured
         // is the SECOND quadratic DP, which this arm provably cannot remove:
