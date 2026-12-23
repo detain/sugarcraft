@@ -671,13 +671,13 @@
         "sugar-datepicker": {
             "readme": {
                 "needles": [
-                    "Interactive month-grid date picker — keyboard navigation, min/max date constraints, locale-ready day names (English ships today), ANSI rendering; weeks start Sunday (firstDayOfWeek is not configurable)."
+                    "Interactive month-grid date picker — keyboard navigation, min/max date constraints, localized day and month names (17 locales), configurable week start (withFirstDayOfWeek), ANSI rendering."
                 ],
                 "dead": []
             },
             "matchups": {
                 "needles": [
-                    "Interactive month-grid date picker — keyboard navigation, min/max date constraints, locale-ready day names (English ships today), ANSI rendering; weeks start Sunday (firstDayOfWeek is not configurable)."
+                    "Interactive month-grid date picker — keyboard navigation, min/max date constraints, localized day and month names (17 locales), configurable week start (withFirstDayOfWeek), ANSI rendering."
                 ],
                 "dead": []
             },
