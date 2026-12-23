@@ -561,7 +561,7 @@ final class Manager
     {
         if (!$mouse instanceof MouseMsg) {
             // Literal, not a Lang key: LangTest's roster detector globs
-            // top-level src/*.php only, so a Zones/-minted catalogue key
+            // top-level src/*.php only, so a Zones/-minted catalog key
             // fails its unused-key arm (measured 2026-12-17).
             throw new \InvalidArgumentException(
                 'sugar-mouse: Manager::allInBounds() takes a mouse Msg; received ' . get_class($mouse)
