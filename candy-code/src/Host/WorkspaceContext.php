@@ -275,6 +275,12 @@ final class WorkspaceContext
         return $this->services[$id] ?? null;
     }
 
+    /** This workspace for somebody the service under `$id` is not for. */
+    public function withoutService(string $id): self
+    {
+        return $this->mutate(['services' => array_diff_key($this->services, [$id => true])]);
+    }
+
     /** Whether a service is registered under `$id`. */
     public function hasService(string $id): bool
     {

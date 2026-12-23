@@ -256,6 +256,10 @@ trait SessionAdmission
         // everything below applies to its expansion.
         $command = $turns->resolveCustomCommand($text, $this->customCommands);
         if ($command !== null) {
+            $unlisted = $this->access->commandRefusal($options->authorizationId, $command[0]->name);
+            if ($unlisted !== null) {
+                return TurnTicket::refused($turns->bangRefusedNotice($text, $unlisted));
+            }
             if ($this->workspace->backend === null) {
                 return TurnTicket::refused($turns->noBackendNotice());
             }

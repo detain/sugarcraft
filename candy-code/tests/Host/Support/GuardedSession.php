@@ -7,7 +7,6 @@ namespace SugarCraft\Code\Tests\Host\Support;
 use React\EventLoop\Loop;
 use React\Promise\PromiseInterface;
 use SugarCraft\Code\Backend\EngineBackend;
-use SugarCraft\Code\Background\ScheduleRegistry;
 use SugarCraft\Code\Commands\CommandLoader;
 use SugarCraft\Code\Context\TurnContextBlock;
 use SugarCraft\Code\Host\InProcessHostServices;
@@ -60,8 +59,9 @@ final class GuardedSession
      * @param list<PermissionRule> $rules
      * @param array<string, string> $files put into the project first
      * @param array<string, mixed> $workspace more named arguments of the workspace
+     * @param array<class-string, object> $services
      */
-    private function __construct(PermissionMode $mode, \Closure $tools, array $rules, array $files, array $workspace, ?ScheduleRegistry $schedules, ?string $name, ?\Closure $configure)
+    private function __construct(PermissionMode $mode, \Closure $tools, array $rules, array $files, array $workspace, array $services, ?string $name, ?\Closure $configure)
     {
         $this->dir = sys_get_temp_dir() . '/guarded' . bin2hex(random_bytes(4));
         mkdir($this->dir, 0o700);
@@ -75,7 +75,7 @@ final class GuardedSession
         $engine = EngineBackend::new(new ScriptedProvider([static fn (CompleteRequest $request): CompleteResponse => self::answer($request, $path)]), 'm')
             ->withPermissionGate(new PermissionGate($mode, $rules, new SafetyClassifier()));
         $skills = new SkillRegistry();
-        $this->fixture = ProtocolFixture::new(ServerConfig::new($this->dir)->withPermissionMode($mode)->withAllowBypass(true), arrange: static function ($context, string $root) use ($engine, $tools, $files, $skills, $workspace, $schedules, $configure) {
+        $this->fixture = ProtocolFixture::new(ServerConfig::new($this->dir)->withPermissionMode($mode)->withAllowBypass(true), arrange: static function ($context, string $root) use ($engine, $tools, $files, $skills, $workspace, $services, $configure) {
             foreach ($files as $file => $content) {
                 if (!is_dir(\dirname($root . '/' . $file))) {
                     mkdir(\dirname($root . '/' . $file), 0o700, true);
@@ -93,7 +93,11 @@ final class GuardedSession
                 ...$workspace,
             ])($context, $root);
 
-            return $schedules === null ? $arranged : $arranged->withService(ScheduleRegistry::class, $schedules);
+            foreach ($services as $id => $service) {
+                $arranged = $arranged->withService($id, $service);
+            }
+
+            return $arranged;
         });
         $this->host = InProcessHostServices::new($this->fixture->dispatcher, Loop::get());
         $this->fixture->await($this->host->connect());
@@ -105,11 +109,12 @@ final class GuardedSession
      * @param list<PermissionRule> $rules
      * @param array<string, string> $files
      * @param array<string, mixed> $workspace
+     * @param array<class-string, object> $services
      * @param (\Closure(EngineBackend, string): EngineBackend)|null $configure
      */
-    public static function open(\Closure $tools, PermissionMode $mode = PermissionMode::BypassPermissions, array $rules = [], array $files = [], array $workspace = [], ?ScheduleRegistry $schedules = null, ?string $name = null, ?\Closure $configure = null): self
+    public static function open(\Closure $tools, PermissionMode $mode = PermissionMode::BypassPermissions, array $rules = [], array $files = [], array $workspace = [], array $services = [], ?string $name = null, ?\Closure $configure = null): self
     {
-        return new self($mode, $tools, $rules, $files, $workspace, $schedules, $name, $configure);
+        return new self($mode, $tools, $rules, $files, $workspace, $services, $name, $configure);
     }
 
     public function close(): void

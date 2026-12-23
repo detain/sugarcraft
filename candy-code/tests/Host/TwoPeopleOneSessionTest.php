@@ -47,7 +47,7 @@ final class TwoPeopleOneSessionTest extends TestCase
     {
         $judge = new ScriptedProvider([new CompleteResponse(content: '{"complete": false, "score": 10, "missing": ["more"]}')]);
         $this->schedules = ScheduleRegistry::inMemory();
-        $this->chat = GuardedSession::open(static fn (string $root): array => [new Bash($root)], workspace: ['titleBackend' => EngineBackend::new($judge, 'judge')], schedules: $this->schedules);
+        $this->chat = GuardedSession::open(static fn (string $root): array => [new Bash($root)], workspace: ['titleBackend' => EngineBackend::new($judge, 'judge')], services: [ScheduleRegistry::class => $this->schedules]);
         $this->authorize();
     }
 

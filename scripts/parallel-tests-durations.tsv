@@ -376,6 +376,7 @@ candy-code/tests/Integration/ParallelDeadlineBeatExtensionTest.php	3.028	1
 candy-code/tests/Sessions/BackgroundWorkflowRunnerTest.php	3.000	11
 candy-code/tests/Server/HostRunsMethodsTest.php	3.000	15
 candy-code/tests/Protocol/ClientSightWalkTest.php	3.000	12
+tests/Host/GuardedSessionCommandsTest.php	3.000	27
 candy-code/tests/Tools/Script/ScriptRunnerTest.php	2.996	20
 candy-code/tests/Sessions/BackgroundSupervisorTest.php	2.993	35
 candy-code/tests/Channels/MsTeamsBundleWeldTest.php	2.993	3

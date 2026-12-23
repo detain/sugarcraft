@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Host;
 
 use SugarCraft\Async\CancellationSource;
+use SugarCraft\Code\Commands\Specs\BuiltInCommands;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Permissions\AccessScope;
 use SugarCraft\Code\Session\EnhancedSessionStore;
@@ -241,9 +242,32 @@ final class SessionAccess
         return $this->mayGoOn($this->loopOwner($name), 'loop');
     }
 
+    /**
+     * Why $authorizationId may not use the command that goes by $names, or
+     * null. One of its names in the person's policy is enough, since each of
+     * them runs the same command. Nothing else about a command is judged here,
+     * and nothing about it is judged before this.
+     */
+    public function commandRefusal(?string $authorizationId, string ...$names): ?string
+    {
+        if (!$this->isGuarded()) {
+            return null;
+        }
+        $person = $this->person($authorizationId);
+        foreach ($names as $name) {
+            if ($person?->allowsCommand($name) === true) {
+                return null;
+            }
+        }
+
+        return Lang::t('host.access.command', ['name' => $names[0] ?? '']);
+    }
+
     private function mayGoOn(?string $authorizationId, string $command): bool
     {
-        return !$this->isGuarded() || $this->person($authorizationId)?->allowsCommand(ltrim($command, '/')) === true;
+        $name = ltrim($command, '/');
+
+        return $this->commandRefusal($authorizationId, ...(BuiltInCommands::forSpelling($name)?->spellings() ?? [$name])) === null;
     }
 
     private function state(): bool|string

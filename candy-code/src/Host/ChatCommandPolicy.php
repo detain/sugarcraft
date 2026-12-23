@@ -73,6 +73,13 @@ final class ChatCommandPolicy
         'workflow', 'bg', 'fork', 'handoff', 'tasks', 'shells', 'sendto', 'play',
     ];
 
+    /**
+     * Those of {@see SHOWS} whose other forms change nothing but the
+     * conversation they are typed in. Where a person's policy lists commands
+     * ({@see SessionAccess::commandRefusal()}), being listed is enough for them.
+     */
+    public const STAYS = ['model', 'effort', 'fast', 'permissions', 'loop', 'goal', 'grind'];
+
     private function __construct()
     {
     }
@@ -85,9 +92,10 @@ final class ChatCommandPolicy
 
     /**
      * Why the sender may not run $text, which dispatches to the built-in
-     * $name, or null when they may.
+     * $name, or null when they may. $listed says that their policy names the
+     * command, which settles what is only about this conversation.
      */
-    public static function refusal(string $name, string $text, ChatTextJudge $judge): ?string
+    public static function refusal(string $name, string $text, ChatTextJudge $judge, bool $listed = false): ?string
     {
         if (\in_array($name, self::FREE, true)) {
             return null;
@@ -101,7 +109,7 @@ final class ChatCommandPolicy
                 // `/agents <name>` shows that preset; the words that change something take a second one, or are known.
                 || ($name === 'agents' && \count($words) === 1 && !\in_array($verb, ['use', 'accept', 'capabilities', 'handoff'], true));
 
-            return $shows ? null : $judge->needsNamed();
+            return $shows || ($listed && (\in_array($name, self::STAYS, true) || ($name === 'agents' && $verb === 'use'))) ? null : $judge->needsNamed();
         }
 
         $argument = CommandText::argument($text);

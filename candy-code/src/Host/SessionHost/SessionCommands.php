@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Host\SessionHost;
 
+use SugarCraft\Code\Config\Settings\SettingsWriter;
 use SugarCraft\Code\Host\ChatApproval;
 use SugarCraft\Code\Host\ChatCommandPolicy;
 use SugarCraft\Code\Host\ChatReply;
@@ -242,13 +243,18 @@ trait SessionCommands
             return null;
         }
 
+        $unlisted = $this->access->commandRefusal($authorizationId, ...$spec->spellings());
+        if ($unlisted !== null) {
+            return CommandResult::refused($this->turns()->bangRefusedNotice($text, $unlisted));
+        }
+
         $command = $spec->instantiateHostCommand();
         if ($command === null) {
             return CommandResult::clientOnly($spec->name());
         }
 
         $judge = $this->chatJudge($approval, authorizationId: $authorizationId);
-        $refused = $judge === null ? null : ChatCommandPolicy::refusal($spec->name(), $text, $judge);
+        $refused = $judge === null ? null : ChatCommandPolicy::refusal($spec->name(), $text, $judge, listed: $this->access->isGuarded());
         if ($refused !== null) {
             return CommandResult::refused($this->turns()->bangRefusedNotice($text, $refused));
         }
@@ -748,7 +754,8 @@ trait SessionCommands
             contextTokenLimit: $backend === null ? null : $this->meter()->limit($backend),
             contextTokens: ($occupancy = $this->occupancy($this->history))->tokens,
             contextMeasured: $occupancy->measured,
-            workspace: $this->workspace,
+            // What is saved outlives the conversation, which nobody who only speaks in it decides.
+            workspace: $this->access->isGuarded() && $chat?->isNamed() !== true ? $this->workspace->withoutService(SettingsWriter::class) : $this->workspace,
             grants: $this->grantsOf($authorizationId),
             policyGrants: $this->policyGrantsOf($authorizationId),
             scheduleRegistry: $this->workspace->service(\SugarCraft\Code\Background\ScheduleRegistry::class),
