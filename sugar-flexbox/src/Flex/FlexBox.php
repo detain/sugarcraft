@@ -732,15 +732,22 @@ final readonly class FlexBox
      * (3 items with ratio 1 at width 10 rendered 9).
      *
      * Reserving the floors before distributing is what makes a resize
-     * monotone (finding sugar-flexbox-048): the old divide-first shape
-     * rounded a starved budget onto the leading siblings and zeroed the
-     * rest — [ratio-1, ratio-0, ratio-1] allocated 1/1/1 across 1 cell (the
-     * no-free-space fallback) but 1/1/0 across 2 (the ratio pass), so
-     * widening the terminal shrank an item. A share is now `1 + floored
-     * remainder`, never 0: when the budget cannot pay every floor the
-     * remainder clamps to nothing, each flex item still keeps its one cell,
-     * and the renderer's final truncate/clamp contains the overflow — the
-     * same containment the old fallback relied on.
+     * monotone FOR THE STARVED-BUDGET CLASS (finding sugar-flexbox-048):
+     * the old divide-first shape rounded a starved budget onto the leading
+     * siblings and zeroed the rest — [ratio-1, ratio-0, ratio-1] allocated
+     * 1/1/1 across 1 cell (the no-free-space fallback) but 1/1/0 across 2
+     * (the ratio pass), so widening the terminal shrank an item. A share is
+     * now `1 + floored remainder`, never 0: when the budget cannot pay
+     * every floor the remainder clamps to nothing, each flex item still
+     * keeps its one cell, and the renderer's final truncate/clamp contains
+     * the overflow — the same containment the old fallback relied on.
+     * Monotonicity is scoped to that class: an equal-ratio pool never
+     * shrinks an item as the container grows, but unequal ratios keep a
+     * carry-order non-monotonicity the reservation does not reach —
+     * several floor() terms ticking at one width can drop the leftover by
+     * more than one cell, and the in-order carry then moves off a
+     * non-ticking sibling (ratios 2:1:2 allocate 4/3/3 at width 10 but
+     * 5/2/4 at 11: the middle item shrinks).
      *
      * Whatever path an entry takes, it ALWAYS receives an `allocated` key:
      * the historical write-gap (a ratio<=0/basis<=0 item beside a flex
