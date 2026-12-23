@@ -13,6 +13,7 @@ return [
     'spring.fps_rate_too_small' => 'fps должен быть достаточно большим, чтобы 1/fps был конечным; получено: {fps}',
     'spring.hz_positive' => 'hz должен быть > 0; получено: {hz}',
     'spring.hz_rate_too_large' => 'hz должен быть достаточно малым, чтобы 2*pi*hz оставался конечным; получено: {hz}',
+    'spring.hz_rate_too_small' => 'hz должен быть достаточно большим, чтобы 2*pi*hz достигал нижней границы omega пружины; получено: {hz}',
     'spring.inputs_finite' => 'Входные данные Spring должны быть конечными; получено: deltaTime={deltaTime}, angularFrequency={angularFrequency}, dampingRatio={dampingRatio}',
     'spring.dt_positive' => 'deltaTime должен быть > 0; получено: {deltaTime}',
     'spring.angular_too_small' => 'angularFrequency должен быть >= 1e-9; пружина, не способная колебаться, никогда не успокоится; получено {angularFrequency}',

@@ -13,6 +13,7 @@ return [
     'spring.fps_rate_too_small' => 'fps moet groot genoeg zijn opdat 1/fps eindig is; gekregen: {fps}',
     'spring.hz_positive' => 'hz moet > 0 zijn; gekregen: {hz}',
     'spring.hz_rate_too_large' => 'hz moet klein genoeg zijn opdat 2*pi*hz eindig blijft; gekregen: {hz}',
+    'spring.hz_rate_too_small' => 'hz moet groot genoeg zijn opdat 2*pi*hz de omega-ondergrens van de veer haalt; gekregen: {hz}',
     'spring.inputs_finite' => 'Spring-invoer moet eindig zijn; gekregen: deltaTime={deltaTime}, angularFrequency={angularFrequency}, dampingRatio={dampingRatio}',
     'spring.dt_positive' => 'deltaTime moet > 0 zijn; gekregen: {deltaTime}',
     'spring.angular_too_small' => 'angularFrequency moet >= 1e-9 zijn; een veer die niet kan oscilleren komt nooit tot rust; gekregen {angularFrequency}',

@@ -51,17 +51,21 @@ part 1](https://ryanjuckett.com/posts/spring-physics-part-1/) / [part
 [Damping-ratio regimes](#damping-ratio-regimes).
 
 The constructor refuses a spring that cannot converge: `angularFrequency`
-must be at least `1e-9` and `dampingRatio` greater than `0` (a zero-damping
-spring oscillates forever, a negative one diverges), and `deltaTime` must be
+must be at least `1e-9`, `dampingRatio` must be greater than `0` (a zero-damping
+spring oscillates forever, a negative one diverges) and not so huge that
+`ζ² − 1` rounds back to `ζ²` (past ζ ≈ 2^26.5 the two over-damped roots
+collapse to one and the position freezes), and `deltaTime` must be
 positive (zero freezes the state, a negative value integrates backwards).
 These are refusals, not slowdowns — a non-converging spring would otherwise
 spin your frame loop until the user closes the window.
 
-One entry vocabulary: every class in this library ships both the plain
+One entry vocabulary: the value classes below ship both the plain
 `new X(...)` form and the house factory shape `X::new(...)` — `Spring`,
 `SpringConfig`, `Vector`, `Point`, `CubicBezier`, `Projectile`,
 `SpringChain`. Same door, same guarantees; the mirror is not a semantics
-fork.
+fork. Two carriers stand outside that mirror: `ChainStage` takes its named
+door as `of()` (so its three adjacent floats cannot be transposed) and
+`SpringCollection` is built with `new` alone.
 
 ```php
 use SugarCraft\Spring\Spring;
@@ -99,10 +103,13 @@ frames (~7.3 s) at 60 fps (see
 `2.0 * M_PI * $n` — the angular frequency in rad/sec for a frequency in cycles
 per second — to pass as the constructor's `angularFrequency` when you think in
 hertz rather than radians. Same door discipline as `fps()`, mirrored to the
-product side: it refuses non-finite and non-positive rates, and rates so large
-the product overflows to INF (`hz(PHP_FLOAT_MAX)` throws rather than handing
-out an unbounded ω), so whatever it returns is always a usable, finite,
-positive `angularFrequency`. `hz(1.0)` is exactly `2 * M_PI`.
+product side: it refuses non-finite and non-positive rates, and rates whose
+product falls off either end of the constructor's usable ω band — too large and
+it overflows to INF (`hz(PHP_FLOAT_MAX)` throws rather than handing out an
+unbounded ω), too small and it under-runs the constructor's own `ω < 1e-9` floor
+(`hz(1e-310)` throws rather than handing out an ω the `Spring` constructor would
+refuse) — so whatever it returns is always a usable, finite, positive
+`angularFrequency`. `hz(1.0)` is exactly `2 * M_PI`.
 
 ### Driving a frame loop
 
@@ -683,8 +690,8 @@ any clamping.
 
 - **`Spring`** — `__construct($deltaTime, $angularFrequency, $dampingRatio,
   ?bool $reducedMotionOverride = null)` (the classic `$dt`/`ω`/`ζ` triple;
-  refuses non-finite inputs, `dt <= 0`, `ω < 1e-9`, `ζ <= 0` and coefficient
-  overflow) / `update($pos, $vel, $target)` (returns ONE shape carrying both
+  refuses non-finite inputs, `dt <= 0`, `ω < 1e-9`, `ζ <= 0`, numerically
+  degenerate `ζ` (`ζ² − 1` rounds back to `ζ²`) and coefficient overflow) / `update($pos, $vel, $target)` (returns ONE shape carrying both
   views — named `position`/`velocity` plus positional `0`/`1`, so existing
   `[$pos, $vel] =` destructures stay valid verbatim while transposed reads
   are statically flaggable) / bare tuning accessors `deltaTime()` /
@@ -748,7 +755,8 @@ any clamping.
   `Vector::fromArray` / `__toString` / `Vector::zero()`.
 - **`Point`** — immutable 3D point (finite components enforced) with
   `add(Vector)` / `delta(Point)` (the `$to − $from` motion primitive, returns a
-  `Vector`) / `distance` / `__toString` / `jsonSerialize` /
+  `Vector`) / `lerp(Point, t)` (linear interpolation, byte-identical to
+  `Vector::lerp`) / `distance` / `__toString` / `jsonSerialize` /
   `Point::fromArray` / `Point::zero()`.
 - **`Easing`** — enum implementing `EasingFunction` (the extension seam) with
   `ease(float $t): float` (unclamped both ways) /

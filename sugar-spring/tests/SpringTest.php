@@ -443,6 +443,30 @@ final class SpringTest extends TestCase
     }
 
     /**
+     * The other end of fps()'s output-guard mirror: hz()'s product can also
+     * UNDER-run the constructor's own `ω < 1e-9` floor, so the docblock's
+     * "always a usable ω" promise only holds if the door refuses it too.
+     * hz(1e-310) → 6.28e-310 is finite and positive yet Spring::__construct
+     * rejects it — the exact poison class. Boundary pair pinned: 1e-10 (product
+     * ≈ 6.28e-10 < 1e-9) refuses, 1e-9 (product ≈ 6.28e-9, above the floor)
+     * answers.
+     */
+    public function testHzRefusesRatesWhoseProductUnderRunsTheOmegaFloor(): void
+    {
+        foreach ([1e-310, 1e-20, 1e-10] as $tiny) {
+            try {
+                Spring::hz($tiny);
+                $this->fail('hz() handed out an ω below the constructor floor for ' . var_export($tiny, true));
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString('large enough', $e->getMessage());
+            }
+        }
+
+        // The finite arm above the floor: 2π·1e-9 ≈ 6.28e-9 clears the 1e-9 door.
+        $this->assertGreaterThan(1e-9, Spring::hz(1e-9));
+    }
+
+    /**
      * settled() is a pure predicate: non-finite inputs answer "not settled"
      * (safe direction) rather than throwing — but the update() guard above
      * means real callers cannot reach the predicate with poisoned values.

@@ -13,6 +13,7 @@ return [
     'spring.fps_rate_too_small' => 'fps는 1/fps가 유한하려면 충분히 커야 합니다; 받음: {fps}',
     'spring.hz_positive' => 'hz는 > 0이어야 합니다; 받음: {hz}',
     'spring.hz_rate_too_large' => 'hz는 2*pi*hz가 유한하려면 충분히 작아야 합니다; 받음: {hz}',
+    'spring.hz_rate_too_small' => 'hz는 2*pi*hz가 스프링의 오메가 하한에 도달하려면 충분히 커야 합니다; 받음: {hz}',
     'spring.inputs_finite' => 'Spring 입력은 유한해야 합니다; 받음: deltaTime={deltaTime}, angularFrequency={angularFrequency}, dampingRatio={dampingRatio}',
     'spring.dt_positive' => 'deltaTime은 > 0이어야 합니다; 받음: {deltaTime}',
     'spring.angular_too_small' => 'angularFrequency는 1e-9 이상이어야 합니다. 진동할 수 없는 스프링은 절대 안정되지 않습니다. 입력값: {angularFrequency}',

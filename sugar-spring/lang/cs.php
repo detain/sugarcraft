@@ -13,6 +13,7 @@ return [
     'spring.fps_rate_too_small' => 'fps musí být dostatečně velké, aby 1/fps bylo konečné; obdrženo: {fps}',
     'spring.hz_positive' => 'hz musí být > 0; obdrženo: {hz}',
     'spring.hz_rate_too_large' => 'hz musí být dostatečně malé, aby 2*pi*hz zůstalo konečné; obdrženo: {hz}',
+    'spring.hz_rate_too_small' => 'hz musí být dostatečně velké, aby 2*pi*hz dosáhlo dolní meze omega pružiny; obdrženo: {hz}',
     'spring.inputs_finite' => 'Vstupy Spring musí být konečné; obdrženo: deltaTime={deltaTime}, angularFrequency={angularFrequency}, dampingRatio={dampingRatio}',
     'spring.dt_positive' => 'deltaTime musí být > 0; obdrženo: {deltaTime}',
     'spring.angular_too_small' => 'angularFrequency musí být >= 1e-9; pružina, která nemůže kmitat, se nikdy neustálí; obdrženo {angularFrequency}',

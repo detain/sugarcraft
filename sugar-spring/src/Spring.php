@@ -387,10 +387,12 @@ final class Spring
      * The ω companion of {@see fps()}: pass the result as the constructor's
      * `angularFrequency` when you think in cycles per second rather than
      * radians per second. Same refusal policy mirrored — non-finite and
-     * non-positive inputs, AND rates so large the product 2π·hz overflows to
-     * INF (the constructor's own ω door would refuse it frame zero later;
-     * catching it here keeps callers from ever holding the poison): whatever
-     * this returns is always a usable, finite, positive ω.
+     * non-positive inputs, AND rates whose product 2π·hz falls off either end
+     * of the constructor's usable ω band: too large and it overflows to INF,
+     * too small and it under-runs the constructor's own `ω < 1e-9` floor (both
+     * the constructor would refuse frame zero later; catching them here keeps
+     * callers from ever holding the poison): whatever this returns is always a
+     * usable, finite, positive ω the constructor accepts.
      */
     public static function hz(float $n): float
     {
@@ -406,6 +408,15 @@ final class Spring
         $omega = 2.0 * M_PI * $n;
         if (!is_finite($omega)) {
             throw new \InvalidArgumentException(Lang::t('spring.hz_rate_too_large', ['hz' => $n]));
+        }
+
+        // fps()'s reciprocal could only overflow; hz()'s product can also
+        // under-run the constructor's own `ω < 1e-9` floor (hz(1e-310) → 6.28e-310,
+        // finite but refused at Spring::__construct), which is the same poison
+        // class this door exists to keep out. Guard the OUTPUT so the docblock
+        // claim ("always a usable ω") is literally true, not just overflow-safe.
+        if ($omega < self::EPSILON) {
+            throw new \InvalidArgumentException(Lang::t('spring.hz_rate_too_small', ['hz' => $n]));
         }
 
         return $omega;

@@ -7,10 +7,11 @@ namespace SugarCraft\Spring;
 /**
  * 3D vector for {@see Projectile}. Immutable.
  *
- * Mirrors charmbracelet/harmonica.Vector — the same Go value type is used
- * here both for positions
- * (X / Y / Z in arbitrary units) and for velocities / accelerations
- * (units per simulation step).
+ * Mirrors charmbracelet/harmonica.Vector — the velocity / acceleration type
+ * (units per simulation step). Upstream keeps position in a distinct
+ * {@see Point}, and so does this library (see {@see Projectile::$position}):
+ * Vector carries the motion, Point the place. This is the same position-vs-
+ * delta split {@see Point} records from the other side.
  *
  * The `$z` axis defaults to `0.0` so existing 2D call sites keep working
  * unchanged. Use the third component for true 3D simulations or to

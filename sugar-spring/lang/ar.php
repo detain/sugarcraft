@@ -13,6 +13,7 @@ return [
     'spring.fps_rate_too_small' => 'fps يجب أن يكون كبيرًا بما يكفي ليكون 1/fps نهائيًا؛ تم الحصول على: {fps}',
     'spring.hz_positive' => 'hz يجب أن يكون > 0; تم الحصول على: {hz}',
     'spring.hz_rate_too_large' => 'hz يجب أن يكون صغيرًا بما يكفي ليبقى 2*pi*hz نهائيًا؛ تم الحصول على: {hz}',
+    'spring.hz_rate_too_small' => 'hz يجب أن يكون كبيرًا بما يكفي ليبلغ 2*pi*hz الحد الأدنى لأوميما النابض؛ تم الحصول على: {hz}',
     'spring.inputs_finite' => 'يجب أن تكون مدخلات Spring منتهية؛ تم الحصول على: deltaTime={deltaTime}، angularFrequency={angularFrequency}، dampingRatio={dampingRatio}',
     'spring.dt_positive' => 'يجب أن يكون deltaTime > 0؛ تم الحصول على: {deltaTime}',
     'spring.angular_too_small' => 'يجب أن تكون angularFrequency أكبر من أو تساوي 1e-9؛ النابض الذي لا يستطيع التذبذب لا يهدأ أبدًا؛ المُدخل {angularFrequency}',

@@ -360,7 +360,7 @@ $progress = Easing::CubicOut-&gt;ease($t);</code></pre>
     <h3 id="spring-and-springconfig" style="margin-top: 24px;">Spring and SpringConfig</h3>
     <table class="api-table">
     <tr><th>Class</th><th>Member</th><th>Description</th></tr>
-    <tr><td>Spring</td><td><code>__construct(deltaTime, angularFrequency, dampingRatio, reducedMotionOverride = null)</code></td><td>Refuses non-finite input, <code>deltaTime</code> ≤ 0, <code>angularFrequency</code> &lt; 1e-9, <code>dampingRatio</code> ≤ 0 and coefficient overflow</td></tr>
+    <tr><td>Spring</td><td><code>__construct(deltaTime, angularFrequency, dampingRatio, reducedMotionOverride = null)</code></td><td>Refuses non-finite input, <code>deltaTime</code> ≤ 0, <code>angularFrequency</code> &lt; 1e-9, <code>dampingRatio</code> ≤ 0, numerically degenerate <code>dampingRatio</code> (ζ² − 1 rounds back to ζ², past ζ ≈ 2<sup>26.5</sup>) and coefficient overflow</td></tr>
     <tr><td>Spring</td><td><code>new(...)</code></td><td>House factory with the same arguments and guarantees as the constructor</td></tr>
     <tr><td>Spring</td><td><code>update(pos, vel, target): array</code></td><td>One step; returns <code>[position, velocity]</code> with both named and positional keys. Snaps to <code>[target, 0.0]</code> under reduced motion</td></tr>
     <tr><td>Spring</td><td><code>settled(pos, vel, target, threshold = 1e-4): bool</code></td><td>Static. Position and velocity both within the threshold</td></tr>
@@ -376,14 +376,14 @@ $progress = Easing::CubicOut-&gt;ease($t);</code></pre>
     <h3 id="springchain-and-springcollection" style="margin-top: 24px;">SpringChain and SpringCollection</h3>
     <table class="api-table">
     <tr><th>Class</th><th>Member</th><th>Description</th></tr>
-    <tr><td>SpringChain</td><td><code>__construct(stages, activeIndex = 0)</code> and <code>new(stages)</code></td><td>Stages are <code>[Spring, position, velocity, target]</code>. Malformed stages and out-of-range indexes are refused</td></tr>
+    <tr><td>SpringChain</td><td><code>__construct(stages, activeIndex = 0)</code> and <code>new(stages)</code></td><td>Stages are <code>[Spring, position, velocity, target]</code> tuples or named <code>ChainStage</code> value objects. Malformed stages and out-of-range indexes are refused</td></tr>
     <tr><td>SpringChain</td><td><code>withStage(spring, position, velocity, target): self</code></td><td>Build time only. Returns a chain restarted at stage 0</td></tr>
     <tr><td>SpringChain</td><td><code>tick(): self</code></td><td>Advances the active stage. Reassign the result, or the run never moves on</td></tr>
-    <tr><td>SpringChain</td><td><code>currentPositions(): list&lt;float&gt;</code>, <code>isComplete(): bool</code>, <code>activeStage(): int</code></td><td>Read the state of the chain as of its last tick</td></tr>
+    <tr><td>SpringChain</td><td><code>currentPositions(): list&lt;float&gt;</code>, <code>activeState(): ?array{position, velocity, target}</code>, <code>activeChainStage(): ?ChainStage</code>, <code>isComplete(): bool</code>, <code>activeStage(): int</code></td><td>Read the state of the chain as of its last tick</td></tr>
     <tr><td>SpringChain</td><td><code>SETTLING_THRESHOLD = 5e-4</code></td><td>The hand-off threshold. Looser than <code>Spring::SETTLING_THRESHOLD</code> on purpose</td></tr>
     <tr><td>SpringCollection</td><td><code>__construct(springs, positions, velocities, targets)</code></td><td>Keyed by id. The positions, velocities and targets maps must cover the same ids as the springs</td></tr>
     <tr><td>SpringCollection</td><td><code>withSpring(id, spring, position, velocity, target)</code>, <code>without(id)</code>, <code>withTarget(id, target)</code></td><td>Copy-on-write. Each returns a new collection</td></tr>
-    <tr><td>SpringCollection</td><td><code>tick(): self</code></td><td>Advances every member one frame and returns a new collection</td></tr>
+    <tr><td>SpringCollection</td><td><code>tick(): self</code></td><td>Advances every member one frame; returns a new collection when any member moved, the same instance once nothing can move</td></tr>
     <tr><td>SpringCollection</td><td><code>position(id)</code>, <code>velocity(id)</code>, <code>target(id)</code>, <code>all()</code>, <code>allVelocities()</code>, <code>has(id)</code></td><td>Readers. Unknown ids throw <code>OutOfBoundsException</code></td></tr>
     <tr><td>SpringCollection</td><td><code>settled(threshold = 1e-4): bool</code></td><td>True when every member has settled</td></tr>
     </table>
@@ -734,7 +734,7 @@ echo $config-&gt;angularFrequency;                                 // 13.416... 
     <h2 id="related" style="margin-top: 40px;">Related</h2>
     <ul>
       <li><code>sugarcraft/sugar-colorprofile</code>: the <code>Probe</code> that answers the reduced-motion question.</li>
-      <li><code>sugarcraft/sugar-overlay</code>: the Fade, Scale and Slide overlay animations consume the easing seam, including the <code>CubicBezier</code> presets.</li>
+      <li><code>sugarcraft/sugar-overlay</code>: the Fade, Scale and Slide overlay animations take a concrete <code>CubicBezier</code> curve (including its presets) as their easing, not the <code>EasingFunction</code> seam.</li>
       <li><code>sugarcraft/sugar-widgets</code>: <code>AnimatedProgress</code> caches one <code>Spring</code> for its lifetime and steps it on each tick.</li>
       <li><code>sugarcraft/candy-flappy</code>: <code>Bird</code> integrates a <code>Projectile</code> for its flap-and-fall arc.</li>
     </ul>
