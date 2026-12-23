@@ -87,8 +87,10 @@ final class Inspector
 
     /**
      * JSON projection of an already-parsed segment list — the shared body of
-     * reportAsJson() and the bin's `--json` streaming arm — a pipe under
-     * --json collects segments and encodes the same array shape.
+     * reportAsJson() and the bin's `--json` streaming arm — under --json the
+     * bin encodes one segment at a time and writes it the moment it
+     * dispatches, so the array shape is identical and peak memory stays one
+     * segment's.
      *
      * `byteOffset` is the absolute input-stream position where the segment
      * starts (null for hand-constructed segments) — an offset, not a raw

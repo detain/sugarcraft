@@ -193,8 +193,13 @@ final class ExecRunnerTest extends TestCase
      * $showOffsets). The one-shot streaming shapes are pinned in
      * ByteOffsetTest, but nothing drove exec with the flag set — dropping the
      * argument at either formatSegment call site kept this suite green.
-     * Two chunks, full prefix: each line carries its segment's absolute hex
-     * byte offset into the child's output stream, across chunk boundaries.
+     * Three chunks plus a dangling ESC, full prefix: each line carries its
+     * segment's absolute hex byte offset into the child's output stream,
+     * across chunk boundaries — and the ESC the stream ends mid-sequence on
+     * is flushed by the post-pump finish() loop, pinning THAT
+     * formatSegment($segment, $showOffsets) call site too, not only the one
+     * inside $consume. The bin's argument journey is pinned by
+     * CliTest::testExecArmShowOffsetsPrefixesEveryReportLine.
      */
     public function testShowOffsetsDecoratesEveryExecLineWithItsHexByteOffset(): void
     {
@@ -204,18 +209,19 @@ final class ExecRunnerTest extends TestCase
             static function (string $line) use (&$lines): void {
                 $lines[] = $line;
             },
-            self::fakeSession(["a\x1b[31m", "red\x1b[0m", ''], 3),
+            self::fakeSession(["a\x1b[31m", "red\x1b[0m", "\x1b", ''], 3),
             STDERR,
             true,
         );
 
         $this->assertSame(3, $code);
-        // 'a' at 0, the 5-byte CSI at 1, 'red' at 6, the 4-byte reset at 9 —
-        // offsets measured against the whole stream, not per chunk.
+        // 'a' at 0, the 5-byte CSI at 1, 'red' at 6, the 4-byte reset at 9,
+        // the dangling ESC at 13 (0xd) — offsets measured against the whole
+        // stream, not per chunk; the tail line comes from finish(), not feed.
         $this->assertSame(
-            ['@0  a', '@1  ESC[31m  SGR foreground red', '@6  red', '@9  ESC[0m  SGR reset'],
+            ['@0  a', '@1  ESC[31m  SGR foreground red', '@6  red', '@9  ESC[0m  SGR reset', '@d  ESC  ESC '],
             $lines,
-            'the offset column survives the exec pump unchanged',
+            'the offset column survives the exec pump and its finish() tail unchanged',
         );
     }
 

@@ -773,6 +773,23 @@ final class CliTest extends TestCase
         $this->assertSame(3, $code, $stderr);
     }
 
+    public function testExecArmShowOffsetsPrefixesEveryReportLine(): void
+    {
+        // candy-ansi-inspect-STEP-29 residual: the ExecRunnerTest pin calls
+        // ExecRunner::run() directly, so deleting the $showOffsets argument
+        // at the bin's exec call site kept the whole suite green — no leg
+        // combined `--show-offsets` with `--`. This runs the real bin, so it
+        // pins the flag's full journey from argv into the exec decoration.
+        [$code, $stdout, $stderr] = self::runCliWithStdin('', ['--show-offsets', '--', 'printf', "\x1b[31mhi\x1b[0m"]);
+        if ($code === 1 && str_contains($stderr, 'pseudo-terminal')) {
+            $this->markTestSkipped('no pseudo-terminal on this runner: ' . trim($stderr));
+        }
+        $this->assertSame(0, $code, $stderr);
+        // The first segment is the CSI at stream position 0; without the
+        // argument surviving the bin hand-off, no line carries an @ prefix.
+        $this->assertStringContainsString('@0  ESC[31m  SGR foreground red', $stdout);
+    }
+
     public function testReadsRealLocalFile(): void
     {
         $tmp = tempnam(sys_get_temp_dir(), 'inspect');

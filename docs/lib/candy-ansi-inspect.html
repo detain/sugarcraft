@@ -189,7 +189,7 @@
             <li class="toc-h3"><a href="#exit-1-with-cannot-read">Exit 1 with &quot;cannot read&quot;</a></li>
             <li class="toc-h3"><a href="#exit-1-with-a-usage-message-and-nothing-to-read">Exit 1 with a usage message and nothing to read</a></li>
             <li class="toc-h3"><a href="#a-sequence-is-missing-from-the-report">A sequence is missing from the report</a></li>
-            <li class="toc-h3"><a href="#output-appears-late-under-json">Output appears late under --json</a></li>
+            <li class="toc-h3"><a href="#the-json-array-parses-only-at-end-of-source">The --json array parses only at end of source</a></li>
             <li class="toc-h3"><a href="#exec-mode-exits-1-and-says-no-pseudo-terminal-is-available">Exec mode exits 1 and says no pseudo-terminal is available</a></li>
             <li class="toc-h3"><a href="#offsets-look-wrong-after-a-multi-byte-character">Offsets look wrong after a multi-byte character</a></li>
             <li class="toc-h2"><a href="#byte-fidelity-contract">Byte-fidelity contract</a></li>
@@ -237,7 +237,7 @@ ESC[?2026h  enable synchronized output</code></pre>
     <p>A pipe is reported as it arrives. Stdin is read chunk by chunk, and each segment's line is written as soon as its sequence completes, so <code>tail -f log | candy-ansi-inspect</code> emits per sequence instead of waiting for the writer to close. The live report and the file report produce the same bytes.</p>
 
     <h3 id="exec-mode-runs-a-program" style="margin-top: 24px;">Exec mode runs a program</h3>
-    <p>Exec mode starts a command on a fresh pseudo-terminal and reports every sequence it prints the instant it completes, then exits with the child's status. Everything after <code>--</code> belongs to the command, including its own flags. The PTY work is done by <a href="sugar-pty.html">sugar-pty</a>.</p>
+    <p>Exec mode starts a command on a fresh pseudo-terminal and reports every sequence it prints the instant it completes, then exits with the child's status. The child never receives input, so a command that reads stdin blocks until the exec deadline (30 seconds) and is then terminated: that run exits 124 (GNU <code>timeout(1)</code>'s code) rather than a status the command never produced. Everything after <code>--</code> belongs to the command, including its own flags. The PTY work is done by <a href="sugar-pty.html">sugar-pty</a>.</p>
 
     <h2 id="tasks" style="margin-top: 40px;">Tasks</h2>
 
@@ -249,12 +249,12 @@ candy-ansi-inspect --show-offsets capture.ansi   # prefix each line with its byt
 
     <h3 id="get-the-report-as-json" style="margin-top: 24px;">Get the report as JSON</h3>
     <pre class="code"><code class="language-shell">candy-ansi-inspect --json capture.ansi | jq '.[] | select(.type == "sequence") | .description'</code></pre>
-    <p><code>--json</code> prints a JSON array with one object per segment. Each object carries <code>type</code> (<code>text</code> or <code>sequence</code>), the raw <code>content</code> bytes, the human <code>description</code> and the <code>byteOffset</code>. JSON is never live. A partial array is not parseable, so <code>--json</code> on a pipe collects every segment and prints the array when the source ends. The flag works before or after the file operand.</p>
+    <p><code>--json</code> prints a JSON array with one object per segment. Each object carries <code>type</code> (<code>text</code> or <code>sequence</code>), the raw <code>content</code> bytes, the human <code>description</code> and the <code>byteOffset</code>. The array is written incrementally — each segment is encoded and emitted the moment it dispatches, so peak memory stays one segment's — but a partial array is not parseable JSON, so a reader still waits for the source to end before parsing it. The flag works before or after the file operand.</p>
 
     <h3 id="run-a-program-and-label-what-it-prints" style="margin-top: 24px;">Run a program and label what it prints</h3>
     <pre class="code"><code class="language-shell">candy-ansi-inspect -- ls --color=always
 candy-ansi-inspect -- git -c color.ui=always status</code></pre>
-    <p>The child runs on a PTY, so it sees a terminal and writes the sequences a real session would. The tool's exit status is the child's.</p>
+    <p>The child runs on a PTY, so it sees a terminal and writes the sequences a real session would. The tool's exit status is the child's, except on the deadline arm: a child the 30-second deadline ends exits 124.</p>
 
     <h3 id="label-sequences-from-php" style="margin-top: 24px;">Label sequences from PHP</h3>
     <pre class="code"><code class="language-php">use SugarCraft\AnsiInspect\Inspector;
@@ -293,7 +293,7 @@ echo Inspector::report("\e[1;31mboom\e[0m");   // the three report lines, as the
     <tr><th>Class</th><th>Method</th><th>Description</th></tr>
     <tr><td>StreamingInspector</td><td><code>feed(string $data)</code></td><td>Consume a chunk and return the segments it completed. A half sequence is held until its next bytes arrive.</td></tr>
     <tr><td>StreamingInspector</td><td><code>finish()</code></td><td>Flush the held text and any unterminated sequence, so a dangling <code>ESC</code> arrives as its own segment.</td></tr>
-    <tr><td>Exec\ExecRunner</td><td><code>run(array $cmd, callable $emitLine, ...)</code></td><td>Run a command on a PTY, stream its report lines to <code>$emitLine</code>, and return the child's exit status. Returns <code>ExecRunner::EXIT_UNAVAILABLE</code> (1) when no PTY can be opened.</td></tr>
+    <tr><td>Exec\ExecRunner</td><td><code>run(array $cmd, callable $emitLine, ...)</code></td><td>Run a command on a PTY, stream its report lines to <code>$emitLine</code>, and return the child's exit status, or <code>ExecRunner::EXIT_TIMEOUT</code> (124) when the deadline ended the child. Returns <code>ExecRunner::EXIT_UNAVAILABLE</code> (1) when no PTY can be opened.</td></tr>
     <tr><td>Support\Version</td><td><code>line()</code>, <code>current()</code>, <code>fromPharMetadata(string $path)</code></td><td>The <code>--version</code> line, the version this build reports, and the version stamped into a phar.</td></tr>
     </table>
 
@@ -329,7 +329,7 @@ echo Inspector::report("\e[1;31mboom\e[0m");   // the three report lines, as the
 <tr><td><code>static report(string $input, bool $showOffsets = false): string</code></td><td>Render parsed segments as a sequin-style report (one per line).</td></tr>
 <tr><td><code>static formatSegment(Segment $seg, bool $showOffsets = false): string</code></td><td>One report line for a segment: its <code>describe()</code> rendering, prefixed with the hex byte offset when $showOffsets is set and the segment carries a stream position (segments hand-constructed outside a parse are untracked and render without a prefix).</td></tr>
 <tr><td><code>static reportAsJson(string $input): string</code></td><td>Render parsed segments as a machine-readable JSON array.</td></tr>
-<tr><td><code>static encodeSegmentsJson(iterable $segments): string</code></td><td>JSON projection of an already-parsed segment list — the shared body of reportAsJson() and the bin&#039;s <code>--json</code> streaming arm — a pipe under --json collects segments and encodes the same array shape.</td></tr>
+<tr><td><code>static encodeSegmentsJson(iterable $segments): string</code></td><td>JSON projection of an already-parsed segment list — the shared body of reportAsJson() and the bin&#039;s <code>--json</code> streaming arm — under --json the bin encodes one segment at a time and writes it the moment it dispatches, so the array shape is identical and peak memory stays one segment&#039;s.</td></tr>
 <tr><td><code>static describeCsi(string $params, string $final): string</code></td><td></td></tr>
 <tr><td><code>static describeMouseX10(string $payload): string</code></td><td>X10 mouse event: the three raw bytes that trail <code>ESC[M</code>, each offset by 32. Low bits 0-2 select button (3 = release), bit 4 shift, bit 8 meta, bit 16 ctrl, bit 5 drag, the 64 band wheels; coordinates are byte-minus-31 (1-based).</td></tr>
 <tr><td><code>static describeOsc(string $payload): string</code></td><td></td></tr>
@@ -415,7 +415,7 @@ echo Inspector::report("\e[1;31mboom\e[0m");   // the three report lines, as the
     <h3 id="flags" style="margin-top: 24px;">Flags</h3>
     <table class="api-table">
     <tr><th>Flag</th><th>Effect</th></tr>
-    <tr><td><code>--json</code></td><td>Print the report as a JSON array. Collects segments, so it is not live.</td></tr>
+    <tr><td><code>--json</code></td><td>Print the report as a JSON array. Each segment is encoded and written as it dispatches, so peak memory is one segment's; the array parses only once the source ends.</td></tr>
     <tr><td><code>--show-offsets</code></td><td>Prefix every line-mode report line with its segment's byte position as <code>@hex</code>. Off by default, so the default transcript stays byte-stable for diffs.</td></tr>
     <tr><td><code>-- cmd [args…]</code></td><td>Exec mode. Everything after <code>--</code> is the command and its arguments.</td></tr>
     <tr><td><code>-h</code>, <code>--help</code></td><td>Print usage on stdout and exit 0. Checked before any path is considered.</td></tr>
@@ -430,7 +430,8 @@ echo Inspector::report("\e[1;31mboom\e[0m");   // the three report lines, as the
     <tr><td>Several files named, any of them unreadable</td><td>refusal of the first offender</td><td>stderr</td><td><strong>1</strong></td></tr>
     <tr><td><code>--help</code> or <code>-h</code></td><td>usage</td><td>stdout</td><td><strong>0</strong></td></tr>
     <tr><td><code>--version</code></td><td>version line</td><td>stdout</td><td><strong>0</strong></td></tr>
-    <tr><td>Exec mode (<code>-- cmd [args…]</code>)</td><td>report</td><td>stdout</td><td>the child's exit status</td></tr>
+    <tr><td>Exec mode (<code>-- cmd [args…]</code>), child exits on its own</td><td>report</td><td>stdout</td><td>the child's exit status</td></tr>
+    <tr><td>Exec mode, the deadline ended the child</td><td>report</td><td>stdout</td><td><strong>124</strong></td></tr>
     <tr><td>No source: no operand and stdin is a terminal</td><td>usage</td><td>stderr</td><td><strong>1</strong></td></tr>
     <tr><td>Operand is not a readable regular file</td><td>refusal</td><td>stderr</td><td><strong>1</strong></td></tr>
     </table>
@@ -474,8 +475,8 @@ php examples/json-report.php</code></pre>
     <h3 id="a-sequence-is-missing-from-the-report" style="margin-top: 24px;">A sequence is missing from the report</h3>
     <p>Most such cases are documented byte-fidelity deviations, pinned by named tests. A cancel byte (CAN or SUB) inside a string such as an OSC is consumed as the terminator, so it appears nowhere in the report. An invalid UTF-8 byte in the middle of text is dropped with its position. An OSC closed by <code>ESC \</code> is re-emitted with a BEL terminator, because terminals accept that spelling everywhere. The full list is in the byte-fidelity section below.</p>
 
-    <h3 id="output-appears-late-under-json" style="margin-top: 24px;">Output appears late under <code>--json</code></h3>
-    <p>That is by design. A partial JSON array cannot be parsed, so <code>--json</code> collects every segment and prints the array when the source ends. For a live feed, drop <code>--json</code> and read the line-mode report, which prints each sequence as it completes.</p>
+    <h3 id="the-json-array-parses-only-at-end-of-source" style="margin-top: 24px;">The <code>--json</code> array parses only at end of source</h3>
+    <p>That is by design in part. Each segment is encoded and written the moment it dispatches, so bytes do arrive live — but a partial JSON array cannot be parsed, so the document is only usable once the source ends. For a live feed, drop <code>--json</code> and read the line-mode report, which prints each sequence as it completes.</p>
 
     <h3 id="exec-mode-exits-1-and-says-no-pseudo-terminal-is-available" style="margin-top: 24px;">Exec mode exits 1 and says no pseudo-terminal is available</h3>
     <p>Exec mode needs a PTY. When one cannot be opened, the run exits with <code>ExecRunner::EXIT_UNAVAILABLE</code> (1) and names the reason on stderr. Use a pipe or a file in that environment.</p>
