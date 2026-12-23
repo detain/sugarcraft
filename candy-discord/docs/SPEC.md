@@ -104,7 +104,7 @@ window and for hand-typed commands.
 ## §7.7 — Limits and rate posture
 
 A Discord 429 surfaces as a `RestException` with its Retry-After logged; the
-bundle never sleeps or retries in-band. Outbound text is chunked under the
+bundle never sleeps or retries in-band; only an approval waits for it once (§7.9). Outbound text is chunked under the
 declared 2000 UTF-16 units / 17 lines before it reaches the face. Embeds are
 suppressed when configured, and `allowed_mentions.parse = []` so model output
 cannot ping humans.
@@ -130,9 +130,12 @@ says so and offers only Deny; the session itself (terminal, web) can still allow
 it. An answer that would be refused is not on offer: "always" needs a named
 approver, a host that offers it and a scope, which is shown, and a question of
 the agent can only be declined here.
-`/approve <askId> once|always` follows the same rule as the buttons: an ask the
-chat has not been shown yet is shown first and allowed by a second answer. If
-Discord refuses the card, the same prompt goes out as text with the `/approve` line.
+`/approve <askId> once|always` follows the same rule as the buttons: an ask that
+did not arrive where the answer comes from is shown there first and allowed by a
+second answer. Shown means that Discord took the message. If it refuses the card,
+the same prompt goes out as text with the `/approve` line, after a rate limit
+once its time is up; if the text fails too, the next `/approve` or reconnect
+shows the ask again.
 
 The card is a components-v2 message: a container (17) with text displays (10),
 which hold together at most 4000 characters, and an action row (1) of buttons

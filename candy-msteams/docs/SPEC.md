@@ -123,9 +123,12 @@ says so and offers only Deny; the session itself (terminal, web) can still allow
 it. An answer that would be refused is not on offer: "always" needs a named
 approver, a host that offers it and a scope, which is shown, and a question of
 the agent can only be declined here.
-`/approve <askId> once|always` follows the same rule as the buttons: an ask the
-chat has not been shown yet is shown first and allowed by a second answer. If
-Teams refuses the card, the same prompt goes out as text with the `/approve` line.
+`/approve <askId> once|always` follows the same rule as the buttons: an ask that
+did not arrive where the answer comes from is shown there first and allowed by a
+second answer. Shown means that Teams took the message. If it refuses the card,
+the same prompt goes out as text with the `/approve` line, after a rate limit
+once its time is up; if the text fails too, the next `/approve` or reconnect
+shows the ask again.
 
 `approvals.enabled: false` falls back to the same-chat `/approve` text (the
 ask stays answerable, only the buttons go away); `target` restricts buttons

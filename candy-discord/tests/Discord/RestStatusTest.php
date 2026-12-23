@@ -12,6 +12,7 @@ use CandyCode\Bundles\Discord\Tests\Support\Settle;
 use PHPUnit\Framework\TestCase;
 use React\EventLoop\Loop;
 use React\EventLoop\LoopInterface;
+use SugarCraft\Plugins\Bridge\RetryLater;
 
 /**
  * F3 (P4 hardening): the status arms of Rest::request() must run on LIVE
@@ -63,6 +64,7 @@ final class RestStatusTest extends TestCase
     public function testAFortyTwoNineSurfacesAsALiveRateLimitAndNeverLoops(): void
     {
         $this->api->failNextWith = 429;
+        $this->api->failHeaders = "Retry-After: 2.5\r\n";
 
         $error = null;
         $this->rest()->application()->then(null, static function (\Throwable $e) use (&$error): void {
@@ -73,6 +75,8 @@ final class RestStatusTest extends TestCase
         self::assertInstanceOf(RestException::class, $error);
         self::assertSame(429, $error->status, 'the live status must reach the arm, not the rejection wrapper');
         self::assertStringContainsString('discord 429 rate limited', $error->getMessage());
+        self::assertInstanceOf(RetryLater::class, $error);
+        self::assertSame(2.5, $error->retryAfter());
         self::assertCount(1, $this->api->calls, 'surfaced once — nothing behind the handler retries the flood guard');
     }
 

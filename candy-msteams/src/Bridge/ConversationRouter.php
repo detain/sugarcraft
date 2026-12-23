@@ -252,8 +252,9 @@ final class ConversationRouter extends ConversationRouterCore
      * A face with an open progressive placeholder takes a reply through
      * finishReply(), whose first chunk replaces the placeholder.
      */
-    protected function deliverChunks(\SugarCraft\Plugins\Bridge\PlatformFace $channel, array $ref, array $chunks, bool $asReply = false): void
+    protected function deliverChunks(\SugarCraft\Plugins\Bridge\PlatformFace $channel, array $ref, array $chunks, bool $asReply = false): PromiseInterface
     {
+        $failed = null;
         $chain = $channel->name() . '|' . (string) ($ref['conversationId'] ?? '');
         $tail = $this->deliveryTails[$chain] ?? \React\Promise\resolve(null);
         $sends = $asReply && $channel instanceof StreamingFace && $channel->hasOpenReply($ref)
@@ -262,9 +263,16 @@ final class ConversationRouter extends ConversationRouterCore
         foreach ($sends as $send) {
             $tail = $tail
                 ->then($send)
-                ->then(null, fn (\Throwable $e) => $this->log->warn('deliver_failed', ['error' => $e->getMessage()]));
+                ->then(null, function (\Throwable $e) use (&$failed): void {
+                    $failed ??= $e;
+                    $this->log->warn('deliver_failed', ['error' => $e->getMessage()]);
+                });
         }
         $this->deliveryTails[$chain] = $tail;
+
+        return $tail->then(static function () use (&$failed): ?\Throwable {
+            return $failed;
+        });
     }
 
     /**

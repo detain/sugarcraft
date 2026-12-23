@@ -214,7 +214,7 @@ final class Rest
                 if ($status === 429) {
                     $retryAfter = (float) ($response->getHeaderLine('Retry-After') ?: '1');
                     $this->log->warn('discord_429', ['path' => $path, 'retryAfter' => $retryAfter]);
-                    throw new RestException("discord 429 rate limited on {$method} {$path}", 429);
+                    throw new RestException("discord 429 rate limited on {$method} {$path}", 429, retryAfter: $retryAfter);
                 }
                 if ($status >= 400) {
                     // The bot token must never reach a log line, even if an error body echoes it back.

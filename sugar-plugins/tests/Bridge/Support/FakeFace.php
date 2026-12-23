@@ -33,6 +33,15 @@ final class FakeFace implements PlatformFace
 
     public bool $refuseCards = false;
 
+    /** What a card is refused with. */
+    public ?\Throwable $refusal = null;
+
+    /** @var list<\Throwable> what the next messages are refused with, before $failAt counts */
+    public array $refuseMessages = [];
+
+    /** @var list<array<string,mixed>> where each delivered chunk went */
+    public array $addresses = [];
+
     /** @var int[] zero-based attempt indexes that reject */
     public array $failAt = [];
 
@@ -62,11 +71,15 @@ final class FakeFace implements PlatformFace
 
     public function deliver(array $ref, string $chunk): PromiseInterface
     {
+        if ($this->refuseMessages !== []) {
+            return reject(\array_shift($this->refuseMessages));
+        }
         $index = $this->attempts++;
         if (\in_array($index, $this->failAt, true)) {
             return reject(new \RuntimeException("boom on {$index}"));
         }
         $this->delivered[] = $chunk;
+        $this->addresses[] = $ref;
 
         return resolve(null);
     }
@@ -80,7 +93,7 @@ final class FakeFace implements PlatformFace
     {
         $this->approvals[] = ['ref' => $ref, 'askId' => (string) ($ask['askId'] ?? ''), 'nonce' => $nonce, 'prompt' => $prompt];
 
-        return $this->refuseCards ? reject(new \RuntimeException('no such component')) : resolve(null);
+        return $this->refuseCards ? reject($this->refusal ?? new \RuntimeException('no such component')) : resolve(null);
     }
 
     public function retireApproval(string $askId, string $line): void
