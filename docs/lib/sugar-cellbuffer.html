@@ -305,7 +305,7 @@ $cell = Cell::new('d', null, $link);</code></pre>
 <tr><td>Hyperlink</td><td><code>new(string $url, string $id = '')</code>, <code>Hyperlink::CLOSE</code></td><td>Validated OSC 8 anchor and the close frame constant</td></tr>
 <tr><td>Region</td><td><code>new(Position $origin, int $width, int $height)</code>, <code>contains(int $col, int $row)</code></td><td>Rectangle with inclusive-edge <code>right()</code> and <code>bottom()</code> accessors</td></tr>
 <tr><td>Position</td><td><code>new(int $col, int $row)</code></td><td>Coordinate pair with <code>col()</code> and <code>row()</code></td></tr>
-<tr><td>DiffEncoder</td><td><code>encode(array $ops)</code></td><td>Writes an operation list as ANSI. Every frame opens with an unconditional home CUP, so one instance can be reused across frames</td></tr>
+<tr><td>DiffEncoder</td><td><code>encode(array $ops)</code></td><td>Writes an operation list as ANSI. Every non-empty frame opens with a home CUP (an empty op list encodes to nothing), so one instance can be reused across frames</td></tr>
 <tr><td>DiffOptimiser</td><td><code>optimise(array $ops)</code></td><td>Runs at the end of <code>Buffer::diff()</code>. Last style wins, and adjacent same-state cells are coalesced</td></tr>
 <tr><td>SgrEmitter</td><td><code>SgrEmitter::emit(?Style $style)</code></td><td>Turns a style into SGR bytes, preferring palette-slot identity over the RGB twin</td></tr>
 </table>
@@ -632,7 +632,7 @@ $cell = Cell::new('d', null, $link);</code></pre>
     <p>Wide cells (CJK, many emoji) declare <code>width: 2</code>. Width is declared, never measured, so pass it explicitly. The writing API (<code>withCellAt()</code>, <code>fill()</code> and <code>withRegion()</code>) writes the width-0 continuation to the right of every lead and degrades a lead that would straddle the last column to a blank. When a lead is replaced, its old continuation is blanked, and a new lead that lands on an existing pair displaces the partner. Larger widths are run-length spans with no continuation cells, and their rune must measure exactly the declared width. <code>Buffer::fromGrid()</code> is the one entry point that skips these rules.</p>
 
     <h3 id="diffing-and-delta-ansi" style="margin-top: 40px;">Diffing and delta ANSI</h3>
-    <p><code>Buffer::diff(Buffer $previous)</code> compares two frames and returns a minimal list of <code>DiffOp</code> objects. <code>DiffEncoder::encode()</code> turns that list into bytes. The encoder resets its cursor, style and hyperlink state on every call and opens each frame with a home CUP, so an encoder can be reused safely across frames. Each frame is self-contained and does not depend on what the previous frame left on screen.</p>
+    <p><code>Buffer::diff(Buffer $previous)</code> compares two frames and returns a minimal list of <code>DiffOp</code> objects. <code>DiffEncoder::encode()</code> turns that list into bytes. The encoder resets its cursor, style and hyperlink state on every call and opens each non-empty frame with a home CUP (an empty op list encodes to nothing), so an encoder can be reused safely across frames. Each frame is self-contained and does not depend on what the previous frame left on screen.</p>
     <table class="api-table">
 <tr><th>Operation</th><th>ANSI</th><th>Used when</th></tr>
 <tr><td><code>MoveCursorOp</code></td><td>CUP <code>ESC [row;colH</code></td><td>Repositions before a run of changes, and is skipped when the cursor is already there</td></tr>
@@ -658,7 +658,7 @@ $curr = $prev
 
 $ops   = $curr-&gt;diff($prev);
 $bytes = (new DiffEncoder())-&gt;encode($ops);</code></pre>
-    <pre class="code"><code class="language-text">ESC[1;1H            home anchor, the unconditional prologue of every frame
+    <pre class="code"><code class="language-text">ESC[1;1H            home anchor, the prologue of every non-empty frame
 ESC[0;38;2;255;0;0m  SGR: red foreground
 A                   the changed cell
 ESC[0;38;2;0;0;255;1m  SGR: blue foreground and bold

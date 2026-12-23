@@ -155,7 +155,7 @@ The public doors that put cells on a grid answer an out-of-frame write different
 
 ## Diffing & delta ANSI
 
-`Buffer::diff(Buffer $previous)` compares two frames and returns a minimal list of `DiffOp` objects. Passing those ops through `DiffEncoder::encode()` produces a tight ANSI byte stream — no full repaint, just the cells that changed; `Buffer::diffToAnsi($previous)` collapses the diff-and-encode pair into one call. `encode()` resets its cursor, style and hyperlink state to home on every call and opens every frame with an unconditional home `CUP` (`\x1b[1;1H`), so one encoder instance reused across frames is safe: each emitted frame is self-contained — anchored at home before the first paint, no dependence on what a previous frame left on screen.
+`Buffer::diff(Buffer $previous)` compares two frames and returns a minimal list of `DiffOp` objects. Passing those ops through `DiffEncoder::encode()` produces a tight ANSI byte stream — no full repaint, just the cells that changed; `Buffer::diffToAnsi($previous)` collapses the diff-and-encode pair into one call. `encode()` resets its cursor, style and hyperlink state to home on every call and opens every NON-EMPTY frame with a home `CUP` (`\x1b[1;1H`), so one encoder instance reused across frames is safe: each emitted frame is self-contained — anchored at home before the first paint, no dependence on what a previous frame left on screen. The one exception is the empty op list: a frame with nothing to paint encodes to `''` — the anchor exists to place paint, and emitting it with no paint behind it is a cursor move that does nothing (sugar-cellbuffer-002).
 
 **DiffOp types**
 
@@ -201,7 +201,7 @@ $bytes = (new DiffEncoder())->encode($ops);
 Emitted bytes (annotated):
 
 ```text
-\x1b[1;1H             # home anchor — the unconditional prologue every frame opens with
+\x1b[1;1H             # home anchor — the prologue every non-empty frame opens with
 \x1b[0;38;2;255;0;0m  # SGR → red fg            (first MoveCursorOp skipped: the prologue parked the cursor at home)
 A                   # SetCellOp 'A'
 \x1b[0;38;2;0;0;255;1m  # SGR → blue fg + bold  (second MoveCursorOp skipped: cursor advanced past 'A')
