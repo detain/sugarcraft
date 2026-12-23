@@ -12,6 +12,7 @@ use SugarCraft\Code\Hooks\BuiltIn\ProtectFilesHook;
 use SugarCraft\Code\Hooks\HookContext;
 use SugarCraft\Code\Hooks\HookResult;
 use SugarCraft\Code\Permissions\LaunchConfigFile;
+use SugarCraft\Code\Permissions\LaunchConfigLine;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 
@@ -20,6 +21,7 @@ use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
  * `~/.candy-code/config.json` does without it, and is protected as that one.
  */
 #[CoversClass(LaunchConfigFile::class)]
+#[CoversClass(LaunchConfigLine::class)]
 final class ProtectFilesLaunchConfigTest extends TestCase
 {
     use HomeSandboxTrait;
@@ -116,6 +118,55 @@ final class ProtectFilesLaunchConfigTest extends TestCase
         }
         self::assertTrue($this->judge('Bash', ['command' => 'tee src/conf/team.json'])->permitsExecution(), 'another one');
         self::assertTrue($this->judge('Write', ['file_path' => '../home/session.json', 'content' => 'x'])->permitsExecution(), 'not the file of this launch');
+    }
+
+    /**
+     * The name of the file is often an ordinary one, and said where another is meant.
+     *
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function linesThatSayItsName(): iterable
+    {
+        foreach ([
+            'cd other && cat config.json', 'cd other && printf x > config.json', 'cd ./other/ && tee config.json', 'cd {base}/project/other && rm config.json',
+            'cd other && cd inner && touch config.json', 'cat other/config.json', 'cp other/config.json other/config.bak', 'tee {base}/project/other/config.json',
+            'echo changed config.json', 'printf "see config.json\n"', 'echo "config.json is read" > notes.txt', 'echo config.json; ls other',
+            'git commit -m "config.json: another default"', 'grep -n config.json notes.txt', 'grep config.json notes.txt | head -3', 'cd other && echo config.json > list.txt',
+        ] as $line) {
+            yield $line => [$line, true];
+        }
+        foreach ([
+            'cat config.json', 'printf x > config.json', 'echo config.json > config.json', 'tee ./config.json', 'cd other && cat ../config.json', 'cd other && cd .. && tee config.json',
+            'cd other; tee config.json', 'cd other || tee config.json', '(cd other) && tee config.json', 'cd other | tee config.json', 'cd "$DIR" && tee config.json', 'cd - && tee config.json',
+            'cd missing && tee ../config.json', 'cd other/link && tee config.json', 'pushd other && tee config.json', 'cd other && eval "cd ..; tee config.json"', 'cd other && sh -c "cd ..; tee config.json"',
+            'echo config.json | xargs rm', 'printf config.json | xargs tee', 'cd other && cp config.json ..', 'cd other && mv config.json {base}/project', 'tee c*.json config.json',
+            'grep -r x .; tee config.json', 'grep -f config.json notes.txt', 'git commit -m x config.json', 'for f in config.json; do tee $f; done', 'f=config.json; tee $f', 'cd other && sed -n "w ../config.json" notes.txt',
+            'cd() { :; }; cd other && tee config.json', 'echo $(tee config.json)', 'cat <<X | sh\ntee config.json\nX', 'CDPATH=.. cd other && tee config.json', 'make CONFIG=config.json', 'python3 -c "open(\'config.json\',\'w\')"',
+            'other/run config.json', 'cd other & tee config.json', '{ cd other; } && tee config.json', 'cd other && tar xf ../a.tar config.json -C ..',
+        ] as $line) {
+            yield $line => [$line, false];
+        }
+    }
+
+    #[DataProvider('linesThatSayItsName')]
+    public function testALineThatOnlySaysItsNameDoesNotTouchTheFile(string $line, bool $free): void
+    {
+        LaunchContext::useConfigPath($this->base . '/project/config.json');
+        file_put_contents($this->base . '/project/config.json', '{}');
+        mkdir($this->base . '/project/other/inner', 0o700, true);
+        mkdir($this->base . '/project/sub', 0o700);
+        symlink('..', $this->base . '/project/other/link');
+        try {
+            $verdict = $this->judge('Bash', ['command' => $line]);
+        } finally {
+            unlink($this->base . '/project/other/link');
+            unlink($this->base . '/project/config.json');
+            foreach (['/project/sub', '/project/other/inner', '/project/other'] as $directory) {
+                rmdir($this->base . $directory);
+            }
+        }
+
+        self::assertSame($free, !$verdict->isDenied(), (string) $verdict->message);
     }
 
     /** The launch may name a link: a write through it and one that turns it elsewhere both count. */

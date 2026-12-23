@@ -94,15 +94,23 @@ final readonly class LinkedPolicyPaths
      * $paths and the policy path of each that a link leads to.
      *
      * @param list<string> $paths
+     * @param ?string $command the shell line $paths were read from: one that only
+     *        says the name of the `--config` file does not name it ({@see LaunchConfigLine})
      * @return list<string>
      */
-    public function named(array $paths): array
+    public function named(array $paths, ?string $command = null): array
     {
         if ($this->places === []) {
             return $paths;
         }
 
-        return [...$paths, ...array_values(array_unique(array_filter(array_map($this->nameOf(...), $paths))))];
+        $names = array_unique(array_filter(array_map($this->nameOf(...), $paths)));
+        $launch = array_filter($names, static fn (string $name): bool => str_starts_with($name, LaunchConfigFile::JUDGED_AS));
+        if ($launch !== [] && $command !== null && $this->config !== null && LaunchConfigLine::of($this->config, $this->root)->leavesAlone($command)) {
+            $names = array_diff($names, $launch);
+        }
+
+        return [...$paths, ...array_values($names)];
     }
 
     /** @return list<string> */

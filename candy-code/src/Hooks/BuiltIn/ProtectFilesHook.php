@@ -603,7 +603,8 @@ final readonly class ProtectFilesHook implements HookInterface
         // call that writes; reading it needs no more than reading any file.
         $spelled = $inputs;
         if (!$readOnly) {
-            $inputs = LinkedPolicyPaths::of($context->projectRoot)->named(array_values($inputs));
+            $inputs = LinkedPolicyPaths::of($context->projectRoot)
+                ->named(array_values($inputs), $toolName === 'Bash' ? (string) ($context->toolArgs['command'] ?? '') : null);
         }
 
         foreach ($this->protectedPatterns as $pattern) {
