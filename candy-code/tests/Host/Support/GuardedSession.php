@@ -263,6 +263,12 @@ final class GuardedSession
         return array_values(array_unique(array_merge(...$requests)));
     }
 
+    /** @return list<list<string>> the tools each request to the model named, oldest first */
+    public function offered(): array
+    {
+        return array_map(static fn (string $line): array => (array) json_decode($line, true, flags: \JSON_THROW_ON_ERROR), file($this->dir . '/turn.offered', \FILE_IGNORE_NEW_LINES) ?: []);
+    }
+
     public function has(string $file): bool
     {
         clearstatcache();
@@ -302,6 +308,7 @@ final class GuardedSession
                 $made++;
             }
         }
+        file_put_contents($lock . '.offered', json_encode(array_map(static fn (Tool $tool): string => $tool->name(), $request->tools ?? []), \JSON_THROW_ON_ERROR) . "\n", \FILE_APPEND | \LOCK_EX);
         file_put_contents($lock . '.read', json_encode($read, \JSON_THROW_ON_ERROR) . "\n", \FILE_APPEND | \LOCK_EX);
         if (str_contains($prompt, 'WAIT')) {
             $held = fopen($lock, 'c');

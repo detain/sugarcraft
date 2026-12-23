@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Host\SessionHost;
 
 use SugarCraft\Async\CancellationSource;
+use SugarCraft\Code\Backend;
 use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Backend\PendingAsk;
@@ -41,6 +42,20 @@ trait SessionPeople
     public function access(): SessionAccess
     {
         return $this->access;
+    }
+
+    /**
+     * For whom the latest turn ran. Between two turns the conversation itself
+     * is sent, for a summary or to keep the provider's cache of it warm; no
+     * tool runs then, and it only pays when the list of them is the one the
+     * turn sent.
+     */
+    private ?string $lastTurnFor = null;
+
+    /** {@see backend()} as the latest turn had it, for a request that sends what the turn sent. */
+    private function backendOfLastTurn(): Backend
+    {
+        return $this->backend(authorizationId: $this->lastTurnFor);
     }
 
     /**

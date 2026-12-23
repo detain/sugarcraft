@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Host;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Backend\CacheHealthWatch;
 use SugarCraft\Code\Backend\EngineBackend;
+use SugarCraft\Code\Context\KeepWarmPolicy;
 use SugarCraft\Code\Host\SessionHost;
 use SugarCraft\Code\Host\WorkspaceContext;
 use SugarCraft\Code\Permissions\AccessScope;
@@ -16,6 +19,7 @@ use SugarCraft\Code\Session\ChannelIdentity;
 use SugarCraft\Code\Tests\Host\Support\GuardedSession;
 use SugarCraft\Code\Tests\Host\Support\MarkerTool;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
+use SugarCraft\Code\Tools\BuiltIn\Bash;
 use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Plugins\Authorization\AccessPolicy;
 use SugarCraft\Plugins\Authorization\ModeCeiling;
@@ -74,6 +78,34 @@ final class PersonToolListTest extends TestCase
         $host->authorize(GuardedSession::person('Jane'), GuardedSession::policy());
 
         self::assertSame($alone, $host->permissionGate()?->access()?->isAlone());
+    }
+
+    /** What is asked between two turns sends the conversation again, which is only cheap with the list the turn had. */
+    #[TestWith(['agent:main:msteams:dm:user1', ['Bash']])]
+    #[TestWith(['agent:main:msteams:group:room1', ['Bash', 'Read']])]
+    public function testARequestBetweenTurnsNamesTheToolsOfTheLastTurn(string $name, array $offered): void
+    {
+        $chat = GuardedSession::open(static fn (string $root): array => [new Bash($root), MarkerTool::named('Read', '/never')], workspace: ['userConfig' => [KeepWarmPolicy::SETTING => 1]]);
+        CacheHealthWatch::resetWarmStateForTesting();
+        try {
+            self::assertTrue($chat->fixture->store->renameSession($chat->id, $name));
+            $jane = $chat->authorize('Jane', GuardedSession::policy(['Bash']));
+            for ($i = 0; $i < 12; $i++) {
+                $chat->send('hello ' . $i, $jane);
+                $chat->settle();
+            }
+            $turns = \count($chat->offered());
+            $host = $chat->session();
+            $ask = static fn (string $method, mixed ...$with): mixed => (new \ReflectionMethod($host, $method))->invoke($host, ...$with);
+            self::assertTrue($ask('requestAheadOfNeed', $host->history(), $host->history()));
+            $ask('keepWarmServed', 5_000, 100_000, new \DateTimeImmutable('-290 seconds'));
+            $chat->until(static fn (): bool => \count($chat->offered()) === $turns + 2);
+
+            self::assertSame([$offered], array_values(array_unique($chat->offered(), \SORT_REGULAR)));
+        } finally {
+            $chat->close();
+            CacheHealthWatch::resetWarmStateForTesting();
+        }
     }
 
     /** @return list<string> */

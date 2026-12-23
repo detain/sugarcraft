@@ -1680,6 +1680,7 @@ final class SessionHost
         // discard an idle-minted small-window slot that was never expected
         // to clear it (MINOR-2). Same tier arithmetic as the
         // reminder above, over the dispatched history.
+        $this->lastTurnFor = $authorizationId;
         $aheadEngine = $this->backend();
         $currentModel = $aheadEngine instanceof EngineBackend ? $aheadEngine->model() : '';
         $aheadTokens = $this->aheadOfNeed !== null || $dueForReminder
