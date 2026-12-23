@@ -55,7 +55,7 @@ use SugarCraft\Mouse\Zone;
  * {@see renderTitles()}) are untrusted and run through
  * {@see TitleSanitizer::sanitize()} — terminal controls, zone sentinels,
  * invisible-formatting spoofers, and CR/LF/tab are stripped before any
- * width math. Output from a custom {@see setItemRenderer()} closure is
+ * width math. Output from a custom {@see withItemRenderer()} closure is
  * instead treated as host-theme territory: it passes through UNTOUCHED
  * (sanitizing it would strip the very ANSI styling a theme exists to add).
  * A renderer returning user data verbatim is responsible for sanitizing it
