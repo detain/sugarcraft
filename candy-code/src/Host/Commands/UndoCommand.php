@@ -34,7 +34,7 @@ final class UndoCommand implements HostCommand
             ? null
             : AutoCommitter::new($context->root)->withSessionId($context->sessionId);
         if ($committer !== null && $committer->hasCommits()) {
-            return self::undoAutoCommit($committer, $context->chat === null ? null : $context->fileToWrite(...));
+            return self::undoAutoCommit($committer, $context->chat === null ? null : $context->entryToReplace(...));
         }
 
         return Checkpoints::refusal($context, $text)

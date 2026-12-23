@@ -238,11 +238,12 @@ candy-code/tests/App/DockDragBytePathTest.php	4.506	14
 candy-code/tests/Server/SnapshotPagingTest.php	4.505	7
 candy-code/tests/Renderer/TranscriptTailTest.php	4.500	23
 candy-code/tests/Workflows/OptionalAndAlwaysTest.php	4.500	45
+candy-code/tests/Host/ChatRestoredFilesTest.php	4.500	13
 candy-code/tests/Workflows/WorkflowLivePaneTest.php	4.498	21
 candy-code/tests/Tui/KeyboardHandlerTest.php	4.477	86
 candy-code/tests/Workflows/WorkflowSafetyRailsTest.php	4.408	16
 candy-code/tests/SuiteChildStdinPrependResidualTest.php	4.408	1
-candy-code/tests/Host/ChatTextTest.php	4.400	49
+candy-code/tests/Host/ChatTextTest.php	4.400	53
 candy-code/tests/Server/BgSpawnPermissionModeTest.php	4.379	5
 candy-code/tests/MCP/ClaudeCodeMcpClientForkSafetyTest.php	4.368	3
 candy-code/tests/Host/McpLoginServedTest.php	4.357	10
@@ -534,7 +535,6 @@ candy-code/tests/Tools/BuiltIn/ScriptToolTest.php	1.802	24
 candy-code/tests/Chat/SessionChangeResetsTest.php	1.800	4
 candy-code/tests/App/AnimationRepaintTest.php	1.800	10
 candy-code/tests/Workflows/SoftCancelTest.php	1.800	18
-candy-code/tests/Host/ChatRestoredFilesTest.php	1.800	6
 candy-code/tests/Workflows/MultiTaskStageTest.php	1.789	19
 candy-code/tests/Tools/ToolCapSettingsTest.php	1.787	31
 candy-code/tests/LangParityTest.php	1.784	30

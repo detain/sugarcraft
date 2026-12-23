@@ -135,6 +135,24 @@ final class ChatTextJudge
     }
 
     /**
+     * {@see fileToWrite()} for an entry of a directory that will be replaced
+     * or deleted: a link there is taken away itself and never written
+     * through, so only the directory it is in is followed.
+     *
+     * @throws ChatTextRefused
+     */
+    public function entryToReplace(string $path): string
+    {
+        $at = strrpos($path, '/');
+        $name = $at === false ? $path : substr($path, $at + 1);
+        $directory = \in_array($name, ['', '.', '..'], true)
+            ? null
+            : $this->inside($at === false ? '.' : \dirname($path), PathJail::resolveForCreate(...));
+
+        return $this->located('Write', $path, $directory === null ? null : rtrim($directory, '/') . '/' . $name);
+    }
+
+    /**
      * Hold the sender to $call, for a command that knows only on its way what
      * it is about to do.
      *

@@ -1856,7 +1856,7 @@ goes on by itself: `/loop`, `/goal` and `/grind`. Showing a goal and ending it
 stay free, and so does ending a loop of the same session with
 `/schedules disable` or `delete`. Both go on only in the session they were set
 in. A copy made with `/branch` or `/fork` takes a goal along only for a named
-approver. One that does what the model needs a
+approver, and so does a restored checkpoint. One that does what the model needs a
 tool for (`/commit`, `/export`, `/undo`, `/bg`, `/workflow run`, `/tasks stop`)
 is judged as that tool.
 
@@ -1867,7 +1867,8 @@ sent it: after `~`, a default name and an added extension are worked out and
 links are followed. `~/.candy-code/exports` is outside too, so `/export` without
 a name is refused. The file it comes to is judged as `Read` or `Write`, and that
 very file is used. `/undo`, `/redo` and `/rewind --files` are judged as `Write` for
-each file they would put back, before the first one is.
+each file they would put back, before the first one is. A link among those is
+judged by its own name, because it is replaced and never written through.
 
 Of the work in the background, a sender who is no named approver sees and stops
 only what the chat's own session started: `/tasks`, `/bg stop`, `/schedules` and

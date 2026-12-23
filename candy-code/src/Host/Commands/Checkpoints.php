@@ -260,7 +260,7 @@ final class Checkpoints
         }
         $changes ??= self::store($context)->workspaceCheckpointer($context->projectRoot())->changes($workspace);
         foreach (\is_array($changes) ? $changes : [] as [, $path]) {
-            $context->fileToWrite($workspace['workTree'] . '/' . $path);
+            $context->entryToReplace($workspace['workTree'] . '/' . $path);
         }
     }
 

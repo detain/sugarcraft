@@ -222,6 +222,17 @@ final class CommandContext
         return $this->chat === null ? $path : $this->chat->fileToWrite($path);
     }
 
+    /**
+     * {@see fileToWrite()} for a file, or a link, that is put back or taken
+     * away as an entry of its directory.
+     *
+     * @throws ChatTextRefused
+     */
+    public function entryToReplace(string $path): string
+    {
+        return $this->chat === null ? $path : $this->chat->entryToReplace($path);
+    }
+
     /** Whether the command may show and stop only what this session started: a chat's sender who is no named approver. */
     public function onlyOwn(): bool
     {
