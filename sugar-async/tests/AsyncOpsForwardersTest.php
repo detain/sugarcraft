@@ -9,6 +9,7 @@ use React\EventLoop\Loop;
 use SugarCraft\Async\AsyncOps;
 use SugarCraft\Async\Backoff;
 use SugarCraft\Async\DrainResult;
+use function React\Promise\reject;
 use function React\Promise\resolve;
 
 final class AsyncOpsForwardersTest extends TestCase
@@ -25,6 +26,34 @@ final class AsyncOpsForwardersTest extends TestCase
             static function (float $seconds): void {},
         );
         self::assertSame(3, $out);
+    }
+
+    public function testRetryForwarderHandsTheScheduleThroughToTheEngine(): void
+    {
+        // The forwarder has no law of its own to keep: `backoff:` must arrive
+        // at Retry::retry whole, so the capped ladder below is what gets armed
+        // and the baseBackoffSeconds shorthand beside it is ignored.
+        $delays = [];
+        $loop = $this->createMock(\React\EventLoop\LoopInterface::class);
+        $loop->method('addTimer')->willReturnCallback(
+            function (float $interval, callable $cb) use (&$delays): \React\EventLoop\TimerInterface {
+                $delays[] = $interval;
+                $cb();
+
+                return $this->createStub(\React\EventLoop\TimerInterface::class);
+            },
+        );
+
+        AsyncOps::retry(
+            static fn() => reject(new \RuntimeException('down')),
+            attempts: 4,
+            baseBackoffSeconds: 100.0,
+            backoff: Backoff::new(0.001, 2.0, 0.002),
+            loop: $loop,
+        )->then(null, static function (): void {
+        });
+
+        self::assertSame([0.001, 0.002, 0.002], $delays, 'the forwarded Backoff caps the ladder');
     }
 
     public function testNapPaysDebtThroughSleeper(): void

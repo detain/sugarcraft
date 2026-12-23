@@ -388,9 +388,11 @@ wait ends, and what happens when the caller cancels the wrapper:
   higher-privilege caller's fetch. The shared flight is deliberately
   not caller-abandonable — wrap the returned promise with `AsyncOps::cancellable()`
   to give callers an exit without stranding followers.
-- `retry(operation, attempts: 3, baseBackoffSeconds: 0.1, token:, maxTotalSeconds:, jitter: 0.0, now:, onRetry:, ?loop:)`
+- `retry(operation, attempts: 3, baseBackoffSeconds: 0.1, token:, maxTotalSeconds:, jitter: 0.0, now:, onRetry:, backoff:, ?loop:)`
   — runs the operation up to `attempts` times **in total** with exponential backoff
-  (delay doubles per failure; no per-attempt timeout — wrap with `withTimeout`).
+  (the default schedule doubles per failure; no per-attempt timeout — wrap with
+  `withTimeout`). `baseBackoffSeconds:` and `jitter:` are shorthand for that
+  schedule; `backoff:` hands the whole `Backoff` in and replaces both.
   - `token:` — cancellation is checked before each attempt and honored mid-backoff:
     the pending backoff timer is cancelled and the promise rejects with
     `OperationCancelledException`. Abandoning the returned promise stops the cycle
@@ -400,13 +402,27 @@ wait ends, and what happens when the caller cancels the wrapper:
     overrun the budget is clamped to the remaining time; when the budget is spent,
     retry rejects with a distinct `TimeoutException` ("Retry budget of N exhausted
     after attempt M …") whose `getPrevious()` carries the last failure.
-  - `jitter:` — each delay is randomized within `[backoff, backoff × (1 + jitter)]`,
-    so fleets of clients do not retry in lockstep (thundering herd). `0.0`
-    (default) keeps the exact exponential schedule.
-  - `onRetry:` — advisory progress hook `(int $retryNumber, float $delaySeconds)`
-    fired when each backoff is scheduled (spinner copy, metrics). Hook errors are
-    logged via `error_log()` — stderr by default, see the callback note above —
-    and never propagated.
+  - `jitter:` — any value above `0.0` arms **full jitter** on the default
+    schedule: each delay becomes a uniform draw over `[0, ceiling]`, so fleets
+    of clients stop retrying in lockstep (thundering herd). `0.0` (default)
+    waits the exact ceiling ladder. The magnitude is not read — full jitter has
+    no fraction to scale — and this replaces the old band law
+    `[backoff, backoff × (1 + jitter)]`, which kept every client *above* its
+    ceiling and so decorrelated nothing: a herd one doubling apart still lands
+    together. There is no band option; the choice lives on the schedule object
+    (`Backoff::withJitter()`, injectable draw source), not behind a flag.
+  - `onRetry:` — advisory progress hook
+    `(int $attempt, float $delaySeconds, ?\Throwable $failure)` fired when each
+    backoff is scheduled (spinner copy, metrics) — the same three arguments
+    `reconnect()`'s hook takes, so one listener serves both verbs. A closure
+    declaring only the first two keeps working: PHP never hands a callable more
+    arguments than it declares. Hook errors are logged via `error_log()` —
+    stderr by default, see the callback note above — and never propagated.
+  - `backoff:` — the wait schedule to arm: cap, growth factor, server hint and
+    jitter law all live there, and `Retry::retry()` reads
+    `min($backoff->forAttempt($n), MAX_BACKOFF_SECONDS)` off it exactly as
+    `Retry::reconnect()` does. Its own `withAttempts()` can shorten the cycle
+    below `attempts:`; it cannot lengthen it.
 - `debounce(fn, seconds, ?loop:, source:)` → `Debounced` — only the last call in a
   burst fires. Each call returns a promise: the scheduled call resolves with the
   result (rejects if the work throws), superseded calls resolve `null`. `flush()`
@@ -551,8 +567,18 @@ optional full jitter via `withJitter()`, `serverHint()`, `withAttempts()`).
 The per-attempt readout is `ceiling($n)` — the deterministic ceiling in
 seconds after the n-th failure, 0.0 for n < 1 — and `forAttempt($n)`, the wait
 actually owed, also seconds: the server hint when one is set, else the
-ceiling, drawn down by full jitter when enabled. That is the unit the `Poll`
-and `PollingWatcher` ladders consume. `AsyncOps` forwards
+ceiling, drawn down by full jitter when enabled.
+
+**Which law applies where: all of them, everywhere.** Every seat that waits
+arms a delay read from `forAttempt($n)` — `Retry::retry()`,
+`Retry::reconnect()`, `Retry::bounded()` and the `Poll`/`PollingWatcher`
+ladders — so the cap, the server hint and full jitter are live for a provider
+retry exactly as they are for a redial. `retry()`'s `baseBackoffSeconds:` and
+`jitter:` are only a shorthand for `Backoff::new($base, 2.0, MAX_BACKOFF_SECONDS)`
+plus `withJitter()`; pass `backoff:` and that object wins outright. Nothing in
+the family grows a delay by hand any more, and there is no second jitter law
+to pick between (the band jitter `retry()` used to carry is retired — see the
+`jitter:` bullet above). `AsyncOps` forwards
 to the engines behind it:
 
 - `retryBounded(operation, shouldRetry, budgetSeconds, backoff)` → `Retry::bounded()`;

@@ -12,9 +12,17 @@ use function React\Promise\reject;
 use function React\Promise\resolve;
 
 /**
- * The seats around {@see Backoff} that actually wait: a budgeted synchronous
- * poll ({@see bounded()}), the deadline-resume nap ({@see nap()}), and the
- * loop-driven redial ({@see reconnect()}).
+ * The seats around {@see Backoff} that actually wait: the promise-driven ladder
+ * ({@see retry()}), a budgeted synchronous poll ({@see bounded()}), the
+ * deadline-resume nap ({@see nap()}), and the loop-driven redial
+ * ({@see reconnect()}).
+ *
+ * Every waiting seat takes its schedule from the same object. {@see retry()}
+ * and {@see reconnect()} both arm `min($backoff->forAttempt($n),
+ * MAX_BACKOFF_SECONDS)` and both hand their progress hook
+ * `(int $attempt, float $delaySeconds, ?\Throwable $failure)`, so a provider
+ * retry and a redial run one law instead of two engines that look alike from
+ * outside (sugar-async-015).
  */
 final class Retry
 {
@@ -298,11 +306,16 @@ final class Retry
      * (2^n) can stretch a bounded attempt count into an unbounded wait, and a
      * fleet of clients retrying in lockstep produces a thundering herd. Pass
      * $maxTotalSeconds to cap total elapsed time across attempts, and $jitter
-     * to randomize each backoff. Both default to the historical behavior
-     * (no cap, no jitter). The ladder itself plateaus at
-     * {@see self::MAX_BACKOFF_SECONDS}: a delay past that ceiling is clamped
-     * to it (and reported to $onRetry clamped), so the cycle can never arm a
-     * beyond-the-horizon forever-timer.
+     * (or a jittered $backoff) to draw each wait down from its ceiling. The
+     * ladder itself plateaus at {@see self::MAX_BACKOFF_SECONDS}: a delay past
+     * that ceiling is clamped to it (and reported to $onRetry clamped), so the
+     * cycle can never arm a beyond-the-horizon forever-timer.
+     *
+     * The delay is no longer computed here: it is {@see Backoff::forAttempt()},
+     * which is what makes the cap, the server hint and full jitter live for a
+     * retry caller at all. A {@see Backoff} the caller passes wins outright and
+     * the ladder knobs are not consulted, so the choice of law is visible on
+     * the schedule object rather than forked inside this engine.
      *
      * @param callable(): PromiseInterface $operation  The operation to retry
      * @param int $attempts  Maximum number of attempts (must be >= 1)
@@ -317,18 +330,33 @@ final class Retry
      *        exhausted budget (the last failure rides along as `previous`), so
      *        "gave up after the budget" is distinguishable from "the operation
      *        keeps failing". Null (default) imposes no cap.
-     * @param float $jitter  Fractional randomization of each backoff in
-     *        [0, $jitter]; the delay lands in [backoff, backoff*(1+$jitter)].
-     *        0.0 (default) means no jitter (exactly the base backoff).
+     * @param float $jitter  Any value > 0 arms {@see Backoff::withJitter()} on
+     *        the default schedule: each wait becomes a uniform draw over
+     *        [0, ceiling]. That replaces the old band law
+     *        ([backoff, backoff*(1+$jitter)]), which left a fleet inside one
+     *        doubling of each other and so never broke a herd. The magnitude is
+     *        not read — full jitter has no fraction — and 0.0 (default) waits
+     *        the exact ceiling ladder. Not consulted when $backoff is given.
      * @param LoopInterface|null $loop  Optional event loop; uses Loop::get() if null.
      * @param null|callable(): float $now  Optional monotonic-seconds clock
      *        (test seam — fake it to drive budget exhaustion without sleeping);
      *        defaults to hrtime(true)/1e9.
-     * @param null|callable(int, float): void $onRetry  Progress hook fired at
-     *        scheduling time with (attemptNumber, plannedDelaySeconds) before
+     * @param null|callable(int, float, ?\Throwable): void $onRetry  Progress
+     *        hook fired at scheduling time with the family's unified shape
+     *        (int $attempt, float $delaySeconds, ?\Throwable $failure) before
      *        each backoff is armed — the surface an "attempt 2 of 3" spinner
-     *        renders from. Advisory: like the other notice hooks, a throw from
-     *        it is logged, never propagated.
+     *        renders from, and the same three arguments {@see reconnect()}
+     *        passes its hook. A closure declaring only the first two keeps
+     *        working: PHP drops the extra argument. Advisory: like the other
+     *        notice hooks, a throw from it is logged, never propagated.
+     * @param Backoff|null $backoff  The wait schedule to arm — cap, server
+     *        hint, growth factor and jitter law all live on this object, so a
+     *        caller that needs them says so here and $baseBackoffSeconds and
+     *        $jitter are then not consulted. Null (default) builds the
+     *        historical ladder: `Backoff::new($baseBackoffSeconds, 2.0,
+     *        MAX_BACKOFF_SECONDS)`, jittered when $jitter > 0. $attempts stays
+     *        the outer cap either way; the schedule's own
+     *        {@see Backoff::allows()} can only shorten the cycle.
      * @return PromiseInterface
      */
     public static function retry(
@@ -341,6 +369,7 @@ final class Retry
         ?LoopInterface $loop = null,
         ?callable $now = null,
         ?callable $onRetry = null,
+        ?Backoff $backoff = null,
     ): PromiseInterface {
         if ($attempts < 1) {
             throw new \InvalidArgumentException('Attempts must be >= 1');
@@ -404,14 +433,23 @@ final class Retry
         // attempts share a single fixed deadline.
         $deadline = $maxTotalSeconds !== null ? $clock() + $maxTotalSeconds : null;
 
+        // One schedule per cycle. The plateau is the schedule's own cap rather
+        // than a clamp bolted onto a hand-doubled delay, and a supplied
+        // Backoff arrives with whatever law its owner chose — hint included.
+        // Guards above still fire first, so a refused base keeps reporting this
+        // method's own message rather than Backoff::new()'s.
+        $schedule = $backoff ?? Backoff::new($baseBackoffSeconds, 2.0, self::MAX_BACKOFF_SECONDS);
+        if ($backoff === null && $jitter > 0.0) {
+            $schedule = $schedule->withJitter();
+        }
+
         $core = self::retryAttempt(
             $operation,
+            $schedule,
             $attempts,
-            $baseBackoffSeconds,
             $stop->token(),
             1,
             $loop,
-            $jitter,
             $deadline,
             $clock,
             $maxTotalSeconds,
@@ -445,27 +483,29 @@ final class Retry
     }
 
     /**
-     * @internal  Recursive retry implementation.
+     * @internal  Recursive retry implementation. One {@see Backoff} is carried
+     *          unchanged through the recursion: attempt n's wait is the
+     *          schedule's own `forAttempt($n)`, so there is no per-level delay
+     *          to grow and no second growth rule to keep in step with Backoff.
      *
      * @param LoopInterface|null $loop  Event loop; defaults to Loop::get().
      *        Accepting it (mirroring debounce()/throttle()) lets tests drive
      *        retries with a mock loop instead of the global singleton.
-     * @param float $jitter  Fractional backoff randomization; see retry().
      * @param float|null $deadline  Absolute monotonic-clock cutoff, or null
      *        for none.
      * @param callable(): float $now  Monotonic-seconds clock (see retry()).
      * @param float|null $maxTotalSeconds  The budget behind $deadline, for the
      *        exhaustion message.
-     * @param null|callable(int, float): void $onRetry  Progress hook; see retry().
+     * @param null|callable(int, float, ?\Throwable): void $onRetry  Progress
+     *        hook; see retry().
      */
     private static function retryAttempt(
         callable $operation,
-        int $remaining,
-        float $backoff,
+        Backoff $schedule,
+        int $attempts,
         CancellationToken $token,
         int $attempt,
         ?LoopInterface $loop = null,
-        float $jitter = 0.0,
         ?float $deadline = null,
         ?callable $now = null,
         ?float $maxTotalSeconds = null,
@@ -494,12 +534,15 @@ final class Retry
         }
         return $operationPromise->then(
             static fn ($value) => $value,
-            static function (\Throwable $e) use ($operation, $remaining, $backoff, $token, $attempt, $loop, $jitter, $deadline, $clock, $maxTotalSeconds, $onRetry): PromiseInterface {
+            static function (\Throwable $e) use ($operation, $schedule, $attempts, $token, $attempt, $loop, $deadline, $clock, $maxTotalSeconds, $onRetry): PromiseInterface {
                 if ($token->isCancelled()) {
                     return reject(new OperationCancelledException('Retry cancelled after attempt ' . $attempt));
                 }
 
-                if ($remaining <= 1) {
+                // Two bounds, both honest: the caller's attempt cap and the
+                // schedule's own budget (the same allows() reconnect() stops
+                // on). A supplied Backoff can only shorten the cycle.
+                if ($attempt >= $attempts || !$schedule->allows($attempt)) {
                     return reject($e);
                 }
 
@@ -521,29 +564,25 @@ final class Retry
                     ));
                 }
 
-                // Schedule the next attempt with a future tick to avoid blocking
-                // the loop. Jitter the delay to avoid a thundering herd; the base
-                // still doubles un-jittered to keep the exponential schedule.
+                // Schedule the next attempt on a future tick to avoid blocking
+                // the loop. The wait is the schedule's, plateau-clamped in the
+                // same expression reconnect() uses, so both engines arm
+                // min(ceiling, horizon) and neither re-doubles by hand.
                 // The budget bounds when a NEW attempt may start: a delay that
                 // would overshoot the cutoff is clamped to land exactly on it —
                 // never armed past the cutoff with the stop checked only after
                 // the failure that the overshoot caused.
-                $delay = self::jitteredBackoff($backoff, $jitter);
-                if ($delay > self::MAX_BACKOFF_SECONDS) {
-                    // Ladder plateau (see MAX_BACKOFF_SECONDS): clamp before
-                    // the budget so the reported and armed delay carry both
-                    // bounds — the doubling stops at the horizon, the cycle
-                    // still ends via the attempt cap or $maxTotalSeconds.
-                    $delay = self::MAX_BACKOFF_SECONDS;
-                }
+                $delay = min($schedule->forAttempt($attempt), self::MAX_BACKOFF_SECONDS);
                 if ($remainingBudget !== null && $delay > $remainingBudget) {
                     $delay = $remainingBudget;
                 }
                 if ($onRetry !== null) {
                     // Reported with the CLAMPED delay so a UI counting down
-                    // to the next attempt cannot be fooled by a budget cut.
+                    // to the next attempt cannot be fooled by a budget cut, and
+                    // with the failure that earned it: one callback shape for
+                    // the whole retry family (sugar-async-045).
                     try {
-                        $onRetry($attempt, $delay);
+                        $onRetry($attempt, $delay, $e);
                     } catch (\Throwable $hookError) {
                         AsyncOps::logFailure('sugar-async: retry progress hook failed: ' . $hookError->getMessage());
                     }
@@ -552,7 +591,7 @@ final class Retry
 
                 // Cancellation must be prompt. Without this wiring a cancel
                 // landing mid-backoff left the promise pending and the shared
-                // loop held for the remaining (doubling) delay. $settled makes
+                // loop held for the rest of the wait. $settled makes
                 // the abort and the timer callback mutually exclusive: this
                 // registration is deliberately kept for the life of the
                 // backoff (the removal handle onCancel() returns is discarded
@@ -585,14 +624,14 @@ final class Retry
 
                 $pending = $loop->addTimer(
                     $delay,
-                    static function () use ($operation, $remaining, $backoff, $token, $attempt, $deferred, $loop, $jitter, $deadline, $clock, $maxTotalSeconds, $onRetry, &$settled, &$pending): void {
+                    static function () use ($operation, $schedule, $attempts, $token, $attempt, $deferred, $loop, $deadline, $clock, $maxTotalSeconds, $onRetry, &$settled, &$pending): void {
                         if ($settled === true) {
                             return; // cancelled during backoff; abort already rejected
                         }
                         $settled = true;
                         $pending = null;
                         try {
-                            $next = self::retryAttempt($operation, $remaining - 1, $backoff * 2, $token, $attempt + 1, $loop, $jitter, $deadline, $clock, $maxTotalSeconds, $onRetry);
+                            $next = self::retryAttempt($operation, $schedule, $attempts, $token, $attempt + 1, $loop, $deadline, $clock, $maxTotalSeconds, $onRetry);
                             $next->then(
                                 static fn ($v) => $deferred->resolve($v),
                                 static fn ($e) => $deferred->reject($e),
@@ -605,23 +644,5 @@ final class Retry
                 return $deferred->promise();
             },
         );
-    }
-
-    /**
-     * Apply randomized jitter to a backoff delay, spreading retries to avoid a
-     * thundering herd. Returns a delay in [$backoff, $backoff * (1 + $jitter)];
-     * with $jitter <= 0.0 the delay is exactly $backoff, keeping the
-     * historical no-jitter schedule.
-     *
-     * Uses random_int() (CSPRNG-backed) rather than mt_rand()/rand() so it does
-     * not depend on — or perturb — global mt_srand() seed state.
-     */
-    private static function jitteredBackoff(float $backoff, float $jitter): float
-    {
-        if ($jitter <= 0.0) {
-            return $backoff;
-        }
-        $fraction = random_int(0, PHP_INT_MAX) / PHP_INT_MAX;
-        return $backoff + ($backoff * $jitter * $fraction);
     }
 }
