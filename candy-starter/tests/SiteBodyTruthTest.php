@@ -130,14 +130,14 @@ final class SiteBodyTruthTest extends TestCase
         }
 
         $this->assertMatchesRegularExpression(
-            '/Program <em>\(sugar-core\)<\/em>.{0,120}not shipped by the starter/',
+            '/Program <em>\(sugar-core\)<\/em>.{0,120}not shipped by the template/',
             $body,
             'run() belongs to the sugar-core dependency; the API table must say so',
         );
     }
 
     /**
-     * Fork-checklist parity arm (candy-starter-013): item 2 must name BOTH
+     * Fork-checklist parity arm (candy-starter-013): item 2 must name both
      * replacement sites on both prose surfaces. bin/start constructs the
      * demo Model inside `new Program(...)` — swapping only the import does
      * not rebind the entry point. The site body always said this while the

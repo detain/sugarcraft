@@ -35,7 +35,7 @@ use SugarCraft\Core\Program;
 })();
 
 // -----------------------------------------------------------------------
-// OPT-IN: Panic handler — uncomment to catch uncaught exceptions and
+// Opt-in: Panic handler — uncomment to catch uncaught exceptions and
 // display a styled backtrace on crash.  Run `composer require
 // sugarcraft/sugar-log` first; in a monorepo add a path-repo to
 // composer.json repositories[] as well (development only — never ship
@@ -62,7 +62,7 @@ $program->run();
 // -----------------------------------------------------------------------
 // Exit-code tail — the shell's convention for signal deaths. run() stops
 // cooperatively (Cmd::quit(), a model-raised InterruptMsg) and on OS
-// signals alike; stopSignal() answers an int ONLY for the signal arms.
+// signals alike; stopSignal() answers an int only for the signal arms.
 // Cooperative quits therefore keep the conventional 0, while a SIGINT /
 // SIGTERM / SIGHUP-stopped run exits 128+N — 130 / 143 / 129 — so
 // supervisors, scripts and CI signal checks read this app the same way

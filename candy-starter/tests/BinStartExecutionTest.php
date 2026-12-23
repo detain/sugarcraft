@@ -132,7 +132,7 @@ final class BinStartExecutionTest extends TestCase
             . '; kill $FEEDER 2>/dev/null; exit $RC'
         );
 
-        // Wait for BOTH the announced pid and the first rendered frame —
+        // Wait for both the announced pid and the first rendered frame —
         // same readiness law as runBinInPty: a SIGINT before the loop arms
         // is the boot-window race, not the contract under test.
         $killer = '( n=0; while [ $n -lt 100 ] && { [ ! -s ' . escapeshellarg($pidFile) . '] || ! grep -q "count:" ' . escapeshellarg($outFile) . ' 2>/dev/null; }; do n=$((n+1)); sleep 0.1; done; '
@@ -192,7 +192,7 @@ final class BinStartExecutionTest extends TestCase
 
     /**
      * Drive bin/start under script(1) in a pty. The feeder subshell does
-     * NOT blind-sleep: it waits until the captured output carries the
+     * Not blind-sleep: it waits until the captured output carries the
      * first rendered frame (count:), then a half-second grace, then sends
      * $printfBody — raw mode and signal handlers are installed by then.
      * Escape discipline: the ctrl byte rides in printf's QUOTED format
@@ -234,14 +234,14 @@ final class BinStartExecutionTest extends TestCase
     }
 
     /**
-     * WHY: bin/start sets its UI language from T::detect(), which walks
+     * Why: bin/start sets its UI language from T::detect(), which walks
      * LC_ALL → LC_MESSAGES → LANG and skips only '', 'C' and 'POSIX'
      * (bin/start:57-59) — a de_DE.UTF-8 host therefore paints 'Anzahl:'
      * and the 'count:' readiness greps below spin to exhaustion (finding
      * candy-starter-004). Pinning all three chain variables to 'C' in
      * setUp makes every child launch inherit the English fallback that
      * detect() promises for C/POSIX, so the greps stay locale-hermetic
-     * on any runner; the frame itself is NOT touched — locale-driven
+     * on any runner; the frame itself is not touched — locale-driven
      * output is by design.
      */
     private function pinChildLocaleToEnglish(): void

@@ -150,9 +150,9 @@ final class ReadmeSnippetsTest extends TestCase
         // Discriminating pin for the `timeout` half of the ceiling (the
         // pre-2026-11 `-d max_execution_time` story was measured inert on
         // this SAPI: `php -d max_execution_time=1 -r 'sleep(3);'` exits 0).
-        // The sleeper never touches STDIN, so this test pins ONLY the
+        // The sleeper never touches STDIN, so this test pins only the
         // deadline — the redirect half has its own case below
-        // (candy-starter-010). Remove the timeout wrapper and THIS test
+        // (candy-starter-010). Remove the timeout wrapper and this test
         // hangs the suite — the honest shape of a guard whose ceiling
         // regrows fake.
         $script = $this->materialise('sleep(60);');

@@ -16,7 +16,7 @@ use PHPUnit\Framework\TestCase;
  * convention to the BIN. A bin that discards it — the shape this template
  * shipped before 2026-11 — makes every forked app exit 0 after SIGINT /
  * SIGTERM / SIGHUP, defeating supervisors, scripts and CI signal checks.
- * The reference bin IS what forks copy, so the tail is pinned here,
+ * The reference bin is what forks copy, so the tail is pinned here,
  * source-shape first: the real stopSignal() contract is sugar-core's to
  * test; the copy-paste obligation is the starter's.
  */

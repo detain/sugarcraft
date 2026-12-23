@@ -59,11 +59,11 @@ final class FetchDoneMsg implements Msg
 }
 
 /**
- * A demo Model wired through BOTH live-source doors. Not exported from
+ * A demo Model wired through both live-source doors. Not exported from
  * src/ on purpose: the package contract App\Counter teaches stays the
  * minimal shape, and this is the "extending it" walkthrough. Its state
  * rides the same immutable legs Counter demonstrates — every transition
- * hands back a NEW instance; no handler writes to the old one.
+ * hands back a new instance; no handler writes to the old one.
  */
 final class AsyncDemo implements Model
 {
@@ -72,7 +72,7 @@ final class AsyncDemo implements Model
 
     /**
      * Hard bound: the demo quits at this tick even if nothing settled
-     * (teaching surface — a subscription ALWAYS fires, but always bound
+     * (teaching surface — a subscription always fires, but always bound
      * any scripted run you automate).
      */
     public const QUIT_TICK = 10;
@@ -98,7 +98,7 @@ final class AsyncDemo implements Model
         private readonly bool $quitArmed = false,
         ?Subscriptions $subscriptions = null,
     ) {
-        // The stable source, built ONCE and then CARRIED: one clock id,
+        // The stable source, built once and then carried: one clock id,
         // one producer, held for the Program's life. Building a fresh
         // collection per update() would churn the signature and re-arm
         // every reconcile, so withState() threads the held instance
@@ -130,15 +130,15 @@ final class AsyncDemo implements Model
         }
 
         if ($msg instanceof FetchDoneMsg) {
-            // A promise that resolved WITH a Msg lands here, dispatched
-            // exactly like a key or a tick — the resolved value IS a Msg.
+            // A promise that resolved with a Msg lands here, dispatched
+            // exactly like a key or a tick — the resolved value is a Msg.
             $outcome = 'resolved: ' . $msg->label;
             return [$this->withState([...$this->log, $outcome], $this->tickCount, $outcome, $this->quitArmed), Cmd::quit()];
         }
 
         if ($msg instanceof ExceptionMsg) {
             // The failure door: anything armed via Cmd::promise() that
-            // rejects reports HERE and nowhere else. A real app surfaces
+            // rejects reports here and nowhere else. A real app surfaces
             // or logs the error; the demo prints it and keeps running.
             $outcome = 'rejected: ' . $msg->exception->getMessage();
             return [$this->withState([...$this->log, $outcome], $this->tickCount, $outcome, $this->quitArmed), null];
@@ -242,7 +242,7 @@ final class AsyncDemo implements Model
 }
 
 // Piped runs must still self-terminate (the bound above), so stdin EOF
-// does NOT exit here — the scripted quit does. Interactive runs quit on
+// does not exit here — the scripted quit does. Interactive runs quit on
 // q / Esc / Ctrl+C exactly like Counter's matrix.
 $program = new Program(new AsyncDemo(), new ProgramOptions(exitOnStdinEof: false));
 $program->run();

@@ -23,7 +23,7 @@ use PHPUnit\Framework\TestCase;
  * lang/ directory itself, so adding a locale file automatically brings it
  * under the guard.
  *
- * Boundary (candy-starter-020): this guard is structural parity, NOT
+ * Boundary (candy-starter-020): this guard is structural parity, not
  * translation coverage. A locale file that is a verbatim copy of en.php
  * (cp en.php ar.php) satisfies every arm above and sails through green —
  * whether a value actually reads as the target language is a human review

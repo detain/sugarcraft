@@ -38,7 +38,7 @@ use SugarCraft\Style\Style;
  * through it, `WorkerCmd`-backed promises included).
  * The demo ignores both — honestly, since it renders one fixed box and
  * arms no promises — but a real app capturing layout or surfacing
- * errors handles them BEFORE the key filter; see the arms sketched in
+ * errors handles them before the key filter; see the arms sketched in
  * `update()` and the README's "Beyond keys" note.
  *
  * To extend:
@@ -66,12 +66,12 @@ final class Counter implements Model
     public function update(Msg $msg): array
     {
         // Beyond keys — sketch the two non-key arms a real app usually
-        // needs, BEFORE the key filter:
+        // needs, before the key filter:
         // if ($msg instanceof \SugarCraft\Core\Msg\WindowSizeMsg) {
         //     return [new self($this->n), null]; // or store $msg->cols/$msg->rows for layout
         // }
         // if ($msg instanceof \SugarCraft\Core\Msg\ExceptionMsg) {
-        //     // Cmd::promise() failures land HERE and nowhere else — a real
+        //     // Cmd::promise() failures land here and nowhere else — a real
         //     // app logs or renders the error instead of swallowing it.
         // }
         if ($msg instanceof KeyMsg === false) {
@@ -130,7 +130,7 @@ final class Counter implements Model
     }
 
     /**
-     * The frame decoration is built ONCE and reused (CALIBER
+     * The frame decoration is built once and reused (CALIBER
      * [gotcha:candy-starter-style-rebuild]): Style is an immutable value
      * object, so constructing it per frame only manufactures throwaways
      * at render rate. A memoized static style is the pattern for any
@@ -155,7 +155,7 @@ final class Counter implements Model
 
     /**
      * Quit matrix: plain `q` under any modifier except ctrl, Esc under any
-     * modifier, or ctrl+c. Every design point here is WHY, and every one is
+     * modifier, or ctrl+c. Every design point here is why, and every one is
      * pinned cell-by-cell in CounterTest's quit matrix:
      * - the q-arm tests the rune exactly against 'q' and demands
      *   `ctrl === false`, so alt+q/shift+q still quit while ctrl+q (which

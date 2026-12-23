@@ -128,7 +128,7 @@ final class CounterTest extends TestCase
         // conjunct, so a decoder that populates runes on named keys could
         // hand it KeyMsg(Enter, 'c', ctrl: true) and the demo would quit
         // on Enter. With the symmetric guard the misfire is dead — and
-        // THIS is the pin that keeps it dead.
+        // This is the pin that keeps it dead.
         [$next, $cmd] = (new Counter(7))->update(new KeyMsg(KeyType::Enter, 'c', ctrl: true));
         $this->assertSame(7, $next->n);
         $this->assertNull($cmd, 'the quit path must require the Char type on both rune arms');

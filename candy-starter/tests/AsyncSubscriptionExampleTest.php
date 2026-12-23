@@ -92,9 +92,9 @@ final class AsyncSubscriptionExampleTest extends TestCase
         // The README's piped contract, generalized by STEP-07 to the whole
         // family: every example must exit 0 under `timeout -s KILL 15` with
         // stdin at EOF and keep stderr clean, then paint the tokens its docs
-        // promise. For async that means BOTH promise doors — the rejection
+        // promise. For async that means both promise doors — the rejection
         // surfacing through ExceptionMsg and the resolved value arriving as
-        // a dispatchable Msg (stdin EOF does NOT stop it; exitOnStdinEof is
+        // a dispatchable Msg (stdin EOF does not stop it; exitOnStdinEof is
         // false). For headless it means the transition table rows and the
         // final frame, the whole "check a Model from a script" promise.
         $stdoutFile = $this->scratchDir . '/out.txt';
@@ -125,7 +125,7 @@ final class AsyncSubscriptionExampleTest extends TestCase
     public function testTheTickSubscriptionIsAHeldStableSource(): void
     {
         // The example exists to teach the stable-source law: the
-        // Subscriptions collection is built ONCE and the same instance is
+        // Subscriptions collection is built once and the same instance is
         // handed back every reconcile, so the harness never re-arms the
         // clock. Rebuilding it inside subscriptions() churns the signature
         // every cycle — the shape this leg reddens on.
