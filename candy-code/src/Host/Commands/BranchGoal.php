@@ -5,13 +5,15 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Host\Commands;
 
 use SugarCraft\Code\Goal\GoalState;
+use SugarCraft\Code\Message;
 
 /**
- * What becomes of a live goal in a copy of the conversation it was set in.
+ * What becomes of a live goal in a copy of the conversation it was set in, be
+ * it a branch or an earlier state that is restored.
  *
  * A goal goes on by itself, so starting one from a chat takes a named
- * approver. A copy would start a second one: made by anybody else, it does not
- * take the goal along.
+ * approver. A copy would start a second one, or one that had ended: made by
+ * anybody else, it does not take the goal along.
  */
 final class BranchGoal
 {
@@ -26,9 +28,22 @@ final class BranchGoal
             return;
         }
         $history = $context->transcripts->load($copy);
-        $goal = GoalState::activeIn($history);
-        if ($goal !== null) {
-            $context->transcripts->save($copy, [...$history, $goal->withStatus(GoalState::CLEARED)->toMessage()]);
+        $ended = self::ended($history);
+        if ($ended !== $history) {
+            $context->transcripts->save($copy, $ended);
         }
+    }
+
+    /**
+     * $history with its live goal ended, if it has one.
+     *
+     * @param list<Message> $history
+     * @return list<Message>
+     */
+    public static function ended(array $history): array
+    {
+        $goal = GoalState::activeIn($history);
+
+        return $goal === null ? $history : [...$history, $goal->withStatus(GoalState::CLEARED)->toMessage()];
     }
 }

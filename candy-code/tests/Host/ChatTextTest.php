@@ -12,11 +12,17 @@ use SugarCraft\Code\Attachment;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Background\ScheduleRegistry;
 use SugarCraft\Code\Commands\CommandLoader;
+use SugarCraft\Code\Goal\GoalMode;
 use SugarCraft\Code\Goal\GoalState;
+use SugarCraft\Code\Host\ChatApproval;
 use SugarCraft\Code\Host\ChatReply;
+use SugarCraft\Code\Host\Commands\CommandEffect;
+use SugarCraft\Code\Host\Commands\CommandResult;
 use SugarCraft\Code\Host\InProcessHostServices;
 use SugarCraft\Code\Host\SessionEvent;
 use SugarCraft\Code\Host\SessionHost;
+use SugarCraft\Code\Host\TranscriptStore;
+use SugarCraft\Code\Message;
 use SugarCraft\Code\Permissions\PermissionAction;
 use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionMode;
@@ -337,6 +343,29 @@ final class ChatTextTest extends TestCase
         self::assertIsArray($this->exec($name, $args, 'named'));
     }
 
+    /**
+     * What `/rewind` and `/redo` answer when the goal's row comes out of the
+     * checkpoint as it went in. {@see TranscriptStore::reviveCheckpointRow()}
+     * makes a visible row of it today, which is no reason to rely on that.
+     */
+    #[TestWith([ChatApproval::None, false])]
+    #[TestWith([ChatApproval::Open, false])]
+    #[TestWith([ChatApproval::Named, true])]
+    #[TestWith([null, true])]
+    public function testAGoalThatIsRestoredGoesOnOnlyForANamedApprover(?ChatApproval $approval, bool $goesOn): void
+    {
+        $this->open(new PermissionGate(PermissionMode::Default));
+        $before = [Message::user('hello'), GoalState::new(GoalMode::Goal, 'the tests pass')->toMessage()];
+        $restore = CommandResult::reply('/rewind', 'done')->withEffect(CommandEffect::restoreCheckpoint($before, '', null));
+
+        (new \ReflectionMethod(SessionHost::class, 'applyCommandResult'))->invoke($this->session(), $restore, 'rewind', $approval);
+
+        $history = $this->session()->history();
+        self::assertSame('hello', $history[0]->content);
+        self::assertSame('the tests pass', GoalState::fromHistory($history)?->condition);
+        self::assertSame($goesOn, GoalState::activeIn($history) !== null);
+    }
+
     public function testALoopRunsOnlyInTheSessionItWasMadeIn(): void
     {
         $registry = ScheduleRegistry::inMemory();
@@ -472,7 +501,7 @@ final class ChatTextTest extends TestCase
     }
 
     /** The last prompt a turn was started with. */
-    private function prompt(): \SugarCraft\Code\Message
+    private function prompt(): Message
     {
         foreach (array_reverse($this->session()->history()) as $row) {
             if ($row->role === Role::User && !$row->uiOnly) {

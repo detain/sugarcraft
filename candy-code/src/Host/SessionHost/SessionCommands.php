@@ -73,6 +73,7 @@ use SugarCraft\Code\App\PromptSuggestionMsg;
 use SugarCraft\Code\Host\SessionHost\SessionLandings;
 use SugarCraft\Code\Host\SessionHost\SessionClientTools;
 use SugarCraft\Code\Host\SessionHost\SessionIdleCompaction;
+use SugarCraft\Code\Host\Commands\BranchGoal;
 use SugarCraft\Code\Host\Commands\CommandContext;
 use SugarCraft\Code\Host\Commands\CommandEffect;
 use SugarCraft\Code\Host\Commands\CommandEffectKind;
@@ -337,7 +338,7 @@ trait SessionCommands
                     break;
 
                 case CommandEffectKind::RestoreCheckpoint:
-                    $this->history = $effect->messages();
+                    $this->history = $approval === null || $approval->isNamed() ? $effect->messages() : BranchGoal::ended($effect->messages());
                     $rewrite = SessionEvent::REWRITE_REWIND;
                     break;
 
