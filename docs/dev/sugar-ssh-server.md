@@ -473,9 +473,14 @@ Server::new()
 ```
 
 `Subsystem` is terminal: it calls the registered handler and does **not**
-invoke `$next`. Non-subsystem commands (no `subsystem ` prefix, or no handler
-registered for the requested name) pass through to `$next` unchanged — so
-it can safely sit before `Spawn` in the stack.
+invoke `$next`. A command with no `subsystem ` prefix passes through to
+`$next` unchanged, so the middleware can sit before `Spawn` in the stack. An
+**unregistered** subsystem name is refused instead — since
+`sugar-ssh-server-STEP-10` it no longer falls through: one sanitized line on
+the notice stream plus `markRefused()`, so the session exits
+`Server::EXIT_DENIED` (`129`) rather than landing in a shell. Embedders who
+want the fall back opt in with `passThrough: true` (or
+`withPassThrough()`).
 
 | Class | Role |
 |-------|------|
