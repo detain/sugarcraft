@@ -112,12 +112,7 @@ final class ChatCommandPolicy
             'export', 'context', 'sendto', 'play', 'workflow' => null,
             // A link gives whoever has it the conversation.
             'share' => \in_array($verb, ['serve', 'list', 'revoke'], true) ? $judge->needsNamed() : null,
-            'memory' => match ($words[0] ?? '') {
-                '', 'help', 'list', 'search', 'log', 'open', 'export' => null,
-                // It copies another program's memory from anywhere on this machine.
-                'import' => $judge->needsNamed(),
-                default => $judge->refusal(new ToolCall('Memory', ['action' => $words[0], 'content' => $argument])),
-            },
+            'memory' => self::memory($words[0] ?? '', $argument, $judge),
             'rewind' => array_intersect($words, ['--files', '--both']) === [] ? null : $judge->write('.'),
             'undo', 'redo' => $judge->write('.'),
             'websearch' => $judge->refusal(new ToolCall('WebSearch', ['query' => $argument])),
@@ -136,6 +131,23 @@ final class ChatCommandPolicy
                 default => $judge->refusal(new ToolCall('ShellStop', ['shell_id' => $words[1] ?? ''])),
             },
         };
+    }
+
+    /** Why `/memory $verb` may not run, or null: it is the call of the `Memory` tool that does the same. */
+    private static function memory(string $verb, string $argument, ChatTextJudge $judge): ?string
+    {
+        $action = match ($verb) {
+            '', 'help', 'open' => null,
+            'list', 'log', 'export' => 'view',
+            'search' => 'recall',
+            'delete', 'clear' => 'delete',
+            'edit' => 'str_replace',
+            default => 'save',
+        };
+
+        return $action === null ? null : $judge->refusal(new ToolCall('Memory', ['action' => $action, 'content' => $argument]))
+            // It copies another program's memory from anywhere on this machine.
+            ?? ($verb === 'import' ? $judge->needsNamed() : null);
     }
 
     /**

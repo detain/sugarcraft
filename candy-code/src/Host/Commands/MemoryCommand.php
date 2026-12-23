@@ -53,6 +53,11 @@ final class MemoryCommand implements HostCommand
         $command = $parts[0];
         $args = $parts[1] ?? '';
 
+        // These cover every scope, the operator's own notes for all projects too.
+        if (\in_array($command, ['search', 'export', 'log', 'restore'], true)) {
+            $context->chat?->holdToNamed();
+        }
+
         // Roadmap 5.4-2: the HOME memory directory is a git repository (null
         // for a repository store - see MemoryHistory). A change a `/memory`
         // command makes is its own commit, and whatever changed since the
@@ -67,12 +72,12 @@ final class MemoryCommand implements HostCommand
         }
 
         $result = match ($command) {
-            'list' => self::list($home, $root, $inputText, $args),
-            'add' => self::add($home, $root, $inputText, $args),
+            'list' => self::list($home, $root, $inputText, $args, $context),
+            'add' => self::add($home, $root, $inputText, $args, $context),
             'search' => self::search($home, $root, $inputText, $args),
-            'delete' => self::delete($home, $root, $inputText, $args),
-            'clear' => self::clear($home, $root, $inputText, $args),
-            'edit' => self::edit($home, $root, $inputText, $args),
+            'delete' => self::delete($home, $root, $inputText, $args, $context),
+            'clear' => self::clear($home, $root, $inputText, $args, $context),
+            'edit' => self::edit($home, $root, $inputText, $args, $context),
             // `/memory open` is a TUI command: the Chat dispatch arms the
             // editor before this router ever sees it. Reaching this arm means
             // there is no terminal to hand over, so the honest answer is the
@@ -96,6 +101,27 @@ final class MemoryCommand implements HostCommand
         }
 
         return $result;
+    }
+
+    /**
+     * Hold a chat's sender who is no named approver to the notes of the
+     * project: the home store keeps the other scopes for all projects at once.
+     */
+    private static function holdToScope(string $scope, CommandContext $context): void
+    {
+        if ($scope !== MemoryScope::Project->value) {
+            $context->chat?->holdToNamed();
+        }
+    }
+
+    /**
+     * What {@see locate()} found, if $context's sender may change it: a note
+     * of another scope is not there for a chat's sender who is no named
+     * approver.
+     */
+    private static function inReach(?MemoryEntry $entry, CommandContext $context): ?MemoryEntry
+    {
+        return $context->onlyOwn() && $entry?->scope() !== MemoryScope::Project->value ? null : $entry;
     }
 
     /** A `/memory` answer: the echo and the reply, UI-only. */
@@ -142,7 +168,7 @@ final class MemoryCommand implements HostCommand
     /**
      * Handle /memory add <content> [--scope <scope>].
      */
-    private static function add(MemoryStore $home, string $root, string $inputText, string $args): CommandResult
+    private static function add(MemoryStore $home, string $root, string $inputText, string $args, CommandContext $context): CommandResult
     {
         if ($args === '') {
             return self::help($inputText, Lang::t('host.memory.usage.add'));
@@ -167,6 +193,7 @@ final class MemoryCommand implements HostCommand
         if ($content === '') {
             return self::help($inputText, Lang::t('host.memory.usage.add'));
         }
+        self::holdToScope($scope, $context);
 
         try {
             // Routed through MemoryWriter (roadmap 5.1-2), the same router the
@@ -423,7 +450,7 @@ final class MemoryCommand implements HostCommand
     /**
      * Handle /memory list [scope].
      */
-    private static function list(MemoryStore $home, string $root, string $inputText, string $args): CommandResult
+    private static function list(MemoryStore $home, string $root, string $inputText, string $args, CommandContext $context): CommandResult
     {
         // `project`, the same default `/memory add` takes (0.6), so a bare
         // `/memory add` followed by a bare `/memory list` shows the note.
@@ -440,6 +467,7 @@ final class MemoryCommand implements HostCommand
                 $scope = $trimmed;
             }
         }
+        self::holdToScope($scope, $context);
 
         try {
             // E694 slice-A: project notes can live in EITHER store since E25p2,
@@ -671,7 +699,7 @@ final class MemoryCommand implements HostCommand
     /**
      * Handle /memory delete <id>.
      */
-    private static function delete(MemoryStore $home, string $root, string $inputText, string $args): CommandResult
+    private static function delete(MemoryStore $home, string $root, string $inputText, string $args, CommandContext $context): CommandResult
     {
         $id = trim($args);
         if ($id === '') {
@@ -680,6 +708,7 @@ final class MemoryCommand implements HostCommand
 
         try {
             [$entry, $store] = self::locate($home, $root, $id);
+            $entry = self::inReach($entry, $context);
             if ($entry === null) {
                 $response = Lang::t('host.memory.not_found', ['id' => $id]);
             } else {
@@ -698,7 +727,7 @@ final class MemoryCommand implements HostCommand
     /**
      * Handle /memory clear --scope <scope> --confirm.
      */
-    private static function clear(MemoryStore $home, string $root, string $inputText, string $args): CommandResult
+    private static function clear(MemoryStore $home, string $root, string $inputText, string $args, CommandContext $context): CommandResult
     {
         // Parse --scope and --confirm flags
         if (!preg_match('/--scope\s+(user|project|agent)\s+--confirm/s', $args, $m)) {
@@ -706,6 +735,7 @@ final class MemoryCommand implements HostCommand
         }
 
         $scope = $m[1];
+        self::holdToScope($scope, $context);
 
         // E694 ruling: bulk clear NEVER touches the repo store.
         // When the tree holds repo-local project notes, a `--scope project`
@@ -737,7 +767,7 @@ final class MemoryCommand implements HostCommand
     /**
      * Handle /memory edit <id> <new_content>.
      */
-    private static function edit(MemoryStore $home, string $root, string $inputText, string $args): CommandResult
+    private static function edit(MemoryStore $home, string $root, string $inputText, string $args, CommandContext $context): CommandResult
     {
         // Parse: <id> <new_content> — split on first whitespace, id is first token, rest is content
         $firstSpace = strpos($args, ' ');
@@ -754,6 +784,7 @@ final class MemoryCommand implements HostCommand
 
         try {
             [$entry, $store] = self::locate($home, $root, $id);
+            $entry = self::inReach($entry, $context);
             if ($entry === null) {
                 $response = Lang::t('host.memory.not_found', ['id' => $id]);
             } else {

@@ -1001,6 +1001,7 @@ candy-code/tests/Permissions/GitIndexTest.php	0.350	16
 candy-code/tests/Tui/Runs/RunListKeysTest.php	0.350	12
 candy-code/tests/Server/IncognitoRunLogsTest.php	0.350	3
 candy-code/tests/Host/ChatOwnWorkTest.php	0.350	15
+candy-code/tests/Host/ChatMemoryTest.php	0.350	12
 candy-code/tests/Cli/SubcommandsMcpImportWriteTest.php	0.345	10
 candy-code/tests/Automation/WebhookDispatcherTest.php	0.345	15
 candy-code/tests/Renderer/AskUserModalLayoutTest.php	0.341	17

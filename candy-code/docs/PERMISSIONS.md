@@ -1868,6 +1868,12 @@ only what the chat's own session started: `/tasks`, `/bg stop` and
 `/workflow status`, `view`, `pause` and `resume` leave out the rest, and answer
 an id of another session like one that does not exist.
 
+`/memory` is judged as the `Memory` tool in every form, reading too. The notes of
+the project are for whoever may use that tool. The scopes `user` and `agent`
+hold your own notes for all projects, so listing, adding to and clearing them
+needs a named approver, and so do `search`, `log`, `export` and `restore`, which
+cover every scope, and `import`.
+
 Text you type in the terminal or in the web page is yours and is not judged this
 way.
 
