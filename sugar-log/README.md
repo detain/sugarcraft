@@ -588,9 +588,10 @@ $filter, $limit)` reads on from a `LogCursor`, and one of two arms runs:
 - with no cursor, or when the file was truncated or replaced: the last `$n`
   from the tail.
 
-`$chunk->fresh` says which arm ran. `follow()` takes complete lines only, so
-a line still being written is left for the next read, and the `LogChunk` it
-returns carries the next cursor. What a line becomes depends on the format:
+`$chunk->fresh` says which arm ran. A fresh read answers `tail()`'s records,
+so a line still being written comes back torn, exactly as `tail()` returns
+it; only a resumed read takes whole lines, and the `LogChunk` it returns
+carries the next cursor. What a line becomes depends on the format:
 
 - `LogFormat::Json` and `LogFormat::Logfmt` recover the level, message, time,
   prefix, caller and context fields;
@@ -661,9 +662,9 @@ the lines exactly as written: every line keeps its carriage return, and a
 whitespace-only line is a record that counts toward `tail()`'s `$n` and
 `follow()`'s `$n` and `$limit`, so a log ending in a blank line returns that
 line. Only a line with no bytes at all is still skipped. The rest is the same
-in both modes: `tail()` returns a final line still missing its newline,
-`follow()` leaves it for the next read, and the read stays bounded by the
-lines asked for.
+in both modes: `tail()` returns a final line still missing its newline, a
+fresh `follow()` read does the same and only a resumed read leaves it for its
+newline, and the read stays bounded by the lines asked for.
 
 ```php
 use SugarCraft\Log\LineMode;
@@ -769,11 +770,12 @@ Every later read resumes where the one before stopped and appends every
 matching record written since, so a burst within one interval and the lines
 written while the viewer was paused all show, repeated identical lines
 included. The viewer holds at most `maxRecords` records (10,000 by
-default), dropping the oldest. A line still missing its newline waits for it;
-a truncated or replaced file, `withReader()`, `withFilter()` and a failed read
-all start over from the tail. The filter also applies at render time, so a
-stricter `withFilter()` narrows the records already held at once, and the next
-read brings back what a looser one keeps.
+default), dropping the oldest. A line still missing its newline waits for it
+on every resumed read, though the first read answers it torn as `tail()`
+does; a truncated or replaced file, `withReader()`, `withFilter()` and a
+failed read all start over from the tail. The filter also applies at render
+time, so a stricter `withFilter()` narrows the records already held at once,
+and the next read brings back what a looser one keeps.
 
 `f` toggles follow; `withFollow()` does the same in code. Either one drops
 the reads already in flight, so a paused viewer takes no late read. The chain
