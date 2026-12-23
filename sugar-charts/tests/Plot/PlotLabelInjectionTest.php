@@ -52,12 +52,15 @@ use SugarCraft\Charts\Support\UntrustedText;
  * CELLS, not codepoints - rows must hold their allocation exactly.
  *
  * SC-HH02 (sugar-charts-002) widens the sweep from the already-guarded
- * family-1/Donut set to the whole family-2 renderer surface: every shipped
- * Plot/Chart renderer plus InteractiveChart and HistogramChart. Each string
- * ingress is sanitized at its single choke (a value-object constructor or the
- * chart constructor/wither-rebuild) and pinned here; the guard-roster census
- * test re-derives which files actually call the guard and fails if the code
- * and the roster diverge in either direction.
+ * family-1/Donut set to the family-2 site set pinned in SITE_SET below —
+ * the rostered Plot/Chart renderers plus InteractiveChart and
+ * HistogramChart. Renderers outside that set (OHLC, Gauge, FunnelChart,
+ * AreaChart, Chart) still take caller text raw; the rp1221d adjudication
+ * booked those five ingress points to a follow-on seat. Each string
+ * ingress in the site set is sanitized at its single choke (a value-object
+ * constructor or the chart constructor/wither-rebuild) and pinned here;
+ * the guard-roster census test re-derives which files actually call the
+ * guard and fails if the code and the roster diverge in either direction.
  */
 final class PlotLabelInjectionTest extends TestCase
 {
