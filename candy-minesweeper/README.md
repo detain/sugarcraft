@@ -102,7 +102,7 @@ The pre-rename variable `CANDY_MINES_STATS` is still read, with a deprecation wa
 | `Space` / `Enter`  | Reveal cell                      |
 | `f`                | Cycle marker: flag → question (`?`) → clear |
 | Left-click         | Reveal cell (mouse)              |
-| Right-click        | Toggle flag (mouse)              |
+| Right-click        | Cycle marker (mouse)             |
 | `c` / middle-click / double-left-click | Chord — reveal a number's ring once its flags match exactly (see Chord click below) |
 | `S`                | Save the live game to the slot   |
 | `L`                | Load the saved game              |
