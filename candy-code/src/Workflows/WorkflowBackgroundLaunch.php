@@ -75,6 +75,11 @@ final class WorkflowBackgroundLaunch
                 $runId,
             );
         }
+        // One asked for a moment ago has neither a session nor the lease yet.
+        $starting = $this->supervisor->startingWithTag(WorkflowRunProjection::RUN_TAG_PREFIX . $runId);
+        if ($starting !== null) {
+            return sprintf("Workflow '%s' is being resumed in the background already, as session %s", $runId, $starting);
+        }
         // This process counts too: a run it drives in the foreground has
         // the lease, and a daemon handed the same run would only be refused.
         $holder = WorkflowRunLease::liveHolder($recordDirectory, $runId, true);

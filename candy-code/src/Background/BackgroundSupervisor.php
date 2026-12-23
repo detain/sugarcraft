@@ -1283,6 +1283,18 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
         $this->advanceLauncherReaps();
     }
 
+    /** The ID of a session with the tag $tag that this process has launched and that has not answered yet, or null. */
+    public function startingWithTag(string $tag): ?string
+    {
+        foreach ($this->pendingSpawns as $sessionId => $pending) {
+            if (self::ownedHere($pending) && in_array($tag, $pending['tags'] ?? [], true)) {
+                return (string) $sessionId;
+            }
+        }
+
+        return null;
+    }
+
     /**
      * Fail every spawn still waiting on its daemon's handshake, so nothing is left
      * pending when this supervisor goes away. Each one is rejected, its launcher is

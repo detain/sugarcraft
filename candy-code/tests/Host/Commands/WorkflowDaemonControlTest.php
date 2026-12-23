@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Host\Commands;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\App\BackgroundSessionSpawnedMsg;
 use SugarCraft\Code\App\BackgroundSessionStoppedMsg;
 use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\Backend\EngineBackend;
@@ -141,6 +142,30 @@ final class WorkflowDaemonControlTest extends TestCase
         $result = (new WorkflowCommand())->run($context, '/workflow resume ship');
         self::assertStringContainsString('its workflow\'s file was called "ship", and no workflow has that name here any more', self::lastRow($result));
         self::assertSame([], $result->effects);
+    }
+
+    /** The daemon asked for first has no session and no lease yet. */
+    public function testASecondResumeIsRefusedWhileTheFirstOnesDaemonStarts(): void
+    {
+        $runId = $this->claim();
+        $supervisor = new BackgroundSupervisor(tempRoot: $this->dir);
+        $context = $this->context($supervisor);
+        $first = (new WorkflowCommand())->run($context, '/workflow resume ' . $runId);
+        $settled = null;
+        ($first->effects[0]->run())()->then(static function (mixed $msg) use (&$settled): void {
+            $settled = $msg;
+        });
+        try {
+            $second = (new WorkflowCommand())->run($context, '/workflow resume ' . $runId);
+
+            self::assertMatchesRegularExpression("/Workflow '{$runId}' is being resumed in the background already, as session sess_\\w+/", self::lastRow($second));
+            self::assertSame([], $second->effects);
+        } finally {
+            $supervisor->teardown();
+        }
+        self::assertInstanceOf(BackgroundSessionSpawnedMsg::class, $settled);
+        $third = (new WorkflowCommand())->run($context, '/workflow resume ' . $runId);
+        self::assertSame(CommandEffectKind::Async, $third->effects[0]->kind ?? null, 'one that did not start is in nobody\'s way');
     }
 
     public function testResumeIsRefusedWhileTheDaemonStillRunsTheRun(): void
