@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Host;
 
 use SugarCraft\Code\Backend\ChildChannel;
 use SugarCraft\Code\Protocol\EventType;
+use SugarCraft\Code\Backend\PendingAsk;
 use SugarCraft\Code\Background\BackgroundPermissionRelay;
 use SugarCraft\Code\Background\BackgroundSession;
 use SugarCraft\Code\Background\BackgroundSessionStatus;
@@ -16,6 +17,7 @@ use SugarCraft\Code\Agents\AgentManager;
 use SugarCraft\Code\Agents\Live\WorkflowRunProjection;
 use SugarCraft\Code\Automation\WebhookDispatcher;
 use SugarCraft\Code\Automation\WebhookEvent;
+use SugarCraft\Code\Permissions\PermissionReply;
 
 /**
  * A host's view of its workspace's background (`/bg`) sessions as events
@@ -132,6 +134,7 @@ final class BackgroundEvents
     /**
      * @param \Closure(string, array<string, mixed>): void $emit
      * @param (\Closure(list<BackgroundSession>, string): ?bool)|null $deliver
+     * @param (\Closure(PendingAsk, string): bool)|null $granted
      */
     private function __construct(
         private readonly BackgroundSupervisor $supervisor,
@@ -141,6 +144,7 @@ final class BackgroundEvents
         private readonly ?AgentManager $agentManager = null,
         private readonly ?WebhookDispatcher $webhooks = null,
         private readonly ?\Closure $deliver = null,
+        private readonly ?\Closure $granted = null,
     ) {
     }
 
@@ -159,6 +163,9 @@ final class BackgroundEvents
      *        not be tried again, null when it cannot be tried now (the
      *        conversation is not open, no turn may start yet) and should be
      *        tried at the next poll. Null delivers nothing on its own.
+     * @param (\Closure(PendingAsk, string): bool)|null $granted
+     *        whether what the conversation named has allowed for its session
+     *        answers a question of one of its runs; null asks every time
      */
     public static function new(
         BackgroundSupervisor $supervisor,
@@ -168,8 +175,9 @@ final class BackgroundEvents
         ?AgentManager $agentManager = null,
         ?WebhookDispatcher $webhooks = null,
         ?\Closure $deliver = null,
+        ?\Closure $granted = null,
     ): self {
-        return new self($supervisor, $root, $emit, $schedules, $agentManager, $webhooks, $deliver);
+        return new self($supervisor, $root, $emit, $schedules, $agentManager, $webhooks, $deliver, $granted);
     }
 
     public function supervisor(): BackgroundSupervisor
@@ -554,6 +562,9 @@ final class BackgroundEvents
                     unset($this->asks[$askId], $this->answeredAsks[$askId]);
                     $this->askTokens[$askId] = $token;
                 }
+                if (!isset($this->answeredAsks[$askId]) && $this->isGranted($session, $ask)) {
+                    $emitted += $this->answerAsk($session->id, $askId, BackgroundPermissionRelay::REPLY_ONCE, '', $token)['status'] === 'answered' ? 1 : 0;
+                }
                 if (isset($this->asks[$askId]) || isset($this->answeredAsks[$askId])) {
                     continue;
                 }
@@ -582,6 +593,47 @@ final class BackgroundEvents
         }
 
         return $emitted;
+    }
+
+    /**
+     * Whether an `always` given in the conversation that started $session
+     * answers $row: the same rule as for a question of its own turn.
+     *
+     * @param array<string, mixed> $row
+     */
+    private function isGranted(BackgroundSession $session, array $row): bool
+    {
+        $parent = $this->conversationOf($session->id);
+        if ($this->granted === null || $parent === null) {
+            return false;
+        }
+        $ask = BackgroundPermissionRelay::question($row, static function (): void {});
+
+        return $ask !== null && ($this->granted)($ask, $parent);
+    }
+
+    /**
+     * The conversation what is allowed for the run $bgId is allowed for too:
+     * the one that started it. Null for a run of none, and for one in another
+     * directory, such as a worktree, where the same words name other files.
+     */
+    public function conversationOf(string $bgId): ?string
+    {
+        $run = $this->supervisor->session($bgId);
+
+        return $run !== null && $this->root !== null && \realpath($run->workingDirectory) === \realpath($this->root) ? $run->parentSessionId() : null;
+    }
+
+    /** The open question $askId of the run $bgId, as its asking $askToken put it; null when that is not open. */
+    public function question(string $bgId, string $askId, string $askToken): ?PendingAsk
+    {
+        foreach ($this->supervisor->permissionAsks($bgId) as $row) {
+            if (($row['askId'] ?? null) === $askId && (string) ($row['askToken'] ?? '') === $askToken) {
+                return BackgroundPermissionRelay::question($row, static function (): void {});
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -648,12 +700,12 @@ final class BackgroundEvents
      * settle it here either, because this method only ever answers what the
      * ask file still holds open.
      *
-     * The reply word travels as the human answered it, EXCEPT `always`: a
-     * relayed question lands once-strength in the daemon (there is no
-     * channel to grow a remembered grant inside it), and since F5 the row,
-     * the settled event and the result all echo `once` — including when the
-     * `always` arrived as the remember-coercion of a `once`. What the wire
-     * reports is what the gate applied.
+     * The reply word travels as the human answered it, except an `always` to
+     * a question that does not offer one: that lands as `once`, and the row,
+     * the settled event and the result all say so. What the wire reports is
+     * what the gate applied. $scope and $pattern go with an `always` as they
+     * do on a question of an open session ({@see PendingAsk::reply()}); the
+     * run remembers it for as long as it lasts.
      *
      * $askToken is the asking the client saw: the answer lands only on that
      * one. Read once and bound here, it closes the gap between a client's
@@ -663,10 +715,13 @@ final class BackgroundEvents
      * @return array{status: string, reply?: string} status is `answered`,
      *         `already` (with the winning `reply`), `reissued`, or `unknown`
      */
-    public function answerAsk(string $bgId, string $askId, string $reply, string $note, string $askToken, bool $byUser = false): array
+    public function answerAsk(string $bgId, string $askId, string $reply, string $note, string $askToken, bool $byUser = false, string $scope = '', string $pattern = ''): array
     {
-        if ($reply === BackgroundPermissionRelay::REPLY_ALWAYS) {
+        if ($reply === BackgroundPermissionRelay::REPLY_ALWAYS && $this->question($bgId, $askId, $askToken)?->offers(PermissionReply::Always) !== true) {
             $reply = BackgroundPermissionRelay::REPLY_ONCE;
+        }
+        if ($reply !== BackgroundPermissionRelay::REPLY_ALWAYS) {
+            $scope = $pattern = '';
         }
         $settled = $this->answeredAsks[$askId] ?? null;
         if ($settled === self::CANCELLED_REPLY || $settled === self::TIMED_OUT_REPLY) {
@@ -718,7 +773,7 @@ final class BackgroundEvents
         $this->asks[$askId] = $bgId;
         // Bound to the asking the client saw: a re-issue landing in between
         // is a new question this answer was never given for.
-        if (!$this->supervisor->answerPermissionAsk($bgId, $askId, $reply, $note, $askToken, $byUser)) {
+        if (!$this->supervisor->answerPermissionAsk($bgId, $askId, $reply, $note, $askToken, $byUser, $scope, $pattern)) {
             return ['status' => 'unknown'];
         }
 

@@ -417,7 +417,7 @@ final class MethodSchemas
                     'askId' => Schema::string(),
                     'reply' => Schema::enum(['once', 'always', 'reject'])->nullable(),
                     'cascaded' => Schema::arrayOf(Schema::string()),
-                    'saved' => Schema::string(2048)->nullable()->describe('With remember "user" on a hosted question: the notice naming where the answer\'s rule was saved, or why it was not; null when nobody asked to save.'),
+                    'saved' => Schema::string(2048)->nullable()->describe('With remember "user": the notice naming where the answer\'s rule was saved, or why it was not; null when nobody asked to save.'),
                     'granted' => Schema::string()->nullable()->describe('What the session allows from now on because of this answer, in the words of the question\'s `alwaysScope`, or the paths of a protect-files question; null when nothing is remembered.'),
                 ], ['applied', 'askId', 'cascaded']),
             ],

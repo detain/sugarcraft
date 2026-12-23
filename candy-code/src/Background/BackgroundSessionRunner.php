@@ -1375,6 +1375,7 @@ final class BackgroundSessionRunner
                 askPath: $channel['askPath'],
                 answerPath: $answerPath,
                 timeoutSeconds: $this->permissionAskTimeout,
+                projectRoot: $backend->root(),
             ))->approver(),
         );
     }

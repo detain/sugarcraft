@@ -864,7 +864,6 @@ final class SessionHost
         }
         unset($this->pendingAsks[$askId]);
 
-        $remember = $reply === PermissionReply::Always && $ask->isGateAlone() && !$ask->isSettled();
         $policyScope = $ask->isPolicyAsk() ? ($scope ?? '') : '';
         if ($reply !== PermissionReply::Always) {
             $policyScope = '';
@@ -872,7 +871,25 @@ final class SessionHost
         if (!$ask->reply($reply, $note, $policyScope, $byUser, pattern: $pattern)) {
             return null;
         }
-        if ($ask->isPolicyAsk() && $reply === PermissionReply::Always) {
+        if ($reply === PermissionReply::Always) {
+            $this->keepGrant($ask, $policyScope, $pattern);
+        }
+        $resolution = $ask->resolution();
+        if ($resolution !== null) {
+            $this->remember($resolution);
+        }
+
+        return $resolution;
+    }
+
+    /**
+     * Remember for this session what an `always` to $ask covers: a question
+     * of its own turn, or of a background run it started. Nothing for a
+     * question that offers none.
+     */
+    public function keepGrant(PendingAsk $ask, string $policyScope = '', string $pattern = ''): void
+    {
+        if ($ask->isPolicyAsk()) {
             // The policy answer: session grants over the question's own
             // subjects, recorded exactly as the TUI records them
             // ({@see \SugarCraft\Code\Permissions\PolicyPathGrants::withSubjects()}). Only an explicit
@@ -882,8 +899,7 @@ final class SessionHost
             // Never the memo, never the store — a served session's `always`
             // on a policy question saves nothing.
             $this->policyGrants = $this->policyGrants->withSubjects($ask->policyScope ?? [], $policyScope);
-        }
-        if ($remember) {
+        } elseif ($ask->isGateAlone()) {
             $this->grants = $pattern === ''
                 ? $this->grants->withGrant($ask->tool, $ask->arguments, $this->root())
                 : $this->grants->withPattern($pattern, $ask->tool, $ask->arguments, $this->root()) ?? $this->grants;
@@ -891,12 +907,6 @@ final class SessionHost
                 $this->transcripts->savePermissionGrants($this->sessionId, $this->grants->grants());
             }
         }
-        $resolution = $ask->resolution();
-        if ($resolution !== null) {
-            $this->remember($resolution);
-        }
-
-        return $resolution;
     }
 
     /**
@@ -2010,7 +2020,7 @@ final class SessionHost
      * the gate put alone, by session paths for a protect-files policy question.
      * Other hooks' questions are put every time.
      */
-    private function isGranted(PendingAsk $ask): bool
+    public function isGranted(PendingAsk $ask): bool
     {
         return !$ask->isSettled() && (\SugarCraft\Code\Permissions\PolicyGrantDecision::patternAnswers($ask, $this->grants, $this->root())
             || \SugarCraft\Code\Permissions\PolicyGrantDecision::coversAsk(

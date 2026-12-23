@@ -231,7 +231,7 @@ final class PrimaryAgent
     /** $gate in the stricter of its own mode and the agent's; $gate itself when that is its own. */
     private function narrowedGate(PermissionGate $gate): PermissionGate
     {
-        $mode = $gate->mode()->stricterOf($this->agent->permissionMode);
+        $mode = $gate->mode()->stricterOf($this->agent->declaredMode() ?? $gate->mode());
 
         return $mode === $gate->mode() ? $gate : $gate->withMode($mode, self::GATE_SOURCE);
     }

@@ -52,14 +52,16 @@ final class AgentPresetFieldCarryTest extends TestCase
      * The eighteenth, `mode`, is the C-AGT-4.a presenting filter: it is the
      * one field that deliberately stops at the preset, and
      * {@see testEveryPresetFieldHasAnAgentCounterpart()} carries that excuse
-     * by name so the next field still fails.)
+     * by name so the next field still fails.) The twenty-second,
+     * `declaresDefaultMode`, tells a preset that asks for the default mode
+     * from one that names none and runs in its session's.
      */
-    public function testAgentPresetStillDeclaresTwentyOneFields(): void
+    public function testAgentPresetStillDeclaresTwentyTwoFields(): void
     {
         $constructor = (new \ReflectionClass(AgentPreset::class))->getConstructor();
         self::assertNotNull($constructor);
 
-        $this->assertCount(21, $constructor->getParameters());
+        $this->assertCount(22, $constructor->getParameters());
     }
 
     /**
@@ -74,7 +76,7 @@ final class AgentPresetFieldCarryTest extends TestCase
      * It says which presets the primary-agent cycle PRESENTS, not how a
      * running agent behaves, so it stops at the preset row — the Agent it
      * would otherwise land on is constructed after the filter has already
-     * chosen. The excuse is by name, so a twenty-second field still reddens.
+     * chosen. The excuse is by name, so a twenty-third field still reddens.
      */
     public function testEveryPresetFieldHasAnAgentCounterpart(): void
     {

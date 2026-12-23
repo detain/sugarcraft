@@ -634,6 +634,8 @@ final class AgentPresetRegistry
             sourcePath: $filePath,
             timeout: self::boundField($data, 'timeout', $filePath),
             jailAllow: self::parseJailAllow($data['jailAllow'] ?? null, $filePath),
+            declaresDefaultMode: self::stringField($data, 'permissionMode', $filePath) !== null
+                && self::parsePermissionMode(self::stringField($data, 'permissionMode', $filePath), $filePath) === PermissionMode::Default,
         );
     }
 

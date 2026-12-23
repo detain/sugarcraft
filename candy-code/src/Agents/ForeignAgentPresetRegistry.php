@@ -629,6 +629,7 @@ final class ForeignAgentPresetRegistry
             initialPrompt: self::resolveInitialPrompt($data['initialPrompt'] ?? null, $body),
             source: $source,
             sourcePath: $file,
+            declaresDefaultMode: $this->enum(PermissionMode::class, $data['permissionMode'] ?? null) === PermissionMode::Default,
         );
     }
 

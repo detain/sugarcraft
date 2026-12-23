@@ -240,6 +240,10 @@ final class PrimaryAgentTest extends TestCase
         ));
         $this->assertSame(PermissionMode::Plan, $looserAsked->permissionGate()?->mode(), 'a preset cannot widen the session');
 
+        $accepting = $this->backend(permissionGate: new PermissionGate(PermissionMode::AcceptEdits));
+        [, $unnamed] = PrimaryAgent::apply($accepting, $this->managerWith([]), $this->agent());
+        $this->assertSame(PermissionMode::AcceptEdits, $unnamed->permissionGate()?->mode(), 'an agent that names no mode runs in the session\'s');
+
         $onBypass = $this->backend(permissionGate: new PermissionGate(PermissionMode::BypassPermissions));
         [, $bypassNarrowed] = PrimaryAgent::apply($onBypass, $this->managerWith([]), $this->agent(
             permissionMode: PermissionMode::Plan,

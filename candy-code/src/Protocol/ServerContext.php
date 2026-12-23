@@ -14,6 +14,7 @@ use SugarCraft\Code\Host\SessionEvent;
 use SugarCraft\Code\Host\SessionHost;
 use SugarCraft\Code\Host\SessionHub;
 use SugarCraft\Code\Host\ServedMcpLogins;
+use SugarCraft\Code\Backend\PendingAsk;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Server\ErrorLog;
 use SugarCraft\Code\Server\Push\PushSubscriptionStore;
@@ -267,6 +268,7 @@ final class ServerContext
                     // the TUI's pump uses — one queue per launch.
                     $workspace->service(\SugarCraft\Code\Automation\WebhookDispatcher::class),
                     $this->deliverBackgroundResult(...),
+                    fn (PendingAsk $ask, string $sessionId): bool => $this->hub->get($sessionId)?->isGranted($ask) === true,
                 );
             }
         }

@@ -255,8 +255,9 @@ check inside `fromPreset()`, written next to the source copy it reads, so the
 two cannot drift apart. The launch's own permission mode is still decided by
 `CANDY_CODE_PERMISSION_MODE` or the `permissionMode` key in
 `~/.candy-code/config.json` — see [`PERMISSIONS.md`](PERMISSIONS.md). Even a
-native preset's mode only narrows: `Task` runs the sub-agent under the stricter
-of the preset's mode and the session's
+native preset's mode only narrows: without one the sub-agent runs in the
+session's mode, and with one `Task` runs it under the stricter
+of the two
 ([`PERMISSIONS.md`](PERMISSIONS.md#a-sub-agents-mode)), so
 `bypass-permissions` on a preset never lifts a `default` session's questions.
 
@@ -281,7 +282,7 @@ reaches a live path:
 | `timeout` | Live on the delegated run: its wall-clock bound in seconds (a `Task` call's `timeout` overrides it; a workflow task's own `timeout` wins over it). Without it a run has no time limit unless `subagentTimeoutSeconds` sets one; a run past it stops at its next step, timed out and resumable. A value that is not a positive whole number (`soon`, `0`) refuses the file, like an unknown `effort`; a `.claude/agents` file's is read as no bound, with a notice. |
 | `model` | Live: see [Which model a delegation runs on](#which-model-a-delegation-runs-on). |
 | `effort` | Live: sent with every request of the run as its reasoning effort (`sglang` only; ignored with a note elsewhere). |
-| `permissionMode` | Live, narrow-only: when stricter than the session's mode, a second gate judges every call ([`PERMISSIONS.md`](PERMISSIONS.md#a-sub-agents-mode)). |
+| `permissionMode` | Live, narrow-only: without it the run is in the session's mode; when it is stricter than that, `default` in an `accept-edits` session included, a second gate judges every call ([`PERMISSIONS.md`](PERMISSIONS.md#a-sub-agents-mode)). |
 | `memory` | Live: selects the agent's own note store — that tier's index is appended to the delegated prompt, and the `Memory` tool in the run writes that store (granted automatically when declared). Without the key the agent has no store at all. |
 | `background` | Live: runs the delegation as a background session; the call's own `background` wins (see [What you can actually do with a preset today](#what-you-can-actually-do-with-a-preset-today)). |
 | `isolation` | Live: `worktree` runs the delegation (and a `/bg` session run as this agent) in a git worktree of its own; see [Teams and worktrees](#teams-and-worktrees). |

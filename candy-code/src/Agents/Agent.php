@@ -137,6 +137,8 @@ final readonly class Agent
         public bool $bashPatternsOnly = false,
         /** Whether the lists of the run that starts this agent bind beside its own ({@see \SugarCraft\Code\Workflows\CallPlanLimits}). */
         public bool $heldToStarter = false,
+        /** See {@see AgentPreset::$declaresDefaultMode}. */
+        public bool $declaresDefaultMode = false,
     ) {}
 
     /** Whether this agent says which tools it may use; one that does is held to its own lists and to nothing else. */
@@ -280,6 +282,7 @@ final readonly class Agent
             source: $source,
             inheritsModel: (bool) ($data['inherits_model'] ?? false),
             bashPatternsOnly: ($data['bash_patterns_only'] ?? false) !== false,
+            declaresDefaultMode: ($data['declares_default_mode'] ?? false) !== false,
         );
     }
 
@@ -426,7 +429,21 @@ final readonly class Agent
             sourcePath: $preset->sourcePath,
             inheritsModel: $preset->model === 'inherit' || $preset->model === '',
             bashPatternsOnly: $preset->bashPatternsOnly,
+            // A foreign file cannot raise its agent, but what it asks to be
+            // held to is kept: `plan` there still means "ask first" here.
+            declaresDefaultMode: $preset->declaresDefaultMode
+                || ($preset->source !== SkillSource::Native && $preset->permissionMode->isStricterThan(PermissionMode::Default)),
         );
+    }
+
+    /**
+     * The permission mode this agent asks for, or null when it names none and
+     * runs in the mode of the session that starts it. Never read as a grant:
+     * whoever applies it takes the stricter of it and the session's.
+     */
+    public function declaredMode(): ?PermissionMode
+    {
+        return $this->permissionMode === PermissionMode::Default && !$this->declaresDefaultMode ? null : $this->permissionMode;
     }
 
     /**
@@ -473,6 +490,7 @@ final readonly class Agent
             'source' => $this->source->value,
             'inherits_model' => $this->inheritsModel,
             'bash_patterns_only' => $this->bashPatternsOnly,
+            'declares_default_mode' => $this->declaresDefaultMode,
         ];
     }
 

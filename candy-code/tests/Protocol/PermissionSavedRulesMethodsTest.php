@@ -28,8 +28,7 @@ use SugarCraft\Code\Tests\Server\Support\WireClient;
  * The refusals that survive: `remember: "project"` (what it would save is an
  * allow rule, and C-SEC-6.b's project tier carries deny/ask entries only —
  * there is no door from this answer to a widening project file),
- * a relayed background question (`remember_user_unavailable`
- * — the daemon's approver records no grant to persist), and every not-found /
+ * and every not-found /
  * already-resolved edge, each of which must leave the config file untouched —
  * a refused answer that still wrote a rule would be the lie this whole screen
  * exists to prevent.
@@ -186,7 +185,8 @@ final class PermissionSavedRulesMethodsTest extends TestCase
         self::assertFalse(\is_file($this->fixture->dir . '/config.json'), 'a refused remember never reached the door');
     }
 
-    public function testRememberUserOnARelayedQuestionIsRefusedAndUnwritten(): void
+    /** An answer to a background run's question is saved as one to the session's own is, and only for a question that is open. */
+    public function testRememberUserOnARelayedQuestionThatIsNotOpenWritesNothing(): void
     {
         $relayRoot = $this->fixture->dir . '/relay';
         \mkdir($relayRoot, 0o700);
@@ -199,16 +199,13 @@ final class PermissionSavedRulesMethodsTest extends TestCase
         $late = $a->request('permission.respond', [
             'sessionId' => 'sess_20261017000000_bbbb0002',
             'askId' => \str_repeat('f', 16),
+            'askToken' => \str_repeat('a', 32),
             'reply' => 'always',
             'remember' => 'user',
         ]);
 
-        self::assertSame(ErrorCode::UnsupportedInServer->value, $late['error']['code']);
-        self::assertSame('remember_user_unavailable', $late['error']['data']['kind'], 'the relayed refusal keeps its historical kind and code');
+        self::assertSame('ask_not_found', $late['error']['data']['kind']);
         self::assertFalse(\is_file($this->fixture->dir . '/config.json'));
-
-        $narrowed = $a->request('permission.respond', ['sessionId' => 'sess_20261017000000_bbbb0002', 'askId' => \str_repeat('f', 16), 'reply' => 'always', 'pattern' => 'git push origin main']);
-        self::assertSame('scope_refused', $narrowed['error']['data']['kind'], 'nor is a scope that would not be kept taken for one');
     }
 
     public function testRememberUserOnAnUnknownSessionWithoutASupervisorStaysAskNotFound(): void

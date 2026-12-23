@@ -3171,7 +3171,10 @@ final class Chat implements Model
             // server's, and its answer brings the rows ({@see \SugarCraft\Code\Backend\LateAnswer}).
             $kept = $ask->isKeptOnServer();
             $remembers = !$kept && $reply === PermissionReply::Always && $ask->offers(PermissionReply::Always) && !$ask->isSettled();
-            if ($remembers && $ask->isGateAlone()) {
+            if ($remembers && !$this->keepsAnswer()) {
+                // A run of another conversation keeps the grant itself.
+                $rememberedNotice = [];
+            } elseif ($remembers && $ask->isGateAlone()) {
                 $cleared['permissionGrants'] = $this->permissionPrompt()->enginePathGrants($this->permissionGrants, $ask, $scope);
             } elseif ($remembers) {
                 $cleared['policySessionGrants'] = ($this->policySessionGrants ?? PolicyPathGrants::new())->withSubjects($ask->policyScope ?? [], $scope ?? '');

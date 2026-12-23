@@ -11,7 +11,10 @@ use SugarCraft\Code\Events\PermissionResolved;
 use SugarCraft\Code\Hooks\HookResult;
 use SugarCraft\Code\Permissions\ApprovalVerdict;
 use SugarCraft\Code\Permissions\PermissionMode;
+use SugarCraft\Code\Permissions\PermissionPrompt;
 use SugarCraft\Code\Permissions\PermissionReply;
+use SugarCraft\Code\Permissions\PolicyPathGrants;
+use SugarCraft\Code\Permissions\SessionPermissionMemo;
 use SugarCraft\Code\Tools\ToolCall;
 
 /**
@@ -60,18 +63,14 @@ use SugarCraft\Code\Tools\ToolCall;
  * and a late answer to it reports unknown rather than appending a row
  * nobody polls.
  *
- * THE ANSWER IS ONCE-STRENGTH, DELIBERATELY. The daemon's gate sees a grant
- * for THIS call; there is no channel to grow a remembered grant
- * inside a process that resolves its mode from the launch config. A client
- * that answers `always` gets `once` semantics (the event names
- * `["once","reject"]` as its options, so honest clients never offer more),
- * and the strike/breaker counters inside the daemon are untouched by an
- * answered question — it was a real answer. Since F5 the coercion is not
- * merely semantic: the server writes and echoes `once` for a relayed
- * `always`, so the settled row, the `permission.settled` event and the
- * `permission.respond` result all tell the strength that was applied. This
- * reader still accepts an `always` row — an older writer's file must keep
- * settling its questions.
+ * THE SAME ANSWERS AS IN THE TURN. The ask line carries what
+ * {@see PendingAsk::describe()} says of the question: whether `always` is on
+ * offer, and what it would cover. An `always` is remembered here, for the
+ * rest of this run, exactly as a turn's child remembers one
+ * ({@see ChildChannel::ask()}), and by the session that answered it, which
+ * then answers the questions it covers of the runs it starts later. A
+ * question that must be put every time (a hook's, a security finding) offers
+ * no `always`, and an answer row that claims one is read as `once`.
  *
  * TIMEOUT AND NO-CHANNEL FALL THROUGH TO THE LEGACY APPROVER: constructing a
  * fresh {@see HeadlessPermissionPrompt} with the same mode reproduces, byte
@@ -126,6 +125,12 @@ final class BackgroundPermissionRelay
 
     private readonly \Closure $monotonic;
 
+    /** @var array<string, bool> what an `always` covered in this run, as {@see SessionPermissionMemo::grants()} writes it */
+    private array $grants = [];
+
+    /** The paths an `always` to a protect-files question covered in this run. */
+    private PolicyPathGrants $policyGrants;
+
     /** @param \Closure(ToolCall, HookResult): bool|null $legacyApprover null runs the console refusal */
     public function __construct(
         public readonly PermissionMode $mode,
@@ -135,6 +140,8 @@ final class BackgroundPermissionRelay
         ?\Closure $legacyApprover = null,
         ?\Closure $sleeper = null,
         ?\Closure $monotonic = null,
+        /** The directory the run's relative paths and its grants are read from. */
+        private readonly ?string $projectRoot = null,
     ) {
         if ($timeoutSeconds < 0.0) {
             // Fail loud, not stuck: "no relay" is the CALLER's door (see
@@ -144,6 +151,7 @@ final class BackgroundPermissionRelay
             throw new \InvalidArgumentException('a relay window is 0.0 (answer or never) or a positive number of seconds');
         }
         
+        $this->policyGrants = PolicyPathGrants::new();
         $this->legacyApprover = $legacyApprover ?? (new HeadlessPermissionPrompt($mode))->approver();
         $this->sleeper = $sleeper ?? static function (): void {
             \usleep(self::POLL_MICROSECONDS);
@@ -213,6 +221,27 @@ final class BackgroundPermissionRelay
     }
 
     /**
+     * The question of an ask line, as whoever answers it handles it; null for
+     * a line that is no question. A line of a daemon from before the choices
+     * were on it offers what those took: once, or a refusal.
+     *
+     * @param array<string, mixed>               $row
+     * @param \Closure(PermissionResolved): void $settle
+     */
+    public static function question(array $row, \Closure $settle): ?PendingAsk
+    {
+        $askedAt = is_string($row['requestedAt'] ?? null) ? strtotime($row['requestedAt']) : false;
+
+        return PendingAsk::fromFrame([
+            'toolCallId' => '',
+            'arguments' => [],
+            ...$row,
+            'suggestions' => is_array($row['options'] ?? null) ? $row['options'] : [self::REPLY_ONCE, self::REPLY_REJECT],
+            'askedAt' => $askedAt === false ? null : $askedAt,
+        ], $settle);
+    }
+
+    /**
      * The approver-shaped closure Runtime settles on.
      */
     public function approver(): \Closure
@@ -231,6 +260,11 @@ final class BackgroundPermissionRelay
             return ApprovalVerdict::once();
         }
 
+        $plain = new \SugarCraft\Code\ToolCall($call->name(), $call->arguments(), $call->id());
+        if (PermissionPrompt::grantCovers($this->grants, $plain, $ask, $this->projectRoot, $this->policyGrants)) {
+            return ApprovalVerdict::once();
+        }
+
         $askId = PendingAsk::askId($call->id(), $call->name(), $call->arguments());
         // F2: fresh per question, so the answer must have seen THIS asking.
         // The askId is a content hash and answers are append-only rows, so
@@ -241,12 +275,35 @@ final class BackgroundPermissionRelay
             return ApprovalVerdict::of(($this->legacyApprover)($call, $ask));
         }
 
-        $answer = $this->awaitAnswer($askId, $askToken);
+        $answer = $this->awaitAnswer($askId, $askToken, $ask->isRememberable() || $ask->isPolicyRememberable());
 
         // No answer inside the window: the question closes on the record
         // (F4) and stands as unattended, and the legacy approver records
         // exactly that.
-        return $answer === null ? $this->settleUnanswered($askId, $call, $ask) : ApprovalVerdict::fromResolution($answer);
+        if ($answer === null) {
+            return $this->settleUnanswered($askId, $call, $ask);
+        }
+        if ($answer->reply === PermissionReply::Always) {
+            $this->remember($plain, $ask, $answer);
+        }
+
+        return ApprovalVerdict::fromResolution($answer);
+    }
+
+    /** Keep what an `always` covers for the rest of the run: the offered scope, or the one the user wrote. */
+    private function remember(\SugarCraft\Code\ToolCall $call, HookResult $ask, PermissionResolved $answer): void
+    {
+        if ($ask->isPolicyRememberable() && $ask->policyScope !== null) {
+            $this->policyGrants = $this->policyGrants->withScope($ask->policyScope, $answer->scope);
+
+            return;
+        }
+
+        $memo = SessionPermissionMemo::fromGrants($this->grants);
+        $memo = $answer->pattern === ''
+            ? $memo->withGrant($call->name, $call->arguments, $this->projectRoot)
+            : $memo->withPattern($answer->pattern, $call->name, $call->arguments, $this->projectRoot) ?? $memo;
+        $this->grants = $memo->grants();
     }
 
     /**
@@ -266,6 +323,12 @@ final class BackgroundPermissionRelay
             return false;
         }
 
+        $question = PendingAsk::describe($call, $ask, $this->mode->value, $this->projectRoot);
+        // A preview that is no text would cost the whole question its line.
+        $optional = array_filter(
+            array_intersect_key($question, ['alwaysScope' => true, 'alwaysAsks' => true, 'policyScope' => true, 'diff' => true]),
+            static fn (mixed $value): bool => $value !== [] && (!is_string($value) || mb_check_encoding($value, 'UTF-8')),
+        );
         $line = json_encode([
             'askId' => $askId,
             'askToken' => $askToken,
@@ -273,9 +336,10 @@ final class BackgroundPermissionRelay
             'tool' => $call->name(),
             'arguments' => $call->arguments() === [] ? new \stdClass() : $call->arguments(),
             'reason' => $ask->message,
-            'source' => PendingAsk::source($call, $ask),
+            'source' => $question['source'],
             'mode' => $this->mode->value,
-            'options' => [self::REPLY_ONCE, self::REPLY_REJECT],
+            'options' => $question['suggestions'],
+            ...$optional,
             'requestedAt' => date(DATE_ATOM),
             // Absent when the daemon waits without limit.
         ] + ($this->timeoutSeconds > 0.0 ? ['expiresAt' => time() + (int) ceil($this->timeoutSeconds)] : []), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
@@ -313,7 +377,7 @@ final class BackgroundPermissionRelay
      * an open session's question does). {@see latestAnswerFor()} states the
      * match law.
      */
-    private function awaitAnswer(string $askId, string $askToken): ?PermissionResolved
+    private function awaitAnswer(string $askId, string $askToken, bool $offersAlways): ?PermissionResolved
     {
         $deadline = $this->timeoutSeconds > 0.0
             ? ($this->monotonic)() + $this->timeoutSeconds
@@ -321,7 +385,7 @@ final class BackgroundPermissionRelay
 
         do {
             ($this->sleeper)();
-            $reply = $this->latestAnswerFor($askId, $askToken);
+            $reply = $this->latestAnswerFor($askId, $askToken, $offersAlways);
             if ($reply !== null) {
                 return $reply;
             }
@@ -350,7 +414,7 @@ final class BackgroundPermissionRelay
      * that does not say who answered) claims no person: its note reads as a
      * plain reason.
      */
-    private function latestAnswerFor(string $askId, string $askToken): ?PermissionResolved
+    private function latestAnswerFor(string $askId, string $askToken, bool $offersAlways): ?PermissionResolved
     {
         $text = @file_get_contents($this->answerPath);
         if (!is_string($text) || $text === '') {
@@ -372,12 +436,14 @@ final class BackgroundPermissionRelay
             }
             $candidate = $row['reply'] ?? null;
             if (is_string($candidate) && in_array($candidate, [self::REPLY_ONCE, self::REPLY_ALWAYS, self::REPLY_REJECT], true)) {
+                $always = $candidate === self::REPLY_ALWAYS && $offersAlways;
                 $reply = PermissionResolved::replied(
                     $askId,
-                    $candidate === self::REPLY_REJECT ? PermissionReply::Reject : PermissionReply::Once,
+                    $always ? PermissionReply::Always : ($candidate === self::REPLY_REJECT ? PermissionReply::Reject : PermissionReply::Once),
                     ChildChannel::clipNote(is_string($row['note'] ?? null) ? $row['note'] : ''),
-                    byUser: ($row['byUser'] ?? null) === true,
-                );
+                    $always && in_array($row['scope'] ?? null, ['file', 'dir'], true) ? (string) $row['scope'] : '',
+                    ($row['byUser'] ?? null) === true,
+                )->withPattern($always && is_string($row['pattern'] ?? null) ? $row['pattern'] : '');
             }
         }
 

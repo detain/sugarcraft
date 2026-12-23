@@ -64,7 +64,7 @@ const offers = computed(() => new Set(props.ask.options))
 const argsJson = computed(() => JSON.stringify(props.ask.arguments, null, 2))
 const spelled = computed(() => hasSpelled(props.ask))
 
-/** A background run's question names its asking; it takes one answer, for one call. */
+/** A background run's question names its asking. It has no turn here to stop, and waits by a time of its own. */
 const relayed = computed(() => props.ask.askToken !== undefined)
 /** The files and directories a protect-files question is about, when an `always` is given for them. */
 const policy = computed(() => (offers.value.has('always') ? props.ask.policyScope : undefined))
@@ -75,7 +75,7 @@ const alwaysLabel = computed(() => {
   return detail !== '' ? t('web.approvals.always_detail', { detail: visibleLine(detail) }) : t('web.approvals.always_session')
 })
 /** What would be saved; '' when no rule says it, and then saving is not offered. */
-const saves = computed(() => (relayed.value ? '' : (props.ask.alwaysScope?.saves ?? '')))
+const saves = computed(() => props.ask.alwaysScope?.saves ?? '')
 
 /** The most a written scope may hold (the server's PermissionMethods::PATTERN_BYTES). */
 const SCOPE_LIMIT = 2048
@@ -83,7 +83,7 @@ const SCOPE_LIMIT = 2048
  * What an editor for a narrower `always` starts from. '' when the server does
  * not name it: it would then not read what was written and grant all of it.
  */
-const editable = computed(() => (relayed.value || !offersAlways.value ? '' : (props.ask.alwaysScope?.edit ?? '')))
+const editable = computed(() => (!offersAlways.value ? '' : (props.ask.alwaysScope?.edit ?? '')))
 const narrowed = useDraft(() => `ask-scope:${props.ask.askId}`, () => editable.value)
 const editing = ref(editable.value !== '' && narrowed.value !== editable.value)
 /** Why the server did not take the written scope. */

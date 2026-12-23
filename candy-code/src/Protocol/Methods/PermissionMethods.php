@@ -10,6 +10,7 @@ use SugarCraft\Code\Config\Settings\SettingsWriter;
 use SugarCraft\Code\Hooks\BuiltIn\AuditLogReader;
 use SugarCraft\Code\Events\PermissionResolved;
 use SugarCraft\Code\Host\TranscriptProjector;
+use SugarCraft\Code\Host\WorkspaceContext;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Permissions\OfferedScope;
 use SugarCraft\Code\Permissions\PermissionAction;
@@ -52,9 +53,7 @@ use SugarCraft\Code\Protocol\SessionProject;
  * - since ISS-004 a `sessionId` that names no open session is tried as a
  *   RELAYED BACKGROUND QUESTION (`bg.*` sessions answer through the
  *   supervisor's answer file); the same first-answer-wins law applies,
- *   `cascade` on one is refused `cascade_unavailable`, and `remember: "user"`
- *   on one is refused `remember_user_unavailable` — a relayed answer carries
- *   no session grant to persist, so there is nothing to save.
+ *   and `cascade` on one is refused `cascade_unavailable`.
  *
  * `permission.audit` answers a different question — what has
  * ALREADY been decided — by reading {@see \SugarCraft\Code\Hooks\BuiltIn\AuditHook}'s
@@ -114,7 +113,7 @@ final class PermissionMethods
             // whose question this server is relaying. Those live outside the
             // hub, on the supervisor's ask/answer files; a sessionId that is
             // neither stays the same `ask_not_found` it always was.
-            return self::respondRelayed($call, $sessionId, $askId, $reply, $note, $params, $rememberUser);
+            return self::respondRelayed($call, $sessionId, $askId, $reply, $note, $params, $rememberUser, $scope, $pattern);
         }
         $call->feed($host);
 
@@ -193,7 +192,7 @@ final class PermissionMethods
         $saved = null;
         if ($rememberUser && $reply === PermissionReply::Always && $asked !== null) {
             $saved = $resolution->reply === PermissionReply::Always
-                ? self::saveAnsweredGrant($asked, $host, $pattern)
+                ? self::saveAnsweredGrant($asked, $host->workspace(), $pattern)
                 : Lang::t('chat.permission.not_persisted_once', ['tool' => $asked->tool]);
         }
 
@@ -266,15 +265,15 @@ final class PermissionMethods
      * what was granted. Whoever asked to save must not be left to believe that
      * a later session will not ask again.
      */
-    private static function saveAnsweredGrant(PendingAsk $asked, mixed $host, string $pattern): string
+    private static function saveAnsweredGrant(PendingAsk $asked, WorkspaceContext $workspace, string $pattern): string
     {
-        $root = $host->workspace()->root;
+        $root = $workspace->root;
         $patterns = $asked->isGateAlone() ? SessionPermissionMemo::savablePatterns($asked->tool, $asked->arguments, $root, $pattern === '' ? null : $pattern) : [];
         if ($patterns === []) {
             return Lang::t('chat.permission.not_persistable', ['scope' => self::scopeOf($asked, $pattern, $root)]);
         }
 
-        $writer = $host->workspace()->service(SettingsWriter::class);
+        $writer = $workspace->service(SettingsWriter::class);
 
         return (new SavedRules($writer instanceof SettingsWriter ? $writer : null))->append($patterns);
     }
@@ -284,17 +283,13 @@ final class PermissionMethods
      *
      * The narrow edges, stated rather than papered over: `cascade` is refused
      * (a daemon holds one question at a time and the server keeps no roster
-     * of its siblings' opens to reject alongside), and `always` is accepted
-     * and lands once-strength — the daemon remembers no grant, and the
-     * relayed event already names its options as `["once","reject"]`. The
-     * echo tells the truth about that (F5): the row written, the settled
-     * event and this result all carry `once` for a relayed `always`, because
-     * `once` is the strength that was applied. That includes the shape where
-     * `remember: "session"` coerced the client's `once` up to `always`
-     * before routing — coercion is meaningless on a one-question record, so
-     * the answer comes back at the strength the daemon granted. `remember:
-     * "user"` is refused `remember_user_unavailable`: there is no grant on a
-     * relayed question for a saved rule to reproduce. The answer names the
+     * of its siblings' opens to reject alongside). Everything else is as for
+     * a question of an open session: an `always`, its `scope`, `pattern` and
+     * `remember: "user"` are taken where the question offers them, and lands
+     * as `once` where it does not. The run remembers an `always` until it
+     * ends, and so does the conversation that started it while it is open
+     * here ({@see \SugarCraft\Code\Host\SessionHost::keepGrant()}): it answers the
+     * questions it covers of that conversation's other runs. The answer names the
      * asking it was given for: `askToken` echoes the token the
      * `permission.asked` event carried, and is required — a daemon re-asks a
      * re-issued call under the same id with a fresh token, so an answer
@@ -303,7 +298,7 @@ final class PermissionMethods
      *
      * @return array<string, mixed>
      */
-    private static function respondRelayed(CallContext $call, string $sessionId, string $askId, PermissionReply $reply, ?string $note, Params $params, bool $rememberUser): array
+    private static function respondRelayed(CallContext $call, string $sessionId, string $askId, PermissionReply $reply, ?string $note, Params $params, bool $rememberUser, ?string $scope, string $pattern): array
     {
         $events = $call->server->background();
         if ($events === null) {
@@ -312,23 +307,24 @@ final class PermissionMethods
         if ($reply === PermissionReply::Reject && $params->bool('cascade')) {
             throw RpcError::of(ErrorCode::UnsupportedInServer, 'a relayed background question is answered one at a time; a background session holds no siblings to reject with it', 'cascade_unavailable');
         }
-        if ($rememberUser) {
-            // The daemon lands every answer once-strength and records no
-            // session grant, so there is nothing here that a
-            // saved rule could reproduce. Refuse loudly; the question stays open.
-            throw RpcError::of(ErrorCode::UnsupportedInServer, 'a relayed background question is answered by its daemon, not by a grant; remembering it in your config is not offered for one', 'remember_user_unavailable');
-        }
-
-        if ($params->has('pattern')) {
-            throw RpcError::of(ErrorCode::UnsupportedInServer, 'a relayed background question is allowed once or not at all; it remembers no scope', 'scope_refused');
-        }
-
         $askToken = $params->optionalString('askToken', 64);
         if ($askToken === null || $askToken === '') {
             throw RpcError::invalidParams('an answer to a relayed background question names the asking it answers: echo the askToken of its permission.asked', 'ask_token_required');
         }
 
-        $outcome = $events->answerAsk($sessionId, $askId, $reply->value, $note ?? '', $askToken, $params->bool('byUser'));
+        $asked = $events->question($sessionId, $askId, $askToken);
+        $parent = $events->conversationOf($sessionId);
+        $host = $parent === null ? null : $call->server->hub()->get($parent);
+        $workspace = $host?->workspace() ?? $call->server->hub()->workspace();
+        if ($asked !== null) {
+            if ($rememberUser && $asked->isPolicyAsk()) {
+                throw RpcError::of(ErrorCode::Forbidden, 'a protect-files policy answer is a session grant and is never saved; answer it without remember: "user"', 'remember_refused');
+            }
+            $pattern = self::checkedPattern($pattern, $reply, $asked, $workspace->root);
+            self::assertOffersPaths($reply, $asked, $scope);
+        }
+
+        $outcome = $events->answerAsk($sessionId, $askId, $reply->value, $note ?? '', $askToken, $params->bool('byUser'), $scope ?? '', $pattern);
         if ($outcome['status'] === 'unknown') {
             throw RpcError::notFound(\sprintf('no open question %s', $askId), 'ask_not_found');
         }
@@ -342,11 +338,22 @@ final class PermissionMethods
             ]]);
         }
 
+        $applied = PermissionReply::from($outcome['reply'] ?? $reply->value);
+        $saved = null;
+        if ($asked !== null && $applied === PermissionReply::Always) {
+            $host?->keepGrant($asked, $scope ?? '', $pattern);
+            $saved = $rememberUser ? self::saveAnsweredGrant($asked, $workspace, $pattern) : null;
+        } elseif ($asked !== null && $rememberUser && $reply === PermissionReply::Always) {
+            $saved = Lang::t('chat.permission.not_persisted_once', ['tool' => $asked->tool]);
+        }
+
         return [
             'applied' => true,
             'askId' => $askId,
-            'reply' => $outcome['reply'] ?? $reply->value,
+            'reply' => $applied->value,
             'cascaded' => [],
+            'saved' => $saved,
+            'granted' => $asked === null ? null : self::granted(PermissionResolved::replied($askId, $applied, scope: $scope ?? '')->withPattern($pattern), $asked, $workspace->root),
         ];
     }
 

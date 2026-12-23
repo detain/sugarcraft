@@ -107,8 +107,13 @@ provider calls; JSON output still exits 0.
 
 ### A sub-agent's mode
 
-A `Task` sub-agent runs under the **stricter** of the session's mode and its
-preset's `permissionMode:` — never the wider, with one amendment: a `bypass-permissions` **session** passes `bypass-permissions`
+A `Task` sub-agent runs in the session's mode: what the session does without
+asking, its agents do without asking, in the turn and in the background. In
+`accept-edits` an agent's edits inside the project are not asked about. A
+preset that names a `permissionMode:` runs under the **stricter** of the two —
+never the wider, and `permissionMode: default` is such a name: its agent asks
+for each edit in an `accept-edits` session too, and the question says that the
+preset's mode asks. There is one amendment: a `bypass-permissions` **session** passes `bypass-permissions`
 down to every sub-agent regardless of what the preset asks, because bypass is
 allow-all by construction and a human who launched the session in it chose
 that for the whole tree of work; the preset's tool grants still scope which
@@ -130,8 +135,9 @@ switched off and cannot be disabled. A foreign preset (`.claude/agents`,
 `.opencode/agents`) keeps the `permissionMode:` it was written with — the field
 is parsed and stays visible on the imported preset — but `Agent::fromPreset()`
 gates that one field on the preset's source, so a foreign preset's sub-agent
-runs under `default` while a native (`.candy-code/agents`) preset rides through
-with its own mode (see
+that asks for `plan` or `dont-ask` runs under `default`, one that asks for
+anything else runs in the session's mode, and a native (`.candy-code/agents`)
+preset rides through with its own mode (see
 [`AGENTS_AUTHORING.md`](AGENTS_AUTHORING.md#which-fields-reach-the-roster)).
 
 A workflow task that names `preset: <name>` gets the same ruling: its agent
@@ -1110,7 +1116,10 @@ situations, not two:
     ahead of the refusal, so the turn ends at the step boundary after the
     refused call instead of the model trying something else. On a question
     relayed from a background run, `x` stops that background run instead and
-    never touches the foreground turn. Such a question belongs to no tab: it is
+    never touches the foreground turn. The other answers are those of the same
+    question in the turn: `a` holds for the rest of the run and, when this
+    conversation started it in this directory, for the session and its other
+    runs, whose questions the session's grants answer before they are put. Such a question belongs to no tab: it is
     asked in the tab in front, and moves along when you switch tabs;
   - a question the turn ends underneath (the child or its stream gone) is
     `Permission required:`, because nobody answered it;

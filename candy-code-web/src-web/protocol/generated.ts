@@ -1323,7 +1323,7 @@ export interface Methods {
       askId: string
       reply?: "once" | "always" | "reject" | null
       cascaded: string[]
-      /** With remember "user" on a hosted question: the notice naming where the answer's rule was saved, or why it was not; null when nobody asked to save. */
+      /** With remember "user": the notice naming where the answer's rule was saved, or why it was not; null when nobody asked to save. */
       saved?: string | null
       /** What the session allows from now on because of this answer, in the words of the question's `alwaysScope`, or the paths of a protect-files question; null when nothing is remembered. */
       granted?: string | null

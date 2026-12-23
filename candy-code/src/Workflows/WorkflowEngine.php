@@ -1607,6 +1607,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             maxTurns: $task->maxTurns ?? $preset?->maxTurns,
             environmentRoot: $this->environmentRoot,
             bashPatternsOnly: $preset?->agent->bashPatternsOnly ?? false,
+            declaresDefaultMode: $preset?->agent->declaresDefaultMode ?? false,
             heldToStarter: $this->callPlanLimits()?->hold($task, $preset, $this->stepScope->label('')->stage) ?? false,
         );
     }
@@ -1642,11 +1643,12 @@ final class WorkflowEngine implements WorkflowEngineInterface
         }
 
         $session = $this->permissionGate->mode();
-        if ($session->isBypass() || !$preset->permissionMode->isStricterThan($session)) {
+        $declared = $preset->agent->declaredMode();
+        if ($declared === null || $session->isBypass() || !$declared->isStricterThan($session)) {
             return $this->permissionGate;
         }
 
-        return $this->permissionGate->withMode($preset->permissionMode);
+        return $this->permissionGate->withMode($declared);
     }
 
     /**

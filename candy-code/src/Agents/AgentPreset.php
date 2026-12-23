@@ -95,5 +95,12 @@ final class AgentPreset
          * ({@see ScopedBashGrant}) stay refused. Set by an import only.
          */
         public readonly bool $bashPatternsOnly = false,
+        /**
+         * Whether the file says `permissionMode: default` in so many words.
+         * A preset that names no mode runs in its session's; this one asks
+         * before every edit even where the session would not
+         * ({@see Agent::declaredMode()}).
+         */
+        public readonly bool $declaresDefaultMode = false,
     ) {}
 }

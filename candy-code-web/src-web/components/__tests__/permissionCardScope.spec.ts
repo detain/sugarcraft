@@ -28,7 +28,7 @@ describe('a narrower always', () => {
     const old = { ...OFFER, edit: undefined }
     expect(card().find(test('ask-always-edit')).exists()).toBe(true)
     expect(card({ alwaysScope: old }).find(test('ask-always-edit')).exists()).toBe(false)
-    expect(card({ askToken: 't1', bgId: 'b1' }).find(test('ask-always-edit')).exists(), 'a background run takes one answer').toBe(false)
+    expect(card({ askToken: 't1', bgId: 'b1' }).find(test('ask-always-edit')).exists(), 'a background run reads one too').toBe(true)
     expect(card({}, false).find(test('ask-always-edit')).attributes('disabled')).toBeDefined()
   })
 

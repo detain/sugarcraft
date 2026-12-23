@@ -90,6 +90,8 @@ final class SessionHostSurfaceCensusTest extends TestCase
      * `announceBackendEvent` (the permission questions of a workflow run that
      * holds the session) were added the same way, four more, and
      * `rejectAndStop` (the refusal that ends the turn as well), one more.
+     * `keepGrant`, and `isGranted` as a public one, are for the questions of
+     * the background runs a session started: what it allows holds for them too.
      *
      * `answer()` took a trailing `$byUser` (whether a person refused) and a
      * `$pattern` (the narrower scope an `always` was given for), so its two
@@ -250,7 +252,7 @@ final class SessionHostSurfaceCensusTest extends TestCase
             "CONSTANTS 2\n",
             "  private CONTEXT_CHANGING_COMMANDS = [\"rules\",\"memory\",\"init\"]\n",
             "  private RESOLUTIONS_KEPT = 64\n",
-            "METHODS 125\n",
+            "METHODS 126\n",
             "  private __construct(string \$sessionId, SugarCraft\\Code\\Host\\WorkspaceContext \$workspace, SugarCraft\\Code\\Host\\TranscriptStore \$transcripts, ?SugarCraft\\Code\\Session\\SessionLock \$lease, array \$history, ?SugarCraft\\Code\\Context\\CompactorConfig \$compactorConfig, ?array \$customCommands, ?Closure \$mcpProvider, bool \$ephemeral = false, ?string \$ephemeralName = null) hidden\n",
             "  public activeBackend(): ?SugarCraft\\Code\\Backend public\n",
             "  private admit(string \$text, SugarCraft\\Code\\Host\\SubmitOptions \$options): SugarCraft\\Code\\Host\\TurnTicket hidden\n",
@@ -304,8 +306,9 @@ final class SessionHostSurfaceCensusTest extends TestCase
             "  public history(): array public\n",
             "  public isBusy(): bool public\n",
             "  public isEphemeral(): bool public\n",
-            "  private isGranted(SugarCraft\\Code\\Backend\\PendingAsk \$ask): bool hidden\n",
+            "  public isGranted(SugarCraft\\Code\\Backend\\PendingAsk \$ask): bool public\n",
             "  private isWorkflowControl(string \$text): bool hidden\n",
+            "  public keepGrant(SugarCraft\\Code\\Backend\\PendingAsk \$ask, string \$policyScope = \"\", string \$pattern = \"\"): void public\n",
             "  private keepWarmServed(int \$tierTokens, int \$windowLimit, ?DateTimeImmutable \$idleAnchor): void hidden\n",
             "  private landAutoCommit(mixed \$msg): void hidden\n",
             "  private landConsolidation(mixed \$msg): void hidden\n",
@@ -376,7 +379,7 @@ final class SessionHostSurfaceCensusTest extends TestCase
             "  private unknownCommand(string \$text): ?SugarCraft\\Code\\Commands\\UnknownCommand hidden\n",
             "  private usageRecordSink(): ?Closure hidden\n",
             "  public workspace(): SugarCraft\\Code\\Host\\WorkspaceContext public\n",
-            "PUBLIC_SIGNATURES 48\n",
+            "PUBLIC_SIGNATURES 50\n",
             "  activeBackend(): ?SugarCraft\\Code\\Backend\n",
             "  announce(SugarCraft\\Code\\Host\\SessionEvent \$event): ?SugarCraft\\Code\\Host\\SessionEvent\n",
             "  answer(string \$askId, SugarCraft\\Code\\Permissions\\PermissionReply \$reply, ?string \$note = null, ?string \$scope = null, bool \$byUser = false, string \$pattern = \"\"): ?SugarCraft\\Code\\Events\\PermissionResolved\n",
@@ -393,6 +396,8 @@ final class SessionHostSurfaceCensusTest extends TestCase
             "  history(): array\n",
             "  isBusy(): bool\n",
             "  isEphemeral(): bool\n",
+            "  isGranted(SugarCraft\\Code\\Backend\\PendingAsk \$ask): bool\n",
+            "  keepGrant(SugarCraft\\Code\\Backend\\PendingAsk \$ask, string \$policyScope = \"\", string \$pattern = \"\"): void\n",
             "  modelOverride(): ?array\n",
             "  new(string \$sessionId, SugarCraft\\Code\\Host\\WorkspaceContext \$workspace, array \$history = [], ?SugarCraft\\Code\\Host\\TranscriptStore \$transcripts = null, ?SugarCraft\\Code\\Session\\SessionLock \$lease = null, ?SugarCraft\\Code\\Context\\CompactorConfig \$compactorConfig = null, ?array \$customCommands = null, ?Closure \$mcpProvider = null, bool \$ephemeral = false, ?string \$ephemeralName = null): self\n",
             "  onClientCall(?Closure \$hook): void\n",

@@ -4,17 +4,23 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tests\Tools;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\Agents\AgentManager;
+use SugarCraft\Code\Agents\AgentPreset;
 use SugarCraft\Code\Agents\SuspendedDelegations;
 use SugarCraft\Code\Backend\EngineBackend;
+use SugarCraft\Code\Hooks\HookResult;
 use SugarCraft\Code\Messages\Message as TypedMessage;
+use SugarCraft\Code\Permissions\PermissionAction;
 use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionMode;
+use SugarCraft\Code\Permissions\PermissionRule;
 use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Skills\SkillRegistry;
+use SugarCraft\Code\Skills\SkillSource;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
 use SugarCraft\Code\Tools\BuiltIn\TaskTool;
 use SugarCraft\Code\Tools\Tool;
@@ -82,6 +88,101 @@ final class TaskToolPresetPermissionModeTest extends TestCase
         [$preset] = $this->delegateWrite(PermissionMode::Plan, PermissionMode::BypassPermissions, approve: false);
 
         $this->assertCount(1, $preset->calls, 'even a plan preset bows to the inherited bypass');
+    }
+
+    /**
+     * An edit an `accept-edits` session makes unasked its agent makes unasked,
+     * unless its preset says in so many words that it asks.
+     *
+     * @return iterable<string, array{Agent, PermissionMode, bool}>
+     */
+    public static function editsInAcceptEdits(): iterable
+    {
+        $native = static fn (?PermissionMode $mode): Agent => Agent::fromPreset(self::preset(SkillSource::Native, $mode), 'test', 'm');
+        $foreign = static fn (?PermissionMode $mode): Agent => Agent::fromPreset(self::preset(SkillSource::Claude, $mode), 'test', 'm');
+
+        yield 'no mode of its own' => [$native(null), PermissionMode::AcceptEdits, true];
+        yield 'no mode of its own, in default' => [$native(null), PermissionMode::Default, false];
+        yield 'default, by name' => [$native(PermissionMode::Default), PermissionMode::AcceptEdits, false];
+        yield 'accept-edits in default' => [$native(PermissionMode::AcceptEdits), PermissionMode::Default, false];
+        yield 'an imported preset without a mode' => [$foreign(null), PermissionMode::AcceptEdits, true];
+        yield 'an imported preset that asks to plan' => [$foreign(PermissionMode::Plan), PermissionMode::AcceptEdits, false];
+        yield 'an imported preset that wants more' => [$foreign(PermissionMode::BypassPermissions), PermissionMode::Default, false];
+    }
+
+    #[DataProvider('editsInAcceptEdits')]
+    public function testAnAgentThatNamesNoModeRunsInItsSessions(Agent $agent, PermissionMode $session, bool $unasked): void
+    {
+        $write = self::probe('Write');
+        $provider = self::writing();
+        $asked = [];
+        $engine = EngineBackend::new($provider, 'm')
+            ->withTools([$write])
+            ->withPermissionGate(new PermissionGate($session))
+            ->withPermissionApprover(static function (ToolCall $call, HookResult $ask) use (&$asked): bool {
+                $asked[] = (string) $ask->message;
+
+                return false;
+            });
+
+        $this->task($agent, $engine);
+
+        $this->assertCount($unasked ? 1 : 0, $write->calls);
+        $this->assertCount($unasked ? 0 : 1, $asked);
+        if ($session === PermissionMode::AcceptEdits && !$unasked) {
+            $this->assertStringContainsString("agent \"reviewer\"", $asked[0], 'the question says that the agent\'s own mode asks');
+            $this->assertStringContainsString('permission mode: default', $asked[0]);
+        }
+    }
+
+    /** What the same agent is when its record has been to a daemon and back. */
+    public function testWhetherAModeWasNamedSurvivesTheRecordOfTheAgent(): void
+    {
+        foreach ([[null, null], [PermissionMode::Default, PermissionMode::Default], [PermissionMode::Plan, PermissionMode::Plan]] as [$named, $declared]) {
+            $agent = Agent::fromPreset(self::preset(SkillSource::Native, $named), 'test', 'm');
+            $this->assertSame($declared, $agent->declaredMode());
+            $this->assertSame($declared, Agent::fromArray((array) json_decode((string) json_encode($agent->toArray()), true))->declaredMode());
+        }
+    }
+
+    /** A rule that asks is no matter of the mode, so the question names it. */
+    public function testTheQuestionOfARuleNamesTheRule(): void
+    {
+        $asked = [];
+        $engine = EngineBackend::new(self::writing(), 'm')
+            ->withTools([self::probe('Write')])
+            ->withPermissionGate(new PermissionGate(PermissionMode::AcceptEdits, [new PermissionRule('Write(out.txt)', PermissionAction::Ask)]))
+            ->withPermissionApprover(static function (ToolCall $call, HookResult $ask) use (&$asked): bool {
+                $asked[] = (string) $ask->message;
+
+                return false;
+            });
+
+        $this->task(Agent::fromPreset(self::preset(SkillSource::Native, null), 'test', 'm'), $engine);
+
+        $this->assertCount(1, $asked);
+        $this->assertStringContainsString('the rule Write(out.txt) asks', $asked[0]);
+    }
+
+    private static function preset(SkillSource $source, ?PermissionMode $mode): AgentPreset
+    {
+        return new AgentPreset(
+            name: 'reviewer',
+            description: 'reviews',
+            tools: ['Write'],
+            initialPrompt: 'You are reviewer.',
+            permissionMode: $mode ?? PermissionMode::Default,
+            source: $source,
+            declaresDefaultMode: $mode === PermissionMode::Default,
+        );
+    }
+
+    private static function writing(): ScriptedProvider
+    {
+        return new ScriptedProvider([
+            new CompleteResponse(content: '', toolCalls: [new ToolCall('call_1', 'Write', ['file_path' => 'out.txt', 'content' => 'x'])]),
+            new CompleteResponse(content: 'done'),
+        ]);
     }
 
     public function testWhatBothGatesAllowStillRuns(): void

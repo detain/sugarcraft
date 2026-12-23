@@ -4681,7 +4681,7 @@
                             "null"
                         ],
                         "maxLength": 2048,
-                        "description": "With remember \"user\" on a hosted question: the notice naming where the answer's rule was saved, or why it was not; null when nobody asked to save."
+                        "description": "With remember \"user\": the notice naming where the answer's rule was saved, or why it was not; null when nobody asked to save."
                     },
                     "granted": {
                         "type": [

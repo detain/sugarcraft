@@ -219,6 +219,47 @@ final class BackgroundPermissionRelayTest extends TestCase
         $this->assertSame('tttttttttttttttttttttttttttttttt', $rows[0]['askToken'] ?? null);
     }
 
+    /** A run of this conversation: what is allowed for one holds for the other. */
+    public function testAlwaysToAQuestionOfTheOwnRunHoldsForTheSessionAndItsRuns(): void
+    {
+        [$chat, $supervisor, $askFile] = $this->relayChat('a1b2c3d4e5f60751', 'run it', conversation: 'here', startedBy: 'here');
+        $ask = $chat->pendingPermission()?->pendingAsk;
+        $this->assertNotNull($ask);
+        $this->assertTrue($ask->offers(\SugarCraft\Code\Permissions\PermissionReply::Always), 'the choices of the same question in the turn');
+
+        [$chat] = $chat->update(new KeyMsg(KeyType::Char, 'a'));
+        $this->assertNull($chat->pendingPermission());
+        $this->assertSame('always', $supervisor->permissionAnswers(self::RELAY_SESSION_ID)[0]['reply']);
+        $this->assertNotSame([], $chat->permissionGrants());
+        $notice = $chat->history[array_key_last($chat->history)]->content;
+        $this->assertStringContainsString('make build', $notice, 'and the transcript says what was allowed');
+
+        // The next run of the session asks the same.
+        $this->ask($askFile, 'a1b2c3d4e5f60752', 'make build');
+        [$chat] = $chat->update(new BackgroundTickMsg());
+        $this->assertNull($chat->pendingPermission(), 'answered by what was allowed');
+        $this->assertSame(['always', 'once'], array_column($supervisor->permissionAnswers(self::RELAY_SESSION_ID), 'reply'));
+
+        $this->ask($askFile, 'a1b2c3d4e5f60753', 'make install');
+        [$chat] = $chat->update(new BackgroundTickMsg());
+        $this->assertNotNull($chat->pendingPermission(), 'another command is another question');
+    }
+
+    /** Neither another conversation's run nor one in another directory widens what this session allows. */
+    public function testAlwaysToAQuestionOfAnotherRunStaysWithThatRun(): void
+    {
+        foreach (['another conversation' => ['there', false], 'another directory' => ['here', true]] as $case => [$startedBy, $elsewhere]) {
+            [$chat, $supervisor] = $this->relayChat('a1b2c3d4e5f60761', 'run it', conversation: 'here', startedBy: $startedBy, elsewhere: $elsewhere, grants: ['Bash(make *)' => true]);
+            $this->assertNotNull($chat->pendingPermission(), $case . ': what this session allows does not answer it');
+            [$chat] = $chat->update(new KeyMsg(KeyType::Char, 'a'));
+
+            $this->assertSame('always', $supervisor->permissionAnswers(self::RELAY_SESSION_ID)[0]['reply'], $case);
+            $this->assertSame(['Bash(make *)' => true], $chat->permissionGrants(), $case);
+            $this->assertStringNotContainsString('Bash(make build', implode("\n", array_map(static fn (\SugarCraft\Code\Message $row): string => $row->content, $chat->history)), $case);
+            $this->resetRelayStatics();
+        }
+    }
+
     /** The question is another run's: the turn on screen goes on, and says so. */
     public function testAQuestionOverAWorkingTurnLeavesItsRowAndItsClockGoing(): void
     {
@@ -517,7 +558,7 @@ final class BackgroundPermissionRelayTest extends TestCase
     /**
      * @return array{0: Chat, 1: BackgroundSupervisor, 2: string}
      */
-    private function relayChat(string $askId, string $reason, ?\SugarCraft\Async\CancellationSource $turn = null, ?\ArrayObject $workingTurn = null): array
+    private function relayChat(string $askId, string $reason, ?\SugarCraft\Async\CancellationSource $turn = null, ?\ArrayObject $workingTurn = null, ?string $conversation = null, ?string $startedBy = null, bool $elsewhere = false, array $grants = []): array
     {
         $root = (string) realpath(\sys_get_temp_dir());
         $runDir = $root . '/relay-fold-' . bin2hex(\random_bytes(6));
@@ -552,7 +593,7 @@ final class BackgroundPermissionRelayTest extends TestCase
             'task' => 'hold a question',
             'workingDirectory' => $project,
             'timeoutSeconds' => 120,
-            'tags' => [],
+            'tags' => $startedBy === null ? [] : ['parent:' . $startedBy],
             'createdAt' => \time() - 60,
             'agent' => (new Agent(
                 name: 'bg-agent',
@@ -578,7 +619,7 @@ final class BackgroundPermissionRelayTest extends TestCase
         $this->assertCount(1, $supervisor->reconnect($project), 'the planted session is adopted');
 
         $askFile = $dir . '/' . $id . '.ask';
-        \file_put_contents($askFile, \json_encode([
+        $conversation !== null ? $this->ask($askFile, $askId, 'make build') : \file_put_contents($askFile, \json_encode([
             'askId' => $askId,
             'askToken' => 'tttttttttttttttttttttttttttttttt',
             'toolCallId' => 'c1',
@@ -599,10 +640,33 @@ final class BackgroundPermissionRelayTest extends TestCase
             inFlight: $workingTurn !== null,
             generation: 1,
             liveToolEvents: $workingTurn,
+            currentSessionId: $conversation,
+            permissionGrants: $grants,
+            projectRoot: $conversation === null ? null : ($elsewhere ? $runDir : $project),
         );
         [$armed] = $chat->update(new BackgroundTickMsg());
 
         return [$armed, $supervisor, $askFile];
+    }
+
+    /** Write the line a run writes for a question the gate alone asks. */
+    private function ask(string $askFile, string $askId, string $command): void
+    {
+        $call = new \SugarCraft\Code\Tools\ToolCall('c-' . $askId, 'Bash', ['command' => $command]);
+        $question = PendingAsk::describe($call, \SugarCraft\Code\Hooks\HookResult::ask('Run it?')->withAskedBy([\SugarCraft\Code\Hooks\BuiltIn\PermissionGateHook::NAME]), 'default');
+        \file_put_contents($askFile, \json_encode([
+            'askId' => $askId,
+            'askToken' => \str_repeat('t', 32),
+            'toolCallId' => 'c-' . $askId,
+            'tool' => 'Bash',
+            'arguments' => ['command' => $command],
+            'reason' => 'Run it?',
+            'source' => $question['source'],
+            'mode' => 'default',
+            'options' => $question['suggestions'],
+            'alwaysScope' => $question['alwaysScope'],
+            'requestedAt' => \date(\DATE_ATOM),
+        ]) . "\n", FILE_APPEND);
     }
 
     /**

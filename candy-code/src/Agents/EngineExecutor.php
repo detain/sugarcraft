@@ -641,7 +641,7 @@ final class EngineExecutor implements AsksThroughRelay, ForksAskFreeAgents
         // as Task's preset mode does. Only a declared mode counts — every
         // agent without one keeps the hook's one-gate shape.
         $sessionMode = $this->engine->permissionGate()?->mode() ?? PermissionMode::Default;
-        $modeGate = $agent->agent->permissionMode !== PermissionMode::Default
+        $modeGate = $agent->agent->declaredMode() !== null
             && $agent->permissionGate !== null
             && $agent->permissionGate->mode()->isStricterThan($sessionMode)
             ? $agent->permissionGate

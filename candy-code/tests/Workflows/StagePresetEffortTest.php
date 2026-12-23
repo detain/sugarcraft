@@ -313,6 +313,16 @@ final class StagePresetEffortTest extends TestCase
         self::assertSame('Plan only.', $a->agent->prompt);
         self::assertSame($gate, $b->permissionGate, 'a stage without a preset carries the session gate itself');
         self::assertSame('', $b->agent->prompt);
+
+        // A preset that names no mode runs in the session's; one that says
+        // `default` asks for each edit where the session would not.
+        $accepting = new \SugarCraft\Code\Permissions\PermissionGate(\SugarCraft\Code\Permissions\PermissionMode::AcceptEdits);
+        foreach ([[false, \SugarCraft\Code\Permissions\PermissionMode::AcceptEdits], [true, \SugarCraft\Code\Permissions\PermissionMode::Default]] as [$named, $mode]) {
+            $workflows = new WorkflowEngine(new WorkflowRegistry(), new AgentWorkerPool(executor: $executor), permissionGate: $accepting);
+            $workflows->setAgentRoster([new Agent(name: 'planner', description: 'd', prompt: 'p', model: '', provider: 'x', tools: [], skillNames: [], hooks: [], isActive: false, inheritsModel: true, declaresDefaultMode: $named)]);
+            self::assertTrue($workflows->runFromPhp(static fn () => (new WorkflowBuilder())->name('m')->description('d')->stage('a', Tasks::agent('x')->prompt('p')->preset('planner'))->build())->isSuccess());
+            self::assertSame($mode, $seen[\count($seen) - 1]->permissionGate?->mode());
+        }
     }
 
     /**

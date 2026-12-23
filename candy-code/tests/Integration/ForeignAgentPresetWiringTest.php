@@ -421,6 +421,9 @@ final class ForeignAgentPresetWiringTest extends TestCase
      * path either, and it is the thing that would notice the gate being
      * removed and a reader added in the same change.
      *
+     * {@see Agent::declaredMode()} is the same value for a caller that has to
+     * know whether the preset named a mode at all, and counts as a read of it.
+     *
      * THE NEEDLE COVERS THREE ROUTES, not one, and the first cut covered only
      * the first. `->permissionMode` is the direct property read. But
      * {@see Agent::toArray()} re-emits the same value under the snake_case key
@@ -460,7 +463,7 @@ final class ForeignAgentPresetWiringTest extends TestCase
             }
             $path = (string) $file->getPathname();
             $code = self::codeWithoutComments((string) file_get_contents($path));
-            foreach (['->permissionMode', 'permission_mode'] as $needle) {
+            foreach (['->permissionMode', '->declaredMode(', 'permission_mode'] as $needle) {
                 if (str_contains($code, $needle)) {
                     $readers[] = str_replace('\\', '/', substr($path, \strlen($src) + 1));
                     break;

@@ -914,10 +914,13 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
      * refused, never answered with a reply its human gave to another asking,
      * and no tokenless row is left behind to close the id for good.
      *
+     * $scope and $pattern say what an `always` covers, where it was not the
+     * whole offer ({@see \SugarCraft\Code\Backend\PendingAsk::reply()}).
+     *
      * Returns false when the session has no channel to answer into, or the
      * expected asking is no longer the open one.
      */
-    public function answerPermissionAsk(string $sessionId, string $askId, string $reply, string $note = '', ?string $expectedToken = null, bool $byUser = false): bool
+    public function answerPermissionAsk(string $sessionId, string $askId, string $reply, string $note = '', ?string $expectedToken = null, bool $byUser = false, string $scope = '', string $pattern = ''): bool
     {
         $channel = $this->permissionAskChannel($sessionId);
         if ($channel === null || !is_dir(dirname($channel['answerPath']))) {
@@ -943,6 +946,8 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
             // one answer cannot outgrow the record it rides in.
             'note' => \SugarCraft\Code\Backend\ChildChannel::clipNote($note),
             ...($byUser ? ['byUser' => true] : []),
+            ...($scope === '' ? [] : ['scope' => $scope]),
+            ...($pattern === '' ? [] : ['pattern' => $pattern]),
             'answeredAt' => date(DATE_ATOM),
         ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         if ($line === false) {

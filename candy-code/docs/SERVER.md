@@ -488,7 +488,7 @@ which is returned exactly as sent (string or integer).
 | `-32010` | busy, retryable (`too_many_turns`, `turn_running`, `draining`, …) |
 | `-32011` | rate limited, retryable |
 | `-32020` | permission mode refused |
-| `-32030` | unsupported in server (`ui_only`, `remember_user_unavailable`, …) — the bare `unsupported_in_server` default never reaches the wire: all 21 throw sites pass an explicit kind (2026-12-20) |
+| `-32030` | unsupported in server (`ui_only`, `cascade_unavailable`, …) — the bare `unsupported_in_server` default never reaches the wire: every throw site passes an explicit kind |
 | `-32099` | internal — the cause is in the server's log, never in the answer |
 
 Every method that changes something takes an optional `idempotencyKey` (up to
@@ -963,9 +963,7 @@ know reaches such a client empty.
   the question has something to save. Saved rules take effect at the next launch, and the gate
   `permission.forget` takes one back out. It is refused (`remember_refused`,
   nothing applied) for a protect-files policy question, whose `always` is a
-  session-only path grant that is never saved. A relayed background question
-  refuses it (`remember_user_unavailable`): its answer carries no grant to
-  persist.
+  session-only path grant that is never saved.
 - A question still open when its turn ends — cancelled, failed, or settled —
   is resolved `cancelled`.
 - `server.askTimeoutSeconds` refuses a question nobody answered in time. It is
@@ -1195,11 +1193,16 @@ own ask and falls back to the no-terminal refusal above, recorded in its
 output unchanged — the server turns those settle lines into cancelled
 `permission.settled` events, so a timed-out ask leaves
 `permission.pending`, and an answer arriving after it reports unknown.
-Relayed asks are offered `once` or `reject` only — `always` is coerced to
-`once` before anything is written, so the row, the settled event and the
-respond result all carry `once` (`remember: "session"` included) — and
-`cascade` on a reject is refused `cascade_unavailable` because a relayed
-session holds no siblings to stop. A restarted server reads the answer
+A relayed ask offers what the same question offers in a turn, `always` with
+its `alwaysScope` included, and takes `pattern`, `scope` and `remember` the
+same way. An `always` holds for the rest of the run, and for the conversation
+that started it while that is open on the server: it then answers what it
+covers of that conversation's later questions and of its other runs in the
+same directory, and what was allowed in the conversation answers its runs. A
+run in a worktree keeps its answers to itself. An `always` to a question that
+does not offer it lands as `once`, which the row, the settled event and the
+respond result then all say. `cascade` on a reject is refused
+`cascade_unavailable` because a relayed session holds no siblings to stop. A restarted server reads the answer
 record back on first sight of an ask: a question answered under the earlier
 server is neither re-announced nor double-answered. A local `/bg` from a
 terminal has no server to relay through and keeps the

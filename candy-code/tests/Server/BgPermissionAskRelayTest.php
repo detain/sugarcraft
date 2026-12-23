@@ -115,7 +115,7 @@ final class BgPermissionAskRelayTest extends TestCase
             'reply' => 'once',
             'note' => 'fine',
         ]);
-        self::assertSame(['applied' => true, 'askId' => 'c1b2c3d4e5f60718', 'reply' => 'once', 'cascaded' => []], $answered);
+        self::assertSame(['applied' => true, 'askId' => 'c1b2c3d4e5f60718', 'reply' => 'once', 'cascaded' => [], 'saved' => null, 'granted' => null], $answered);
 
         $settled = $client->events('permission.settled');
         self::assertCount(1, $settled);
@@ -319,8 +319,8 @@ final class BgPermissionAskRelayTest extends TestCase
 
     public function testARelayedAlwaysAnswersAndEchoesAtTheStrengthThatLanded(): void
     {
-        // F5 (ISS-004 rv5): `always` on a relayed question lands once, and
-        // since rv5 every surface — the row, the settled event, the respond
+        // `always` to a relayed question that offers none lands once, and
+        // every surface — the row, the settled event, the respond
         // result — says `once`. Including the shape where `remember:
         // "session"` coerced the client's own `once` up to `always` on the
         // way in: the echo tells what the daemon applied, not what the
@@ -338,7 +338,7 @@ final class BgPermissionAskRelayTest extends TestCase
             'remember' => 'session',
             'note' => 'sure',
         ]);
-        self::assertSame(['applied' => true, 'askId' => $askId, 'reply' => 'once', 'cascaded' => []], $answered, 'the result echoes the applied strength');
+        self::assertSame(['applied' => true, 'askId' => $askId, 'reply' => 'once', 'cascaded' => [], 'saved' => null, 'granted' => null], $answered, 'the result echoes the applied strength');
 
         $settled = $client->events('permission.settled');
         self::assertCount(1, $settled);
@@ -346,6 +346,69 @@ final class BgPermissionAskRelayTest extends TestCase
         $rows = $this->answerRows($fixture, $id);
         self::assertCount(1, $rows);
         self::assertSame('once', $rows[0]['reply'], 'the daemon is handed the word it honours as once natively');
+    }
+
+    /** The question offers what the same one offers in the turn, and the answer holds for the session that started the run. */
+    public function testAnAlwaysHoldsForTheRunAndTheSessionThatStartedIt(): void
+    {
+        foreach (['its own directory' => true, 'another directory' => false] as $case => $same) {
+            $id = $same ? 'sess_20261017000000_aaaa0011' : 'sess_20261017000000_aaaa0012';
+            $first = '4a0b0c0d0e0f1015';
+            $second = '4a0b0c0d0e0f1016';
+            $offering = static fn (string $line): string => (string) json_encode([
+                ...(array) json_decode($line, true),
+                'options' => ['once', 'always', 'reject'],
+                'alwaysScope' => \SugarCraft\Code\Backend\PendingAsk::alwaysScopeOf('Bash', ['command' => 'make -j4'], null),
+            ]) . "\n";
+            [$fixture, , $supervisor] = $this->serveWithAskedQuestion($id, $offering($this->askRow($first, 'Bash')));
+            $client = $fixture->client();
+            $supervisor->addSession(new BackgroundSession(
+                id: $id,
+                name: 'ask relay job',
+                agent: $this->agent(),
+                task: 'hold a question',
+                workingDirectory: $same ? $fixture->root : $this->tempRoot,
+                status: BackgroundSessionStatus::Running,
+                tags: ['parent:' . $fixture->session($client)],
+            ));
+            $events = $fixture->context->background();
+            self::assertNotNull($events);
+            $events->poll();
+            self::assertSame(['once', 'always', 'reject'], $client->events('permission.asked')[0]['data']['options'] ?? null, $case);
+
+            $answered = $this->checked($client, 'permission.respond', ['sessionId' => $id, 'askId' => $first, 'askToken' => self::token($first), 'reply' => 'always']);
+            self::assertSame('always', $answered['reply'], $case);
+            self::assertStringContainsString('make', (string) $answered['granted'], $case);
+            self::assertSame('always', $this->answerRows($fixture, $id)[0]['reply'] ?? null, 'the run remembers it: ' . $case);
+
+            // The next run of the session, or this one, asks the same.
+            \file_put_contents($this->plantedDirs[$id] . '/' . $id . '.ask', $offering($this->askRow($second, 'Bash')), FILE_APPEND);
+            $events->poll();
+            $replies = array_column($this->answerRows($fixture, $id), 'reply', 'askId');
+            self::assertSame($same ? [$first => 'always', $second => 'once'] : [$first => 'always'], $replies, $case);
+            self::assertSame($same ? [] : [$second], array_column($events->pendingAsks(), 'askId'), $case);
+        }
+    }
+
+    /** `remember: "user"` saves the rule the question offers, as it does for one of an open session. */
+    public function testAnAlwaysThatIsToBeSavedWritesTheOfferedRule(): void
+    {
+        $id = 'sess_20261017000000_aaaa0013';
+        $askId = '5a0b0c0d0e0f1017';
+        $line = (string) json_encode([
+            ...(array) json_decode($this->askRow($askId, 'Bash'), true),
+            'options' => ['once', 'always', 'reject'],
+            'alwaysScope' => \SugarCraft\Code\Backend\PendingAsk::alwaysScopeOf('Bash', ['command' => 'make -j4'], null),
+        ]) . "\n";
+        [$fixture] = $this->serveWithAskedQuestion($id, $line);
+        $client = $fixture->client();
+        $fixture->context->background()?->poll();
+
+        $answered = $this->checked($client, 'permission.respond', ['sessionId' => $id, 'askId' => $askId, 'askToken' => self::token($askId), 'reply' => 'always', 'remember' => 'user', 'pattern' => 'make -j4']);
+        self::assertNotNull($answered['saved']);
+        $config = (array) json_decode((string) \file_get_contents($fixture->dir . '/config.json'), true);
+        self::assertSame([['pattern' => 'Bash(make -j4)', 'action' => 'allow', 'saved' => true]], $config['permissionRules'] ?? null);
+        self::assertSame('make -j4', $this->answerRows($fixture, $id)[0]['pattern'] ?? null, 'and the run remembers that scope');
     }
 
     public function testWithoutASupervisorTheLegacyAskNotFoundIsByteForByteWhatItAlwaysWas(): void
@@ -492,7 +555,7 @@ final class BgPermissionAskRelayTest extends TestCase
     /**
      * @return array{record: string, socket: string, buffer: string, log: string, token: string, dir: string}
      */
-    private function plantRecord(string $id, int $daemonPid, array $owner, string $workingDirectory): array
+    private function plantRecord(string $id, int $daemonPid, array $owner, string $workingDirectory, array $tags = []): array
     {
         $dir = $this->tempRoot . '/' . BackgroundSupervisor::IPC_DIR_PREFIX . posix_getuid() . '_' . \bin2hex(\random_bytes(8));
         \mkdir($dir, 0o700);
@@ -519,7 +582,7 @@ final class BgPermissionAskRelayTest extends TestCase
             'task' => 'hold a question',
             'workingDirectory' => $workingDirectory,
             'timeoutSeconds' => 120,
-            'tags' => [],
+            'tags' => $tags,
             'createdAt' => time() - 60,
             'agent' => $this->agent()->toArray(),
             'socketPath' => $files['socket'],

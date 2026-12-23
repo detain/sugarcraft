@@ -1187,7 +1187,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
             $subAgent = $this->agentManager->createSubAgent(
                 $agentName,
                 $prompt,
-                $registered->permissionMode,
+                $registered->declaredMode(),
                 $this->engine?->permissionGate()?->mode(),
                 $this->engine?->permissionGate()?->channelScope(),
             );
@@ -1659,7 +1659,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
             $subAgent = $this->agentManager->createSubAgent(
                 $agentName,
                 $task,
-                $preset->permissionMode,
+                $preset->declaredMode(),
                 $this->engine->permissionGate()?->mode(),
                 $this->engine->permissionGate()?->channelScope(),
             );

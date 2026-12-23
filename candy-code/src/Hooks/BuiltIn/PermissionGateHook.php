@@ -8,6 +8,7 @@ use SugarCraft\Code\Hooks\HookContext;
 use SugarCraft\Code\Hooks\HookEvent;
 use SugarCraft\Code\Hooks\HookInterface;
 use SugarCraft\Code\Hooks\HookResult;
+use SugarCraft\Code\Permissions\PermissionAction;
 use SugarCraft\Code\Permissions\PermissionDecision;
 use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\ToolCall;
@@ -149,6 +150,11 @@ final readonly class PermissionGateHook implements HookInterface
         $channelReason = $this->gate->lastChannelReason();
         $reason = $channelReason ?? $this->gate->lastAutoReason();
         $why = $reason === null ? '' : " — {$reason}";
+        if ($reason === null && $decision === PermissionDecision::Ask) {
+            // The mode alone would not say why it asks what it otherwise runs.
+            $rule = $this->gate->explainRule($call, $root);
+            $why = $rule?->action === PermissionAction::Ask ? " — the rule {$rule->pattern} asks" : '';
+        }
         $speaker = $channelReason === null ? "Permission mode '{$mode}'" : 'Channel tool policy';
 
         return match ($decision) {

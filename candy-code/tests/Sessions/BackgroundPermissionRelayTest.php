@@ -8,6 +8,7 @@ use Closure;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Cli\HeadlessPermissionPrompt;
+use SugarCraft\Code\Hooks\BuiltIn\PermissionGateHook;
 use SugarCraft\Code\Hooks\HookResult;
 use SugarCraft\Code\Background\BackgroundPermissionRelay;
 use SugarCraft\Code\Tools\ToolCall;
@@ -236,13 +237,46 @@ final class BackgroundPermissionRelayTest extends TestCase
         self::assertSame(0, $legacyCalls);
     }
 
-    public function testAnAnswerOfAlwaysGrantsEvenThoughTheDaemonTreatsItAsOnce(): void
+    /** The question of a background run takes the answers the same question takes in the turn. */
+    public function testAnAnswerOfAlwaysHoldsForTheRestOfTheRun(): void
     {
-        $ignored = 0;
-        $ignored = 0;
-        $relay = $this->relay(PermissionMode::Auto, timeout: 5.0, legacy: $this->counting($ignored), sleeper: $this->answerOnce('always'));
+        $asked = 0;
+        $relay = $this->relay(PermissionMode::Default, timeout: 5.0, legacy: $this->counting($asked), sleeper: $this->answerOnce('always'));
+        $ask = HookResult::ask('Run it?')->withAskedBy([PermissionGateHook::NAME]);
+
+        self::assertTrue($relay->approver()($this->call('Bash', ['command' => 'make build']), $ask)->permits());
+        $row = (array) $this->firstAskRow();
+        self::assertSame(['once', 'always', 'reject'], $row['options'] ?? null);
+        self::assertSame('Bash(make build *)', $row['alwaysScope']['pattern'] ?? null, 'and says what always covers');
+
+        self::assertTrue($relay->approver()($this->call('Bash', ['command' => 'make build']), $ask)->permits());
+        self::assertCount(1, file($this->askPath) ?: [], 'the second time nobody is asked');
+        self::assertSame(0, $asked);
+
+        $short = $this->relay(PermissionMode::Default, legacy: $this->counting($asked));
+        self::assertFalse($short->approver()($this->call('Bash', ['command' => 'make build']), $ask)->permits(), 'another run has its own answers');
+    }
+
+    public function testTheScopeTheUserWroteIsWhatTheRunRemembers(): void
+    {
+        $relay = $this->relay(PermissionMode::Default, timeout: 0.2, sleeper: $this->answerOnce('always', ['pattern' => 'make *']));
+        $ask = HookResult::ask('Run it?')->withAskedBy([PermissionGateHook::NAME]);
+
+        self::assertTrue($relay->approver()($this->call('Bash', ['command' => 'make build']), $ask)->permits());
+        self::assertTrue($relay->approver()($this->call('Bash', ['command' => 'make test']), $ask)->permits());
+        self::assertFalse($relay->approver()($this->call('Bash', ['command' => 'touch x']), $ask)->permits(), 'what it does not cover is asked, and nobody answers');
+    }
+
+    /** A hook's question, or a security finding, is put every time, whatever an answer row claims. */
+    public function testAnAlwaysToAQuestionThatOffersNoneIsOnce(): void
+    {
+        $asked = 0;
+        $relay = $this->relay(PermissionMode::Auto, timeout: 0.2, legacy: $this->counting($asked), sleeper: $this->answerOnce('always'));
 
         self::assertTrue($relay->approver()($this->call(), HookResult::ask('Edit a file?'))->permits());
+        self::assertSame(['once', 'reject'], ((array) $this->firstAskRow())['options'] ?? null);
+        self::assertFalse($relay->approver()($this->call(), HookResult::ask('Edit a file?'))->permits());
+        self::assertSame(1, $asked);
     }
 
     public function testAnAnswerOfRejectRefusesWithoutReachingTheLegacyApprover(): void

@@ -282,11 +282,17 @@ describe('PermissionCard explains itself', () => {
     for (const id of ['ask-agent', 'ask-no-always', 'ask-expires', 'ask-relayed', 'ask-spelled']) expect(bare.find(`[data-testid="${id}"]`).exists()).toBe(false)
   })
 
-  it('offers no cascade and no saved grant on a question relayed from a background run', async () => {
-    const wrapper = mount(PermissionCard, { props: { ask: ask({ askToken: 't1' }), canAnswer: true } })
-    expect(wrapper.find('[data-testid="ask-reject-stop"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="ask-always-save"]').exists()).toBe(false)
+  it('offers what the question offers when a background run asks it, and no cascade', async () => {
+    const alwaysScope = { pattern: 'Bash(make *)', saves: 'Bash(make *)', edit: 'make *' }
+    const wrapper = mount(PermissionCard, { props: { ask: ask({ askToken: 't1', options: ['once', 'always', 'reject'], alwaysScope }), canAnswer: true } })
     expect(wrapper.find('[data-testid="ask-relayed"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="ask-reject-stop"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="ask-always-save"]').exists()).toBe(true)
+    await wrapper.trigger('keydown', { key: 'a' })
+    expect(wrapper.emitted('answer')?.[0]).toBeDefined()
+
+    const once = mount(PermissionCard, { props: { ask: ask({ askToken: 't1', options: ['once', 'reject'] }), canAnswer: true } })
+    expect(once.find('[data-testid="ask-always-save"]').exists()).toBe(false)
   })
 
   it('tells who is not shown a question that one is open, and takes no answer from there, whatever the sign-in may do', async () => {

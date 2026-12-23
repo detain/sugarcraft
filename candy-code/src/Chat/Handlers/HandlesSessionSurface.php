@@ -544,15 +544,10 @@ trait HandlesSessionSurface
      * human's answer rides back to the waiting daemon through the very
      * answer file the serve host writes.
      *
-     * A relayed question is put once-strength — only `once` and `reject` on
-     * offer — so answering it can neither consume nor grow a remembered
-     * grant: the run's question must be asked every time, and relaying must
-     * never widen what the foreground's policy remembers. The answer routes
-     * through {@see answerPermission()}'s engine path, which grants
-     * remembering only when `always` is on offer and the question is policy
-     * answerable; neither is true here, so policy storage is kept out by
-     * construction, and the daemon's own relay coerces `always` to `once`
-     * for anything that reaches its files.
+     * It offers what the same question offers in the turn. An `always` is
+     * remembered by the run itself, and by this session when the run is its
+     * own ({@see isOwnRun()}): what this session has allowed already answers
+     * the questions of its runs here, before they are put to anybody.
      */
     private function pumpRelayedPermissionAsks(self $chat, ?\Closure $cmd): array
     {
@@ -574,6 +569,9 @@ trait HandlesSessionSurface
             // settled ids come from the same pass.
             [$asks[$bgId], $settled[$bgId]] = $supervisor->permissionRelaySnapshot($bgId);
             $answered[$bgId] = $supervisor->permissionAnswers($bgId);
+            if ($asks[$bgId] !== [] && $chat->answersFromGrants($session, $asks[$bgId], $answered[$bgId])) {
+                $answered[$bgId] = $supervisor->permissionAnswers($bgId);
+            }
         }
         foreach ($bridge->knownSessions() as $bgId) {
             if (! isset($live[$bgId])) {
@@ -614,10 +612,50 @@ trait HandlesSessionSurface
         return [$chat, $cmd];
     }
 
+    /** Whether $bgId is a run of this conversation, in this project: what is allowed for one holds for the other. */
+    private function isOwnRun(string $bgId): bool
+    {
+        $run = $this->backgroundSupervisor?->session($bgId);
+
+        return $run !== null
+            && $run->parentSessionId() === $this->currentSessionId
+            && \realpath($run->workingDirectory) === \realpath($this->projectRoot());
+    }
+
+    /**
+     * Answer those of $asks that an `always` of this session covers, as one
+     * of the running turn is answered.
+     *
+     * @param list<array<string, mixed>> $asks    the open questions of $session
+     * @param list<array<string, mixed>> $answers what was answered of them already
+     */
+    private function answersFromGrants(\SugarCraft\Code\Background\BackgroundSession $session, array $asks, array $answers): bool
+    {
+        if ($this->permissionGrants === [] && $this->policySessionGrants === null || !$this->isOwnRun($session->id)) {
+            return false;
+        }
+
+        $given = false;
+        foreach ($asks as $row) {
+            $token = (string) ($row['askToken'] ?? '');
+            foreach ($answers as $answer) {
+                if ($answer['askId'] === $row['askId'] && ($answer['askToken'] ?? '') === $token) {
+                    continue 2;
+                }
+            }
+            $ask = \SugarCraft\Code\Background\BackgroundPermissionRelay::question($row, static function (): void {});
+            if ($ask !== null && \SugarCraft\Code\Permissions\PolicyGrantDecision::autoAnswers($ask, $this->permissionGrants, $this->policySessionGrants, $this->projectRoot())) {
+                $given = $this->backgroundSupervisor?->answerPermissionAsk($session->id, $ask->askId, \SugarCraft\Code\Permissions\PermissionReply::Once->value, '', $token) === true || $given;
+            }
+        }
+
+        return $given;
+    }
+
     /**
      * Turn one open ask row into the shown question. The row's own fields
      * drive everything; the label is display data only. The settle closure
-     * mirrors the serve host: answers go back once-strength, a take-down
+     * mirrors the serve host: the answer goes back as it was given, a take-down
      * nobody answered writes no answer row, and the bridge seat is freed
      * either way so the next question in line can have it.
      *
@@ -634,7 +672,6 @@ trait HandlesSessionSurface
         $askId = $arm['askId'];
         $key = $arm['bgId'] . ':' . $askId;
 
-        $askedAt = isset($row['requestedAt']) ? \strtotime((string) $row['requestedAt']) : false;
         $settle = function (\SugarCraft\Code\Events\PermissionResolved $resolved) use ($supervisor, $bridge, $arm, $key): void {
             unset(self::$relayShown[$key], self::$relayLabels[$key]);
             $bridge->confirmTakenDown($arm['bgId'], $arm['askId']);
@@ -646,25 +683,15 @@ trait HandlesSessionSurface
             // Bound to the asking the human SAW: a re-issue (fresh token)
             // that landed after the modal went up is a new question, and the
             // supervisor refuses to stamp this answer onto it.
-            $supervisor->answerPermissionAsk($arm['bgId'], $arm['askId'], $resolved->reply->value, $resolved->note, $arm['token'], $resolved->byUser);
+            $supervisor->answerPermissionAsk($arm['bgId'], $arm['askId'], $resolved->reply->value, $resolved->note, $arm['token'], $resolved->byUser, $resolved->scope, $resolved->pattern);
         };
 
-        $ask = new \SugarCraft\Code\Backend\PendingAsk(
-            askId: $askId,
-            toolCallId: (string) ($row['toolCallId'] ?? ''),
-            tool: (string) ($row['tool'] ?? ''),
-            arguments: \is_array($row['arguments'] ?? null) ? $row['arguments'] : [],
-            reason: (string) ($row['reason'] ?? ''),
-            source: (string) ($row['source'] ?? ''),
-            mode: (string) ($row['mode'] ?? ''),
-            suggestions: [
-                \SugarCraft\Code\Permissions\PermissionReply::Once->value,
-                \SugarCraft\Code\Permissions\PermissionReply::Reject->value,
-            ],
-            alwaysScope: [],
-            settle: $settle,
-            askedAt: $askedAt === false ? null : $askedAt,
-        );
+        $ask = \SugarCraft\Code\Background\BackgroundPermissionRelay::question($row, $settle);
+        if ($ask === null) {
+            $bridge->confirmTakenDown($arm['bgId'], $askId);
+
+            return [$chat, $cmd];
+        }
 
         $label = \SugarCraft\Code\Lang::t(
             'chat.permission.relayed_label',
@@ -723,6 +750,14 @@ trait HandlesSessionSurface
     public function permissionRelayed(): bool
     {
         return $this->relayedSeatKey() !== null;
+    }
+
+    /** Whether an `always` to the question that is up is this session's to remember, beside the run that asked. */
+    private function keepsAnswer(): bool
+    {
+        $key = $this->relayedSeatKey();
+
+        return $key === null || $this->isOwnRun(\explode(':', $key, 2)[0]);
     }
 
     /**

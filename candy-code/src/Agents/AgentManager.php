@@ -455,7 +455,9 @@ final class AgentManager
      * `tools:` lacks.
      *
      * @param PermissionMode|null $permissionMode The mode the agent asks for —
-     *        a preset's `permissionMode:`. Null uses PermissionMode::Default.
+     *        a preset's `permissionMode:`. Null for one that names none: it
+     *        runs in the session's, so what the session does unasked its
+     *        agents do unasked too.
      * @param PermissionMode|null $sessionMode The mode of the session that
      *        delegates — the ceiling. Null when the caller has no session gate
      *        to name; the requested mode then stands as asked.
@@ -469,7 +471,7 @@ final class AgentManager
             throw new \RuntimeException("Unknown agent: $agentName");
         }
 
-        $mode = $permissionMode ?? PermissionMode::Default;
+        $mode = $permissionMode ?? $sessionMode ?? PermissionMode::Default;
         if ($sessionMode !== null) {
             // BYPASS INHERITS (owner ruling 2026-10-06): a bypass session's
             // children run bypass too, whatever their preset asks — the
