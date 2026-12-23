@@ -136,6 +136,10 @@ final class ProtectFilesLaunchConfigTest extends TestCase
             // What a substitution runs is read like a line of its own.
             'echo $(ls *.json)', 'echo $(ls config.json)', 'echo $(cat *.json | wc -l)', 'echo `ls *.json`', 'echo $(echo $(ls *.json))', 'diff <(sort a.txt) <(sort *.json)', 'wc -l $(ls *.json) 2>/dev/null', "grep -n x $(git ls-files '*.json')",
             'echo $(rm *.txt)', 'n=$(ls *.txt | wc -l); echo $n', 'echo $((2 * 3))', 'touch $((2 * 3)).txt', 'touch $(date +%s).txt', 'git commit -m "$(date) * done"', "cat <<X > notes.txt\n$(date) *.json\nX", "cat <<'X' > notes.txt\n$(rm *.json)\nX",
+            '! ls *.json', '! grep -q x *.json', 'if ! grep -q x *.json; then echo no; fi', '! rm *.txt', 'uniq --ignore-case notes.txt', 'sort --ignore-case *.json', 'grep --ignore-case x *.json',
+            // What is left out is not written.
+            "ls --ignore='*.json'", "ls --ignore '*.json'", "tar --exclude '*.json' -cf x.tar .", "tar -cf x.tar --exclude='*.json' .", "grep -rl --exclude '*.json' x . | xargs sed -i s/a/b/", "rsync -a --exclude '*.json' other/ sub/", "fd --exclude '*.json' -e txt -x rm",
+            "find . -not -name '*.json' -delete", "find . -type f ! -name '*.json' ! -name '*.txt' -delete", "sudo find . ! -path './c*.json' -type f -delete",
             // They write, and do not say its name.
             'cp other/config.json other/config.bak', 'cat other/config.json > notes.txt', 'tee {base}/project/other/config.json', 'cp other/config.json other/inner', 'cp other/config.json /tmp/elsewhere/',
             'cd other && cp inner/notes.txt .', 'cp other/notes.txt .', 'mv other/a.txt other/b.txt ./', 'ln -sf other/notes.txt', 'cp -r other sub', 'cp "$A" "$B"', 'rsync -a other/ sub/', 'npm install .',
@@ -168,6 +172,12 @@ final class ProtectFilesLaunchConfigTest extends TestCase
             'git add *.json > *.json', 'git add config.json && rm config.json', 'git status --output=config.json *.txt', "find . -name '*.json' -exec tee {} +", "find . -name '*.json' -exec sh -c 'x' {} +", 'git rm --cached *.json', 'git add config.json && xargs rm < list',
             // The second operand of `uniq` is written, and two names may match.
             'uniq *.json', 'uniq -c *.json', 'uniq ./*.json', 'uniq -- *.json', 'uniq [a-c]*.json', 'uniq -f *', 'uniq - c*.json', 'uniq a.txt config.json', 'cat a.txt; uniq *.json', "find . -maxdepth 1 -name '*.json' -exec uniq {} +", 'find a.txt config.json -exec uniq {} +', "find . -name '*.json' -exec uniq a.txt {} \\;",
+            // The `!` of the shell is not that of `find`, and there not every one leaves the file out.
+            '! rm c*.json', '! uniq *.json', '! tee c*.json', '! ! rm c*.json', '! find c*.json -delete', 'if ! rm c*.json; then echo x; fi', 'tee -- ! -name c*.json', 'find . -name a.txt -exec tee -- ! -name c*.json \\;', 'echo a | xargs tee -- find ! -name c*.json',
+            "find . ! ! -name 'c*.json' -delete", "find . -not ! -name 'c*.json' -delete", "find . ! \\( ! -name 'c*.json' \\) -type f -delete", "find . ! -name 'c*.json' -print -o -delete",
+            // An option whose name begins like `--ignore` need not take a pattern.
+            'uniq --ignore-case *.json', 'uniq --ignore *.json', 'tee --ignore-interrupts c*.json', 'tee --ignore c*.json', 'echo x | tee --ignore-interrupts -- c*.json', 'sort --ignore-case -o c*.json a.txt', 'patch --ignore-whitespace c*.json',
+            "git ls-files -o --exclude-standard 'c*.json' | xargs rm", "git ls-files -oi --exclude='c*.json' | xargs rm", "git ls-files -oi --exclude 'c*.json' | xargs rm", "echo json | xargs -I{} sh -c 'rm c*.{}'",
             // What a substitution prints may be an option, or the file for the line around it.
             'sort $(echo -oconfig.json a.txt)', 'uniq $(ls *.json)', 'rm $(ls *.json)', 'tee $(ls c*.json)', 'echo x > $(ls c*.json)', 'echo $(ls c*.json) | xargs rm', 'for f in $(ls *.json); do rm $f; done', '$(echo rm) c*.json', 'echo $(echo $(echo $(echo $(echo $(rm c*.json)))))',
             // A shell is fed its lines.

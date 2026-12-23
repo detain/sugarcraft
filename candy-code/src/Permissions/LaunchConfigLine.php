@@ -36,6 +36,9 @@ final readonly class LaunchConfigLine
     /** Commands that find files by a pattern of their own, which is quoted from the shell. */
     private const FINDERS = ['find', 'fd', 'fdfind', 'git', 'rg'];
 
+    /** Options whose value names what is left out, by their whole name: `--ignore-case` takes none. */
+    private const LEAVE_OUT = ['exclude', 'exclude-dir', 'ignore', 'ignore-dir', 'ignore-pattern'];
+
     /** A shell that is started, as a word of a line: what is written or fed there may be what it runs. */
     private const RUNS_A_SHELL = '/(?<![\w.-])(?:sh|bash|dash|zsh|ksh|ash|eval|source)(?![\w.-])/';
 
@@ -99,6 +102,15 @@ final readonly class LaunchConfigLine
         }
         $commands = [];
         foreach ($line->commands as $i => $words) {
+            $flags = $line->expandable[$i] ?? [];
+            // A `!`, or an `if`, runs what stands behind it.
+            while (\in_array($words[0] ?? '', ['!', 'if', 'then', 'elif', 'else', 'fi', 'while', 'until', 'do', 'done'], true)) {
+                array_shift($words);
+                array_shift($flags);
+                if ($words === []) {
+                    continue 2;
+                }
+            }
             if ($words === [] || \in_array($words[0], ['cd', 'pushd'], true)) {
                 return null; // a wildcard behind it may stand for a file that is named like an option
             }
@@ -107,13 +119,13 @@ final readonly class LaunchConfigLine
             }
             $said = [];
             foreach ($words as $k => $word) {
-                $inner = ($line->expandable[$i][$k] ?? false) ? ShellWords::linesIn($word) : [];
+                $inner = ($flags[$k] ?? false) ? ShellWords::linesIn($word) : [];
                 if ($inner !== []) {
                     if (array_filter($inner, fn (string $run): bool => !$this->onlyReads($run)) !== []) {
                         return null;
                     }
                     $said[] = '*';
-                } elseif (($line->expandable[$i][$k] ?? false) && $word !== '{}') {
+                } elseif (($flags[$k] ?? false) && $word !== '{}') {
                     if (preg_match('#^[\w./*?\[][\w./*?\[\]-]*$#', $word) !== 1) {
                         return null;
                     }
@@ -276,13 +288,15 @@ final readonly class LaunchConfigLine
     private function wildcardStandsForIt(array $words, array $flags, array $places, bool $anywhere, bool $sure): bool
     {
         $finds = array_intersect(array_map(basename(...), $words), self::FINDERS) !== [];
+        // Git can also list just what it was told to leave out (`ls-files -i`).
+        $git = \in_array('git', array_map(basename(...), $words), true);
         $starts = self::findStarts($words);
         foreach ($words as $k => $word) {
             $before = $words[$k - 1] ?? '';
             $quoted = !($flags[$k] ?? false);
             if (preg_match('/^--([\w-]+)=(.+)$/s', $word, $option) === 1) {
                 // `--include='*.json'`, and not `--exclude`.
-                if (preg_match('/exclude|ignore/', $option[1]) === 1) {
+                if (!$git && \in_array($option[1], self::LEAVE_OUT, true)) {
                     continue;
                 }
                 $word = $option[2];
@@ -290,10 +304,12 @@ final readonly class LaunchConfigLine
             } elseif ($quoted && !$finds) {
                 continue;
             }
-            if (preg_match('/[*?\[{]/', $word) !== 1 || str_contains($word, '{}')
-                || preg_match('/^-+(?:exclude|ignore|prune)/', $before) === 1 || \in_array($words[$k - 2] ?? '', ['!', '-not'], true)) {
+            // An unquoted one may be more names than the option takes, and `--ignore` alone may be short for another.
+            if (preg_match('/[*?\[{]/', str_replace('{}', '', $word)) !== 1
+                || ($quoted && !$git && \in_array($before, ['--exclude', '--exclude-dir'], true)) || $this->isLeftOut($words, $k)) {
                 continue;
             }
+            $word = str_replace('{}', '*', $word); // whatever is put in there
             foreach (self::alternatives($this->expanded($word)) as $pattern) {
                 // A bare `*` in a text is most often no wildcard.
                 if (!$sure && preg_match('/[A-Za-z0-9]/', basename($pattern)) !== 1) {
@@ -306,6 +322,30 @@ final readonly class LaunchConfigLine
         }
 
         return false;
+    }
+
+    /**
+     * Whether word $k is the pattern of a test that `find` negates: `! -name
+     * '*.json'`. The `!` of the shell, in front of a command, says nothing
+     * about its files. Neither does one behind which `find` still comes to
+     * what it leaves out: a second `!`, a bracket, or another way with `-o`.
+     *
+     * @param list<string> $words
+     */
+    private function isLeftOut(array $words, int $k): bool
+    {
+        if (!\in_array($words[$k - 2] ?? '', ['!', '-not'], true) || preg_match('/^-(?:i?name|i?path|i?wholename|i?regex|i?lname)$/', $words[$k - 1]) !== 1) {
+            return false;
+        }
+        $find = 0;
+        while (preg_match('/^(?:-|\w+\+?=)/', $words[$find] ?? '') === 1 || (\in_array($words[$find] ?? '', self::LEADS, true) && $words[$find] !== 'find')) {
+            $find++;
+        }
+
+        return basename($words[$find] ?? '') === 'find' && $find < $k - 2
+            && preg_grep('/^-(?:exec|ok)/', array_slice($words, $find, $k - $find)) === []
+            && !\in_array($words[$k - 3] ?? '', ['!', '-not'], true)
+            && array_intersect(['(', '-o', '-or', ','], $words) === [];
     }
 
     /** @param list<string> $places */
