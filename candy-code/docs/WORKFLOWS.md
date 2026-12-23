@@ -2678,7 +2678,10 @@ stored plan `<runId>.plan` and the capture directory `<runId>.stages/`
 A registry-backed run (`/workflow run`, and any `resume()`) refreshes that same
 record after **every stage that completes** — not only at pause boundaries. A
 `SIGKILL`, a machine that dies, or a dropped container can then lose at most the
-in-flight stage, and of that not what the exceptions below keep: `resume()` replays from the first stage the record does not
+in-flight stage, and of that not what the exceptions below keep. (After a
+`SIGKILL` nobody is left to stop what a command stage or an agent's shell had
+started: such a program runs to its own end, so look whether it is done before
+you resume.) `resume()` replays from the first stage the record does not
 count, and skips the prefix it does. The record is withdrawn when the run
 completed with nothing left to do, so an undisturbed run leaves none behind. A
 run that failed, was cancelled, was paused (by you, also after what was under

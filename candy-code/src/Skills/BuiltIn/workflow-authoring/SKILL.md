@@ -716,7 +716,8 @@ only failures at `high` behind a `when:`) compose from the same keys.
 - Saved runs: `/workflow pause|resume|status <runId|name>` (headless `candy-code workflow
   resume <id>`) go on with a run that was paused or killed, that failed or was cancelled, by the
   same rule: fix the file, then resume. Use the run ID, which the run names first and last; a name
-  means the newest paused or killed run, or the last run here if that one failed. A budget pause
+  means the newest paused or killed run of this directory, or its last run if that one failed. A
+  run goes on only in the directory it was started in. A budget pause
   resumes under a raised ceiling. A stage that was interrupted runs again from its start, except:
   - a parallel stage re-runs only the agents that did not complete;
   - a map keeps its settled items and continues each unfinished one at the first step that did
