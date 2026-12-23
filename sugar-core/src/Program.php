@@ -329,6 +329,12 @@ final class Program
      * into the finished Program (nor into a later run() of the same one).
      */
     private int $runtimeGeneration = 0;
+    /** Whether {@see updateCycle()} (or the suspend's update()) is on the stack; see {@see dispatch()}. */
+    private bool $inUpdateCycle = false;
+    /** Whether {@see handleArrived()} is. */
+    private bool $handlingArrived = false;
+    /** @var list<Msg> messages that arrived during an update cycle, not handled yet */
+    private array $arrived = [];
     /** @var \Closure(\Throwable, bool, ?Msg): void */
     private \Closure $exceptionHandler;
     /** Seconds the last renderFrame() took, view() plus paint; see {@see lastFrameDuration()}. */
@@ -1511,7 +1517,79 @@ final class Program
         }
     }
 
+    /**
+     * Handle $msg now, unless an update cycle is running: user code in
+     * update() can settle a promise the program waits for, and its message
+     * then arrives in the middle. Handled there, it would change the model
+     * under the running update(), whose own result would be lost while its Cmd
+     * still ran. So it waits until that cycle has ended, with the model
+     * stored, the Cmd scheduled and the subscriptions reconciled.
+     */
     private function dispatch(Msg $msg): void
+    {
+        if ($this->inUpdateCycle || $this->arrived !== []) {
+            // Behind what came before it.
+            $this->arrived[] = $msg;
+            if (!$this->inUpdateCycle && !$this->handlingArrived) {
+                $this->handleArrived();
+            }
+
+            return;
+        }
+
+        $handled = false;
+        try {
+            $this->handle($msg);
+            $handled = true;
+        } finally {
+            if (!$handled) {
+                $this->deferArrived();
+            } elseif ($this->arrived !== [] && !$this->handlingArrived) {
+                $this->handleArrived();
+            }
+        }
+    }
+
+    /**
+     * Handle the messages that arrived during an update cycle, oldest first.
+     * Those that arrive meanwhile wait for the next tick, so that a model
+     * whose every update() brings another message cannot starve the loop.
+     * A program that was stopped by one of them handles no more.
+     */
+    private function handleArrived(): void
+    {
+        $wasRunning = $this->running;
+        $this->handlingArrived = true;
+        try {
+            for ($count = count($this->arrived); $count > 0; $count--) {
+                if ($wasRunning && !$this->running) {
+                    $this->arrived = [];
+
+                    return;
+                }
+                $this->handle(array_shift($this->arrived));
+            }
+        } finally {
+            $this->handlingArrived = false;
+            $this->deferArrived();
+        }
+    }
+
+    /** Leave what has arrived to the next tick. */
+    private function deferArrived(): void
+    {
+        if ($this->arrived === []) {
+            return;
+        }
+        $this->deferTick(function (): void {
+            // An earlier message of this tick may have taken them along.
+            if ($this->arrived !== [] && !$this->inUpdateCycle && !$this->handlingArrived) {
+                $this->handleArrived();
+            }
+        });
+    }
+
+    private function handle(Msg $msg): void
     {
         // sugar-core-003: every seat in this class that invokes USER code
         // (model init/update/view, filter, produce closures, signal arms)
@@ -1693,6 +1771,20 @@ final class Program
             return;
         }
 
+        $this->inUpdateCycle = true;
+        try {
+            $this->updateCycle($msg);
+        } finally {
+            $this->inUpdateCycle = false;
+        }
+    }
+
+    /**
+     * One message through the model: filter, update(), the next model stored,
+     * its Cmd scheduled, subscriptions and component hooks reconciled.
+     */
+    private function updateCycle(Msg $msg): void
+    {
         // WithFilter pre-processor.
         if ($this->options->filter !== null) {
             try {
@@ -2373,13 +2465,19 @@ final class Program
         // the model whether or not WithFilter is installed — the old
         // `filter === null` gate meant a filtered app never learned it was
         // being suspended.
-        $updated = $this->userUpdate($this->model, new SuspendMsg());
-        if ($updated !== null) { // handler-absorbed throw: suspend without the stash
-            [$nextModel, $cmd] = $updated;
-            $this->model = $nextModel;
-            if ($cmd !== null) {
-                $this->scheduleCmd($cmd);
+        // An update cycle like any other: what arrives in it comes after it.
+        $this->inUpdateCycle = true;
+        try {
+            $updated = $this->userUpdate($this->model, new SuspendMsg());
+            if ($updated !== null) { // handler-absorbed throw: suspend without the stash
+                [$nextModel, $cmd] = $updated;
+                $this->model = $nextModel;
+                if ($cmd !== null) {
+                    $this->scheduleCmd($cmd);
+                }
             }
+        } finally {
+            $this->inUpdateCycle = false;
         }
 
         $this->teardownTerminal();
@@ -2816,6 +2914,8 @@ final class Program
         // Shared periodic chains ride oneShotTimers (cancelled above);
         // drop the registry so a later run() starts from zero seats.
         $this->sharedPeriodics = [];
+        // They belong to this run, as its queued ticks do.
+        $this->arrived = [];
         $this->escapeFlushPending = false;
         $this->pasteIdleTimer = null;
         $this->restoreSignalHandlers();
