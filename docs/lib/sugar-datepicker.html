@@ -550,7 +550,7 @@ php examples/interactive.php</code></pre>
     <h3 id="testing" style="margin-top: 40px;">Testing</h3>
     <pre class="code"><code class="language-shell">composer install
 vendor/bin/phpunit</code></pre>
-    <p style="margin-top: 12px;">The suite pins the canonical month layouts with golden-file snapshots through <code>sugar-testing</code>. <code>LangCoverageTest</code> checks every locale file against the English key set. <code>ReadmeSnippetResolvesTest</code> checks that the README code samples resolve against the source. <code>InteractiveDemoTest</code> runs the scripted demo. The rest covers bounds, navigation, the event store, the model and the style setters.</p>
+    <p style="margin-top: 12px;">The suite pins the canonical month layouts with golden-file snapshots through <code>sugar-testing</code>. <code>LangCoverageTest</code> checks every locale file against the English key set and pins the values too: every locale's <code>day.0</code>–<code>day.6</code> values must match a pinned Sunday-first roster row, so a translated file that seats the week Monday-first or repeats a name goes red even though every key stays in place. <code>ReadmeSnippetResolvesTest</code> checks that the README code samples resolve against the source. <code>InteractiveDemoTest</code> runs the scripted demo. The rest covers bounds, navigation, the event store, the model and the style setters.</p>
 
     <h3 id="troubleshooting-and-faq" style="margin-top: 40px;">Troubleshooting and FAQ</h3>
 
