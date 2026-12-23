@@ -390,6 +390,7 @@ final class UsageWiringTest extends TestCase
             // PHPD-02 (reviews-1103): the compaction rescue's carrier is this
             // wither now — a truncated copy of a billed row must keep its bill.
             'withContent' => $base->withContent('rescued body'),
+            'withAttachments' => $base->withAttachments([]),
             // Who wrote a row is stamped on rows that already carry their bill.
             'withOrigin' => $base->withOrigin(\SugarCraft\Code\Context\RowOrigin::Harness),
         ];

@@ -12,7 +12,9 @@ use SugarCraft\Code\Permissions\PermissionDecision;
 use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Permissions\ToolDeclaration;
+use SugarCraft\Code\Support\ForkedChild;
 use SugarCraft\Code\Tests\Host\Support\GuardedSession;
+use SugarCraft\Code\Tests\Support\ReapsForkedChildrenTrait;
 use SugarCraft\Code\ToolCall;
 use SugarCraft\Plugins\Authorization\AccessPolicy;
 use SugarCraft\Plugins\Authorization\ModeCeiling;
@@ -20,6 +22,13 @@ use SugarCraft\Plugins\Authorization\ModeCeiling;
 /** A gate that somebody kept allows nothing once the rights it was made with are over. */
 final class AccessValidityTest extends TestCase
 {
+    use ReapsForkedChildrenTrait;
+
+    protected function tearDown(): void
+    {
+        $this->reapTrackedForkedChildren();
+    }
+
     /** @return iterable<string, array{\Closure(SessionAccess): mixed, bool}> */
     public static function changes(): iterable
     {
@@ -60,18 +69,17 @@ final class AccessValidityTest extends TestCase
         }
         $validity = AccessValidity::new();
         [$here, $there] = stream_socket_pair(\STREAM_PF_UNIX, \STREAM_SOCK_STREAM, 0) ?: self::fail('no sockets');
-        $child = pcntl_fork();
+        $child = $this->forkTracked();
         if ($child === 0) {
             fwrite($there, $validity->isOver() ? "over\n" : "holds\n");
             fgets($there);
             fwrite($there, $validity->isOver() ? "over\n" : "holds\n");
-            posix_kill((int) getmypid(), \SIGKILL);
+            ForkedChild::exitNow(0);
         }
         $said = [fgets($here)];
         $validity->end();
         fwrite($here, "ended\n");
         $said[] = fgets($here);
-        pcntl_waitpid($child, $status);
 
         self::assertSame(["holds\n", "over\n"], $said);
     }
