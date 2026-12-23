@@ -452,7 +452,7 @@ belongs to the host, and the seams are:
   the shipped bold-white `1;37` header default — and `37`/`97` state colours
   generally — vanishes against a pale background, so prefer `30`/`1;30` for
   the header and day names and avoid `37`/`97` for state cells there.
-- **Which cues survive a colourless display.** Three built-in attribute cues
+- **Which cues survive a colorless display.** Three built-in attribute cues
   survive: the cursor's reverse block, the faint attribute on disabled days
   (faint composes onto the state colour rather than masking it, so a dimmed
   today keeps BOTH cues), and the range-edge underline — range start/end cells
@@ -605,11 +605,11 @@ Beyond `DatePicker` itself, the shipped public classes are:
   readonly `$start`/`$end` plus `withStart()`/`withEnd()` clones;
   `contains($date)` (compares calendar days, timezone-safe — while the range is
   open-ended a null end admits every day from the start forward, the
-  mid-selection caveat), `durationInDays(?$now = null)` (whole *elapsed* days —
-  `2026-01-01` to `2026-01-03` returns `2` although the calendar span covers
-  three days; **signed**: an inverted range returns the negative count while
-  `contains()` still reads it as empty; optional clock seam: a null end
-  measures against `$now`), and
+  mid-selection caveat), `durationInDays(?$now = null)` (whole calendar days
+  between the endpoints' wall dates — `2026-01-01` to `2026-01-03` returns `2`
+  although the calendar span covers three days; **signed**: an inverted range
+  returns the negative count while `contains()` still reads it as empty;
+  optional clock seam: a null end measures against `$now`), and
   `isComplete()`.
 - **`EventStore`** / **`EventStoreInterface`** — the host-facing transition
   channel: `record($type, $payload)`, `release()` (drain-and-clear),
