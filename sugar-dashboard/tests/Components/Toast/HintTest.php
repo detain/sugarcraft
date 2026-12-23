@@ -8,6 +8,7 @@ use SugarCraft\Dashboard\Components\Toast\Hint;
 use SugarCraft\Dashboard\Foundation\Item;
 use SugarCraft\Dashboard\Foundation\Sizer;
 use SugarCraft\Core\Util\Color;
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
 use PHPUnit\Framework\TestCase;
 
 final class HintTest extends TestCase
@@ -321,6 +322,28 @@ final class HintTest extends TestCase
             foreach ($lines as $i => $line) {
                 $this->assertStringContainsString($code, $line, "style '$style' lost emphasis on line $i");
             }
+        }
+    }
+
+    public function testColorSurvivesNarrowingWithEmphasis(): void
+    {
+        // The per-line Ansi::reset() that closes the emphasis also resets the
+        // foreground, so the color must ride on every wrapped line's head —
+        // lines 2+ used to paint uncolored. (sugar-dashboard-129 r1)
+        $color = Color::hex('#3B82F6');
+        $fg = $color->toFg(ColorMode::profile());
+
+        $rendered = Hint::new('This is a longer hint text that should wrap')
+            ->withColor($color)
+            ->withStyle('italic')
+            ->setSize(10, 5)
+            ->render();
+
+        $lines = explode("\n", $rendered);
+        $this->assertGreaterThan(1, count($lines), 'hint should have wrapped');
+        foreach ($lines as $i => $line) {
+            $this->assertStringContainsString($fg, $line, "color lost on line $i");
+            $this->assertStringContainsString("\x1b[3m", $line, "emphasis lost on line $i");
         }
     }
 

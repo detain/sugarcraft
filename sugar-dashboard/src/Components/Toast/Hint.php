@@ -171,11 +171,13 @@ final class Hint implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             default => null,
         };
 
-        // Apply color
+        // Apply color. When emphasis is present the per-line reset below also
+        // clears the foreground, so the color rides on each line's head instead
+        // of once at the block's head; without emphasis no per-line reset is
+        // emitted and the head color survives across all wrapped lines
+        // (the Tooltip STEP-05 lesson, sugar-dashboard-129 r1).
+        $fg = $this->color !== null ? $this->color->toFg(ColorMode::profile()) : '';
         $result = '';
-        if ($this->color !== null) {
-            $result .= $this->color->toFg(ColorMode::profile());
-        }
 
         // Word wrap if needed, then emphasise every line. A wrapped hint is
         // composited row by row, so the SGR codes must be re-applied inside
@@ -190,9 +192,11 @@ final class Hint implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         if ($styleCode !== null) {
             $sgr = Ansi::sgr($styleCode);
             $lines = array_map(
-                static fn (string $line): string => $sgr . $line . Ansi::reset(),
+                static fn (string $line): string => $fg . $sgr . $line . Ansi::reset(),
                 $lines,
             );
+        } else {
+            $result .= $fg;
         }
         $result .= implode("\n", $lines);
 
