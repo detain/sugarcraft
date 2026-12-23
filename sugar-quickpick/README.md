@@ -946,7 +946,7 @@ final class MyModel implements QuickPickHost {
 ## Using QuickPick as a model-only engine
 
 `QuickPick` is not a TEA `Model` and does not become one: the class itself
-implements nothing (`src/QuickPick.php:40` — `final class QuickPick`, no
+implements nothing (`src/QuickPick.php:56` — `final class QuickPick`, no
 interface), and `QuickPickHost` above is a contract the HOST implements, not
 a superclass the engine needs. The filter/cursor/selection layer is
 therefore usable on its own, and a host that paints its own rows never
