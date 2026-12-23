@@ -398,6 +398,7 @@ final class MultiClickTrackerTest extends TestCase
             'the deprecated alias must resolve to the renamed class, not a duplicate',
         );
     }
+
     /**
      * sugar-mouse-013 regression: the streak is keyed on (zone id, button).
      * A Left press followed by a Right press in the same zone within the
