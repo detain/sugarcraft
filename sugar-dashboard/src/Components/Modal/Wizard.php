@@ -359,7 +359,7 @@ final class Wizard implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withSteps(array $steps): self
     {
-        return new self(
+        $next = new self(
             steps: $steps,
             currentStep: $this->currentStep,
             completedColor: $this->completedColor,
@@ -370,6 +370,9 @@ final class Wizard implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             upcomingChar: $this->upcomingChar,
             connectorChar: $this->connectorChar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -377,7 +380,7 @@ final class Wizard implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function addStep(WizardStep $step): self
     {
-        return new self(
+        $next = new self(
             steps: [...$this->steps, $step],
             currentStep: $this->currentStep,
             completedColor: $this->completedColor,
@@ -388,6 +391,9 @@ final class Wizard implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             upcomingChar: $this->upcomingChar,
             connectorChar: $this->connectorChar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -396,7 +402,7 @@ final class Wizard implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     public function withCurrentStep(int $step): self
     {
         $validStep = max(0, min($step, count($this->steps) - 1));
-        return new self(
+        $next = new self(
             steps: $this->steps,
             currentStep: $validStep,
             completedColor: $this->completedColor,
@@ -407,6 +413,9 @@ final class Wizard implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             upcomingChar: $this->upcomingChar,
             connectorChar: $this->connectorChar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -414,7 +423,7 @@ final class Wizard implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withCompletedColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             steps: $this->steps,
             currentStep: $this->currentStep,
             completedColor: $color,
@@ -425,6 +434,9 @@ final class Wizard implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             upcomingChar: $this->upcomingChar,
             connectorChar: $this->connectorChar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -432,7 +444,7 @@ final class Wizard implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withCurrentColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             steps: $this->steps,
             currentStep: $this->currentStep,
             completedColor: $this->completedColor,
@@ -443,6 +455,9 @@ final class Wizard implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             upcomingChar: $this->upcomingChar,
             connectorChar: $this->connectorChar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -450,7 +465,7 @@ final class Wizard implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withUpcomingColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             steps: $this->steps,
             currentStep: $this->currentStep,
             completedColor: $this->completedColor,
@@ -461,6 +476,9 @@ final class Wizard implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             upcomingChar: $this->upcomingChar,
             connectorChar: $this->connectorChar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -468,7 +486,7 @@ final class Wizard implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withCompletedChar(string $char): self
     {
-        return new self(
+        $next = new self(
             steps: $this->steps,
             currentStep: $this->currentStep,
             completedColor: $this->completedColor,
@@ -479,6 +497,9 @@ final class Wizard implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             upcomingChar: $this->upcomingChar,
             connectorChar: $this->connectorChar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -486,7 +507,7 @@ final class Wizard implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withCurrentChar(string $char): self
     {
-        return new self(
+        $next = new self(
             steps: $this->steps,
             currentStep: $this->currentStep,
             completedColor: $this->completedColor,
@@ -497,6 +518,9 @@ final class Wizard implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             upcomingChar: $this->upcomingChar,
             connectorChar: $this->connectorChar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -504,7 +528,7 @@ final class Wizard implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withUpcomingChar(string $char): self
     {
-        return new self(
+        $next = new self(
             steps: $this->steps,
             currentStep: $this->currentStep,
             completedColor: $this->completedColor,
@@ -515,6 +539,9 @@ final class Wizard implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             upcomingChar: $char,
             connectorChar: $this->connectorChar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -522,7 +549,7 @@ final class Wizard implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withConnectorChar(string $char): self
     {
-        return new self(
+        $next = new self(
             steps: $this->steps,
             currentStep: $this->currentStep,
             completedColor: $this->completedColor,
@@ -533,5 +560,8 @@ final class Wizard implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             upcomingChar: $this->upcomingChar,
             connectorChar: $char,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }
