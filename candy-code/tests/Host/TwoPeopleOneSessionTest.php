@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Host;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\Live\AgentMessage;
 use SugarCraft\Code\Agents\Live\MessageMode;
@@ -237,19 +238,49 @@ final class TwoPeopleOneSessionTest extends TestCase
 
         $keeper = $this->chat->authorize('Joan', GuardedSession::policy(commands: ['stop']));
         self::assertTrue($this->chat->cancel($keeper)['cancelled']);
-        self::assertCount(1, $this->chat->session()->queued(), 'what Jane has waiting is hers');
+        $this->chat->reap();
+        $this->chat->release();
+        $this->chat->settle();
+        self::assertNotSame([], preg_grep('/later/', $this->chat->read()), 'what Jane has waiting is hers');
     }
 
-    public function testAPersonStopsTheirOwnTurnAndDropsTheirOwnWords(): void
+    /**
+     * Nobody would tell the others that their words wait for somebody's next
+     * message now, so these go on. What the person has waiting is what they
+     * stopped.
+     */
+    #[TestWith([false, false])]
+    #[TestWith([false, true])]
+    #[TestWith([true, false])]
+    public function testAPersonStopsTheirOwnTurnAndWhatWaitsForTheOthersGoesOn(bool $soft, bool $clearQueue): void
     {
         $this->chat->hold();
         $this->chat->send('WAIT', $this->john);
         $this->chat->send('later', $this->john);
         $this->chat->send(self::touch('jane'), $this->jane);
 
-        $stopped = $this->chat->session()->stopFor($this->john, null, false, true);
+        $stopped = $this->chat->session()->stopFor($this->john, null, $soft, $clearQueue);
         self::assertSame(['cancelled' => true, 'cleared' => 1], $stopped);
+        $this->chat->reap();
+        $this->onlyJanes();
+
+        self::assertSame([], preg_grep('/later/', $this->chat->read()));
+        self::assertContains(Lang::t('host.access.dropped', ['name' => 'John', 'count' => 1]), $this->chat->transcript());
+        $left = $this->chat->events(SessionEvent::TURN_DEQUEUED);
+        self::assertSame(['later' => 'removed', self::touch('jane') => 'sent'], array_column($left, 'reason', 'text'), 'those who follow the queue are told what became of each');
+    }
+
+    public function testAStopThatStopsNothingDropsNothing(): void
+    {
+        $this->chat->hold();
+        $this->chat->send('WAIT', $this->john);
+        $this->chat->send('later', $this->john);
+
+        self::assertSame(['cancelled' => false, 'cleared' => 0], $this->chat->session()->stopFor($this->john, 'another turn', false, false));
         self::assertCount(1, $this->chat->session()->queued());
+        self::assertSame(['cancelled' => false, 'cleared' => 1], $this->chat->session()->stopFor($this->john, 'another turn', false, true));
+        $this->chat->release();
+        $this->chat->settle();
     }
 
     public function testALoopRunsForWhoStartedIt(): void

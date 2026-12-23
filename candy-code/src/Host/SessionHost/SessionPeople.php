@@ -34,6 +34,9 @@ trait SessionPeople
 {
     private readonly SessionAccess $access;
 
+    /** @var list<string> the ids of what was last dropped from the queue unsent ({@see drop()}) */
+    private array $droppedIds = [];
+
     /** Whether the session is guarded, and for whom work in it may be done. */
     public function access(): SessionAccess
     {
@@ -57,7 +60,7 @@ trait SessionPeople
         }
         [$now, $before] = $this->access->authorize($principal, $policy);
         if ($first && ($this->endTurn() || $this->queue !== [])) {
-            $this->clearQueue();
+            $this->drop(static fn (): bool => true);
             $this->appendNotice(Lang::t('host.access.taken_over'));
         } elseif ($before !== null && $now->differsFrom($before) && $this->access->runsFor($this->turn, $before)) {
             $this->endTurn();
@@ -134,7 +137,8 @@ trait SessionPeople
     /**
      * Stop what the session does, if $authorizationId may, and with
      * $clearQueue take out what waits for them; in a session nobody guards,
-     * everything that waits.
+     * everything that waits. In a guarded one a stop takes theirs out in any
+     * case, and what waits for the others goes on.
      *
      * @return array{cancelled: bool, cleared: int}|AccessRefusal
      */
@@ -145,24 +149,54 @@ trait SessionPeople
             return $refusal;
         }
 
-        $cleared = 0;
-        if ($clearQueue && !$this->access->isGuarded()) {
-            $cleared = $this->clearQueue();
-        } elseif ($clearQueue) {
-            $waiting = \count($this->queue);
-            $this->queue = array_values(array_filter(
-                $this->queue,
-                static fn (QueuedSubmission $entry): bool => $entry->authorizationId !== $authorizationId,
-            ));
-            $cleared = $waiting - \count($this->queue);
-        }
+        $guarded = $this->access->isGuarded();
+        $cleared = $clearQueue && !$guarded ? $this->clearQueue() : 0;
         $cancelled = match (true) {
             $turnId !== null && $turnId !== $this->turnId() => false,
             $soft => $this->cancelSoft(),
             default => $this->cancel($turnId),
         };
+        if ($guarded && ($cancelled || $clearQueue)) {
+            $cleared = $this->dropFor($authorizationId);
+        }
+        if ($guarded && $cancelled) {
+            $this->releaseQueue();
+        }
 
         return ['cancelled' => $cancelled, 'cleared' => $cleared];
+    }
+
+    /** Take out what waits for $authorizationId, who stopped the session's work, and say so. */
+    private function dropFor(?string $authorizationId): int
+    {
+        $person = $this->access->person($authorizationId);
+        // What a turn has read of theirs already did not wait any more.
+        $dropped = $person === null ? 0 : $this->drop(static fn (QueuedSubmission $entry): bool => $entry->authorizationId === $authorizationId && !$entry->isSpent());
+        if ($dropped > 0) {
+            $this->appendNotice(Lang::t('host.access.dropped', ['name' => SenderLine::plain($person->principal->label), 'count' => $dropped]));
+        }
+
+        return $dropped;
+    }
+
+    /**
+     * @param \Closure(QueuedSubmission): bool $which
+     *
+     * @return int how many were taken out of the queue
+     */
+    private function drop(\Closure $which): int
+    {
+        $out = array_filter($this->queue, $which);
+        $this->queue = array_values(array_diff_key($this->queue, $out));
+        $this->droppedIds = array_values(array_filter(array_map(static fn (QueuedSubmission $entry): ?string => $entry->queueId, $out)));
+
+        return \count($out);
+    }
+
+    /** Whether what waited under $queueId was dropped, for telling it from what was sent. */
+    public function wasDropped(string $queueId): bool
+    {
+        return \in_array($queueId, $this->droppedIds, true);
     }
 
     /**

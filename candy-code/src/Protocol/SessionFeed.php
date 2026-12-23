@@ -679,7 +679,7 @@ final class SessionFeed
         }
         $this->queue = $kept;
         foreach ($gone as $entry) {
-            $this->announce(SessionEvent::TURN_DEQUEUED, ['queueId' => $entry['queueId'], 'text' => $entry['text'], 'reason' => $reason]);
+            $this->announce(SessionEvent::TURN_DEQUEUED, ['queueId' => $entry['queueId'], 'text' => $entry['text'], 'reason' => $this->host->wasDropped($entry['queueId']) ? 'removed' : $reason]);
         }
     }
 

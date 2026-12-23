@@ -8,6 +8,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Backend\CommandBackend;
 use SugarCraft\Code\Host\InProcessHostServices;
+use SugarCraft\Code\Host\SessionEvent;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Protocol\Methods\AuthorizationMethods;
 use SugarCraft\Code\Protocol\RpcError;
@@ -148,6 +149,7 @@ final class SessionAuthorizeTest extends TestCase
         $this->chat->authorize('Jane', GuardedSession::policy(['*']));
         self::assertFalse($this->chat->session()->isBusy());
         self::assertSame([], $this->chat->session()->queued());
+        self::assertSame(['removed'], array_column($this->chat->events(SessionEvent::TURN_DEQUEUED), 'reason'));
         $this->chat->reap();
         $this->chat->release();
         $this->chat->settle();

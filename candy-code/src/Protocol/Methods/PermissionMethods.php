@@ -162,7 +162,7 @@ final class PermissionMethods
             self::assertOffersPaths($reply, $asked, $scope);
         }
         $resolution = $stops
-            ? $host->rejectAndStop($askId, $note, $params->bool('byUser'))
+            ? $host->rejectAndStop($askId, $note, $params->bool('byUser'), $authorizationId)
             : $host->answer($askId, $reply, $note, $scope, $params->bool('byUser'), $pattern);
         if ($resolution === null) {
             $previous = $host->resolution($askId);

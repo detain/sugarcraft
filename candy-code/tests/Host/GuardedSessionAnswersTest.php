@@ -168,6 +168,22 @@ final class GuardedSessionAnswersTest extends TestCase
         self::assertFalse($this->chat()->has('first'), 'and with John\'s policy goes what was answered under it');
     }
 
+    public function testARefusalThatStopsTheTurnDropsWhatItsPersonHasWaitingAndNobodyElses(): void
+    {
+        $jane = $this->person('Jane', ApproveLevel::Any);
+        $john = $this->person('John', ApproveLevel::None);
+        $ask = $this->asked(self::touch('first'), $jane);
+        $this->chat()->send('of Jane', $jane);
+        $this->chat()->send('of John', $john);
+
+        self::assertNotNull($this->chat()->session()->rejectAndStop($ask->askId, byUser: true, authorizationId: $jane));
+        $this->chat()->settle();
+
+        self::assertSame([], preg_grep('/of Jane/', $this->chat()->read()));
+        self::assertNotSame([], preg_grep('/of John/', $this->chat()->read()));
+        self::assertContains(Lang::t('host.access.dropped', ['name' => 'Jane', 'count' => 1]), $this->chat()->transcript());
+    }
+
     public function testNothingIsKeptOverARestart(): void
     {
         $jane = $this->person('Jane', ApproveLevel::Any);

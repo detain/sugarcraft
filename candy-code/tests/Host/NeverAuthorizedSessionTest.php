@@ -33,6 +33,25 @@ final class NeverAuthorizedSessionTest extends TestCase
         self::assertFalse($gate->isLimited());
     }
 
+    /** Everything that waits is one sender's there, who sees that it does and sends or drops it. */
+    public function testWhatWaitsBehindAStoppedTurnWaitsOn(): void
+    {
+        $chat = GuardedSession::open(static fn (string $root): array => [new Bash($root)]);
+        try {
+            $chat->hold();
+            $chat->send('WAIT', null, 'named');
+            $chat->send('later', null, 'named');
+
+            self::assertSame(['cancelled' => true, 'cleared' => 0], $chat->session()->stopFor(null, null, false, false));
+            $chat->reap();
+            self::assertFalse($chat->session()->isBusy());
+            self::assertSame(['later'], $chat->session()->queued());
+            $chat->release();
+        } finally {
+            $chat->close();
+        }
+    }
+
     public function testNothingOfItSaysAnythingOfPeople(): void
     {
         $chat = GuardedSession::open(static fn (string $root): array => [new Bash($root)], PermissionMode::Default);

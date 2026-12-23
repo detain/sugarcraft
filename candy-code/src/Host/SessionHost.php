@@ -939,9 +939,10 @@ final class SessionHost
     /**
      * Refuse the open question $askId and stop what asked: the turn or run ends
      * softly, and nothing it asks from here on is put to anybody. What the
-     * parameters mean and what it returns is as for {@see answer()}.
+     * parameters mean and what it returns is as for {@see answer()}. In a
+     * guarded session $authorizationId is who stops it ({@see stopFor()}).
      */
-    public function rejectAndStop(string $askId, ?string $note = null, bool $byUser = false): ?PermissionResolved
+    public function rejectAndStop(string $askId, ?string $note = null, bool $byUser = false, ?string $authorizationId = null): ?PermissionResolved
     {
         if (!isset($this->pendingAsks[$askId])) {
             return null;
@@ -950,6 +951,7 @@ final class SessionHost
         if ($this->turn !== null) {
             StopAtRefusal::begin($this->turn);
             $this->cancelSoft();
+            $this->dropFor($authorizationId);
         }
 
         return $this->answer($askId, PermissionReply::Reject, $note, byUser: $byUser);
