@@ -1895,7 +1895,7 @@ for one of the people named, with what their policy allows, or not at all
 |---|---|
 | `tools` | The tools they may use, as rule patterns: `Read`, `Bash(git *)`, `mcp__docs__*`. Nothing listed is nothing allowed |
 | `deny` | Patterns taken out again. One on `Bash` also refuses `ShellSend` and `Script`; one that cannot be read refuses everything |
-| `modeCeiling` | The most permissive mode their work runs in: `plan`, `default`, `accept-edits` or `auto`. Where the session's mode is another, each call is judged in both and the stricter answer counts. `/permissions` shows the session's, and this one if it is lower |
+| `modeCeiling` | The most permissive mode their work runs in: `plan`, `default`, `accept-edits` or `auto`. The stricter of it and the session's mode decides, and a higher ceiling never gives less than a lower one: what `auto` as a ceiling would refuse is asked about if `default` asks. A plan file, which plan mode writes by itself, is asked about for everybody. `/permissions` shows the session's, and this one if it is lower |
 | `commands` | The `/commands` they may type, under any of a command's names. A command file, a command of a bundle (`kit:review`) and a prompt of an MCP server are listed by their whole name |
 | `approve` | Which permission questions they may answer: `none`, `own` (of their own turns) or `any` |
 
