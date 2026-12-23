@@ -94,11 +94,12 @@ final readonly class LinkedPolicyPaths
      * $paths and the policy path of each that a link leads to.
      *
      * @param list<string> $paths
-     * @param ?string $command the shell line $paths were read from: one that only
-     *        says the name of the `--config` file does not name it ({@see LaunchConfigLine})
+     * @param list<string> $lines the shell lines $paths were read from, which may
+     *        put a file in the place of the `--config` one without naming it ({@see LaunchConfigLine})
+     * @param bool $whole whether they are all that is run: they may then name it when they only read
      * @return list<string>
      */
-    public function named(array $paths, ?string $command = null): array
+    public function named(array $paths, array $lines = [], bool $whole = false): array
     {
         if ($this->places === []) {
             return $paths;
@@ -106,8 +107,13 @@ final readonly class LinkedPolicyPaths
 
         $names = array_unique(array_filter(array_map($this->nameOf(...), $paths)));
         $launch = array_filter($names, static fn (string $name): bool => str_starts_with($name, LaunchConfigFile::JUDGED_AS));
-        if ($launch !== [] && $command !== null && $this->config !== null && LaunchConfigLine::of($this->config, $this->root)->leavesAlone($command)) {
-            $names = array_diff($names, $launch);
+        if ($this->config !== null && $lines !== []) {
+            $line = LaunchConfigLine::of($this->config, $this->root);
+            if ($launch !== [] && $whole && array_filter($lines, static fn (string $said): bool => !$line::onlyReads($said)) === []) {
+                $names = array_diff($names, $launch);
+            } elseif ($launch === [] && array_filter($lines, $line->mayCopyOver(...)) !== []) {
+                $names[] = LaunchConfigFile::JUDGED_AS;
+            }
         }
 
         return [...$paths, ...array_values($names)];

@@ -618,9 +618,8 @@ final class ContainedPathInventoryTest extends TestCase
                 // C-WEB-1.d: media-card adoption refuses an `@path` whose
                 // realpath leaves the session media anchor.
                 'Host/TranscriptProjector.php' => 1,
-                // A recursive command given a directory names the `--config`
-                // file when that lies in it: both sides are resolved, and the
-                // answer only makes the question be asked.
+                // Whether a copy goes into a directory the `--config` file
+                // lies in: both sides are resolved, and a yes only refuses.
                 'Permissions/LaunchConfigLine.php' => 1,
                 // No gate either: it names a path that lies where a link of
                 // a policy directory leads, so that the question is asked.

@@ -604,7 +604,11 @@ final readonly class ProtectFilesHook implements HookInterface
         $spelled = $inputs;
         if (!$readOnly) {
             $inputs = LinkedPolicyPaths::of($context->projectRoot)
-                ->named(array_values($inputs), $toolName === 'Bash' ? (string) ($context->toolArgs['command'] ?? '') : null);
+                ->named(array_values($inputs), match (strtolower($toolName)) {
+                    'bash' => [(string) ($context->toolArgs['command'] ?? '')],
+                    'ptyrun' => array_values(array_filter($inputs, \is_string(...))),
+                    default => [],
+                }, strtolower($toolName) === 'bash');
         }
 
         foreach ($this->protectedPatterns as $pattern) {

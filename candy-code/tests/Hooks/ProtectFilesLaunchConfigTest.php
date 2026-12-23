@@ -121,35 +121,50 @@ final class ProtectFilesLaunchConfigTest extends TestCase
     }
 
     /**
-     * The name of the file is often an ordinary one, and said where another is meant.
+     * The name of the file is often an ordinary one. A line that only reads may
+     * say it; one that can write may not, nor put another file in its place.
      *
      * @return iterable<string, array{string, bool}>
      */
-    public static function linesThatSayItsName(): iterable
+    public static function linesAboutIt(): iterable
     {
         foreach ([
-            'cd other && cat config.json', 'cd other && printf x > config.json', 'cd ./other/ && tee config.json', 'cd {base}/project/other && rm config.json',
-            'cd other && cd inner && touch config.json', 'cat other/config.json', 'cp other/config.json other/config.bak', 'tee {base}/project/other/config.json',
-            'echo changed config.json', 'printf "see config.json\n"', 'echo "config.json is read" > notes.txt', 'echo config.json; ls other',
-            'git commit -m "config.json: another default"', 'grep -n config.json notes.txt', 'grep config.json notes.txt | head -3', 'cd other && echo config.json > list.txt',
+            // They only read.
+            'cat config.json', 'cd other && cat config.json', 'cd other && cat ../config.json', 'echo changed config.json', 'printf "see config.json\n"', 'echo config.json; ls other',
+            'grep -n config.json notes.txt', 'grep config.json notes.txt | head -3', 'ls | grep config.json | wc -l', 'find . -name config.json', 'git log -- config.json', 'cat config.json 2>/dev/null',
+            // They write, and do not say its name.
+            'cp other/config.json other/config.bak', 'cat other/config.json > notes.txt', 'tee {base}/project/other/config.json', 'cp other/config.json other/inner', 'cp other/config.json /tmp/elsewhere/',
+            'cd other && cp inner/notes.txt .', 'cp other/notes.txt .', 'mv other/a.txt other/b.txt ./', 'ln -sf other/notes.txt', 'cp -r other sub', 'cp "$A" "$B"', 'rsync -a other/ sub/', 'npm install .',
+            'cp *.txt other', 'cd other && cp inner/config.json inner/x.json', 'install -m 644 notes.txt other/config.json', 'git mv notes.txt sub', 'find other -name "*.txt" -exec cp {} sub ;', 'ls other | xargs -I{} cp other/{} sub',
         ] as $line) {
             yield $line => [$line, true];
         }
         foreach ([
-            'cat config.json', 'printf x > config.json', 'echo config.json > config.json', 'tee ./config.json', 'cd other && cat ../config.json', 'cd other && cd .. && tee config.json',
-            'cd other; tee config.json', 'cd other || tee config.json', '(cd other) && tee config.json', 'cd other | tee config.json', 'cd "$DIR" && tee config.json', 'cd - && tee config.json',
-            'cd missing && tee ../config.json', 'cd other/link && tee config.json', 'pushd other && tee config.json', 'cd other && eval "cd ..; tee config.json"', 'cd other && sh -c "cd ..; tee config.json"',
-            'echo config.json | xargs rm', 'printf config.json | xargs tee', 'cd other && cp config.json ..', 'cd other && mv config.json {base}/project', 'tee c*.json config.json',
-            'grep -r x .; tee config.json', 'grep -f config.json notes.txt', 'git commit -m x config.json', 'for f in config.json; do tee $f; done', 'f=config.json; tee $f', 'cd other && sed -n "w ../config.json" notes.txt',
-            'cd() { :; }; cd other && tee config.json', 'echo $(tee config.json)', 'cat <<X | sh\ntee config.json\nX', 'CDPATH=.. cd other && tee config.json', 'make CONFIG=config.json', 'python3 -c "open(\'config.json\',\'w\')"',
-            'other/run config.json', 'cd other & tee config.json', '{ cd other; } && tee config.json', 'cd other && tar xf ../a.tar config.json -C ..',
+            'printf x > config.json', 'echo config.json > config.json', 'tee ./config.json', 'cd other && cd .. && tee config.json',
+            'cd other; tee config.json', 'cd other || tee config.json', '(cd other) && tee config.json', 'cd "$DIR" && tee config.json', 'cd - && tee config.json',
+            'cd missing && tee ../config.json', 'cd other/link && tee config.json', 'cd other && sh -c "cd ..; tee config.json"', 'tee c*.json config.json',
+            'git commit -m x config.json', 'for f in config.json; do tee $f; done', 'f=config.json; tee $f', 'cd other && sed -n "w ../config.json" notes.txt',
+            'echo $(tee config.json)', 'cat <<X | sh\ntee config.json\nX', 'make CONFIG=config.json', 'python3 -c "open(\'config.json\',\'w\')"', 'sed -i s/a/b/ config.json', 'cat config.json && make',
+            // Its name is the operand of a later command, or part of a script.
+            'echo config.json | xargs rm', 'printf config.json | xargs tee', 'ls | grep config.json | xargs rm', 'git ls-files | grep config.json | xargs sed -i s/a/b/', 'find other | grep config.json | xargs rm',
+            'grep config.json list.txt | sh', 'echo config.json > l.txt; xargs rm < l.txt', 'echo config.json > l.txt && cat l.txt | xargs rm', 'echo "rm config.json" > s.sh && sh s.sh', 'printf "rm config.json" > s.sh; sh s.sh',
+            'sh -c "rm config.json"', 'find . -name config.json -delete', 'find . -name config.json -exec rm {} +', 'find . -name config.json | xargs rm', 'rm $(ls | grep config.json)',
+            // In doubt.
+            'cd other && printf x > config.json', 'echo "config.json is read" > notes.txt', 'git commit -m "config.json: another default"',
+            // Another file takes its place.
+            'cp other/config.json .', 'cp other/config.json ./', 'mv other/config.json ./', 'mv -f other/config.json .', 'cp -t . other/config.json', 'cp -rt. other/config.json', 'cp --target-directory=. other/config.json', 'mv --target . other/config.json',
+            'install other/config.json .', 'install -m 644 other/config.json .', 'rsync -a other/config.json .', 'rsync other/ .', 'rsync -a host:cfg/config.json .', 'scp host:config.json .', 'ln -sf other/config.json .', 'ln -sf other/config.json', 'ln -s -f other/config.json ./',
+            'cp other/*.json .', 'cp "$FILE" .', 'cp $(ls other) .', 'cp other/{config,x}.json .', 'cp -r other/. .', 'cp -rT other .', 'cp other/config.json "$PWD"', 'cp other/config.json {base}/project', 'cp other/config.json $DIR', 'cp other/config.json other/..',
+            'cd other && cp config.json ..', 'cd other && mv config.json {base}/project', 'cd sub && cp ../other/config.json ..', 'cd other; cp inner/config.json .', 'cd "$DIR" && cp x/config.json .', 'cp -r x/project ..',
+            'sudo cp other/config.json .', 'A=1 cp other/config.json .', '/bin/cp other/config.json .', 'true && (cp other/config.json .)', 'if true; then cp other/config.json .; fi', 'for f in other/*; do cp $f .; done', 'git mv other/config.json .',
+            'find other -name "*.json" -exec cp {} . ;', 'ls other/* | xargs cp -t .', 'ls other/* | xargs -I{} cp {} .', "sh -c 'cp other/config.json .'", "bash -c 'cp other/*.json .'", 'echo "cp other/config.json ." > s.sh; sh s.sh', "cat <<X | sh\ncp other/config.json .\nX", 'echo $(cp other/config.json .)',
         ] as $line) {
             yield $line => [$line, false];
         }
     }
 
-    #[DataProvider('linesThatSayItsName')]
-    public function testALineThatOnlySaysItsNameDoesNotTouchTheFile(string $line, bool $free): void
+    #[DataProvider('linesAboutIt')]
+    public function testALineThatCanWriteDoesNotGetNearTheFile(string $line, bool $free): void
     {
         LaunchContext::useConfigPath($this->base . '/project/config.json');
         file_put_contents($this->base . '/project/config.json', '{}');
@@ -167,6 +182,15 @@ final class ProtectFilesLaunchConfigTest extends TestCase
         }
 
         self::assertSame($free, !$verdict->isDenied(), (string) $verdict->message);
+    }
+
+    public function testACopyTypedIntoATerminalIsRefusedToo(): void
+    {
+        LaunchContext::useConfigPath($this->base . '/project/config.json');
+
+        self::assertTrue($this->judge('PtyRun', ['command' => 'cp src/config.json .', 'steps' => []])->isDenied());
+        self::assertTrue($this->judge('PtyRun', ['command' => 'bash', 'steps' => [['send' => "cp src/config.json .\n"]]])->isDenied());
+        self::assertTrue($this->judge('PtyRun', ['command' => 'cp src/a.json .', 'steps' => []])->permitsExecution());
     }
 
     /** The launch may name a link: a write through it and one that turns it elsewhere both count. */

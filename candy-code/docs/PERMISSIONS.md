@@ -1461,11 +1461,15 @@ answer for the rest of the session is offered for it.
 The file `--config` named takes the place of `~/.candy-code/config.json`, so it is
 refused like that one, wherever it lies and however a call spells it: absolute,
 relative, from `~` or `$HOME`, after a `cd`, or through a link. When `--config`
-named a link, the link and what it leads to are both protected. A Bash line that
-says the name and means something else is let through when that can be read off it:
-`cd other && cat config.json`, `echo changed config.json`, `grep config.json notes.txt`.
-A line with an expansion, a `cd` that may not have happened or a command inside a
-command is refused as soon as it says the name. That holds for the
+named a link, the link and what it leads to are both protected. A Bash line that only
+reads, by the list `plan` mode goes by, may say the name: `cat config.json`,
+`cd other && cat config.json`, `grep config.json notes.txt`. A line that can write is
+refused as soon as it says it, also where it means another file or prints a text
+(`ls | grep config.json | xargs rm`, `git commit -m "config.json: …"`): run that one
+in a shell of your own. So is one that would put another file in its place without
+naming it: `cp`, `mv`, `install`, `rsync`, `scp` or `ln` into the directory of the file
+(or one above it) when a source has the name, or it cannot be told, as with `*.json` or
+`"$FILE"`. That holds for the
 session, its sub-agents and what it runs in the background.
 
 `composer.json` and `composer.lock` are deliberately absent: they are committed

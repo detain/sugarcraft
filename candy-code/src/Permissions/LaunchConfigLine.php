@@ -4,33 +4,40 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Permissions;
 
+use SugarCraft\Code\Support\HomeDirectory;
+
 /**
- * Whether a shell line that says the name of the `--config` file means that
- * file ({@see LaunchConfigFile}).
+ * What a shell line does to the `--config` file ({@see LaunchConfigFile}),
+ * beyond whether it says the file's name.
  *
- * The name of a file in the project is often an ordinary one: `config.json`.
- * `cd other && cat config.json` reads another file of that name, and `echo
- * changed config.json` touches none. {@see leavesAlone()} knows such a line,
- * and only one it can read to the end: every word is literal, the directory of
- * every command is certain, and no word leads to the file or to a directory it
- * lies in. Any other line that names the file is taken to mean it.
+ * SAYING THE NAME IS NO HARM IN A LINE THAT ONLY READS ({@see onlyReads()}).
+ * In any other line it is taken for a write: what a search or an `echo` prints
+ * may be the operand of the next command (`ls | grep config.json | xargs rm`)
+ * or a script that is run (`echo "rm config.json" > s; sh s`), and a line that
+ * can write is not read closely enough here to know better.
+ *
+ * A LINE CAN ALSO REPLACE THE FILE WITHOUT NAMING IT ({@see mayCopyOver()}):
+ * `cp other/config.json .`.
  */
 final readonly class LaunchConfigLine
 {
-    /** Commands that change what the rest of the line does, or run words as a line of their own. */
-    private const OPAQUE = [
-        'pushd', 'popd', 'eval', 'source', '.', 'exec', 'builtin', 'command', 'alias', 'unalias', 'enable', 'trap', 'function',
-        'shopt', 'set', 'export', 'declare', 'typeset', 'if', 'then', 'else', 'elif', 'fi', 'for', 'while', 'until', 'do', 'done',
-        'case', 'esac', 'select', 'coproc', 'time', '{', '}', '!', '[[', '((',
+    /** Commands that put their sources into a directory. */
+    private const COPIES = ['cp', 'mv', 'install', 'ln', 'rsync', 'scp'];
+
+    /** What may stand in front of another command, which is then looked for behind it. */
+    private const LEADS = [
+        'sudo', 'doas', 'env', 'command', 'builtin', 'exec', 'nohup', 'setsid', 'nice', 'ionice', 'time', 'timeout', 'stdbuf', 'busybox',
+        'xargs', 'parallel', 'find', 'fd', 'git', 'if', 'then', 'else', 'elif', 'while', 'until', 'do', '{', '!',
     ];
 
-    private const PRINTS = ['echo', 'printf'];
+    /** Lines in lines are read this far. */
+    private const DEPTH = 4;
 
-    /** Their first operand is what they look for, and they write no file. */
-    private const SEARCHES = ['grep', 'egrep', 'fgrep', 'rg'];
-
-    /** @param list<string> $files the file and the links to it, absolute */
-    private function __construct(private array $files, private string $root) {}
+    /**
+     * @param list<string> $files the file and the links to it, absolute
+     * @param list<string> $names the last name of each
+     */
+    private function __construct(private array $files, private array $names, private string $root) {}
 
     public static function of(LaunchConfigFile $config, string $projectRoot): self
     {
@@ -39,136 +46,193 @@ final readonly class LaunchConfigLine
             $files[] = $path;
             $files[] = PolicyAskScope::canonical($path, $projectRoot, false) ?? $path;
         }
+        $files = array_values(array_unique($files));
 
-        return new self(array_values(array_unique($files)), rtrim($projectRoot, '/'));
+        return new self($files, array_values(array_unique(array_map(basename(...), $files))), rtrim($projectRoot, '/'));
     }
 
-    /** Whether $command certainly does not touch the file, whatever names it says. */
-    public function leavesAlone(string $command): bool
+    /** Whether $command writes nothing at all, by the list `plan` mode goes by. */
+    public static function onlyReads(string $command): bool
+    {
+        return ReadOnlyCommands::planAllows($command);
+    }
+
+    /**
+     * Whether $command may put a file in the place of this one: it copies,
+     * moves or links into a directory the file lies in, and a source has the
+     * name in question, or it cannot be told what it is called.
+     */
+    public function mayCopyOver(string $command): bool
+    {
+        return $this->lineCopiesOver($command, [$this->root], false, self::DEPTH);
+    }
+
+    /**
+     * @param list<string> $places where the line may start
+     * @param bool $anywhere whether it may start in any other directory too
+     */
+    private function lineCopiesOver(string $command, array $places, bool $anywhere, int $depth): bool
     {
         $line = ShellWords::parse($command);
-        if (!$line->complete || $line->substitutions !== [] || $line->parameterExpansions !== []
-            || array_diff($line->operators, ['&&', '||', '|', ';', "\n"]) !== []
-            || getenv('CDPATH') !== false || str_contains($command, 'CDPATH')) {
-            return false;
-        }
-
-        // Where the command runs for certain: the directory the last `cd` of
-        // this chain of `&&` went to. After it, any directory seen so far.
-        $here = $this->root;
-        $seen = [$this->root];
-        $before = null;
         foreach ($line->commands as $i => $words) {
-            $after = $line->terminators[$i] ?? null;
-            $head = $words[0] ?? '';
-            if (\in_array(true, $line->expandable[$i] ?? [], true) || \in_array($head, self::OPAQUE, true)
-                || preg_match('/^\w+(?:\[.*\])?\+?=/', $head) === 1) {
-                return false;
-            }
-            $places = $here === null ? $seen : [$here];
-            foreach ($line->redirections as $redirection) {
-                if ($redirection['command'] === $i
-                    && (str_starts_with($redirection['op'], '<<') || $this->reaches((string) $redirection['target'], $places))) {
-                    return false;
+            $flags = $line->expandable[$i] ?? [];
+            $head = $this->commandAt($words);
+            $name = basename($words[$head] ?? '');
+            // `sh -c '…'`, and a script that is written and run in one line.
+            foreach ($depth > 0 ? $words : [] as $word) {
+                if (preg_match('/\s/', trim($word)) === 1 && $this->lineCopiesOver($word, $places, $anywhere, $depth - 1)) {
+                    return true;
                 }
             }
-            foreach ($this->pathWords($words, $after) as $word) {
-                if ($this->reaches($word, $places, !\in_array($head, self::SEARCHES, true))) {
-                    return false;
+            if ($name === 'cd' || $name === 'pushd') {
+                $to = $words[$head + 1] ?? '~';
+                $to = $this->expanded($to);
+                if (self::isUnknown($to, $flags[$head + 1] ?? false) || $to[0] === '-') {
+                    $anywhere = true;
+                    continue;
+                }
+                // It may not have happened, so what was true before may be still.
+                foreach ($places as $place) {
+                    $places[] = self::lexical($to[0] === '/' ? $to : $place . '/' . $to);
+                }
+                $places = array_slice(array_values(array_unique($places)), 0, 64);
+            } elseif (\in_array($name, self::COPIES, true)) {
+                $elsewhere = $anywhere || preg_grep('/^(?:-\w*C|--chdir)/', array_slice($words, 0, $head)) !== [];
+                $fed = array_intersect(['xargs', 'parallel'], array_slice($words, 0, $head)) !== [];
+                if ($this->copies($name, array_slice($words, $head + 1), array_slice($flags, $head + 1), $places, $elsewhere, $fed)) {
+                    return true;
                 }
             }
-
-            if ($head === 'cd') {
-                $to = $words[1] ?? '';
-                if (\count($words) !== 2 || preg_match('#^[\w./][\w./-]*$#', $to) !== 1) {
-                    return false;
-                }
-                // As the shell goes there: `..` leaves a link by the way it came.
-                $moved = array_map(static fn (string $place): string => self::lexical($to[0] === '/' ? $to : $place . '/' . $to), $places);
-                $seen = array_values(array_unique([...$seen, ...$moved]));
-                // In a pipe it moves only itself, and after `||` it may not run.
-                $here = \count($moved) === 1 && $after === '&&' && !\in_array($before, ['|', '||'], true) ? $moved[0] : null;
-            } elseif (!\in_array($after, ['&&', '|', null], true) && \count($seen) > 1) {
-                $here = null;
-            }
-            $before = $after;
         }
 
-        return true;
+        // What is run inside a substitution, in a text for a shell to read or
+        // behind an open quote is not read above.
+        return ($line->substitutions !== [] || !$line->complete || str_contains($command, '<<'))
+            && $this->saysName($command)
+            && preg_match('/(?<![\w.-])(?:' . implode('|', self::COPIES) . ')\s/', $command) === 1;
     }
 
     /**
-     * The words of a command that may be a path for it: not what it prints
-     * (unless another command reads that), what it looks for, or a message.
+     * Where the command proper of $words is: behind assignments, and behind
+     * what runs another command, where one of ours stands there.
      *
      * @param list<string> $words
-     * @return list<string>
      */
-    private function pathWords(array $words, ?string $after): array
+    private function commandAt(array $words): int
     {
-        $head = array_shift($words) ?? '';
-        if ($head === 'cd') {
-            return [];
+        $at = 0;
+        while (isset($words[$at]) && preg_match('/^\w+\+?=/', $words[$at]) === 1) {
+            $at++;
         }
-        if (\in_array($head, self::PRINTS, true) && $after !== '|') {
-            return [];
+        if (!\in_array(basename($words[$at] ?? ''), self::LEADS, true)) {
+            return $at;
         }
-        if (\in_array($head, self::SEARCHES, true)) {
-            foreach ($words as $i => $word) {
-                if (preg_match('/^(?:-\w*[ef]|--(?:regexp|file|pre)\b)/', $word) === 1) {
-                    break;
-                }
-                if (!str_starts_with($word, '-')) {
-                    unset($words[$i]);
-                    break;
-                }
-            }
-        }
-        if ($head === 'git' && ($words[0] ?? '') === 'commit') {
-            foreach ($words as $i => $word) {
-                if (\in_array($word, ['-m', '-am', '--message'], true)) {
-                    unset($words[$i + 1]);
-                } elseif (str_starts_with($word, '--message=')) {
-                    unset($words[$i]);
-                }
+        foreach (array_slice($words, $at + 1, null, true) as $k => $word) {
+            if (\in_array(basename($word), [...self::COPIES, 'cd', 'pushd'], true)) {
+                return $k;
             }
         }
 
-        return [$head, ...array_values($words)];
+        return $at;
     }
 
     /**
-     * Whether $word, said in one of $places, may lead to the file: it is the
-     * file, a directory it lies in ($directories), or no plain path and says
-     * the file's name.
-     *
-     * @param list<string> $places
+     * @param list<string> $words the arguments of $command
+     * @param list<bool> $flags for each of them, whether bash may still rewrite it
+     * @param list<string> $places where the command may run
+     * @param bool $anywhere whether it may run in any other directory too
+     * @param bool $fed whether more arguments come from its input
      */
-    private function reaches(string $word, array $places, bool $directories = true): bool
+    private function copies(string $command, array $words, array $flags, array $places, bool $anywhere, bool $fed): bool
     {
-        if (str_contains($word, '~')) {
-            return true;
-        }
-        $plain = preg_match('#^[\w./][\w./-]*$#', $word) === 1;
-        $forms = [$word];
-        if (str_contains($word, '=')) {
-            $forms[] = substr($word, (int) strpos($word, '=') + 1);
-        }
-        for ($k = 2; $word !== '' && $word[0] === '-' && $k <= min(4, \strlen($word) - 1); $k++) {
-            $forms[] = substr($word, $k);
-        }
-        foreach ($this->files as $file) {
-            if (!$plain && str_contains($word, basename($file))) {
-                return true;
+        $sources = [];
+        $target = null;
+        $contents = false;
+        $options = true;
+        for ($k = 0; $k < \count($words); $k++) {
+            $word = $words[$k];
+            $flag = $flags[$k] ?? false;
+            if ($word === ';' || $word === '+') {
+                break; // the end of `find -exec`
             }
-            foreach ($forms as $form) {
-                foreach ($form === '' ? [] : $places as $place) {
-                    $path = $form[0] === '/' ? $form : $place . '/' . $form;
-                    $real = PolicyAskScope::canonical($path, $this->root, false);
-                    if ($real === null || $real === $file || ($directories && str_starts_with($file, rtrim($real, '/') . '/'))) {
+            if ($options && $word === '--') {
+                $options = false;
+            } elseif ($options && preg_match('/^--t[a-z-]*(?:=(.*))?$/s', $word, $m) === 1 && $command !== 'rsync') {
+                $target = isset($m[1]) ? [$m[1], $flag] : [$words[++$k] ?? '', $flags[$k] ?? false];
+            } elseif ($options && !\in_array($command, ['rsync', 'scp'], true) && preg_match('/^-[a-su-zA-RT-Z]*t(.*)$/s', $word, $m) === 1) {
+                $target = $m[1] !== '' ? [$m[1], $flag] : [$words[++$k] ?? '', $flags[$k] ?? false];
+            } elseif ($options && $word !== '-' && str_starts_with($word, '-')) {
+                // `-T`: the target is a name, so a directory gets what is in the source.
+                $contents = $contents || preg_match('/^(?:-\w*T|--no-t)/', $word) === 1;
+            } else {
+                $sources[] = [$word, $flag];
+            }
+        }
+        if ($fed) {
+            $sources[] = ['{}', true];
+        }
+        if ($target === null) {
+            $target = \count($sources) > 1 ? ($fed ? $sources[\count($sources) - 2] : end($sources)) : ($command === 'ln' ? ['.', false] : null);
+            if ($target === null) {
+                return false;
+            }
+        }
+
+        [$directory, $rewritten] = $target;
+        $directory = $this->expanded($directory);
+        if ($anywhere || self::isUnknown($directory, $rewritten)) {
+            // It may lead there: too common a line to refuse for that alone.
+            return array_filter($sources, fn (array $source): bool => $this->saysName($source[0]) && $source !== $target) !== [];
+        }
+        foreach ($places as $place) {
+            $path = $directory[0] === '/' ? $directory : $place . '/' . $directory;
+            $real = PolicyAskScope::canonical($path, $this->root, false) ?? self::lexical($path);
+            foreach ($this->files as $file) {
+                if (!str_starts_with($file, rtrim($real, '/') . '/')) {
+                    continue;
+                }
+                // What a source must be called to land on the file, or on a directory above it.
+                $wanted = explode('/', ltrim(substr($file, \strlen(rtrim($real, '/'))), '/'))[0];
+                foreach ($sources as $source) {
+                    if ($source === $target) {
+                        continue;
+                    }
+                    $path = $this->expanded($source[0]);
+                    $last = basename(preg_replace('/^[^\/]*:/', '', $path) ?? $path);
+                    if ($contents || self::isUnknown($path, $source[1]) || $last === $wanted || \in_array($last, ['.', '..', ''], true)
+                        || ($command === 'rsync' && str_ends_with($path, '/'))) {
                         return true;
                     }
                 }
+            }
+        }
+
+        return false;
+    }
+
+    /** $word with the two directories the shell knows put in, where they stand at its start. */
+    private function expanded(string $word): string
+    {
+        $home = HomeDirectory::resolved();
+        if ($home !== null) {
+            $word = preg_replace_callback('#^(?:~|\$HOME|\$\{HOME\})(?=/|$)#', static fn (): string => rtrim($home, '/'), $word) ?? $word;
+        }
+
+        return preg_replace('#^\$(?:PWD|\{PWD\})(?=/|$)#', '.', $word) ?? $word;
+    }
+
+    /** Whether $word is not yet what the command will get. */
+    private static function isUnknown(string $word, bool $rewritten): bool
+    {
+        return $word === '' || str_contains($word, '{}') || str_starts_with($word, '~')
+            || ($rewritten && preg_match('/[$`*?\[{]/', $word) === 1);
+    }
+
+    private function saysName(string $text): bool
+    {
+        foreach ($this->names as $name) {
+            if (preg_match('/(?<![\w.-])' . preg_quote($name, '/') . '(?![\w.-])/', $text) === 1) {
+                return true;
             }
         }
 
