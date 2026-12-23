@@ -69,7 +69,9 @@ A 100×50 frame therefore mints roughly 5,000 short-lived `Cell` objects per fra
 
 ### Viewport scroll defaults
 
-`Viewport::scrollLeft(int $n = 1)` and `Viewport::scrollRight(int $n = 1)` default to 1 (not 0) for consistency with other navigation methods like `lineUp()` and `lineDown()`. A default of 0 would make no-argument calls a no-op.
+`Viewport::scrollLeft(int $n = 0)` and `Viewport::scrollRight(int $n = 0)` default to 0 (not 1) so a bare call forwards the delegate's own 0-sentinel and resolves to `horizontalStep` — a wrapper default of 1 silently defeated `withHorizontalStep()`, contradicting the README's scroll-verbs row. Pinned by `ViewportDelegatorTest::testNoArgScrollVerbsAdvanceTheConfiguredHorizontalStep`.
+
+> Historical note: this section documented the retired `int $n = 1` default ("1 not 0 for consistency with other navigation methods"). sugar-flexbox-STEP-01 (3e5f6368e4) changed both wrappers to 0; the stale entry argued against the shipped behavior.
 
 ## 2026-10-24 — Accessor-deprecation era (bare twins, ruling 3b)
 - **[pattern:accessor-deprecation-era]** `Viewport::getWidth()`/`getHeight()` were renamed to the bare twins `width()`/`height()` (unclaimed — the mutators are `setWidth()`/`setHeight()`, no fluent collision), the legacy names kept as one-line `@deprecated` BC forwarders marked `REMOVED-IN: 2.0.0`; zero behavior change, zero removals this era. The bare twins still delegate through the wrapped widgets viewport's own `getWidth()`/`getHeight()` — the sugar-forms class behind that alias is a separate era (owner judgment pending), do not "fix" it from this lib. `tests/AccessorDeprecationTest.php` pins the era from four directions: live-object BC identity, forwarder shape, a discovery-first `src/` census, and the README table — a third deprecation without all rows goes red.
