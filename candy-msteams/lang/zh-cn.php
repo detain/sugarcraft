@@ -114,4 +114,9 @@ return [
     'channels.msteams.welcome.group_mention' => '@我即可提问。',
     'channels.msteams.welcome.group_not_allowlisted' => '此会话尚未加入群组白名单，因此机器人在此保持沉默，直到管理员将其添加到 {path}。',
     'channels.msteams.welcome.pairing_required' => '机器人回复前需要先配对。发送任意消息后，审批人将收到你的代码。',
+    'channels.msteams.access.refused' => '⛔ 你没有使用此机器人的权限。',
+    'channels.msteams.access.unavailable' => '⏳ 目前无法检查你的访问权限，请过几分钟再试。',
+    'channels.msteams.access.command' => '⛔ 你不能在此使用 /{name}。',
+    'channels.msteams.access.ended' => '⛔ 未执行，因为你对此机器人的访问权限已更改。',
+    'channels.msteams.access.stopped' => '⛔ 正在生成的回答已停止，因为请求者的访问权限已更改或无法确认。',
 ];

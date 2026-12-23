@@ -85,7 +85,7 @@ final class AccessBench implements AuthorizerInterface
 
             return match ($grants) {
                 null => reject(new \RuntimeException('no directory')),
-                [] => resolve(AuthorizerAnswer::deny()),
+                [] => resolve(AuthorizerAnswer::refuse()),
                 default => resolve(AuthorizerAnswer::allow($person->userId, \ucfirst($person->userId), $grants)),
             };
         };

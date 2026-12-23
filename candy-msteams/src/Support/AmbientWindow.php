@@ -84,6 +84,12 @@ final class AmbientWindow
         );
     }
 
+    /** The id of the newest entry of all, 0 before the first. */
+    public function lastId(): int
+    {
+        return $this->nextId - 1;
+    }
+
     /** Clear exactly the entries a turn was handed; anything else stays. */
     public function release(string $conversationId, array $ids): void
     {

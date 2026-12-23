@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace CandyCode\Bundles\MsTeams\Access;
 
+use CandyCode\Bundles\MsTeams\MsTeams\Rest;
 use CandyCode\Bundles\MsTeams\Support\Log;
 use React\EventLoop\LoopInterface;
 use SugarCraft\Plugins\Authorization\AccountPins;
@@ -21,14 +22,34 @@ use SugarCraft\Plugins\Support\ErrorLine;
  *
  * Whatever is wrong with the section, the host or the store of account pins is found out
  * before anything starts. A bot whose access control does not work must not run without it.
+ *
+ * MUTABLE ON PURPOSE: it holds the doors of a running channel, to close them.
  */
 final class AccessControl
 {
+    /** @var list<AccessDoor> */
+    private array $doors = [];
+
     private function __construct(
         public readonly AuthorizationConfig $config,
         public readonly PeopleServeClient $people,
         private readonly AuthorizationGate $gate,
+        private readonly LoopInterface $loop,
+        private readonly Log $log,
     ) {
+    }
+
+    /** The way in for one account, with the credentials and the tenant of that account. */
+    public function doorFor(Rest $rest, string $tenantId): AccessDoor
+    {
+        return $this->doors[] = new AccessDoor(
+            $this->gate,
+            $this->people,
+            // One spelling, because the pins of people are kept by it.
+            new MemberLookup($rest, \strtolower($tenantId), $this->config->cacheSeconds, $this->loop),
+            $this->config->replyWhenRefused,
+            $this->log,
+        );
     }
 
     /**
@@ -58,17 +79,20 @@ final class AccessControl
             throw new \RuntimeException('access control is on, and this version of candy-code cannot hold a session to the permissions of each person');
         }
         try {
-            $gate = AuthorizationGate::fromConfig($config, AccountPins::open(AccountPins::pathIn($stateDir, 'msteams')), $loop);
+            $gate = AuthorizationGate::fromConfig($config, AccountPins::open(AccountPins::pathIn($stateDir, TeamsMember::PLATFORM)), $loop);
         } catch (\Throwable $e) {
             throw new \RuntimeException('access control is on and cannot work: ' . $e->getMessage(), 0, $e);
         }
 
-        return new self($config, new PeopleServeClient($host, $gate, $log, $loop, $config->cacheSeconds, $refuse), $gate);
+        return new self($config, new PeopleServeClient($host, $gate, $log, $loop, $config->cacheSeconds, $refuse), $gate, $loop, $log);
     }
 
     /** The channel stops. Ends what runs for anybody, before the gate forgets who they are. */
     public function close(): void
     {
+        foreach ($this->doors as $door) {
+            $door->close();
+        }
         $this->people->close();
         $this->gate->close();
     }

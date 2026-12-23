@@ -114,4 +114,9 @@ return [
     'channels.msteams.welcome.group_mention' => '질문하려면 저를 멘션하세요.',
     'channels.msteams.welcome.group_not_allowlisted' => '이 대화는 아직 그룹 허용 목록에 없으므로, 관리자가 {path} 에 추가할 때까지 봇은 여기서 응답하지 않습니다.',
     'channels.msteams.welcome.pairing_required' => '봇이 응답하기 전에 페어링이 필요합니다. 아무 메시지나 보내면 승인자에게 코드가 전달됩니다.',
+    'channels.msteams.access.refused' => '⛔ 이 봇을 사용할 권한이 없습니다.',
+    'channels.msteams.access.unavailable' => '⏳ 지금은 접근 권한을 확인할 수 없습니다. 몇 분 후에 다시 시도해 주세요.',
+    'channels.msteams.access.command' => '⛔ 여기서는 /{name} 명령을 사용할 수 없습니다.',
+    'channels.msteams.access.ended' => '⛔ 이 봇에 대한 접근 권한이 바뀌어 실행하지 않았습니다.',
+    'channels.msteams.access.stopped' => '⛔ 요청한 사람의 접근 권한이 바뀌었거나 확인되지 않아 진행 중이던 답변을 중지했습니다.',
 ];

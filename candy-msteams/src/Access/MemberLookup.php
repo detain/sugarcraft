@@ -114,6 +114,12 @@ final class MemberLookup
         return $this->people[\strtolower($objectId)]['person'] ?? null;
     }
 
+    /** The sender as a key only, without anything Teams would have to say about them. */
+    public function unnamed(Sender $sender): PersonIdentity
+    {
+        return new PersonIdentity(TeamsMember::PLATFORM, $this->tenantId, $sender->objectId, null);
+    }
+
     private function remember(PersonIdentity $person, float $until): void
     {
         unset($this->people[$person->userId]);

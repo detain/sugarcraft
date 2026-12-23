@@ -436,6 +436,7 @@ final class MsTeamsChannel implements ChannelInterface, AcceptsHttpRequests, Wri
                 $this->safety,
                 $this->loop,
                 $triple['tenantId'],
+                door: $this->access?->doorFor($rest, $triple['tenantId']),
             );
         }
 

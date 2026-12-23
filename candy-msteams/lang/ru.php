@@ -114,4 +114,9 @@ return [
     'channels.msteams.welcome.group_mention' => 'Упомяните меня, чтобы задать вопрос.',
     'channels.msteams.welcome.group_not_allowlisted' => 'Этого разговора пока нет в списке разрешённых групп, поэтому бот молчит здесь, пока администратор не добавит его в {path}.',
     'channels.msteams.welcome.pairing_required' => 'Перед ответом бота требуется сопряжение. Отправьте любое сообщение, и утверждающий получит ваш код.',
+    'channels.msteams.access.refused' => '⛔ У вас нет доступа к этому боту.',
+    'channels.msteams.access.unavailable' => '⏳ Сейчас не удалось проверить ваш доступ. Повторите попытку через несколько минут.',
+    'channels.msteams.access.command' => '⛔ Вам нельзя использовать /{name} здесь.',
+    'channels.msteams.access.ended' => '⛔ Это не было выполнено, потому что ваш доступ к этому боту изменился.',
+    'channels.msteams.access.stopped' => '⛔ Выполнявшийся ответ остановлен: доступ человека, для которого он готовился, изменился или не был подтверждён.',
 ];

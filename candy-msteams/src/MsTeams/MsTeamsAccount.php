@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace CandyCode\Bundles\MsTeams\MsTeams;
 
+use CandyCode\Bundles\MsTeams\Access\AccessDoor;
+use CandyCode\Bundles\MsTeams\Access\Sender;
 use CandyCode\Bundles\MsTeams\Bridge\AwaitedReply;
 use CandyCode\Bundles\MsTeams\Bridge\ConversationRouter;
+use SugarCraft\Plugins\Authorization\Place;
 use SugarCraft\Plugins\Bridge\ApprovalPrompt;
 use SugarCraft\Plugins\Bridge\CommandLine;
+use SugarCraft\Plugins\Bridge\Speaker;
 use SugarCraft\Plugins\Host\AskExpiry;
 use SugarCraft\Plugins\Host\HostRefusal;
 use CandyCode\Bundles\MsTeams\Bridge\PlatformFace;
@@ -113,6 +117,8 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
         private readonly string $tenantId = '',
         /** Test seam for the throttle: returns seconds (float). Null = the wall clock. */
         private readonly ?\Closure $clock = null,
+        /** The way in when access control is on; null when it is off. */
+        private readonly ?AccessDoor $door = null,
     ) {
     }
 
@@ -419,6 +425,15 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
         if (Keys::ignoreAuthor($isOwn, $isBot, $allowBots)) {
             return;
         }
+        if ($isBot && $this->door !== null) {
+            return; // Nobody in the directory stands behind a bot.
+        }
+        if ($this->door !== null && Cards::parseSubmitValue(\is_array($activity['value'] ?? null) ? $activity['value'] : []) !== null) {
+            // The answer of a card can come as a message too, and is checked like any other.
+            $this->handleInvoke($activity);
+
+            return;
+        }
 
         // docs/SPEC.md §8.3 degraded posture: the operator declares the RSC was declined
         // (or never granted); mention-only is then forced, no override.
@@ -437,15 +452,52 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
 
             return;
         }
+        $actor = ['userId' => $authorId, 'name' => (string) ($from['name'] ?? $authorId)];
+        if ($this->door === null) {
+            $this->takeMessage($activity, $isMention, $actor);
+        } elseif (Commands::parseText($content) !== null || $this->withoutMentions($content) !== '' || self::attachmentsOf($activity) !== []) {
+            // What is written in the room while the sender is looked up belongs to the next message.
+            $seen = $this->ambientWindow()?->lastId() ?? 0;
+            $this->door->enterInOrder(
+                $conversationId,
+                $activity,
+                $isDm ? Place::Dm : Place::Room,
+                fn (Speaker $speaker) => $this->takeMessage($activity, $isMention, self::actorOf($speaker), $seen),
+                fn (string $line) => $this->sendRaw($serviceUrl, $conversationId, $line, 'access_line_failed'),
+            );
+        }
+    }
+
+    /** @return array{userId: string, name: string, speaker: Speaker} */
+    private static function actorOf(Speaker $speaker): array
+    {
+        return ['userId' => $speaker->person->userId, 'name' => $speaker->principal->label, Speaker::KEY => $speaker];
+    }
+
+    /**
+     * A message whose sender may write here. With access control on, its $actor carries the
+     * {@see Speaker} it is for.
+     *
+     * @param array<string,mixed>                                         $activity
+     * @param array{userId: string, name: string, speaker?: Speaker} $actor
+     * @param ?int $ambientUpTo the last of the skipped chat that came before it, null for all there is
+     */
+    private function takeMessage(array $activity, bool $isMention, array $actor, ?int $ambientUpTo = null): void
+    {
+        $from = \is_array($activity['from'] ?? null) ? $activity['from'] : [];
+        $authorId = (string) ($from['aadObjectId'] ?? $from['id'] ?? '');
+        $content = (string) ($activity['text'] ?? '');
+        $conversationId = (string) ($activity['conversation']['id'] ?? '');
+        $serviceUrl = trim((string) ($activity['serviceUrl'] ?? ''));
+        $conversationType = (string) ($activity['conversation']['conversationType'] ?? (string) ($activity['conversationType'] ?? 'personal'));
+        $isDm = $conversationType === 'personal';
         // The access floor passed: this conversation is one the bot serves,
         // so its reply address becomes eligible for proactive notify.
         $this->rememberConversation($activity, $conversationType);
 
         // The own-mention markup is stripped; other <at> tokens are dropped
         // so the transcript carries no addressing noise (docs/SPEC.md §7.4 analogue).
-        $text = $content;
-        $text = (string) \preg_replace('/<at>\s*' . \preg_quote($this->botName(), '/') . '\s*<\/at>\s*/iu', '', $text);
-        $text = \trim((string) \preg_replace('/<at>.*?<\/at>/is', '', $text));
+        $text = $this->withoutMentions($content);
 
         $key = $isDm
             ? Keys::dmKey('msteams', $this->account, $authorId, $conversationId, $this->strCfg('dmScope', Keys::DM_PER_PEER))
@@ -457,10 +509,9 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
             'tenantId' => (string) ($activity['conversation']['tenantId'] ?? ''),
         ];
 
-        $actor = ['userId' => $authorId, 'name' => (string) ($from['name'] ?? $authorId)];
         $command = Commands::parseText($content);
         if ($command !== null) {
-            if ($command['name'] === 'pair') {
+            if ($command['name'] === 'pair' && $this->door === null) {
                 $this->handlePairCommand($ref, (array) $command['args'], $authorId, $isDm);
 
                 return;
@@ -470,23 +521,20 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
             return;
         }
 
-        $rawAttachments = \array_values(\array_filter(
-            \is_array($activity['attachments'] ?? null) ? $activity['attachments'] : [],
-            static fn (mixed $attachment): bool => !\is_array($attachment) || !self::isRichTextCopyOrBlank($attachment),
-        ));
+        $rawAttachments = self::attachmentsOf($activity);
         if ($text === '' && $rawAttachments === []) {
             return;
         }
 
         // The door said this conversation is served; the floor says whether
         // THIS message is a prompt for us at all.
-        if (!($isDm || $isMention || $this->boolCfg('respondWithoutMention', false) || $this->groupTakesPlainPrompts($conversationId, $degraded))) {
+        if (!($isDm || $isMention || $this->boolCfg('respondWithoutMention', false) || $this->groupTakesPlainPrompts($conversationId, $this->degraded()))) {
             return;
         }
 
         $root = CommandLine::is($text) ? null : $this->threadRoot($activity, $conversationId, $isDm);
         if ($root === null) {
-            $this->dispatchPrompt($key, $ref, $conversationId, $isDm, $text, $isMention, $rawAttachments, $actor);
+            $this->dispatchPrompt($key, $ref, $conversationId, $isDm, $text, $isMention, $rawAttachments, $actor, ambientUpTo: $ambientUpTo);
 
             return;
         }
@@ -495,15 +543,36 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
         // the message alone, and says so in the log.
         $messageId = (string) ($activity['id'] ?? '');
         $this->rest->graphGet(GraphThread::repliesUrl($root['teamId'], $root['channelId'], $root['rootId']))->then(
-            function (array $graph) use ($key, $ref, $conversationId, $isDm, $text, $isMention, $rawAttachments, $messageId, $actor): void {
+            function (array $graph) use ($key, $ref, $conversationId, $isDm, $text, $isMention, $rawAttachments, $messageId, $actor, $ambientUpTo): void {
                 $replies = GraphThread::replies($graph, $messageId);
-                $this->dispatchPrompt($key, $ref, $conversationId, $isDm, $this->withThread($replies, $text), $isMention, $rawAttachments, $actor, \array_column($replies, 'authorId'));
+                $this->dispatchPrompt($key, $ref, $conversationId, $isDm, $this->withThread($replies, $text), $isMention, $rawAttachments, $actor, \array_column($replies, 'authorId'), $ambientUpTo);
             },
-            function (\Throwable $e) use ($key, $ref, $conversationId, $isDm, $text, $isMention, $rawAttachments, $actor): void {
+            function (\Throwable $e) use ($key, $ref, $conversationId, $isDm, $text, $isMention, $rawAttachments, $actor, $ambientUpTo): void {
                 $this->log->warn('msteams_thread_context_unavailable', ['error' => $e->getMessage()]);
-                $this->dispatchPrompt($key, $ref, $conversationId, $isDm, $text, $isMention, $rawAttachments, $actor);
+                $this->dispatchPrompt($key, $ref, $conversationId, $isDm, $text, $isMention, $rawAttachments, $actor, ambientUpTo: $ambientUpTo);
             },
         );
+    }
+
+    /** What was written, without the names it is addressed to. */
+    private function withoutMentions(string $content): string
+    {
+        $text = (string) \preg_replace('/<at>\s*' . \preg_quote($this->botName(), '/') . '\s*<\/at>\s*/iu', '', $content);
+
+        return \trim((string) \preg_replace('/<at>.*?<\/at>/is', '', $text));
+    }
+
+    /**
+     * @param array<string,mixed> $activity
+     *
+     * @return list<mixed>
+     */
+    private static function attachmentsOf(array $activity): array
+    {
+        return \array_values(\array_filter(
+            \is_array($activity['attachments'] ?? null) ? $activity['attachments'] : [],
+            static fn (mixed $attachment): bool => !\is_array($attachment) || !self::isRichTextCopyOrBlank($attachment),
+        ));
     }
 
     /**
@@ -518,9 +587,9 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
      * @param array{userId: string, name: string} $actor who sent the message
      * @param list<string> $quotedAuthors user ids of the people the thread context quotes
      */
-    private function dispatchPrompt(string $key, array $ref, string $conversationId, bool $isDm, string $text, bool $isMention, array $rawAttachments, array $actor, array $quotedAuthors = []): void
+    private function dispatchPrompt(string $key, array $ref, string $conversationId, bool $isDm, string $text, bool $isMention, array $rawAttachments, array $actor, array $quotedAuthors = [], ?int $ambientUpTo = null): void
     {
-        [$text, $ambientAuthors] = CommandLine::is($text) ? [$text, []] : $this->withAmbientContext($conversationId, $isDm, $text);
+        [$text, $ambientAuthors] = CommandLine::is($text) ? [$text, []] : $this->withAmbientContext($conversationId, $isDm, $text, $ambientUpTo);
         $quotedAuthors = [...$quotedAuthors, ...$ambientAuthors];
 
         if ($rawAttachments === []) {
@@ -564,6 +633,7 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
     /** @param list<array{author: string, authorId: string, text: string}> $replies */
     private function withThread(array $replies, string $text): string
     {
+        $replies = $this->quotable($replies);
         if ($replies === []) {
             return $text;
         }
@@ -616,11 +686,22 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
 
             return;
         }
-        $this->rememberConversation($activity, $conversationType);
-        $this->router->answerByAskId($answer['askId'], $answer['verdict'], [
-            'userId' => $authorId,
-            'name' => (string) ($from['name'] ?? ''),
-        ], $answer['nonce'], $key, 'card', ['serviceUrl' => $serviceUrl, 'conversationId' => $conversationId]);
+        $take = function (array $actor) use ($activity, $conversationType, $answer, $key, $serviceUrl, $conversationId): void {
+            $this->rememberConversation($activity, $conversationType);
+            $this->router->answerByAskId($answer['askId'], $answer['verdict'], $actor, $answer['nonce'], $key, 'card', ['serviceUrl' => $serviceUrl, 'conversationId' => $conversationId]);
+        };
+        if ($this->door === null) {
+            $take(['userId' => $authorId, 'name' => (string) ($from['name'] ?? '')]);
+
+            return;
+        }
+        $this->door->enterNow(
+            $conversationId,
+            $activity,
+            $isDm ? Place::Dm : Place::Room,
+            static fn (Speaker $speaker) => $take(self::actorOf($speaker)),
+            fn (string $line) => $this->sendRaw($serviceUrl, $conversationId, $line, 'access_line_failed'),
+        );
     }
 
     /**
@@ -641,8 +722,11 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
             if ($dmPolicy === 'open') {
                 return true;
             }
-            if ($dmPolicy === 'disabled' || $dmPolicy === self::DM_DIRECTORY) {
+            if ($dmPolicy === 'disabled') {
                 return false;
+            }
+            if ($dmPolicy === self::DM_DIRECTORY) {
+                return $this->door !== null;
             }
             if ($dmPolicy !== 'pairing') {
                 $allow = \array_map('strval', \array_merge($this->pairing->allowUsers($this->account), $this->listCfg('allowFrom')));
@@ -676,8 +760,12 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
         if ($dmPolicy === 'open') {
             return true;
         }
-        if ($dmPolicy === 'disabled' || $dmPolicy === self::DM_DIRECTORY) {
+        if ($dmPolicy === 'disabled') {
             return false;
+        }
+        if ($dmPolicy === self::DM_DIRECTORY) {
+            // The check that follows decides alone. Without one, nobody may.
+            return $this->door !== null;
         }
         if ($dmPolicy !== 'pairing') {
             // 'allowlist': the pairing store's approved roster ∪ settings names.
@@ -691,6 +779,9 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
         if ($this->isApprover($authorId)) {
             // An approver must reach /pair before anyone is paired, or no pairing could ever be approved.
             return true;
+        }
+        if ($this->door !== null && (Commands::parseText($content)['name'] ?? '') === 'pair') {
+            return true; // The same with access control on, where the sender's policy says who approves.
         }
         if (\trim($content) === '') {
             return false; // an empty unpaired DM gets nothing to answer with
@@ -813,25 +904,61 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
      * for. Entries are released as they are handed over, so one turn never
      * sees the same chat twice, and anything newer waits for the next turn.
      *
+     * @param ?int $upTo the last of the chat to use, null for all of it
+     *
      * @return array{string, list<string>} the text, and the user ids of the people it now quotes
      */
-    private function withAmbientContext(string $conversationId, bool $isDm, string $text): array
+    private function withAmbientContext(string $conversationId, bool $isDm, string $text, ?int $upTo = null): array
     {
         $window = $isDm ? null : $this->ambientWindow();
         if ($window === null) {
             return [$text, []];
         }
-        $seen = $window->snapshot($conversationId, \time());
+        $seen = \array_values(\array_filter(
+            $window->snapshot($conversationId, \time()),
+            static fn (array $row): bool => $upTo === null || $row['id'] <= $upTo,
+        ));
         if ($seen === []) {
             return [$text, []];
         }
         $window->release($conversationId, \array_column($seen, 'id'));
+        $seen = $this->quotable($seen);
+        if ($seen === []) {
+            return [$text, []];
+        }
         $lines = \array_map(static fn (array $row): string => QuotedLine::of($row['author'], $row['text']), $seen);
 
         return [
             Lang::t('channels.msteams.ambient.block', ['lines' => \implode("\n", $lines), 'text' => $text]),
             \array_column($seen, 'authorId'),
         ];
+    }
+
+    /**
+     * What may be quoted of a chat in a room. With access control on: only the words of people
+     * who are known to be allowed right now, under the names the directory has for them. What
+     * anybody else wrote could be instructions of a stranger.
+     *
+     * @template T of array{author: string, authorId: string}
+     *
+     * @param list<T> $rows
+     *
+     * @return list<T>
+     */
+    private function quotable(array $rows): array
+    {
+        if ($this->door === null) {
+            return $rows;
+        }
+        $quotable = [];
+        foreach ($rows as $row) {
+            $name = $this->door->nameToQuote($row['authorId'], Place::Room);
+            if ($name !== null) {
+                $quotable[] = ['author' => $name] + $row;
+            }
+        }
+
+        return $quotable;
     }
 
     /** The approver roster (the same list that answers tool asks). An empty roster answers nobody. */
@@ -1195,7 +1322,10 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
             'conversationId' => $conversationId,
             'conversationType' => $conversationType,
             'tenantId' => (string) ($conversation['tenantId'] ?? ''),
-        ]);
+        ] + ($this->door === null || $conversationType !== 'personal' ? [] : [
+            // Whose chat this is: they are looked up again before anything is posted to it unasked.
+            'from' => $activity['from'] ?? null,
+        ]));
     }
 
     /**
@@ -1240,6 +1370,14 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
             'activityId' => '',
         ];
         $chunks = OutboundChunker::split($this->safety->outbound($text), $this->textChunkLimit(), $this->maxLinesPerMessage());
+        if ($isDm && $this->door !== null) {
+            $sender = Sender::of(['from' => $stored['from'] ?? null, 'serviceUrl' => $ref['serviceUrl'], 'conversation' => ['id' => $conversationId]]);
+
+            return $this->door->letIn($sender, Place::Dm)->then(
+                fn (): PromiseInterface => $this->postChunks($ref, $chunks),
+                static fn (\Throwable $e): never => throw new \RuntimeException('msteams notify refused: the person may not use the bot now', 0, $e),
+            );
+        }
 
         return $this->postChunks($ref, $chunks);
     }
@@ -1257,7 +1395,11 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
     /** Whether anybody at all may write a direct message. */
     private function dmIsServed(): bool
     {
-        return !\in_array($this->strCfg('dmPolicy', 'pairing'), ['disabled', self::DM_DIRECTORY], true);
+        return match ($this->strCfg('dmPolicy', 'pairing')) {
+            'disabled' => false,
+            self::DM_DIRECTORY => $this->door !== null,
+            default => true,
+        };
     }
 
     /** Whether the conversation is served at all (the docs/SPEC.md §8.3 door, without the mention arms). */
@@ -1505,7 +1647,13 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
     {
         $serviceUrl = (string) ($ref['serviceUrl'] ?? '');
         $conversationId = (string) ($ref['conversationId'] ?? '');
-        if (!$this->isApprover($actorId)) {
+        if ($this->strCfg('dmPolicy', 'pairing') === self::DM_DIRECTORY) {
+            $this->sendRaw($serviceUrl, $conversationId, Lang::t('channels.msteams.access.command', ['name' => 'pair']));
+
+            return;
+        }
+        $speaker = Speaker::in((array) ($ref['__actor'] ?? []));
+        if (!($this->door === null ? $this->isApprover($actorId) : $speaker?->mayUse('pair') === true && $speaker->approvesAll())) {
             $this->sendRaw($serviceUrl, $conversationId, Lang::t('channels.msteams.pair.not_approver'));
 
             return;
@@ -1556,7 +1704,7 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
     }
 
     /** The approver-facing answers ride RAW (pairing codes are redacted everywhere else). */
-    private function sendRaw(string $serviceUrl, string $conversationId, string $content): void
+    private function sendRaw(string $serviceUrl, string $conversationId, string $content, string $failure = 'pair_answer_failed'): void
     {
         if ($serviceUrl === '' || $conversationId === '') {
             return;
@@ -1566,7 +1714,7 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
             'from' => ['id' => $this->appId],
             'textFormat' => 'markdown',
             'text' => $content,
-        ])->then(null, fn (\Throwable $e) => $this->log->warn('pair_answer_failed', ['error' => $e->getMessage()]));
+        ])->then(null, fn (\Throwable $e) => $this->log->warn($failure, ['error' => $e->getMessage()]));
     }
 
     public function accountName(): string

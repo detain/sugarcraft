@@ -15,6 +15,7 @@ use CandyCode\Bundles\MsTeams\Support\TextSafety;
 use CandyCode\Bundles\MsTeams\Lang;
 use React\EventLoop\LoopInterface;
 use React\Promise\PromiseInterface;
+use SugarCraft\Plugins\Bridge\AccessLine;
 use SugarCraft\Plugins\Bridge\CommandLine;
 use SugarCraft\Plugins\Bridge\ConversationRouterCore;
 use SugarCraft\Plugins\Bridge\ProgressLine;
@@ -106,6 +107,9 @@ final class ConversationRouter extends ConversationRouterCore
     public function runCommand(string $platform, string $key, array $ref, array $command): void
     {
         $name = $command['name'];
+        if (!$this->mayRunCommand($key, $ref, $name)) {
+            return;
+        }
         if (!\in_array($name, ['help', 'status', 'cost'], true)) {
             parent::runCommand($platform, $key, $ref, $command);
 
@@ -121,6 +125,21 @@ final class ConversationRouter extends ConversationRouterCore
             return;
         }
         $this->sessionReport($channel, $key, $ref, $name);
+    }
+
+    protected function commandsForAll(): array
+    {
+        return ['help'];
+    }
+
+    /** @param array<string,string> $params */
+    protected function sayAccess(\SugarCraft\Plugins\Bridge\PlatformFace $channel, array $ref, AccessLine $line, array $params = [], ?ProgressLine $progress = null): void
+    {
+        $this->deliver($channel, $ref, match ($line) {
+            AccessLine::Command => Lang::t('channels.msteams.access.command', $params),
+            AccessLine::Ended => Lang::t('channels.msteams.access.ended'),
+            AccessLine::Stopped => Lang::t('channels.msteams.access.stopped'),
+        }, $progress);
     }
 
     /**

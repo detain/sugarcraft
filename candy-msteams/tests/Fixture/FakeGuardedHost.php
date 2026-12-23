@@ -44,6 +44,9 @@ final class FakeGuardedHost implements AuthorizesSessions
 
     private int $sessions = 0;
 
+    /** @var list<?string> what sessions were created as */
+    public array $names = [];
+
     public function authorizeSession(string $sessionId, Principal $principal, AccessPolicy $policy): PromiseInterface
     {
         $this->calls[] = "authorize {$sessionId} {$principal->account} " . ($policy->tools === [] ? 'nothing' : \implode(',', $policy->tools));
@@ -110,6 +113,7 @@ final class FakeGuardedHost implements AuthorizesSessions
     public function createSession(?string $name, ?string $permissionMode): PromiseInterface
     {
         $this->calls[] = 'create';
+        $this->names[] = $name;
 
         return resolve(['id' => 's' . ++$this->sessions]);
     }

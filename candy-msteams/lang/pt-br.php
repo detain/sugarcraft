@@ -114,4 +114,9 @@ return [
     'channels.msteams.welcome.group_mention' => 'Mencione-me para perguntar algo.',
     'channels.msteams.welcome.group_not_allowlisted' => 'Esta conversa ainda não está na lista de grupos permitidos, então o bot fica em silêncio aqui até que um administrador a adicione em {path}.',
     'channels.msteams.welcome.pairing_required' => 'É necessário parear antes que o bot responda. Envie qualquer mensagem e um aprovador receberá seu código.',
+    'channels.msteams.access.refused' => '⛔ Você não tem acesso a este bot.',
+    'channels.msteams.access.unavailable' => '⏳ Não foi possível verificar seu acesso agora. Tente novamente em alguns minutos.',
+    'channels.msteams.access.command' => '⛔ Você não pode usar /{name} aqui.',
+    'channels.msteams.access.ended' => '⛔ Isso não foi feito, porque seu acesso a este bot mudou.',
+    'channels.msteams.access.stopped' => '⛔ A resposta em andamento foi interrompida, porque o acesso da pessoa a quem ela se destinava mudou ou não pôde ser confirmado.',
 ];

@@ -34,6 +34,7 @@ final class UserFacingLiteralGuardTest extends TestCase
     private const USER_FACING = [
         'MsTeams/MsTeamsAccount.php',
         'Bridge/ConversationRouter.php',
+        'Access/AccessDoor.php',
     ];
 
     /**
@@ -117,6 +118,7 @@ final class UserFacingLiteralGuardTest extends TestCase
         yield 'routed ternary fallback' => ["\$name = \$name === '' ? Lang::t('channels.msteams.media.unnamed_attachment') : \$name;"];
         yield 'bare word compared, not shown' => ["\$first = \$name === 'help';"];
         yield 'mapped exception class is never shown' => ["throw new NoSessionIdException('session.create returned no id');"];
+        yield 'the reason of a refusal, which only the log gets' => ["throw MemberException::refused('the activity does not name a sender');"];
         yield 'qualified mapped exception class is never shown' => ["throw new \\CandyCode\\Bundles\\MsTeams\\Bridge\\NoSessionIdException('session.create returned no id');"];
     }
 
@@ -254,7 +256,7 @@ final class UserFacingLiteralGuardTest extends TestCase
     }
 
     /**
-     * `->log->info(`, or the constructor of `new NoSessionIdException(`. Any other
+     * `->log->info(`, `MemberException::refused(`, or the constructor of `new NoSessionIdException(`. Any other
      * exception message reaches the chat: the core's failureReason() returns
      * getMessage(), and the router maps only NoSessionIdException to catalog copy.
      * A method whose name merely ends in `Error` or `Exception` (`$this->sendError(`)
@@ -272,6 +274,9 @@ final class UserFacingLiteralGuardTest extends TestCase
             && ($toks[$open - 3]['id'] ?? null) === \T_STRING
             && ($toks[$open - 3]['text'] ?? '') === 'log';
 
-        return $isMappedException || $isLog;
+        // A door says one of two catalog lines to whoever it turns away; why goes to the log.
+        $isRefusalReason = ($toks[$open - 2]['id'] ?? null) === \T_DOUBLE_COLON && ($toks[$open - 3]['text'] ?? '') === 'MemberException';
+
+        return $isMappedException || $isLog || $isRefusalReason;
     }
 }

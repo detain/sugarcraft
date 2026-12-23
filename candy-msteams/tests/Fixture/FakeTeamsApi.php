@@ -44,7 +44,7 @@ final class FakeTeamsApi
 
     public string $mediaBytes = 'FAKEPNGBYTES';
 
-    /** @var array<string, array{int, string}> what a member lookup answers, by the Teams id asked about */
+    /** @var array<string, array{int, string, ?string}> what a member lookup answers, by the Teams id asked about */
     private array $members = [];
 
     /** While true, member lookups wait until {@see answerMembers()}. */
@@ -106,9 +106,9 @@ final class FakeTeamsApi
     }
 
     /** @param array<string, mixed> $body the member as Teams shows it, or an error's body */
-    public function setMember(string $teamsId, array $body, int $status = 200): void
+    public function setMember(string $teamsId, array $body, int $status = 200, ?string $retryAfter = null): void
     {
-        $this->members[$teamsId] = [$status, (string) \json_encode($body)];
+        $this->members[$teamsId] = [$status, (string) \json_encode($body), $retryAfter];
     }
 
     /** Answers the member lookups that wait, all of them or one person's. Returns how many. */
@@ -128,8 +128,8 @@ final class FakeTeamsApi
 
     private function answerMember(ConnectionInterface $conn, string $teamsId): void
     {
-        [$status, $body] = $this->members[$teamsId] ?? [404, '{"error":{"code":"MemberNotFoundInConversation"}}'];
-        $conn->end($this->frame($status, $body));
+        [$status, $body, $retryAfter] = $this->members[$teamsId] ?? [404, '{"error":{"code":"MemberNotFoundInConversation"}}', null];
+        $conn->end($this->frame($status, $body, retryAfter: $retryAfter));
     }
 
     private function answer(ConnectionInterface $conn, string $method, string $path, string $body): void

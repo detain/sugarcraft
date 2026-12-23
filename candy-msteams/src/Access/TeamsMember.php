@@ -19,6 +19,9 @@ use SugarCraft\Plugins\Authorization\PersonIdentity;
  */
 final class TeamsMember
 {
+    /** The platform of a person who was looked up in Teams. */
+    public const PLATFORM = 'msteams';
+
     /** The object id goes by both names, depending on the endpoint and the SDK that asks. */
     private const OBJECT_ID = ['objectId', 'aadObjectId'];
 
@@ -69,7 +72,7 @@ final class TeamsMember
         $name = $answer['name'] ?? '';
         try {
             $person = new PersonIdentity(
-                'msteams',
+                self::PLATFORM,
                 $tenantId,
                 $sender->objectId,
                 self::required($answer, 'email'),

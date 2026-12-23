@@ -114,4 +114,9 @@ return [
     'channels.msteams.welcome.group_mention' => 'Mention me to ask something.',
     'channels.msteams.welcome.group_not_allowlisted' => 'This conversation is not on the group allowlist yet, so the bot stays quiet here until an admin adds it under {path}.',
     'channels.msteams.welcome.pairing_required' => 'Pairing is required before the bot answers. Send any message and an approver will get your code.',
+    'channels.msteams.access.refused' => '⛔ You do not have access to this bot.',
+    'channels.msteams.access.unavailable' => '⏳ Your access could not be checked right now. Please try again in a few minutes.',
+    'channels.msteams.access.command' => '⛔ You may not use /{name} here.',
+    'channels.msteams.access.ended' => '⛔ That was not done, because your access to this bot has changed.',
+    'channels.msteams.access.stopped' => '⛔ The running answer was stopped, because the access of the person it was for has changed or could not be confirmed.',
 ];
