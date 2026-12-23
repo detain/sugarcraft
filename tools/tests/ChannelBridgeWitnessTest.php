@@ -390,7 +390,7 @@ final class ChannelBridgeWitnessTest extends TestCase
         }
     }
 
-    // ── Bridge::deliver(): the chunk chain (tooling-010, tooling-005) ────
+    // ── Bridge::deliver(): the chunk chain (tooling-010) ────
 
     public function testTheNextChunkIsNotIssuedUntilThePreviousOneSettles(): void
     {
