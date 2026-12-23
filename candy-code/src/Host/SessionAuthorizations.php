@@ -40,8 +40,20 @@ final class SessionAuthorizations
             ? $before->described($principal, $policy)
             : SessionAuthorization::new($principal, $policy);
         $this->byId[$now->id] = $now;
+        if ($before !== null && $before->validity !== $now->validity) {
+            $before->validity->end();
+        }
 
         return [$now, $before];
+    }
+
+    /** Nobody is authorized any more, and nothing goes on that was started for them. */
+    public function end(): void
+    {
+        foreach ($this->byId as $person) {
+            $person->validity->end();
+        }
+        $this->byId = [];
     }
 
     public function find(?string $id): ?SessionAuthorization

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tests\Host;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use React\EventLoop\Loop;
 use SugarCraft\Code\Agents\AgentWorkerPool;
@@ -181,6 +182,39 @@ final class WorkflowRunInTheSessionTest extends TestCase
         });
 
         self::assertSame(['touched', 'touched'], $this->touched());
+    }
+
+    /** @return iterable<string, array{bool, bool}> whether a person started the run, and whether it was stopped before */
+    public static function takenAway(): iterable
+    {
+        yield 'the session is guarded' => [false, false];
+        yield 'the session is guarded while closing stages are left' => [false, true];
+        yield 'the person may do nothing any more' => [true, false];
+        yield 'the person may do nothing any more while closing stages are left' => [true, true];
+    }
+
+    /** One cancel leaves the closing stages to run, which here would be with rights that are gone. */
+    #[DataProvider('takenAway')]
+    public function testClosingStagesDoNotRunOnRightsThatAreTakenAway(bool $guarded, bool $stopped): void
+    {
+        $this->save(self::NEXT);
+        $host = $this->host('a', self::asking());
+        $policy = GuardedSession::policy(['*'], commands: ['workflow'], approve: ApproveLevel::Any);
+        $jane = $guarded ? $host->authorize(GuardedSession::person('Jane'), $policy) : null;
+        $host->submit('/workflow run --wait ship', SubmitOptions::new()->withApproval($guarded ? ChatApproval::Named : null)->withAuthorization($jane));
+        $this->until($host, static fn (): bool => $host->pendingAsks() !== []);
+        if ($stopped) {
+            $host->cancel();
+            self::assertTrue($host->isBusy(), 'its closing stage is still to come');
+        }
+
+        $host->authorize(GuardedSession::person('Jane'), GuardedSession::policy());
+
+        self::assertFalse($host->isBusy());
+        $this->until($host, static fn (): bool => str_contains(self::text($host->history()), "Workflow 'ship' cancelled"));
+        Loop::run();
+        self::assertSame([], $host->pendingAsks());
+        self::assertSame([], $this->touched());
     }
 
     public function testInAGuardedSessionTheRunIsThePersonsWhoStartedIt(): void

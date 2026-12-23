@@ -1381,6 +1381,7 @@ final class SessionHost
         // C-CTX-2.a: the session's notice inbox dies with the session.
         // reset() cancels any armed loop watcher BEFORE closing both socket
         // fds — a watcher left on the loop over a closed stream would be
+        $this->access->end();
         // handed to stream_select() on every later iteration.
         $this->notices->reset();
         $registry = $this->workspace->service(ScheduleRegistry::class);

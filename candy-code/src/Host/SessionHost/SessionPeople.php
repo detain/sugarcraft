@@ -18,6 +18,7 @@ use SugarCraft\Code\Host\ChatRow;
 use SugarCraft\Code\Host\QueuedSubmission;
 use SugarCraft\Code\Host\SenderLine;
 use SugarCraft\Code\Host\SessionAccess;
+use SugarCraft\Code\Host\SessionAuthorizations;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Permissions\PolicyPathGrants;
@@ -47,7 +48,8 @@ trait SessionPeople
      *
      * What runs or waits at that moment was started by nobody in particular
      * and under no policy, so it ends. So does a turn of $principal's own that
-     * runs under what was true of them before: a turn keeps its gate to the end.
+     * runs under what was true of them before: a turn keeps its gate to the end,
+     * and that gate allows nothing more ({@see SessionAuthorizations}).
      */
     public function authorize(Principal $principal, AccessPolicy $policy): ?string
     {
@@ -56,16 +58,25 @@ trait SessionPeople
             return null;
         }
         [$now, $before] = $this->access->authorize($principal, $policy);
-        if ($first && ($this->cancel() || $this->queue !== [])) {
+        if ($first && ($this->endTurn() || $this->queue !== [])) {
             $this->clearQueue();
             $this->appendNotice(Lang::t('host.access.taken_over'));
         } elseif ($before !== null && $now->differsFrom($before) && $this->access->runsFor($this->turn, $before)) {
-            $this->cancel();
+            $this->endTurn();
             $this->appendNotice(Lang::t('host.access.changed', ['name' => SenderLine::plain($principal->label)]));
             $this->releaseQueue();
         }
 
         return $now->id;
+    }
+
+    /** {@see cancel()} for good: also the closing stages of a workflow, which one cancel leaves to run and a second one ends. */
+    private function endTurn(): bool
+    {
+        $held = $this->cancel();
+        $this->cancel();
+
+        return $held;
     }
 
     /** Give the session to $turn, which does the work of $authorizationId. Nothing else may take it. */

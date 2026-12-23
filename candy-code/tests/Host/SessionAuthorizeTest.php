@@ -12,6 +12,7 @@ use SugarCraft\Code\Lang;
 use SugarCraft\Code\Protocol\Methods\AuthorizationMethods;
 use SugarCraft\Code\Protocol\RpcError;
 use SugarCraft\Code\Tests\Host\Support\GuardedSession;
+use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\Tools\BuiltIn\Bash;
 use SugarCraft\Plugins\Authorization\AccessPolicy;
 use SugarCraft\Plugins\Authorization\Principal;
@@ -91,6 +92,17 @@ final class SessionAuthorizeTest extends TestCase
         self::assertSame(AuthorizesSessions::REQUIRED, $this->kind($this->chat->send('hello', null, 'named')));
         self::assertSame(AuthorizesSessions::UNKNOWN, $this->kind($this->chat->send('hello', $jane)));
         self::assertIsArray($this->chat->send('hello', $this->chat->authorize('Jane', GuardedSession::policy(['*']))));
+    }
+
+    public function testWhatIsLeftOfAClosedSessionMayDoNothing(): void
+    {
+        $scope = $this->chat->session()->access()->scope($this->chat->authorize('Jane', GuardedSession::policy(['Read'])));
+        $read = new ToolCall('Read', ['file_path' => 'a']);
+        self::assertNull($scope?->refusal($read));
+
+        $this->chat->forget();
+
+        self::assertNotNull($scope->refusal($read));
     }
 
     public function testARenameKeepsTheGuardAndACopyHasIt(): void

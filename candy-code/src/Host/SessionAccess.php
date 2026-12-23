@@ -136,6 +136,12 @@ final class SessionAccess
      *
      * $fromChat says that a chat plugin asks. Where nobody can tell whether the
      * session is guarded, only a chat has to name a person: anybody else who
+    /** The session is closed: nobody is known in it any more. */
+    public function end(): void
+    {
+        $this->people->end();
+    }
+
      * gets this far is the owner of this machine.
      */
     public function refusal(?string $authorizationId, bool $fromChat): ?AccessRefusal
@@ -153,7 +159,7 @@ final class SessionAccess
         $person = $this->person($authorizationId);
 
         return match (true) {
-            $person !== null => AccessScope::of($person->policy, $person->principal),
+            $person !== null => AccessScope::of($person->policy, $person->principal, $person->validity),
             $this->isGuarded() => AccessScope::nobody(),
             default => null,
         };
