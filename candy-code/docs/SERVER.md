@@ -810,7 +810,9 @@ What the sender could not learn from the answer to the call comes as a
 chat:
 
 - `shell_output`: how a `!` line ended, also when it failed, timed out or was
-  cancelled; the row that says it runs has no `chatReply`;
+  cancelled; the row that says it runs has no `chatReply`. The event has the
+  line and its output as they are; the history, which the model reads, has them
+  escaped;
 - `command_output`: what a host command answered, when it was queued first, when
   it answers later than its call, or when it was typed as text to
   `session.send`, which only says `handled`;

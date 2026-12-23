@@ -515,10 +515,10 @@ final class ConversationRouterCoreTest extends TestCase
         return \count(\array_keys($this->face->delivered, '[approval.not_yours]', true));
     }
 
-    /** The agent reads the note as the reason of the refusal, so a bare name says too little. */
+    /** The agent reads the note as the reason of the refusal, so a bare name says too little, and the name is as untrusted as a message. */
     public function testAnApproversRefusalSaysWhoRefused(): void
     {
-        foreach ([[['userId' => 'u1', 'name' => 'Bob'], 'refused by Bob'], [['userId' => 'u1'], 'refused by u1'], [['userId' => 'u1', 'name' => ''], 'refused by an approver in the channel']] as [$actor, $note]) {
+        foreach ([[['userId' => 'u1', 'name' => 'Bob'], 'refused by <fenced>Bob</fenced>'], [['userId' => 'u1'], 'refused by <fenced>u1</fenced>'], [['userId' => 'u1', 'name' => ''], 'refused by an approver in the channel']] as [$actor, $note]) {
             $this->build(1000, ['approvals' => ['approvers' => ['u1']]]);
             $this->bindWithPrompt();
             $this->emitDurable('permission.requested', 2, ['askId' => 'a1', ...self::CALL]);
@@ -556,7 +556,7 @@ final class ConversationRouterCoreTest extends TestCase
             $this->assertContains('[approval.is_question]', $this->face->delivered);
 
             $this->router->answerApproval('s1', 'a1', 'reject', ['userId' => 'u1', 'name' => 'Bob'], $nonce, self::KEY, 'button');
-            $this->assertSame([['sessionId' => 's1', 'askId' => 'a1', 'reply' => 'reject', 'note' => 'refused by Bob']], $this->serve->permissionAnswers);
+            $this->assertSame([['sessionId' => 's1', 'askId' => 'a1', 'reply' => 'reject', 'note' => 'refused by <fenced>Bob</fenced>']], $this->serve->permissionAnswers);
         }
     }
 

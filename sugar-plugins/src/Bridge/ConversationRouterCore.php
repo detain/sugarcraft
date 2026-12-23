@@ -895,7 +895,7 @@ abstract class ConversationRouterCore
         // sentence that names the person. It does not speak for the session's
         // own user, whose words a tool may take as an answer.
         $name = (string) ($actor['name'] ?? $userId);
-        $note = $verdict === 'reject' ? 'refused by ' . ($name === '' ? 'an approver in the channel' : $name) : $name;
+        $note = $verdict === 'reject' ? 'refused by ' . ($name === '' ? 'an approver in the channel' : $this->safety->fence($name)) : $name;
         $this->serve->respondPermission($sessionId, $askId, $verdict, $note)
             ->then(
                 function (array $r) use ($askId): void {

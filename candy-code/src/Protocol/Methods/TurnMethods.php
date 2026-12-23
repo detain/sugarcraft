@@ -9,6 +9,7 @@ use SugarCraft\Code\Attachments\FileMentions;
 use SugarCraft\Code\AttachmentType;
 use SugarCraft\Code\Backend\QueueMode;
 use SugarCraft\Code\Host\ChatApproval;
+use SugarCraft\Code\Host\ChatRow;
 use SugarCraft\Code\Host\CutShort;
 use SugarCraft\Code\Host\SessionEvent;
 use SugarCraft\Code\Host\SessionHost;
@@ -174,6 +175,7 @@ final class TurnMethods
         // them, and leave its mentions unjudged.
         $approval = ChatApproval::ofCall($call->client, $params);
         $notice = $params->bool('notice') && $approval === null;
+        $attachments = ChatRow::attachments($attachments, $approval);
 
         return self::admit($call, $host, $text, $delivery, $key, !$notice, $attachments, $notice, $approval);
     }

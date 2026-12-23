@@ -1399,7 +1399,8 @@ final class SessionHost
      *
      * With $options->approval a chat's sender typed it. The line is then the
      * `Bash` call it stands for ({@see ChatTextJudge}) and runs in that tool's
-     * jail, and its result row says that the chat has to be told.
+     * jail, and its result row says that the chat has to be told; the model
+     * reads that row escaped ({@see ChatRow}).
      */
     private function runBang(string $bang, SubmitOptions $options): TurnTicket
     {
@@ -1440,7 +1441,7 @@ final class SessionHost
             if (!$msg instanceof BangShellResultMsg || $generation !== $this->generation) {
                 return;
             }
-            $this->history[] = $msg->message;
+            $this->history[] = ChatRow::kept($msg->message, $options->approval);
             $this->turn = null;
             $this->save();
             $this->announceTranscriptRow($msg->message, ChatReply::ShellOutput->facts($options->approval));

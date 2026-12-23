@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Host\SessionHost;
 use SugarCraft\Code\Host\ChatApproval;
 use SugarCraft\Code\Host\ChatCommandPolicy;
 use SugarCraft\Code\Host\ChatReply;
+use SugarCraft\Code\Host\ChatRow;
 use SugarCraft\Code\Host\ChatTextJudge;
 use SugarCraft\Code\Host\ChatTextRefused;
 use SugarCraft\Code\Host\CompactionService;
@@ -424,7 +425,7 @@ trait SessionCommands
             }
         }
 
-        $this->history = [...$this->history, ...$result->rows];
+        $this->history = [...$this->history, ...array_map(static fn (Message $row): Message => ChatRow::kept($row, $approval), $result->rows)];
         $this->save();
         foreach ($result->rows as $row) {
             $this->announceTranscriptRow($row, $row->role === Role::User ? [] : $facts);
