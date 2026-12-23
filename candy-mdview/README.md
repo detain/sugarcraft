@@ -513,8 +513,9 @@ and the path through `StyleGuide`.
 candy-mdview declares its direct dependencies: **sugar-markdown** (renderer +
 themes), **sugar-forms** (Viewport), **sugar-core** (TEA runtime, width,
 sanitize), **sugar-colorprofile** (terminal capability probing),
-**sugar-async** (the bounded await on the color probe), and
-**symfony/console** (`^6.4 || ^7.0`) — the app is a
+**sugar-async** (the bounded await on the color probe),
+**react/event-loop** (`^1.6` — the shared loop `RenderCommand::awaitTerminalReport()` awaits
+on), and **symfony/console** (`^6.4 || ^7.0`) — the app is a
 Symfony Console program (`Application` extends
 `Symfony\Component\Console\Application`; the whole flag and exit-code surface
 depends on it). The command's private static `terminalSupportsColor()` consults
