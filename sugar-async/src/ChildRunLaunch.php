@@ -47,6 +47,11 @@ use SugarCraft\Core\Util\Proc\BoundedShutdown;
  * group member is still alive, so a descendant that ignores TERM is not orphaned
  * once its leader has settled the run. The group-path ladder test in
  * ChildRunLaunchTest pins this behavior.
+ *
+ * @internal  Library plumbing — not part of the public API (dated 2026-12-23, sa-S31):
+ *            the loop body of ChildRun::launch(), built and started only by ChildRun;
+ *            not a public entry point (its own docblock says so). Consumers reach this
+ *            behavior through ChildRun::launch().
  */
 final class ChildRunLaunch
 {

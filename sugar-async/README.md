@@ -278,6 +278,12 @@ no state to parse, just ask:
 - `Subscription` (the interface every handle implements): `unsubscribe()`
   disposes once and is then a no-op; `isActive()` reports whether it still
   has disposal left to do.
+- `CallbackSubscription` (the concrete `Subscription` those handles are):
+  `of($onDispose)` mints a handle over one removal closure that runs at most once
+  from `unsubscribe()`, and `settled()` is a born-inactive handle for a registration
+  that already fired. `CancellationToken::onCancel()` and `Subscriptions::of()` hand
+  these out, and a caller that mints a handle directly names this class — ordinary
+  consumers still type against the `Subscription` interface.
 - `CancellationSource`: the firing side — `token()` hands out the consumer's
   read-only view, `onCancel()` registers directly on that token, and
   `isCancelled()`/`cancel()` mirror the triad so generic teardown code needs
@@ -505,7 +511,12 @@ or a signal handler); `launch()` observes a cancel from anywhere on the loop.
 Windows runtime, which cannot give a non-blocking stdin pipe, a non-empty payload is
 staged to a private temp file that the child reads as its stdin; the file is removed
 once the child is reaped. A null or empty payload gives the child an immediate EOF on
-every runtime.
+every runtime. When that staging fails — a temp directory that is full or unwritable —
+no child is started and `run()` throws `StdinStagingException` (`launch()` rejects its
+promise with it). It is a `RuntimeException`, so a caller that treats every refused
+start alike keeps working; its own type lets a Windows caller tell a temp-directory
+fault apart from a process limit, and `tempDir()` names the directory that refused the
+file.
 
 `withHeartbeat($seconds, $onBeat)` is a liveness hook, not a budget. `$onBeat` runs at
 most every `$seconds` for as long as the child runs, so a watchdog can be fed through a
@@ -532,6 +543,20 @@ ladder's first signal, so a caller can reach what the ladder cannot (on Windows,
 `taskkill /T` walk of the child's tree). The ladder still runs after it, and still runs
 when it throws.
 
+Beyond the timeout and cap knobs: `ChildRun::new($argv)` runs an argv, while the
+sibling factory `ChildRun::commandLine($line)` runs a raw shell string — the form a
+command had before it was wrapped in an argv, through `/bin/sh -c` on POSIX and
+`cmd.exe` on Windows, where an argv's per-element escaping is not what `cmd.exe`
+reads. `withCwd($dir)` runs the child in a directory and `withEnv($env)` gives it a
+whole environment (either null to inherit this process's). `withGroupPid($pid)`
+declares the process group a child started behind a containment wrapper leads, so
+every kill rung signals the group and the wrapper's descendants die with it; read the
+id with `Containment::groupId()` while the child is alive. `withExitGrace($seconds)`
+is the post-exit drain: how long `run()` and `launch()` keep reading after the child's
+exit is seen when a grandchild still holds the output pipes, bounded by silence and
+then abandoned. Null removes the grace, so a held pipe runs to the deadline and the
+result is `TIMED_OUT`.
+
 `ChildPump::new($pipes)` is the builder under `ChildRun`, usable on its own over pipes
 you opened: `withDeadline()`, `withCap()`, `withOnChunk()` (live feed),
 `withStdin($pipe, $bytes)`, `withHeartbeat($seconds, $fn)`, `withReap($fn)` (runs once
@@ -549,6 +574,44 @@ $r = ChildRun::new([PHP_BINARY, '-r', 'echo strtoupper(stream_get_contents(STDIN
 
 echo $r->stdout;            // HELLO
 echo $r->succeeded() ? "ok\n" : "failed\n";
+```
+
+**`ChildResult`: reading what came back.** `run()` returns a `ChildResult` and
+`launch()` resolves a promise to one. Its public fields are `stdout`, `stderr`,
+`exitCode` (null when the child could not be reaped), `status`, `droppedBytes` and
+`droppedStderrBytes`, plus `signal` (the number a signal death's `-1` stands for, or
+null when none was observed) and `abandonedPipes`. `status` is one of four constants —
+`EXITED`, `TIMED_OUT`, `PIPE_FAILED`, `CANCELLED` — and the predicates read it back:
+`succeeded()` (exited on its own with `exitCode` 0; never a timeout or a pipe failure),
+`timedOut()`, `cancelled()`, `abandonedPipes()`, and `truncated()`. The 8 MiB-per-stream
+cap is why `truncated()` exists: bytes the cap refuses are counted in `droppedBytes`
+(both streams together) and `droppedStderrBytes` (the stderr part alone), and a result
+is `truncated()` exactly when `droppedBytes > 0` — so a caller discarding a capped
+`git diff` can tell "empty because empty" from "empty because capped".
+
+**Containment: the shared kill ladder.** `Containment` is the process-group ladder the
+kill above is built from, promoted to the library so every runner shares one —
+candy-code's `ProcessContainment` delegates its group work here. A wrapped child (a
+`setsid` session leader) IS its group leader, so a group kill reaches the wrapper and
+every descendant it forked; an unwrapped child shares this process's group, so the group
+is targeted only when the kernel says the child leads one (`groupId()`, measured while
+the child is alive, never tracked in a flag). On a `proc_open` child you own:
+`terminate($process, $signal)` signals it (the group when it leads one, else the direct
+child); `terminateBounded($process, $groupPid)` runs the full TERM → bounded poll → KILL
+→ bounded poll → reap ladder, blocks the caller and returns the exit status;
+`terminateBoundedAsync($loop, $process, $groupPid, $then)` runs the same rungs on loop
+timers without blocking, handing the status (or null when the child cannot be reaped yet)
+to `$then`. Pass the `$groupPid` you read at spawn so a rung that fires after the child
+died still reaches the group.
+
+```php
+use SugarCraft\Async\Containment;
+
+// A child you own through proc_open, killed on the shared ladder.
+$child = proc_open([PHP_BINARY, '-r', 'sleep(30);'], [], $pipes);
+$group = Containment::groupId($child);                    // null: an unwrapped child leads no group
+$exit  = Containment::terminateBounded($child, $group);  // TERM -> poll -> KILL -> reap, returns the status
+echo $exit === null ? "not reaped\n" : "ended\n";
 ```
 
 ### Backoff, bounded retry, reconnect and pipe draining
@@ -578,7 +641,13 @@ retry exactly as they are for a redial. `retry()`'s `baseBackoffSeconds:` and
 plus `withJitter()`; pass `backoff:` and that object wins outright. Nothing in
 the family grows a delay by hand any more, and there is no second jitter law
 to pick between (the band jitter `retry()` used to carry is retired — see the
-`jitter:` bullet above). `AsyncOps` forwards
+`jitter:` bullet above). The ladder is not unbounded: it plateaus at
+`MAX_BACKOFF_SECONDS` (3600 s). A `forAttempt($n)` past that ceiling is clamped to it,
+and reported to `onRetry` clamped, so a long outage settles into hourly redials rather
+than a timer days out — past that horizon a wait is no longer a long wait but a
+silently-stuck cycle (`StreamSelectLoop` clamps one tick to ~2.56 h; `ext-uv` casts a
+float interval toward an int), and the doubling itself outlives every real outage.
+`AsyncOps` forwards
 to the engines behind it:
 
 - `retryBounded(operation, shouldRetry, budgetSeconds, backoff)` → `Retry::bounded()`;
@@ -653,10 +722,10 @@ The loop-side primitives that used to be hand-rolled in each app:
 | `Await::until($promise, $seconds)` | Drive the loop until a promise settles: returns its value, rethrows its rejection, or throws `TimeoutException` (never a silent `null`). Refuses to nest inside another `Await`. |
 | `Poll::until($fn, $backoff, $token)` | Call `$fn` until it answers non-null, spacing attempts by the `Backoff` ladder; the attempt cap of the backoff bounds it. |
 | `SynchronousLoop::new($sleeper)` | A blocking `LoopInterface` for synchronous callers: `run()` pauses on the calling thread through `$sleeper` for each timer `Poll::until` arms, so a plain loop can wait on a poll. Only the timer surface is implemented; the other `LoopInterface` methods throw. |
-| `Notifier::new($loop, $maxWaiters)` | `wait($seconds)` resolves on the next `notify()`. A notify with no waiter is kept as one pending signal, so a wake-up between two waits is not lost. At most `$maxWaiters` waits park at once (default `Notifier::DEFAULT_MAX_WAITERS`, 1024) and the next is refused with `OverflowException`, because a waiter nobody settles is retained forever — `maxWaiters: null` lifts the ceiling and takes that leak on the caller's head, with `waiting()` as its only readout. |
-| `RateGate::new($seconds, $clock)` | Loop-free `allow(): bool`, true at most once per interval; denied calls do not move the window. |
-| `Semaphore::new($permits, $loop, $maxWaiters)` | Counting async gate: `acquire($label)` resolves on the next tick when a permit is free, queues FIFO otherwise; `release()` wakes exactly one waiter, `tryAcquire()` takes an open permit synchronously, and `with($use)` releases on every outcome (return, rejection, or a factory throw). Cancelling a waiter removes it and rejects it with `OperationCancelledException` — a cancelled waiter never strands the next one, and leaving the queue costs one unset, never a rebuild of the waiters behind it. Back-pressure: at most `$maxWaiters` waiters park behind the permits (default `Semaphore::DEFAULT_MAX_WAITERS`, 1024) and the next is refused with `OverflowException` before it is retained, because a burst against a saturated gate otherwise queues for the life of the gate — `maxWaiters: null` lifts the ceiling and takes that accumulation on the caller's head, with `waiting()` as its only readout. An acquire that finds a permit free never joins the queue and is never refused. |
-| `TaskPool::new($limit, $loop, $maxQueue)` | Bounded-concurrency pool: `submit($factory)` runs up to `$limit` tasks at once and queues the rest FIFO; slot handoff is synchronous at settle, so no run ever exceeds the cap. Cancelling a submission rejects its future immediately — a queued entry never starts, and cancelling a started one abandons only the caller's view while the task drains its slot normally. Back-pressure: at most `$maxQueue` submissions wait for a slot (default `TaskPool::DEFAULT_MAX_QUEUE`, 1024) and the next is refused with `OverflowException` before its factory or Deferred is retained — `maxQueue: null` lifts the ceiling and takes that accumulation on the caller's head, with `queued()` as its only readout. |
+| `Notifier::new($loop, $maxWaiters)` | `wait($seconds)` resolves on the next `notify()`. A notify with no waiter is kept as one pending signal, so a wake-up between two waits is not lost. At most `$maxWaiters` waits park at once (default `Notifier::DEFAULT_MAX_WAITERS`, 1024) and the next is refused with `OverflowException`, because a waiter nobody settles is retained forever — `maxWaiters: null` lifts the ceiling and takes that leak on the caller's head, with `waiting()` as its only readout (`waiting()` counts the waits parked on a notify). |
+| `RateGate::new($seconds, $clock)` | Loop-free `allow(): bool`, true at most once per interval; denied calls do not move the window. `seconds()` reads the configured spacing; `reset()` forgets the last allowance so the next `allow()` answers true. |
+| `Semaphore::new($permits, $loop, $maxWaiters)` | Counting async gate: `acquire($label)` resolves on the next tick when a permit is free, queues FIFO otherwise; `release()` wakes exactly one waiter, `tryAcquire()` takes an open permit synchronously, and `with($use)` releases on every outcome (return, rejection, or a factory throw). Cancelling a waiter removes it and rejects it with `OperationCancelledException` — a cancelled waiter never strands the next one, and leaving the queue costs one unset, never a rebuild of the waiters behind it. Back-pressure: at most `$maxWaiters` waiters park behind the permits (default `Semaphore::DEFAULT_MAX_WAITERS`, 1024) and the next is refused with `OverflowException` before it is retained, because a burst against a saturated gate otherwise queues for the life of the gate — `maxWaiters: null` lifts the ceiling and takes that accumulation on the caller's head, with `waiting()` as its only readout. An acquire that finds a permit free never joins the queue and is never refused. Introspectors: `held()` (permits taken now), `waiting()` (waiters queued behind them), `permits()` (the configured count). |
+| `TaskPool::new($limit, $loop, $maxQueue)` | Bounded-concurrency pool: `submit($factory)` runs up to `$limit` tasks at once and queues the rest FIFO; slot handoff is synchronous at settle, so no run ever exceeds the cap. Cancelling a submission rejects its future immediately — a queued entry never starts, and cancelling a started one abandons only the caller's view while the task drains its slot normally. Back-pressure: at most `$maxQueue` submissions wait for a slot (default `TaskPool::DEFAULT_MAX_QUEUE`, 1024) and the next is refused with `OverflowException` before its factory or Deferred is retained — `maxQueue: null` lifts the ceiling and takes that accumulation on the caller's head, with `queued()` as its only readout. Introspectors: `running()` (tasks executing now), `queued()` (submissions waiting for a slot), `limit()` (the configured cap). |
 | `LoopDeadline::arm($loop, $seconds, $onFire)` | One-shot deadline on the loop; `fired()` and `disarm()`. |
 | `ForkChannel::pair()` and `ForkedTask::run(...)` | A length-prefixed frame channel over a socket pair, and a forked child whose frames reach the parent loop. Settles with the child's exit status; a token or deadline kills the child with SIGKILL. Needs ext-pcntl and ext-posix. Send-timeout knob: `send($frame, $timeoutSeconds)` puts a wall-clock budget on the whole write — when a reader-less peer wedges the socket buffer the bound closes the channel and throws `TimeoutException` (which carries the bound on `seconds()`); without the argument the write waits on the kernel forever, as it always has. Frame and close handlers that throw are logged and the channel closes, never escaping the loop tick. |
 
@@ -798,6 +867,8 @@ The laws, pinned by the suite:
   that already owns a cadence can call `tick()` itself and never arm a
   timer. `stop()` is disposal, not pause — ticks after it refuse loudly,
   and an attached `CancellationSource` cancels into the same path.
+  `isWatching()` is the read-back that tells live from disposed: true once
+  `watch()` has taken its baseline and until `stop()`.
 - **Opt-in per watcher.** No global timers; this is a filesystem cadence
   ceiling, bounded by construction.
 
@@ -827,6 +898,13 @@ Install dependencies and run the suite from this directory:
 ```sh
 composer install && vendor/bin/phpunit
 ```
+
+In a monorepo checkout that bare install resolves sibling `sugarcraft/*` packages from
+their Packagist `dev-master` copies, and a later `composer update` can silently re-point
+the suite at those instead of the tree you are editing — see
+[`../CONTRIBUTING.md`](../CONTRIBUTING.md) for the linked-vs-published vendor rule, and
+restore development wiring with `php scripts/refresh-deps.php --mode=linked
+--libs=sugar-async` (`--status` reports which mode each lib is in).
 
 The examples under [`examples/`](examples/) are runnable demos of the public
 surface (`php examples/async-operations.php` and friends), not stubs.

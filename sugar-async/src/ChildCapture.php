@@ -11,6 +11,10 @@ namespace SugarCraft\Async;
  * chunk to the live feed before any of that.
  *
  * Not a result type: {@see result()} is the only thing a caller reads.
+ *
+ * @internal  Library plumbing — not part of the public API (dated 2026-12-23, sa-S31):
+ *            the ledger is built only by ChildPump and ChildRunLaunch; a consumer
+ *            reads the ChildResult, never this.
  */
 final class ChildCapture
 {

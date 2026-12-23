@@ -131,18 +131,6 @@
 <tr><td><code>onCancel(callable $callback): Subscription</code></td><td>Register a callback to fire when cancellation is requested. Public contract (mirrors Cancellable::onCancel() — the contract itself makes it public, no visibility games). Fires immediately if the token is already cancelled, otherwise runs at most once, when cancel() happens. Either way a callback that throws is logged, never propagated: the immediate-fire path shares cancel()&#039;s hook-failure seam, so registration cannot surface what cancellation promises to contain.</td></tr>
 </tbody>
 </table>
-<h4 id="api-sugarcraft-async-childcapture"><code>ChildCapture</code> <small>final class</small></h4>
-<p>The per-slot byte ledger shared by the select arm, the Windows poll arm and the loop-driven ChildRun::launch(): keeps the HEAD of each retained slot up to a ceiling, counts what the ceiling refused, and offers every chunk to the live feed before any of that.</p>
-<table class="api-table">
-<thead><tr><th>Method</th><th>Summary</th></tr></thead>
-<tbody>
-<tr><td><code>__construct(array $slots, array $discard, private readonly int $maxBytes, private readonly ?\Closure $onChunk = null, private readonly ?\Closure $onFeedFailure = null)</code></td><td></td></tr>
-<tr><td><code>offer(int|string $slot, string $chunk): void</code></td><td>The one choke every read chunk passes, on every arm of every pump. A live feed that throws must not escape it onto its caller&#039;s stack: on the loop-driven launch that stack is a loop callback, and a throw out of it strands the child, its timers and its promise. There the sink takes the throwable and the feed closes; without a sink the throw travels on to the caller, which is what the blocking pump&#039;s kill-and-reap wrapper waits for.</td></tr>
-<tr><td><code>unread(int|string $slot): void</code></td><td>Records that bytes were left unread on $slot. The count is a floor, not a measurement: one byte, so DrainResult::truncated() reports the loss without claiming to know its size. A discarded slot is never retained, so it has no count to raise and nothing to report.</td></tr>
-<tr><td><code>anyFull(): bool</code></td><td>Whether any retained slot has reached the ceiling.</td></tr>
-<tr><td><code>result(string $reason, bool $abandonedAfterExit = false): DrainResult</code></td><td></td></tr>
-</tbody>
-</table>
 <h4 id="api-sugarcraft-async-childpump"><code>ChildPump</code> <small>final class</small></h4>
 <p>Read a child&#039;s output pipes to EOF without letting one wedge another, bounded by a deadline and a per-stream byte ceiling.</p>
 <table class="api-table">
@@ -207,16 +195,6 @@
 <tr><td><code>withHeartbeat(float $seconds, callable $onBeat): self</code></td><td>Heartbeat: $onBeat is called at most every $seconds for as long as the child runs, so a caller can keep a liveness watchdog fed through a silent child. The first call comes one interval in. run() beats while it reads the pipes and while it waits for an exit after the output has closed; launch() beats on a loop timer until the run settles. Calls come from this process only. Unlike the idle budget, a beat never ends the run, unless the hook throws: the child is then killed and reaped, and run() rethrows the throw while launch() rejects with it.</td></tr>
 <tr><td><code>run(): ChildResult</code></td><td>Run the child to completion, blocking the caller, and return what it wrote.</td></tr>
 <tr><td><code>launch(LoopInterface $loop): PromiseInterface</code></td><td>Start the child on $loop and return a promise of its result. The loop is never blocked: output is read by stream callbacks, the deadline is a timer, and the reap is a short periodic check for the exit. A child still running after its kill budget is reaped by that same check once the kernel releases it, never by a blocking proc_close().</td></tr>
-</tbody>
-</table>
-<h4 id="api-sugarcraft-async-childrunlaunch"><code>ChildRunLaunch</code> <small>final class</small></h4>
-<p>The loop-driven body of ChildRun::launch(): one child, its pipes, its deadline and its reap, all as callbacks on the loop. Built and started only by ChildRun; not a public entry point.</p>
-<table class="api-table">
-<thead><tr><th>Method</th><th>Summary</th></tr></thead>
-<tbody>
-<tr><td><code>__construct(private readonly LoopInterface $loop, private readonly mixed $proc, array $pipes, private readonly string $stdinBytes, private readonly float $timeout, int $maxBytes, private readonly Deferred $deferred, private readonly ?int $groupPid = null, ?\Closure $onChunk = null, private readonly ?float $idleTimeout = null, private readonly ?CancellationToken $cancellation = null, private readonly ?string $stagedStdin = null, private readonly ?float $exitGrace = null, private readonly ?float $heartbeatSeconds = null, private readonly ?\Closure $onHeartbeat = null, private readonly bool $setsidWrapped = false, private readonly float $terminateGrace = BoundedShutdown::TERMINATE_GRACE_SECONDS, private readonly float $killGrace = BoundedShutdown::KILL_GRACE_SECONDS, ?ChildStatus $status = null)</code></td><td></td></tr>
-<tr><td><code>start(): void</code></td><td></td></tr>
-<tr><td><code>abandon(): void</code></td><td>Ends a launch whose caller never gets the promise, because a throw left ChildRun::launch(). That throw may end the loop as well, so nothing is left to it: the child is killed and reaped here, which a SIGKILL keeps short.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-async-containment"><code>Containment</code> <small>final class</small></h4>
@@ -393,17 +371,6 @@
 <tr><td><code>atEnd(): bool</code></td><td>Whether end() has been called.</td></tr>
 <tr><td><code>takeOversized(): int</code></td><td>Over-cap lines discarded since the last call, then reset to zero.</td></tr>
 <tr><td><code>reset(): void</code></td><td>Forget the retained tail, the skip and hold in progress, the pending event, the oversized count, and the end flag.</td></tr>
-</tbody>
-</table>
-<h4 id="api-sugarcraft-async-stagedstdin"><code>StagedStdin</code> <small>final class</small></h4>
-<p>Removal of the temp file a Windows child reads as its stdin (see \SugarCraft\Core\Util\Proc\WindowsPipes::stageStdin()). On Windows a file a live child holds open cannot be unlinked, so a removal attempted before the child is reaped can fail with the payload still on disk. The retry decision lives here, apart from the platform, so every platform can test it: the loop path retries on timers, the blocking path retries with a synchronous sleep, and both give up loudly.</p>
-<table class="api-table">
-<thead><tr><th>Method</th><th>Summary</th></tr></thead>
-<tbody>
-<tr><td><code>static removeAfterExit(LoopInterface $loop, string $path, ?callable $unlink = null, int $attempts = self::EXITED_UNLINK_ATTEMPTS, float $retrySeconds = self::EXITED_UNLINK_RETRY_SECONDS): void</code></td><td>Removes the payload once the child has been reaped, so the child no longer holds it. A refused removal is retried on the loop a bounded number of times, the first attempt included, and then abandoned with a logged notice naming the residue path: the retries never block.</td></tr>
-<tr><td><code>static removeBlocking(string $path, ?callable $unlink = null, int $attempts = self::EXITED_UNLINK_ATTEMPTS, float $retrySeconds = self::EXITED_UNLINK_RETRY_SECONDS): void</code></td><td>Removes the payload with bounded synchronous retries, for a caller that already blocks by contract: run()&#039;s finally and the run-path abandonSpawn close. The same release lag that the loop path retries strikes these paths identically, and a blocking caller may spend the retry gap on usleep() where a loop may not. The budget is the loop path&#039;s, and exhaustion is as loud.</td></tr>
-<tr><td><code>static removeOrRetry(string $path, bool $childReaped, ?callable $unlink = null): bool</code></td><td>Unlinks $path. A failure while the child is still alive is retry-worthy: the caller keeps the path and removes it again on the reap path. A failure after the reap is final, because the child no longer holds the file.</td></tr>
-<tr><td><code>static reapHook(?string $path, bool $retry, ?callable $unlink = null): ?\Closure</code></td><td>The callback a reap runs to remove a payload the live child refused. Null when nothing is owed: no path, or a removal that was already final.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-async-stdinstagingexception"><code>StdinStagingException</code> <small>final class</small></h4>
