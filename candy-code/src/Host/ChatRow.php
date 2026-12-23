@@ -35,8 +35,20 @@ final class ChatRow
      */
     public static function attachments(array $attachments, ?ChatApproval $approval): array
     {
-        return $approval === null ? $attachments : array_map(
-            static fn (Attachment $one): Attachment => new Attachment(PromptFence::escape($one->path), $one->type, $one->data, $one->mimeType, $one->skill),
+        return $approval === null ? $attachments : self::named($attachments, PromptFence::escape(...));
+    }
+
+    /**
+     * $attachments under the names $name makes of theirs.
+     *
+     * @param list<Attachment> $attachments
+     * @param \Closure(string): string $name
+     * @return list<Attachment>
+     */
+    public static function named(array $attachments, \Closure $name): array
+    {
+        return array_map(
+            static fn (Attachment $one): Attachment => new Attachment($name($one->path), $one->type, $one->data, $one->mimeType, $one->skill),
             $attachments,
         );
     }

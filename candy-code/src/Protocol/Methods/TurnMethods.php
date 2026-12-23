@@ -398,7 +398,8 @@ final class TurnMethods
             throw AuthorizationMethods::error($stopped);
         }
         if ($stopped['cleared'] > 0) {
-            $call->feed($host)->reconcileQueue('removed');
+            // In a guarded session others' messages have gone out as well, and the host knows which is which.
+            $call->feed($host)->reconcileQueue($host->access()->isGuarded() ? 'sent' : 'removed');
         }
 
         return ['cancelled' => $stopped['cancelled'], 'mode' => $mode, 'cleared' => $stopped['cleared']];

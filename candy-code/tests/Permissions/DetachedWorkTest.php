@@ -239,6 +239,23 @@ final class DetachedWorkTest extends TestCase
         }
     }
 
+    /** The policy of a person is as little known to a process of its own as the limits of a channel are. */
+    public function testABackgroundSessionOfAGuardedOneIsRefusedOverTheWire(): void
+    {
+        $fixture = ProtocolFixture::new(supervisor: $this->supervisor(), permissionGate: new PermissionGate(PermissionMode::Default));
+        try {
+            $client = $fixture->client();
+            $fixture->store->createSession('guarded', 'p', 'm');
+            $this->assertTrue($fixture->store->guardSession('guarded'));
+
+            $error = $client->request('bg.spawn', ['sessionId' => 'guarded', 'task' => 'look'])['error'] ?? [];
+
+            $this->assertSame('channel_limited', $error['data']['kind'] ?? null);
+        } finally {
+            $fixture->tearDown();
+        }
+    }
+
     public function testAProviderThatRunsItsOwnToolsIsNotUsedForALimitedSession(): void
     {
         // Never started: the binary does not exist, and the refusal comes first.

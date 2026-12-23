@@ -111,7 +111,7 @@ trait SessionIdleCompaction
     private function requestAheadOfNeed(array $dispatched, array $baseHistory): bool
     {
         $request = $this->compaction()->buildSummarizationRequest(
-            $this->backend(),
+            $this->backendOfLastTurn(),
             $this->compactor,
             $dispatched,
             null,
@@ -355,7 +355,7 @@ trait SessionIdleCompaction
             return; // no stretch to speak of: nothing's cache is going cold
         }
 
-        $backend = $this->workspace->backend;
+        $backend = $this->access->isGuarded() ? $this->backendOfLastTurn() : $this->workspace->backend;
         if (!KeepWarmPolicy::shouldPing(
             $this->workspace->userConfig,
             $this->sessionId,

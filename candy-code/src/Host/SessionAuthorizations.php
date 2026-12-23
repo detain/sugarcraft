@@ -36,12 +36,34 @@ final class SessionAuthorizations
         if ($before !== null && $before->principal->account !== $principal->account) {
             unset($this->byId[$before->id]);
         }
-        $now = $before !== null && isset($this->byId[$before->id])
-            ? $before->described($principal, $policy)
-            : SessionAuthorization::new($principal, $policy);
+        try {
+            $now = $before !== null && isset($this->byId[$before->id])
+                ? $before->described($principal, $policy)
+                : SessionAuthorization::new($principal, $policy);
+        } catch (\Throwable $e) {
+            // What was true of them is not any more, whatever is.
+            if ($before !== null) {
+                $before->validity->end();
+                unset($this->byId[$before->id]);
+            }
+
+            throw $e;
+        }
         $this->byId[$now->id] = $now;
+        if ($before !== null && $before->validity !== $now->validity) {
+            $before->validity->end();
+        }
 
         return [$now, $before];
+    }
+
+    /** Nobody is authorized any more, and nothing goes on that was started for them. */
+    public function end(): void
+    {
+        foreach ($this->byId as $person) {
+            $person->validity->end();
+        }
+        $this->byId = [];
     }
 
     public function find(?string $id): ?SessionAuthorization

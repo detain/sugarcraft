@@ -49,6 +49,7 @@ final class AccessScope
         private readonly string $otherwise,
         private readonly bool $alone = false,
         private readonly ?Principal $person = null,
+        private readonly ?AccessValidity $validity = null,
     ) {
     }
 
@@ -67,15 +68,18 @@ final class AccessScope
     /** This scope in a conversation nobody else speaks in. */
     public function alone(): self
     {
-        return new self($this->tools, $this->deny, $this->ceiling, $this->otherwise, true, $this->person);
+        return new self($this->tools, $this->deny, $this->ceiling, $this->otherwise, true, $this->person, $this->validity);
     }
 
-    /** What $person may do under $policy; who they are is only written down with it ({@see person()}). */
-    public static function of(AccessPolicy $policy, ?Principal $person = null): self
+    /**
+     * What $person may do under $policy; who they are is only written down
+     * with it ({@see person()}). Once $validity is over it is nothing.
+     */
+    public static function of(AccessPolicy $policy, ?Principal $person = null, ?AccessValidity $validity = null): self
     {
         $readable = static fn (string $pattern): bool => PermissionRule::patternRejectionReason($pattern) === null;
         if (array_filter($policy->deny, $readable) !== $policy->deny) {
-            return new self([], [], PermissionMode::Plan, 'what this person may not use is written in a way that cannot be read', person: $person);
+            return new self([], [], PermissionMode::Plan, 'what this person may not use is written in a way that cannot be read', person: $person, validity: $validity);
         }
 
         return new self(
@@ -85,6 +89,7 @@ final class AccessScope
             PermissionMode::tryFrom($policy->modeCeiling->value) ?? PermissionMode::Plan,
             'this person may not use it',
             person: $person,
+            validity: $validity,
         );
     }
 
@@ -103,6 +108,9 @@ final class AccessScope
     /** Why $call is refused, or null when the rest of the chain decides about it. */
     public function refusal(ToolCall $call, ?string $projectRoot = null): ?string
     {
+        if ($this->validity?->isOver() === true) {
+            return 'what this person may do has changed since this work was started, so it does nothing more';
+        }
         $judged = $call;
         if ($call->name === McpCallTool::NAME) {
             $wire = McpToolBridge::dispatchedWireName($call->arguments);
@@ -131,6 +139,9 @@ final class AccessScope
      */
     public function refusesEveryCallTo(string $toolName): bool
     {
+        if ($this->validity?->isOver() === true) {
+            return true;
+        }
         foreach ($this->deny as $pattern) {
             $rule = new PermissionRule($pattern, PermissionAction::Deny);
             if ($rule->argumentPattern() === null && ($rule->matches(new ToolCall($toolName), argumentsKnown: false) || self::ridesOn($rule, $toolName))) {

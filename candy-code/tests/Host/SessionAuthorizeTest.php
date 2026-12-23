@@ -8,10 +8,12 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Backend\CommandBackend;
 use SugarCraft\Code\Host\InProcessHostServices;
+use SugarCraft\Code\Host\SessionEvent;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Protocol\Methods\AuthorizationMethods;
 use SugarCraft\Code\Protocol\RpcError;
 use SugarCraft\Code\Tests\Host\Support\GuardedSession;
+use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\Tools\BuiltIn\Bash;
 use SugarCraft\Plugins\Authorization\AccessPolicy;
 use SugarCraft\Plugins\Authorization\Principal;
@@ -93,6 +95,17 @@ final class SessionAuthorizeTest extends TestCase
         self::assertIsArray($this->chat->send('hello', $this->chat->authorize('Jane', GuardedSession::policy(['*']))));
     }
 
+    public function testWhatIsLeftOfAClosedSessionMayDoNothing(): void
+    {
+        $scope = $this->chat->session()->access()->scope($this->chat->authorize('Jane', GuardedSession::policy(['Read'])));
+        $read = new ToolCall('Read', ['file_path' => 'a']);
+        self::assertNull($scope?->refusal($read));
+
+        $this->chat->forget();
+
+        self::assertNotNull($scope->refusal($read));
+    }
+
     public function testARenameKeepsTheGuardAndACopyHasIt(): void
     {
         $this->chat->authorize('Jane', GuardedSession::policy());
@@ -136,6 +149,7 @@ final class SessionAuthorizeTest extends TestCase
         $this->chat->authorize('Jane', GuardedSession::policy(['*']));
         self::assertFalse($this->chat->session()->isBusy());
         self::assertSame([], $this->chat->session()->queued());
+        self::assertSame(['removed'], array_column($this->chat->events(SessionEvent::TURN_DEQUEUED), 'reason'));
         $this->chat->reap();
         $this->chat->release();
         $this->chat->settle();
@@ -143,6 +157,71 @@ final class SessionAuthorizeTest extends TestCase
 
         self::assertFalse($this->chat->has('late'));
         self::assertFalse($this->chat->has('queued'));
+    }
+
+    /** Whoever comes next finds the session guarded, so nothing of nobody's may be left in it by then. */
+    public function testWhatRanForNobodyEndsAlsoWhenThePersonCannotBeTakenIn(): void
+    {
+        $this->chat->hold();
+        $this->chat->send("WAIT\nCALL Bash {\"command\":\"touch late\"}", null);
+        $this->chat->send('!touch queued', null, 'named');
+        $session = $this->chat->session();
+
+        self::assertInstanceOf(\RuntimeException::class, $this->withNoRoomForAFile(static fn (): ?string => $session->authorize(GuardedSession::person('Jane'), GuardedSession::policy(['*']))));
+        self::assertTrue($session->access()->isGuarded());
+        self::assertFalse($session->isBusy());
+        self::assertSame([], $session->queued());
+        $this->chat->reap();
+        $this->chat->release();
+        $this->chat->authorize('Jane', GuardedSession::policy(['*']));
+        $this->chat->settle();
+        $this->chat->reap();
+
+        self::assertFalse($this->chat->has('late'));
+        self::assertFalse($this->chat->has('queued'));
+    }
+
+    /** A person of whom nothing can be said any more has not kept what was said before. */
+    public function testRightsThatCannotBeReplacedAreOver(): void
+    {
+        $session = $this->chat->session();
+        $jane = $this->chat->authorize('Jane', GuardedSession::policy(['Read']));
+        $kept = $session->access()->scope($jane);
+        $read = new ToolCall('Read', ['file_path' => 'a']);
+        self::assertNull($kept?->refusal($read));
+
+        self::assertInstanceOf(\RuntimeException::class, $this->withNoRoomForAFile(static fn (): ?string => $session->authorize(GuardedSession::person('Jane'), GuardedSession::policy())));
+        self::assertNotNull($kept?->refusal($read));
+        self::assertNull($session->access()->person($jane));
+    }
+
+    /**
+     * What $do does while this process may open no more files.
+     *
+     * @param \Closure(): mixed $do
+     */
+    private function withNoRoomForAFile(\Closure $do): mixed
+    {
+        if (!\function_exists('posix_setrlimit')) {
+            self::markTestSkipped('needs posix_setrlimit()');
+        }
+        [$soft, $hard] = array_map(static fn (int|string $limit): int => \is_int($limit) ? $limit : \POSIX_RLIMIT_INFINITY, posix_getrlimit(\POSIX_RLIMIT_NOFILE) ?: self::fail('no limits'));
+        $full = [];
+        self::assertTrue(posix_setrlimit(\POSIX_RLIMIT_NOFILE, 256, $hard));
+        try {
+            while (($one = @fopen('/dev/null', 'r')) !== false) {
+                $full[] = $one;
+            }
+
+            return $do();
+        } catch (\Throwable $e) {
+            return $e;
+        } finally {
+            foreach ($full as $one) {
+                fclose($one);
+            }
+            posix_setrlimit(\POSIX_RLIMIT_NOFILE, $soft, $hard);
+        }
     }
 
     /** A program that runs tools of its own cannot be held to anybody's. */
@@ -169,6 +248,39 @@ final class SessionAuthorizeTest extends TestCase
         self::assertSame(AuthorizesSessions::REQUIRED, $this->kind($this->chat->send('hello', null, 'named')));
         $refused = $this->chat->call($this->chat->host->authorizeSession($this->chat->id, GuardedSession::person('Jane'), GuardedSession::policy()));
         self::assertSame('session_not_guarded', $this->kind($refused));
+    }
+
+    /** That a store does not answer is no sign that the guard is there, or that it is not. */
+    public function testNobodyIsAuthorizedWhileTheStoreDoesNotAnswer(): void
+    {
+        $id = $this->chat->id;
+        $store = new \PDO('sqlite:' . $this->chat->fixture->store->path());
+        $this->chat->forget();
+        $session = $this->chat->session();
+        (new \ReflectionProperty($session->access(), 'guarded'))->setValue($session->access(), null);
+        $store->exec('ALTER TABLE sessions RENAME TO away');
+        self::assertTrue($session->access()->isGuarded(), 'who asks what they may do is told to name a person');
+        $authorized = $session->authorize(GuardedSession::person('Jane'), GuardedSession::policy(['*']));
+        $store->exec('ALTER TABLE away RENAME TO sessions');
+
+        self::assertNull($authorized);
+        self::assertFalse($session->access()->isGuarded());
+        self::assertFalse($this->chat->fixture->store->isGuarded($id));
+
+        self::assertNotNull($session->authorize(GuardedSession::person('Jane'), GuardedSession::policy(['*'])));
+        self::assertTrue($this->chat->fixture->store->isGuarded($id));
+    }
+
+    /** A session that is open keeps its guard even if somebody takes its row away. */
+    public function testTheGuardIsKeptWithoutTheRow(): void
+    {
+        $this->chat->authorize('Jane', GuardedSession::policy());
+        $this->chat->forget();
+        self::assertTrue($this->chat->session()->access()->isGuarded());
+
+        (new \PDO('sqlite:' . $this->chat->fixture->store->path()))->exec('UPDATE sessions SET metadata = NULL');
+
+        self::assertTrue($this->chat->session()->access()->isGuarded());
     }
 
     public function testAShapeThatIsNotExactIsRefusedAndGuardsNothing(): void

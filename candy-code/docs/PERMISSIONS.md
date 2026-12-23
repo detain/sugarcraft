@@ -1895,7 +1895,7 @@ for one of the people named, with what their policy allows, or not at all
 |---|---|
 | `tools` | The tools they may use, as rule patterns: `Read`, `Bash(git *)`, `mcp__docs__*`. Nothing listed is nothing allowed |
 | `deny` | Patterns taken out again. One on `Bash` also refuses `ShellSend` and `Script`; one that cannot be read refuses everything |
-| `modeCeiling` | The most permissive mode their work runs in: `plan`, `default`, `accept-edits` or `auto`. A stricter session mode stays |
+| `modeCeiling` | The most permissive mode their work runs in: `plan`, `default`, `accept-edits` or `auto`. The stricter of it and the session's mode decides, and a higher ceiling never gives less than a lower one: what `auto` as a ceiling would refuse is asked about if `default` asks. A plan file, which plan mode writes by itself, is asked about for everybody. `/permissions` shows the session's, and this one if it is lower |
 | `commands` | The `/commands` they may type, under any of a command's names. A command file, a command of a bundle (`kit:review`) and a prompt of an MCP server are listed by their whole name |
 | `approve` | Which permission questions they may answer: `none`, `own` (of their own turns) or `any` |
 
@@ -1919,14 +1919,19 @@ them.
 
 **Work that goes on.** A message that waits is judged by what its sender may do when it
 runs. Nobody's words go into another person's running turn; they wait. Stopping another
-person's turn needs `stop` in `commands`. Goals and loops run for whoever set them and end
+person's turn needs `stop` in `commands`. After a stop, what the others have waiting
+goes on, and what waits for the person who stopped is dropped with a notice. When what a
+person may do changes, everything of theirs under way ends, the closing stages of a
+workflow too. Whoever is left with nothing (no tool, no command, no answer) is taken for
+removed, and what they had waiting is dropped with the same notice. Goals and loops run for whoever set them and end
 with their right to set one. Mail from other sessions, results of background work, and
 everything done after a turn (titles, suggestions) belong to nobody and are left out.
 A model that runs tools of its own (`claude-code`, `codex`) answers nobody there.
 
 **What the model sees.** The host writes `[Jane (account jane@example.com) wrote:]` over each
-message. Text that looks like that line is changed, so nobody can speak as somebody
-else (`src/Host/SenderLine.php`). In a direct message it is told only of the tools the
+message, and over whatever else it reads because of that person: the output of a `!`
+command, a command file, a loop, every round of a goal. Text that looks like that line
+is changed, so nobody can speak as somebody else (`src/Host/SenderLine.php`). In a direct message it is told only of the tools the
 person can use. Where several people talk it is told of all, because a list that changed
 with the speaker would lose the prompt cache; the calls are refused either way.
 

@@ -5,19 +5,20 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Host\SessionHost;
 
 use SugarCraft\Async\CancellationSource;
+use SugarCraft\Code\Backend;
 use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Backend\PendingAsk;
 use SugarCraft\Code\Background\Schedule;
 use SugarCraft\Code\Background\ScheduleRegistry;
-use SugarCraft\Code\Commands\BangShell;
-use SugarCraft\Code\Context\HarnessRow;
 use SugarCraft\Code\Host\AccessRefusal;
 use SugarCraft\Code\Host\ChatApproval;
 use SugarCraft\Code\Host\ChatRow;
 use SugarCraft\Code\Host\QueuedSubmission;
 use SugarCraft\Code\Host\SenderLine;
 use SugarCraft\Code\Host\SessionAccess;
+use SugarCraft\Code\Host\SessionAuthorization;
+use SugarCraft\Code\Host\SessionAuthorizations;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Permissions\PolicyPathGrants;
@@ -35,10 +36,27 @@ trait SessionPeople
 {
     private readonly SessionAccess $access;
 
+    /** @var list<string> the ids of what was last dropped from the queue unsent ({@see drop()}) */
+    private array $droppedIds = [];
+
     /** Whether the session is guarded, and for whom work in it may be done. */
     public function access(): SessionAccess
     {
         return $this->access;
+    }
+
+    /**
+     * For whom the latest turn ran. Between two turns the conversation itself
+     * is sent, for a summary or to keep the provider's cache of it warm; no
+     * tool runs then, and it only pays when the list of them is the one the
+     * turn sent.
+     */
+    private ?string $lastTurnFor = null;
+
+    /** {@see backend()} as the latest turn had it, for a request that sends what the turn sent. */
+    private function backendOfLastTurn(): Backend
+    {
+        return $this->backend(authorizationId: $this->lastTurnFor);
     }
 
     /**
@@ -47,25 +65,47 @@ trait SessionPeople
      *
      * What runs or waits at that moment was started by nobody in particular
      * and under no policy, so it ends. So does a turn of $principal's own that
-     * runs under what was true of them before: a turn keeps its gate to the end.
+     * runs under what was true of them before: a turn keeps its gate to the end,
+     * and that gate allows nothing more ({@see SessionAuthorizations}).
      */
     public function authorize(Principal $principal, AccessPolicy $policy): ?string
     {
-        $first = !$this->access->isGuarded();
-        if (!$this->access->guard()) {
+        $first = $this->access->guard();
+        if ($first === null) {
             return null;
         }
-        [$now, $before] = $this->access->authorize($principal, $policy);
-        if ($first && ($this->cancel() || $this->queue !== [])) {
-            $this->clearQueue();
+        // Before anything else, which might fail: it is never found again as what nobody was named for.
+        if ($first && ($this->endTurn() || $this->queue !== [])) {
+            $this->drop(static fn (): bool => true);
             $this->appendNotice(Lang::t('host.access.taken_over'));
-        } elseif ($before !== null && $now->differsFrom($before) && $this->access->runsFor($this->turn, $before)) {
-            $this->cancel();
+        }
+        [$now, $before] = $this->access->authorize($principal, $policy);
+        if ($before === null || !$now->differsFrom($before)) {
+            return $now->id;
+        }
+        $ended = $this->access->runsFor($this->turn, $before);
+        if ($ended) {
+            $this->endTurn();
             $this->appendNotice(Lang::t('host.access.changed', ['name' => SenderLine::plain($principal->label)]));
+        }
+        if ($now->allowsNothing() && !$before->allowsNothing()) {
+            // They were removed. The model would still answer what they sent before, only without tools.
+            $this->dropFor($before);
+        }
+        if ($ended) {
             $this->releaseQueue();
         }
 
         return $now->id;
+    }
+
+    /** {@see cancel()} for good: also the closing stages of a workflow, which one cancel leaves to run and a second one ends. */
+    private function endTurn(): bool
+    {
+        $held = $this->cancel();
+        $this->cancel();
+
+        return $held;
     }
 
     /** Give the session to $turn, which does the work of $authorizationId. Nothing else may take it. */
@@ -75,7 +115,7 @@ trait SessionPeople
         $this->access->hold($turn, $authorizationId);
     }
 
-    /** $text as it is put before the model: under the name of the person $authorizationId stands for, where people have names. */
+    /** $text as it is put before the model: under the name of the person $authorizationId stands for, and harmless ({@see SenderLine}), where people have names. */
     private function said(string $text, ?string $authorizationId): string
     {
         $person = $this->access->person($authorizationId);
@@ -93,12 +133,21 @@ trait SessionPeople
         return $this->saidRow(ChatRow::kept($row, $approval ?? ($this->access->isGuarded() ? ChatApproval::None : null)), $authorizationId);
     }
 
-    /** {@see said()} for a row, unless it is not a person's or the model never reads it. */
+    /**
+     * {@see said()} for a row, unless the model never reads it. In a guarded
+     * session everything happens because a person asked for it, so a row the
+     * host words itself, such as the next round of a goal, is that person's as
+     * well: it repeats what they said.
+     */
     private function saidRow(Message $row, ?string $authorizationId): Message
     {
-        $own = $row->role === Role::User && !$row->uiOnly && (BangShell::isRow($row->content) || !HarnessRow::is($row));
+        if ($row->uiOnly || !$this->access->isGuarded()) {
+            return $row;
+        }
 
-        return $own && $this->access->isGuarded() ? $row->withContent($this->said($row->content, $authorizationId)) : $row;
+        return $row
+            ->withContent($row->role === Role::User ? $this->said($row->content, $authorizationId) : SenderLine::harmless($row->content))
+            ->withAttachments(ChatRow::named($row->attachments, SenderLine::name(...)));
     }
 
     /** Why nothing may be done for $authorizationId, in words for whoever asked, or null. */
@@ -116,7 +165,8 @@ trait SessionPeople
     /**
      * Stop what the session does, if $authorizationId may, and with
      * $clearQueue take out what waits for them; in a session nobody guards,
-     * everything that waits.
+     * everything that waits. In a guarded one a stop takes theirs out in any
+     * case, and what waits for the others goes on.
      *
      * @return array{cancelled: bool, cleared: int}|AccessRefusal
      */
@@ -127,24 +177,53 @@ trait SessionPeople
             return $refusal;
         }
 
-        $cleared = 0;
-        if ($clearQueue && !$this->access->isGuarded()) {
-            $cleared = $this->clearQueue();
-        } elseif ($clearQueue) {
-            $waiting = \count($this->queue);
-            $this->queue = array_values(array_filter(
-                $this->queue,
-                static fn (QueuedSubmission $entry): bool => $entry->authorizationId !== $authorizationId,
-            ));
-            $cleared = $waiting - \count($this->queue);
-        }
+        $guarded = $this->access->isGuarded();
+        $cleared = $clearQueue && !$guarded ? $this->clearQueue() : 0;
         $cancelled = match (true) {
             $turnId !== null && $turnId !== $this->turnId() => false,
             $soft => $this->cancelSoft(),
             default => $this->cancel($turnId),
         };
+        if ($guarded && ($cancelled || $clearQueue)) {
+            $cleared = $this->dropFor($this->access->person($authorizationId));
+        }
+        if ($guarded && $cancelled) {
+            $this->releaseQueue();
+        }
 
         return ['cancelled' => $cancelled, 'cleared' => $cleared];
+    }
+
+    /** Take out what waits for $person, who stopped the session's work or was removed, and say so. */
+    private function dropFor(?SessionAuthorization $person): int
+    {
+        // What a turn has read of theirs already did not wait any more.
+        $dropped = $person === null ? 0 : $this->drop(static fn (QueuedSubmission $entry): bool => $entry->authorizationId === $person->id && !$entry->isSpent());
+        if ($dropped > 0) {
+            $this->appendNotice(Lang::t('host.access.dropped', ['name' => SenderLine::plain($person->principal->label), 'count' => $dropped]));
+        }
+
+        return $dropped;
+    }
+
+    /**
+     * @param \Closure(QueuedSubmission): bool $which
+     *
+     * @return int how many were taken out of the queue
+     */
+    private function drop(\Closure $which): int
+    {
+        $out = array_filter($this->queue, $which);
+        $this->queue = array_values(array_diff_key($this->queue, $out));
+        $this->droppedIds = array_values(array_filter(array_map(static fn (QueuedSubmission $entry): ?string => $entry->queueId, $out)));
+
+        return \count($out);
+    }
+
+    /** Whether what waited under $queueId was dropped, for telling it from what was sent. */
+    public function wasDropped(string $queueId): bool
+    {
+        return \in_array($queueId, $this->droppedIds, true);
     }
 
     /**

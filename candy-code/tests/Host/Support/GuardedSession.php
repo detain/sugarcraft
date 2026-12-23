@@ -173,6 +173,12 @@ final class GuardedSession
         return $this->call($this->host->sendTurn($this->id, $text, $delivery, null, [], [], $approval, $as));
     }
 
+    /** @return array<string, mixed>|RpcError {@see send()} with a file called $file */
+    public function sendFile(string $text, string $file, ?string $as): array|RpcError
+    {
+        return $this->call($this->host->sendTurn($this->id, $text, 'queue', null, [], [['name' => $file, 'mime' => 'application/pdf', 'data' => base64_encode("%PDF-1.4\n%%EOF")]], 'none', $as));
+    }
+
     /** @return array<string, mixed>|RpcError */
     public function exec(string $name, string $args, ?string $as, string $approval = 'none'): array|RpcError
     {
@@ -255,6 +261,20 @@ final class GuardedSession
         return $this->fixture->root . '/' . $file;
     }
 
+    /** @return list<string> every text in a user's place that a model has read in this session, once each */
+    public function read(): array
+    {
+        $requests = array_map(static fn (string $line): array => (array) json_decode($line, true, flags: \JSON_THROW_ON_ERROR), file($this->dir . '/turn.read', \FILE_IGNORE_NEW_LINES) ?: []);
+
+        return array_values(array_unique(array_merge(...$requests)));
+    }
+
+    /** @return list<list<string>> the tools each request to the model named, oldest first */
+    public function offered(): array
+    {
+        return array_map(static fn (string $line): array => (array) json_decode($line, true, flags: \JSON_THROW_ON_ERROR), file($this->dir . '/turn.offered', \FILE_IGNORE_NEW_LINES) ?: []);
+    }
+
     public function has(string $file): bool
     {
         clearstatcache();
@@ -284,14 +304,18 @@ final class GuardedSession
     {
         $prompt = '';
         $made = 0;
+        $read = [];
         foreach ($request->messages as $message) {
             if ($message instanceof UserMessage && !TurnContextBlock::isTurnContext($message)) {
                 $prompt = $message->content();
+                $read[] = $message->textOnly();
                 $made = 0;
             } elseif ($message instanceof AssistantMessage && ($message->toolCalls() ?? []) !== []) {
                 $made++;
             }
         }
+        file_put_contents($lock . '.offered', json_encode(array_map(static fn (Tool $tool): string => $tool->name(), $request->tools ?? []), \JSON_THROW_ON_ERROR) . "\n", \FILE_APPEND | \LOCK_EX);
+        file_put_contents($lock . '.read', json_encode($read, \JSON_THROW_ON_ERROR) . "\n", \FILE_APPEND | \LOCK_EX);
         if (str_contains($prompt, 'WAIT')) {
             $held = fopen($lock, 'c');
             if ($held === false || !flock($held, \LOCK_SH)) {

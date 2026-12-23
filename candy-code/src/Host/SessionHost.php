@@ -423,6 +423,9 @@ final class SessionHost
      */
     private const CONTEXT_CHANGING_COMMANDS = ['rules', 'memory', 'init'];
 
+    /** The commands whose words the host puts into a prompt of its own, now or later. */
+    private const REPEATED_COMMANDS = ['btw', 'compact', 'goal', 'grind', 'handoff'];
+
     /**
      * @param list<Message> $history
      * @param array<string, CommandSpec>|null $customCommands
@@ -874,6 +877,10 @@ final class SessionHost
             return null;
         }
         unset($this->pendingAsks[$askId]);
+        if ($note !== null && $this->access->isGuarded()) {
+            // The model reads it with what became of the call.
+            $note = SenderLine::harmless($note);
+        }
 
         $policyScope = $ask->isPolicyAsk() ? ($scope ?? '') : '';
         if ($reply !== PermissionReply::Always) {
@@ -936,9 +943,10 @@ final class SessionHost
     /**
      * Refuse the open question $askId and stop what asked: the turn or run ends
      * softly, and nothing it asks from here on is put to anybody. What the
-     * parameters mean and what it returns is as for {@see answer()}.
+     * parameters mean and what it returns is as for {@see answer()}. In a
+     * guarded session $authorizationId is who stops it ({@see stopFor()}).
      */
-    public function rejectAndStop(string $askId, ?string $note = null, bool $byUser = false): ?PermissionResolved
+    public function rejectAndStop(string $askId, ?string $note = null, bool $byUser = false, ?string $authorizationId = null): ?PermissionResolved
     {
         if (!isset($this->pendingAsks[$askId])) {
             return null;
@@ -947,6 +955,7 @@ final class SessionHost
         if ($this->turn !== null) {
             StopAtRefusal::begin($this->turn);
             $this->cancelSoft();
+            $this->dropFor($this->access->person($authorizationId));
         }
 
         return $this->answer($askId, PermissionReply::Reject, $note, byUser: $byUser);
@@ -1288,6 +1297,10 @@ final class SessionHost
         // Followup submit — so an idle session turns it next and a busy one
         // finds it waiting behind the running turn.  The frames carry no
         // authority (SessionMailbox::frame states so in the model's own words).
+        // Mail and loops that a guarded session drops would be lost for a session that is not.
+        if ($this->access->isInDoubt()) {
+            return $fired;
+        }
         foreach ($this->drainSessionMail() as [$label, $prompt]) {
             // Written for nobody of a guarded session, so nobody there would answer for what it asks.
             $guarded = $this->access->isGuarded();
@@ -1377,6 +1390,7 @@ final class SessionHost
         // after this point is billed to the ledger and dropped from the
         // transcript (its landers consult this flag).
         $this->released = true;
+        $this->access->end();
 
         // C-CTX-2.a: the session's notice inbox dies with the session.
         // reset() cancels any armed loop watcher BEFORE closing both socket
@@ -1670,6 +1684,7 @@ final class SessionHost
         // discard an idle-minted small-window slot that was never expected
         // to clear it (MINOR-2). Same tier arithmetic as the
         // reminder above, over the dispatched history.
+        $this->lastTurnFor = $authorizationId;
         $aheadEngine = $this->backend();
         $currentModel = $aheadEngine instanceof EngineBackend ? $aheadEngine->model() : '';
         $aheadTokens = $this->aheadOfNeed !== null || $dueForReminder

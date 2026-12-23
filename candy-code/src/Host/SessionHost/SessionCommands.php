@@ -11,6 +11,7 @@ use SugarCraft\Code\Host\ChatReply;
 use SugarCraft\Code\Host\ChatTextJudge;
 use SugarCraft\Code\Host\ChatTextRefused;
 use SugarCraft\Code\Host\CompactionService;
+use SugarCraft\Code\Host\SenderLine;
 use SugarCraft\Code\Host\SessionEvent;
 use SugarCraft\Code\Host\SubmitOptions;
 use SugarCraft\Code\Host\TurnController;
@@ -260,7 +261,9 @@ trait SessionCommands
 
         $loops = $this->loops();
         try {
-            $result = $command->run($this->commandContext($judge, $authorizationId), $text);
+            // What becomes part of a prompt the host words is made harmless before it is anything else.
+            $harmless = $this->access->isGuarded() && \in_array($spec->name(), self::REPEATED_COMMANDS, true);
+            $result = $command->run($this->commandContext($judge, $authorizationId), $harmless ? SenderLine::harmless($text) : $text);
         } catch (ChatTextRefused $late) {
             return CommandResult::refused($this->turns()->bangRefusedNotice($text, $late->reason));
         }
@@ -357,7 +360,7 @@ trait SessionCommands
                     break;
 
                 case CommandEffectKind::Async:
-                    $this->runAsync($effect, ChatReply::CommandOutput->facts($approval));
+                    $this->runAsync($effect, ChatReply::CommandOutput->facts($approval), $authorizationId);
                     break;
 
                 case CommandEffectKind::OccupyTurn:
@@ -452,7 +455,8 @@ trait SessionCommands
             $this->access->pursueFor($authorizationId);
         }
         $this->save();
-        foreach ($rows as $row) {
+        // As they were worded: the chat shows them to everybody.
+        foreach ($result->rows as $row) {
             $this->announceTranscriptRow($row, $row->role === Role::User ? [] : $facts);
         }
         if ($rewrite !== null) {
@@ -573,7 +577,7 @@ trait SessionCommands
      *
      * @param array<string, mixed> $facts what a client needs to know of the answer's row
      */
-    private function runAsync(CommandEffect $effect, array $facts = []): void
+    private function runAsync(CommandEffect $effect, array $facts = [], ?string $authorizationId = null): void
     {
         $describe = $effect->describe();
         try {
@@ -585,7 +589,7 @@ trait SessionCommands
         }
 
         AsyncOps::deferred(static fn (): mixed => $run())->then(
-            function (mixed $value) use ($describe, $facts): void {
+            function (mixed $value) use ($describe, $facts, $authorizationId): void {
                 // The TUI's settled arm drops a shell-send answer after a /clear;
                 // the headless driver checks the same generation (P4-12 CC-1).
                 // The session id never moves for a host, so the epoch is the
@@ -597,7 +601,7 @@ trait SessionCommands
                 if ($row instanceof Message) {
                     // This host stays on its own session, so the client that asked for a
                     // handoff moves instead, or learns that there is nowhere to go.
-                    $this->appendMessageRow($row, [...($value instanceof HandoffSeededMsg ? ['createdSessionId' => $value->sessionId] : []), ...$facts]);
+                    $this->appendMessageRow($this->saidRow($row, $authorizationId), [...($value instanceof HandoffSeededMsg ? ['createdSessionId' => $value->sessionId] : []), ...$facts]);
                 }
             },
             function (\Throwable $e) use ($facts): void {
@@ -615,11 +619,11 @@ trait SessionCommands
         $generation = ++$this->generation;
         $this->announceSessionStatus('busy');
 
-        $land = function (string|Message $report, bool $error = false) use ($generation, $cancellation, $facts): void {
+        $land = function (string|Message $report, bool $error = false) use ($generation, $cancellation, $facts, $authorizationId): void {
             // A Message report carries its own verdict (ISS-097); a bare
             // string is an ordinary local answer.
             $report instanceof Message
-                ? $this->appendMessageRow($report, $facts)
+                ? $this->appendMessageRow($this->saidRow($report, $authorizationId), $facts)
                 : $this->appendCommandRow($report, $error, $facts);
             if ($generation !== $this->generation) {
                 // Cancelled: the report is the record of what ran, and the

@@ -12,6 +12,7 @@ use SugarCraft\Code\Context\Compaction\StateSummaryTemplate;
 use SugarCraft\Code\Context\Pruning\BackgroundResultRow;
 use SugarCraft\Code\Context\Pruning\CompressionBlock;
 use SugarCraft\Code\Goal\GoalJudge;
+use SugarCraft\Code\Host\SenderLine;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Messages\UserMessage;
 use SugarCraft\Code\Role;
@@ -140,6 +141,9 @@ final class HarnessRow
     /** The judgement for a row that carries no record of who wrote it. */
     private static function originByShape(string $content, bool $hidden): RowOrigin
     {
+        // Whose words a row is stands above all else in it.
+        $steered = str_starts_with($content, SocketSteerInbox::PREFIX) ? SocketSteerInbox::PREFIX : '';
+        $content = $steered . SenderLine::without(substr($content, \strlen($steered)));
         if (str_starts_with($content, SocketSteerInbox::PREFIX)) {
             // A steer saved without a record. One that opens as a notice may be
             // several results in one message, or a user's paste of one; taking

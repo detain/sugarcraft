@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Host;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\Live\AgentMessage;
 use SugarCraft\Code\Agents\Live\MessageMode;
@@ -237,19 +238,126 @@ final class TwoPeopleOneSessionTest extends TestCase
 
         $keeper = $this->chat->authorize('Joan', GuardedSession::policy(commands: ['stop']));
         self::assertTrue($this->chat->cancel($keeper)['cancelled']);
-        self::assertCount(1, $this->chat->session()->queued(), 'what Jane has waiting is hers');
+        $this->chat->reap();
+        $this->chat->release();
+        $this->chat->settle();
+        self::assertNotSame([], preg_grep('/later/', $this->chat->read()), 'what Jane has waiting is hers');
     }
 
-    public function testAPersonStopsTheirOwnTurnAndDropsTheirOwnWords(): void
+    /**
+     * Nobody would tell the others that their words wait for somebody's next
+     * message now, so these go on. What the person has waiting is what they
+     * stopped.
+     */
+    #[TestWith([false, false])]
+    #[TestWith([false, true])]
+    #[TestWith([true, false])]
+    public function testAPersonStopsTheirOwnTurnAndWhatWaitsForTheOthersGoesOn(bool $soft, bool $clearQueue): void
     {
         $this->chat->hold();
         $this->chat->send('WAIT', $this->john);
         $this->chat->send('later', $this->john);
         $this->chat->send(self::touch('jane'), $this->jane);
 
-        $stopped = $this->chat->session()->stopFor($this->john, null, false, true);
+        $stopped = $this->chat->session()->stopFor($this->john, null, $soft, $clearQueue);
         self::assertSame(['cancelled' => true, 'cleared' => 1], $stopped);
+        $this->chat->reap();
+        $this->onlyJanes();
+
+        self::assertSame([], preg_grep('/later/', $this->chat->read()));
+        self::assertContains(Lang::t('host.access.dropped', ['name' => 'John', 'count' => 1]), $this->chat->transcript());
+        $left = $this->chat->events(SessionEvent::TURN_DEQUEUED);
+        self::assertSame(['later' => 'removed', self::touch('jane') => 'sent'], array_column($left, 'reason', 'text'), 'those who follow the queue are told what became of each');
+    }
+
+    /** A command file with a shell line leaves the queue and is prepared first, so no turn says that it was sent. */
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testWhatGoesOnIsNotCalledRemovedBeforeItsTurnBegins(bool $stop): void
+    {
+        $chat = GuardedSession::open(static fn (string $root): array => [new Bash($root)], files: ['.candy-code/commands/slow.md' => "---\ndescription: slow\n---\nSay !`echo prepared`\n"]);
+        try {
+            $jane = $chat->authorize('Jane', GuardedSession::policy(['Read']));
+            $john = $chat->authorize('John', GuardedSession::policy(['Bash'], commands: ['slow']));
+            $chat->hold();
+            $chat->send('WAIT', $jane);
+            $chat->send('/slow', $john);
+            if ($stop) {
+                $chat->send('later', $jane);
+                self::assertSame(['cancelled' => true, 'mode' => 'hard', 'cleared' => 1], $chat->cancel($jane));
+            } else {
+                $chat->authorize('Jane', GuardedSession::policy());
+            }
+            $chat->reap();
+            $chat->release();
+            $chat->settle();
+
+            self::assertNotSame([], preg_grep('/Say prepared/', $chat->read()));
+            self::assertEquals(['/slow' => 'sent'] + ($stop ? ['later' => 'removed'] : []), array_column($chat->events(SessionEvent::TURN_DEQUEUED), 'reason', 'text'));
+        } finally {
+            $chat->close();
+        }
+    }
+
+    /** The model would answer them all the same, only without tools. What waits for the others goes on. */
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testWhatWaitsForAPersonWhoIsRemovedIsDropped(bool $theirTurn): void
+    {
+        $this->chat->hold();
+        $this->chat->send('WAIT', $theirTurn ? $this->john : $this->jane);
+        $this->chat->send('later', $this->john);
+        $this->chat->send(self::touch('jane'), $this->jane);
+
+        self::assertSame($this->john, $this->chat->authorize('John', GuardedSession::policy()));
+        self::assertSame(!$theirTurn, $this->chat->session()->queued() !== [], 'only the turn of the person ends');
+        $this->chat->reap();
+        $this->chat->release();
+        $this->chat->settle();
+
+        self::assertTrue($this->chat->has('jane'));
+        self::assertSame([], preg_grep('/later/', $this->chat->read()));
+        self::assertContains(Lang::t('host.access.dropped', ['name' => 'John', 'count' => 1]), $this->chat->transcript());
+        self::assertEquals(['later' => 'removed', self::touch('jane') => 'sent'], array_column($this->chat->events(SessionEvent::TURN_DEQUEUED), 'reason', 'text'));
+    }
+
+    /** Less is not nothing, and whoever never had more was let in to write. */
+    public function testWhatWaitsForAPersonWhoIsNotRemovedIsAnswered(): void
+    {
+        $all = GuardedSession::policy(['Read', 'Bash'], commands: ['greet', 'goal'], approve: ApproveLevel::Own);
+        $kept = [
+            'Tool' => [$all, GuardedSession::policy(['Read'])],
+            'Command' => [$all, GuardedSession::policy(commands: ['greet'])],
+            'Answer' => [$all, GuardedSession::policy(approve: ApproveLevel::Own)],
+            'Guest' => [GuardedSession::policy(), GuardedSession::policy([], ['Bash'])],
+        ];
+        $this->chat->hold();
+        $this->chat->send('WAIT', $this->jane);
+        foreach ($kept as $name => [$policy]) {
+            $this->chat->send('from ' . $name, $this->chat->authorize($name, $policy));
+        }
+        foreach ($kept as $name => [, $policy]) {
+            $this->chat->authorize($name, $policy);
+        }
+        $this->chat->release();
+        $this->chat->settle();
+
+        foreach (array_keys($kept) as $name) {
+            self::assertNotSame([], preg_grep('/from ' . $name . '/', $this->chat->read()), $name);
+        }
+    }
+
+    public function testAStopThatStopsNothingDropsNothing(): void
+    {
+        $this->chat->hold();
+        $this->chat->send('WAIT', $this->john);
+        $this->chat->send('later', $this->john);
+
+        self::assertSame(['cancelled' => false, 'cleared' => 0], $this->chat->session()->stopFor($this->john, 'another turn', false, false));
         self::assertCount(1, $this->chat->session()->queued());
+        self::assertSame(['cancelled' => false, 'cleared' => 1], $this->chat->session()->stopFor($this->john, 'another turn', false, true));
+        $this->chat->release();
+        $this->chat->settle();
     }
 
     public function testALoopRunsForWhoStartedIt(): void
@@ -271,6 +379,26 @@ final class TwoPeopleOneSessionTest extends TestCase
         self::assertSame([], $this->schedules->all());
         self::assertContains(Lang::t('host.access.loop_ended', ['name' => 'loop-1']), $this->chat->transcript());
         self::assertFalse($this->chat->has('jane'));
+    }
+
+    /** What a guarded session drops is not dropped on a guess: it is looked at again when the store answers. */
+    public function testNothingIsDroppedWhileTheStoreDoesNotAnswer(): void
+    {
+        $this->chat->exec('loop', "60 again\n" . self::touch('jane'), $this->jane);
+        $access = $this->chat->session()->access();
+        (new \ReflectionProperty($access, 'guarded'))->setValue($access, null);
+        SessionMailbox::forSession($this->chat->id)?->take();
+        SessionMailbox::send($this->chat->id, AgentMessage::new('agent:elsewhere', 'hello', MessageMode::Followup));
+        $store = new \PDO('sqlite:' . $this->chat->fixture->store->path());
+        $store->exec('ALTER TABLE sessions RENAME TO away');
+        self::assertTrue($access->isInDoubt());
+        self::assertSame(0, $this->chat->session()->tick(time() + 100));
+        $store->exec('ALTER TABLE away RENAME TO sessions');
+
+        self::assertCount(1, $this->schedules->all());
+        self::assertSame(1, $this->chat->session()->tick(time() + 100));
+        self::assertContains(Lang::t('host.access.mail_refused', ['from' => 'elsewhere']), $this->chat->transcript());
+        $this->onlyJanes();
     }
 
     public function testAGoalIsPursuedForWhoSetIt(): void
