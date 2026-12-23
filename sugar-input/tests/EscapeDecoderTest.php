@@ -2155,7 +2155,7 @@ final class EscapeDecoderTest extends TestCase
 
     public function testDecoderCeilingsArePublicConsts(): void
     {
-        // These bounds were private, so an integrator arming a defence against an
+        // These bounds were private, so an integrator arming a defense against an
         // adversarial pipe had to source-dive for them. They are read-only
         // knowledge, not tunables — which is why the pins are the literals
         // themselves: moving one has to be a deliberate edit in two places.
@@ -2468,7 +2468,7 @@ final class EscapeDecoderTest extends TestCase
         // is the honest linear pin: the old fixed 2.0 s bound passed on
         // fast CI and flaked on slow CI without ever seeing the quadratic
         // era's actual signature. O(n) costs 61x for 61x the bytes; 150x
-        // absorbs GC and noisy neighbours while a re-slicing regression
+        // absorbs GC and noisy neighbors while a re-slicing regression
         // would blow the ratio by ~2000x (the substr loop measured 0.8 s
         // at 160 KB — a 2.5 s+ large leg against a 2 ms small leg).
         // The 10 s absolute backstop exists only to catch a runaway.

@@ -40,7 +40,7 @@ final class ReactInputDriver implements ReadableStreamInterface
      * (fread($stream, 8192)), so its decoder never sees more than 8192 bytes
      * at once. This driver, by contrast, is handed the **entire** received chunk
      * in one ReactPHP 'data' event, so an unbounded paste bomb or a stuck
-     * terminal could force one giant decode() that materialises an event list
+     * terminal could force one giant decode() that materializes an event list
      * as large as the input before any of it is emitted — a CPU/memory-DoS
      * vector. Slicing incoming chunks restores the same 8192-byte bound.
      */

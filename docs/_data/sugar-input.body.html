@@ -164,7 +164,7 @@ while (!$driver->isEof()) {
 <tr><td>SignalResizeDriver</td><td>arm(): bool</td><td>Install the SIGWINCH handler; false without ext-pcntl (constructor is side-effect free)</td></tr>
 <tr><td>SignalResizeDriver</td><td>disarm(): bool</td><td>Hand the process disposition back (previous handler, or SIG_DFL)</td></tr>
 <tr><td>SignalResizeDriver</td><td>read(): Event|ResizeEvent|null</td><td>InputDriver surface: returns a fresh ResizeEvent when a SIGWINCH landed since the last read, else null</td></tr>
-<tr><td>KeyEvent</td><td>key: string</td><td>Symbolic key name (releases: <code>Release</code> + capitalised name)</td></tr>
+<tr><td>KeyEvent</td><td>key: string</td><td>Symbolic key name (releases: <code>Release</code> + capitalized name)</td></tr>
 <tr><td>KeyEvent</td><td>modifiers: KeyModifier</td><td>Modifier bitmask</td></tr>
 <tr><td>KeyEvent</td><td>raw: string</td><td>Raw bytes that produced this event</td></tr>
 <tr><td>KeyEvent</td><td>isRelease(): bool</td><td>True for Kitty key-release events</td></tr>

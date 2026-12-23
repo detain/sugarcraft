@@ -36,7 +36,7 @@ final class SignalResizeOptions
      * @param (callable(): bool)|null $hasSignals
      *        Whether this host carries `pcntl_signal()`. The seam exists to run
      *        the DEGRADED arm (arm()/disarm() false, read() null, nothing
-     *        probed) on a host that does have pcntl — it is not a licence to
+     *        probed) on a host that does have pcntl — it is not a license to
      *        claim availability the host lacks, since a true answer still
      *        reaches the real `pcntl_signal()` calls. Production default:
      *        `function_exists('pcntl_signal')`.
