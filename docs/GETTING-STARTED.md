@@ -57,7 +57,7 @@ cd my-app
 ./bin/start                       # a counter demo; q / Esc / Ctrl+C quits
 ```
 
-A Model is the [four-method contract](../candy-starter/README.md) — this
+A Model is the [4-method contract](../candy-starter/README.md) — this
 compiles as-is:
 
 ```php
