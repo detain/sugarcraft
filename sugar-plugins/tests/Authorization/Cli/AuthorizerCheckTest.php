@@ -132,6 +132,19 @@ final class AuthorizerCheckTest extends TestCase
         self::assertSame('99', $pins->accountOf('msteams', 't-1', 'u-9'));
     }
 
+    public function testAPinIsFoundHoweverTheIdsAreSpelled(): void
+    {
+        [$tenant, $user] = ['aaaaaaaa-2222-4333-8444-555555555555', 'bbbbbbbb-2222-4333-8444-555555555555'];
+        $pins = AccountPins::open(AccountPins::pathIn($this->dir, 'msteams'));
+        $pins->pin('msteams', $tenant, $user, '42');
+        $given = ['--email=jane@example.com', '--tenant=' . \strtoupper($tenant)];
+
+        self::assertSame(0, $this->check('--user-id=' . \strtoupper($user), ...$given)[0]);
+        self::assertStringContainsString("tied to user {$user}", $this->check('--user-id=u-2', ...$given)[1]);
+        self::assertSame(0, $this->check('--forget=' . \strtoupper($user), '--tenant=' . \strtoupper($tenant))[0]);
+        self::assertNull($pins->accountOf('msteams', $tenant, $user));
+    }
+
     public function testASwitchedOffSectionIsCheckedAsIfItWereOn(): void
     {
         $this->settings(['enabled' => false]);

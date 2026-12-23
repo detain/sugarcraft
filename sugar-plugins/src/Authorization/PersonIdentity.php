@@ -8,13 +8,14 @@ namespace SugarCraft\Plugins\Authorization;
  * Who the chat platform says sent a message.
  *
  * `platform`, `tenantId` and `userId` together identify the person and are
- * compared exactly, so a platform whose ids are not case-sensitive has to pass
- * them in one spelling. `email` finds the account and is null unless it is one
+ * compared exactly, in the one spelling of {@see Identifier::spelling()}. `email` finds the account and is null unless it is one
  * plain address, see {@see EmailAddress}. `name` is for display; nothing may
  * match on it.
  */
 final class PersonIdentity
 {
+    public readonly string $tenantId;
+    public readonly string $userId;
     public readonly ?string $email;
     public readonly ?string $upn;
     public readonly string $name;
@@ -23,16 +24,16 @@ final class PersonIdentity
     /** @throws InvalidShapeException */
     public function __construct(
         public readonly string $platform,
-        public readonly string $tenantId,
-        public readonly string $userId,
+        string $tenantId,
+        string $userId,
         ?string $email,
         ?string $upn = null,
         string $name = '',
         bool $guest = false,
     ) {
         Identifier::check($platform, 'platform');
-        Identifier::check($tenantId, 'tenantId');
-        Identifier::check($userId, 'userId');
+        $this->tenantId = Identifier::spelling(Identifier::check($tenantId, 'tenantId'));
+        $this->userId = Identifier::spelling(Identifier::check($userId, 'userId'));
         $this->email = $email === null ? null : EmailAddress::normalize($email);
         $this->upn = $upn === null || Identifier::problem($upn) !== null ? null : $upn;
         $this->name = OneLine::of($name, 128);

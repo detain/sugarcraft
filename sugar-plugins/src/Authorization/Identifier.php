@@ -27,6 +27,16 @@ final class Identifier
         };
     }
 
+    /**
+     * The one spelling of an id in which people are compared and remembered. A GUID, as
+     * Microsoft uses for people and tenants, is the same id in capital letters; every other
+     * id is what it is, letter by letter.
+     */
+    public static function spelling(string $id): string
+    {
+        return \preg_match('/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iD', $id) === 1 ? \strtolower($id) : $id;
+    }
+
     /** @throws InvalidShapeException */
     public static function check(#[\SensitiveParameter] string $value, string $path): string
     {

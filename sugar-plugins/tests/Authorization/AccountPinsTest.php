@@ -71,6 +71,19 @@ final class AccountPinsTest extends TestCase
         self::assertSame('42', $pins->accountOf('msteams', 't', 'u-a'));
     }
 
+    public function testAGuidIsTheSameIdInCapitals(): void
+    {
+        $guid = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeee01';
+        $pins = AccountPins::open($this->path);
+        self::assertTrue($pins->pin('msteams', \strtoupper($guid), \strtoupper($guid), '42'));
+
+        self::assertSame('42', $pins->accountOf('msteams', $guid, $guid));
+        self::assertSame($guid, $pins->userOf('msteams', \strtoupper($guid), '42'));
+        self::assertTrue($pins->agrees('msteams', $guid, \strtoupper($guid), '42'));
+        self::assertTrue($pins->forget('msteams', \strtoupper($guid), \strtoupper($guid)));
+        self::assertNull($pins->accountOf('msteams', $guid, $guid));
+    }
+
     public function testForgetRemovesOnePin(): void
     {
         $pins = AccountPins::open($this->path);

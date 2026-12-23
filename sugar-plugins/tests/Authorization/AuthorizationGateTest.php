@@ -310,6 +310,17 @@ final class AuthorizationGateTest extends TestCase
         self::assertNull($this->pins->accountOf('msteams', 't', 'u-2'));
     }
 
+    public function testARemovedPinCountsWithTheNextMessage(): void
+    {
+        $gate = $this->gate();
+        $this->decide($gate, self::yes('42'));
+        $this->now += 300;
+        self::assertSame(AccessReason::OtherAccount, $this->decide($gate, self::yes('43'))->reason);
+
+        $this->pins->forget('msteams', 't', 'u-1');
+        self::assertTrue($this->decide($gate, self::yes('43'))->isAllowed());
+    }
+
     public function testPinsThatCannotBeReadRefuse(): void
     {
         $gate = $this->gate();

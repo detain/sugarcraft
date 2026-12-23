@@ -69,7 +69,8 @@ The bot can't see a key that is written twice: the last one counts. `authorizer-
 
 When enabled, there must be at least one `assign` entry or a `defaultProfile`.
 
-A no is reused for 60 seconds. An error isn't reused: the next message asks again.
+A no is reused for 60 seconds. An error isn't reused: the next message asks again. Neither is a refusal because of
+a [tie](#one-user-one-account), so a tie you remove no longer counts from the next message on.
 
 ### Profiles
 
@@ -104,6 +105,8 @@ After a legitimate change, remove the tie:
 ```sh
 authorizer-check --channel=msteams --forget=<user id>
 ```
+
+This counts at once; the bot doesn't need a restart. Ids that are GUIDs may be written in capitals or not.
 
 The ties are kept in `msteams/account-pins.db` next to the settings file. The bot refuses to start when other
 users can write that file or its directory.

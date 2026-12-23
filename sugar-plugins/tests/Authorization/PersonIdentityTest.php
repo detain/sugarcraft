@@ -54,6 +54,15 @@ final class PersonIdentityTest extends TestCase
         self::assertTrue($guest("jane_example.net#EXT#@example.com\n", false), 'an unusable UPN still marks a guest');
     }
 
+    public function testAGuidIsTheSamePersonInCapitals(): void
+    {
+        $guid = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeee01';
+        $person = new PersonIdentity('msteams', \strtoupper($guid), \strtoupper($guid), 'jane@example.com');
+
+        self::assertSame([$guid, $guid], [$person->tenantId, $person->userId]);
+        self::assertSame('U-1', (new PersonIdentity('other', 'T', 'U-1', null))->userId, 'any other id is compared letter by letter');
+    }
+
     public function testKeysOfDifferentPeopleDiffer(): void
     {
         $key = static fn (string $p, string $t, string $u): string => (new PersonIdentity($p, $t, $u, null))->key();

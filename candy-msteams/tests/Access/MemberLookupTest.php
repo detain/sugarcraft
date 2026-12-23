@@ -30,6 +30,9 @@ final class MemberLookupTest extends TestCase
 
     private float $now = 1000.0;
 
+    /** As the account's credentials spell it. */
+    private string $tenant = Members::TENANT;
+
     protected function setUp(): void
     {
         $this->loop = Loop::get();
@@ -51,7 +54,7 @@ final class MemberLookupTest extends TestCase
             'http://127.0.0.1:' . $this->api->port,
         );
 
-        return new MemberLookup(new Rest($tokens, Log::silent(), true, $this->loop), Members::TENANT, $cacheSeconds, $this->loop, fn (): float => $this->now, $deadline);
+        return new MemberLookup(new Rest($tokens, Log::silent(), true, $this->loop), $this->tenant, $cacheSeconds, $this->loop, fn (): float => $this->now, $deadline);
     }
 
     /** @param array<string, mixed> $changes */
@@ -141,6 +144,16 @@ final class MemberLookupTest extends TestCase
 
         self::assertInstanceOf(MemberException::class, $outcome);
         self::assertSame([], $this->api->calls);
+    }
+
+    public function testTheTenantIsTheSameHoweverTheAccountSpellsIt(): void
+    {
+        $this->api->setMember(Members::teamsId(Members::ALICE), Members::answer());
+        $this->tenant = \strtoupper(Members::TENANT);
+        $person = $this->outcome($this->lookup(300)->identify($this->sender()));
+
+        self::assertInstanceOf(PersonIdentity::class, $person);
+        self::assertSame(Members::TENANT, $person->tenantId);
     }
 
     public function testAnAnswerIsReusedForAMinuteAtMost(): void

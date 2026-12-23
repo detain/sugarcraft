@@ -10,7 +10,7 @@ namespace CandyCode\Bundles\MsTeams\Tests\Fixture;
  */
 final class Members
 {
-    public const TENANT = '11111111-2222-3333-4444-555555555555';
+    public const TENANT = '11111111-2222-3333-4444-5555aaaabbbb';
 
     public const ALICE = 'aaaaaaaa-0000-4000-8000-000000000001';
     public const BOB = 'aaaaaaaa-0000-4000-8000-000000000002';

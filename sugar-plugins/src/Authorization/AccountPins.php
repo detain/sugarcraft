@@ -14,7 +14,8 @@ use SugarCraft\Plugins\Trust\PrivateBytes;
  * give one to somebody else. The first match therefore ties the platform's user id
  * to the account id, both ways and per tenant, and from then on a user who turns
  * up with another account, or an account that turns up with another user, is
- * refused until an operator removes the pin.
+ * refused until an operator removes the pin. Tenants and users are looked up in the
+ * spelling of {@see Identifier::spelling()}, whoever asks.
  *
  * The bot and the check tool may have the file open at the same time. It is a
  * plain SQLite file without a write-ahead log. The only side file is the journal,
@@ -93,13 +94,13 @@ final class AccountPins
     /** The account this user is tied to, or null. */
     public function accountOf(string $platform, string $tenantId, string $userId): ?string
     {
-        return $this->lookup('SELECT account_id FROM account_pins WHERE platform = ? AND tenant_id = ? AND user_id = ?', $platform, $tenantId, $userId);
+        return $this->lookup('SELECT account_id FROM account_pins WHERE platform = ? AND tenant_id = ? AND user_id = ?', $platform, Identifier::spelling($tenantId), Identifier::spelling($userId));
     }
 
     /** The user this account is tied to, or null. */
     public function userOf(string $platform, string $tenantId, string $accountId): ?string
     {
-        return $this->lookup('SELECT user_id FROM account_pins WHERE platform = ? AND tenant_id = ? AND account_id = ?', $platform, $tenantId, $accountId);
+        return $this->lookup('SELECT user_id FROM account_pins WHERE platform = ? AND tenant_id = ? AND account_id = ?', $platform, Identifier::spelling($tenantId), $accountId);
     }
 
     /**
@@ -109,7 +110,7 @@ final class AccountPins
     public function agrees(string $platform, string $tenantId, string $userId, string $accountId): bool
     {
         return \in_array($this->accountOf($platform, $tenantId, $userId), [null, $accountId], true)
-            && \in_array($this->userOf($platform, $tenantId, $accountId), [null, $userId], true);
+            && \in_array($this->userOf($platform, $tenantId, $accountId), [null, Identifier::spelling($userId)], true);
     }
 
     /** Ties a user to an account, and answers whether they are tied to each other now. */
@@ -121,8 +122,8 @@ final class AccountPins
             $this->run(
                 'INSERT OR IGNORE INTO account_pins (platform, tenant_id, user_id, account_id, pinned_at) VALUES (?, ?, ?, ?, ?)',
                 $platform,
-                $tenantId,
-                $userId,
+                Identifier::spelling($tenantId),
+                Identifier::spelling($userId),
                 $accountId,
                 (string) \time(),
             );
@@ -134,7 +135,7 @@ final class AccountPins
     /** Removes a user's pin, so that the next match ties them anew. False when there was none. */
     public function forget(string $platform, string $tenantId, string $userId): bool
     {
-        return $this->run('DELETE FROM account_pins WHERE platform = ? AND tenant_id = ? AND user_id = ?', $platform, $tenantId, $userId)->rowCount() > 0;
+        return $this->run('DELETE FROM account_pins WHERE platform = ? AND tenant_id = ? AND user_id = ?', $platform, Identifier::spelling($tenantId), Identifier::spelling($userId))->rowCount() > 0;
     }
 
     private function lookup(string $sql, string ...$values): ?string

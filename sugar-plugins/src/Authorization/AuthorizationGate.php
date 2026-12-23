@@ -21,7 +21,8 @@ use function React\Promise\resolve;
  *
  * An allowed answer is reused for `cacheSeconds`, counted from the moment the
  * lookup started, so that nobody keeps access for longer than that. A "no" is
- * reused for a minute and a failure not at all. However many messages one person
+ * reused for a minute, but not one because of an account pin, which an operator may
+ * remove the next moment, and a failure not at all. However many messages one person
  * sends meanwhile, one lookup runs for them at a time.
  *
  * An answer holds for the address and the guest flag it was asked with. Once a
@@ -243,7 +244,11 @@ final class AuthorizationGate
                 return;
             }
             unset($this->running[$key]);
-            $seconds = $access->isAllowedAnywhere() ? $this->config->cacheSeconds : self::REFUSAL_SECONDS;
+            $seconds = match (true) {
+                $access->isAllowedAnywhere() => $this->config->cacheSeconds,
+                $access->dm->reason === AccessReason::OtherAccount => 0,
+                default => self::REFUSAL_SECONDS,
+            };
             $deferred->resolve($this->conclude($person, $access, $started + $seconds));
         };
 
