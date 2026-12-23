@@ -170,7 +170,7 @@ final class Calendar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withStartDayOfWeek(int $day): self
     {
-        return new self(
+        $next = new self(
             year: $this->year,
             month: $this->month,
             startDayOfWeek: $day,
@@ -180,6 +180,9 @@ final class Calendar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             todayColor: $this->todayColor,
             markerColor: $this->markerColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -187,7 +190,7 @@ final class Calendar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withHighlightDay(?int $day): self
     {
-        return new self(
+        $next = new self(
             year: $this->year,
             month: $this->month,
             startDayOfWeek: $this->startDayOfWeek,
@@ -197,6 +200,9 @@ final class Calendar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             todayColor: $this->todayColor,
             markerColor: $this->markerColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -206,7 +212,7 @@ final class Calendar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withMarkedDays(array $days): self
     {
-        return new self(
+        $next = new self(
             year: $this->year,
             month: $this->month,
             startDayOfWeek: $this->startDayOfWeek,
@@ -216,6 +222,9 @@ final class Calendar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             todayColor: $this->todayColor,
             markerColor: $this->markerColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -223,7 +232,7 @@ final class Calendar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withHeaderColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             year: $this->year,
             month: $this->month,
             startDayOfWeek: $this->startDayOfWeek,
@@ -233,6 +242,9 @@ final class Calendar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             todayColor: $this->todayColor,
             markerColor: $this->markerColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -240,7 +252,7 @@ final class Calendar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTodayColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             year: $this->year,
             month: $this->month,
             startDayOfWeek: $this->startDayOfWeek,
@@ -250,6 +262,9 @@ final class Calendar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             todayColor: $color,
             markerColor: $this->markerColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -260,7 +275,7 @@ final class Calendar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withMarkerColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             year: $this->year,
             month: $this->month,
             startDayOfWeek: $this->startDayOfWeek,
@@ -270,5 +285,8 @@ final class Calendar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             todayColor: $this->todayColor,
             markerColor: $color,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

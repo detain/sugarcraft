@@ -349,7 +349,7 @@ final class HeatmapCalendar implements \SugarCraft\Charts\Plot\Foundation\SizedI
      */
     public function withLabels(bool $show): self
     {
-        return new self(
+        $next = new self(
             data: $this->data,
             showLabels: $show,
             showMonthLabels: $this->showMonthLabels,
@@ -358,6 +358,9 @@ final class HeatmapCalendar implements \SugarCraft\Charts\Plot\Foundation\SizedI
             highColor: $this->highColor,
             emptyChar: $this->emptyChar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
     }
 
     /**
@@ -365,7 +368,7 @@ final class HeatmapCalendar implements \SugarCraft\Charts\Plot\Foundation\SizedI
      */
     public function withMonthLabels(bool $show): self
     {
-        return new self(
+        $next = new self(
             data: $this->data,
             showLabels: $this->showLabels,
             showMonthLabels: $show,
@@ -374,6 +377,9 @@ final class HeatmapCalendar implements \SugarCraft\Charts\Plot\Foundation\SizedI
             highColor: $this->highColor,
             emptyChar: $this->emptyChar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
     }
 
     /**
@@ -381,7 +387,7 @@ final class HeatmapCalendar implements \SugarCraft\Charts\Plot\Foundation\SizedI
      */
     public function withDayLabels(bool $show): self
     {
-        return new self(
+        $next = new self(
             data: $this->data,
             showLabels: $this->showLabels,
             showMonthLabels: $this->showMonthLabels,
@@ -390,6 +396,9 @@ final class HeatmapCalendar implements \SugarCraft\Charts\Plot\Foundation\SizedI
             highColor: $this->highColor,
             emptyChar: $this->emptyChar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
     }
 
     /**
@@ -397,7 +406,7 @@ final class HeatmapCalendar implements \SugarCraft\Charts\Plot\Foundation\SizedI
      */
     public function withLowColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             data: $this->data,
             showLabels: $this->showLabels,
             showMonthLabels: $this->showMonthLabels,
@@ -406,6 +415,9 @@ final class HeatmapCalendar implements \SugarCraft\Charts\Plot\Foundation\SizedI
             highColor: $this->highColor,
             emptyChar: $this->emptyChar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
     }
 
     /**
@@ -413,7 +425,7 @@ final class HeatmapCalendar implements \SugarCraft\Charts\Plot\Foundation\SizedI
      */
     public function withHighColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             data: $this->data,
             showLabels: $this->showLabels,
             showMonthLabels: $this->showMonthLabels,
@@ -422,6 +434,9 @@ final class HeatmapCalendar implements \SugarCraft\Charts\Plot\Foundation\SizedI
             highColor: $color,
             emptyChar: $this->emptyChar,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
     }
 
     /**
@@ -429,7 +444,7 @@ final class HeatmapCalendar implements \SugarCraft\Charts\Plot\Foundation\SizedI
      */
     public function withEmptyChar(string $char): self
     {
-        return new self(
+        $next = new self(
             data: $this->data,
             showLabels: $this->showLabels,
             showMonthLabels: $this->showMonthLabels,
@@ -438,5 +453,8 @@ final class HeatmapCalendar implements \SugarCraft\Charts\Plot\Foundation\SizedI
             highColor: $this->highColor,
             emptyChar: $char,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
     }
 }
