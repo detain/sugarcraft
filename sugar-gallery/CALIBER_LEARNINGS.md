@@ -140,7 +140,10 @@ Patterns and anti-patterns specific to this lib. Treat as project-specific rules
   regex, own what a control is. The same trap hides in a *pre-filter* written as
   `preg_match('/[\x00-\x1f\x7f-\x9f]/', $s) === 1`: PCRE's `false` (any internal
   failure) is not `1`, so the scanner is skipped and the input passes as safe.
-  `AnsiGuard` looks its bytes up with `strpbrk()` over a `ESCAPABLE_BYTES` set.
+  `AnsiGuard` looks its bytes up with `strpbrk()` over its `CONTROL_BYTES` set,
+  and its PCRE prefilter half is tested with `preg_match(...) !== 1`, so a
+  `false` from an internal failure sends the input to the scanner rather than
+  clearing it.
 - **`withSafeStyledTitle()` returns `$this` when sanitising leaves nothing to
   show** (empty, or styling and ASCII blank space only — the test pins empty,
   styling-only and space-only, and pins that `日` / `7` / `🎬` under styling are
