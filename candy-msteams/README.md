@@ -404,7 +404,7 @@ group, grepping only the core misses `ttlMinutes`.
 | --- | --- | --- |
 | `enabled` | `false` | Must be exactly `true`. |
 | `access.dmPolicy` | `pairing` | `pairing`, `allowlist`, `open`, `disabled`. |
-| `access.dmScope` | `per-peer` | `main`, `per-peer`, `per-channel-peer`, `per-account-channel-peer`. |
+| `access.dmScope` | `per-peer` | `main`, `per-peer`, `per-channel-peer`, `per-account-channel-peer`. With `main` all DM senders share one session, and a late answer or an approval goes to whoever wrote last: only for people who may read all of it. |
 | `access.allowFrom` | `[]` | Ids allowed in DMs (see above). |
 | `access.allowBots` | `mentions` | Strings, matched exactly: `"mentions"`, `"true"`, `"false"`. A JSON boolean is not read — `true` arrives as `"1"` and refuses all bots. |
 | `access.ignoreOtherMentions` | `true` | |

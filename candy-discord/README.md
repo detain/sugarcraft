@@ -189,7 +189,10 @@ documented in the [settings reference](#settings-reference).
   posture (see [Approvers and approvals](#approvers-and-approvals)).
 
 `access.dmScope` decides how DM sessions are keyed: `per-peer` (default), `main`,
-`per-channel-peer`, or `per-account-channel-peer`.
+`per-channel-peer`, or `per-account-channel-peer`. With `main` every DM sender shares one
+session. What comes after the message was taken (a late answer, an approval, a
+reply after a restart) goes to the chat that wrote last, which may be somebody
+else's. Use it only where everybody who may write to the bot may read all of it.
 
 **Guild messages** follow `guilds.groupPolicy` (default `allowlist`) and the
 per-guild rows under `guilds.rows`. A guild with a row whose `policy` is

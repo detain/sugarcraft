@@ -153,7 +153,10 @@ its value.
 
 Every bound conversation carries the key
 `<platform>:<account>:<channel-or-thread-id>`. DMs follow the `dmScope`
-ladder (default: per peer).
+ladder (default: per peer). With `main` every DM sender shares one
+session. What comes after the message was taken (a late answer, an approval, a
+reply after a restart) goes to the chat that wrote last, which may be somebody
+else's. Use it only where everybody who may write to the bot may read all of it.
 
 ## §9.2 — Queue vocabulary
 

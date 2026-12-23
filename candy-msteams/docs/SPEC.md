@@ -208,6 +208,11 @@ Every conversation the bridge binds carries
 the `dmScope` ladder (`dm:main`, `dm:<peer>`, `dm:<chan>:<peer>`,
 `dm:acc:<chan>:<peer>`). The grammar is documented for this bundle since P1.
 
+With `main` every DM sender shares one
+session. What comes after the message was taken (a late answer, an approval, a
+reply after a restart) goes to the chat that wrote last, which may be somebody
+else's. Use it only where everybody who may write to the bot may read all of it.
+
 ## §9.2 — The queue vocabulary
 
 `steer` — the default: a mention while the turn runs piggybacks on it;
