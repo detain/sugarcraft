@@ -199,14 +199,20 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
      * next {@see completeInteractive()} with its prompt follows that turn, and
      * gets its questions and its cancel, instead of sending the prompt again.
      *
+     * One that holds the session for a workflow run (`/workflow run --wait`)
+     * holds this window as well, by an effect that follows the run: $onQuestion
+     * gets what its agents ask.
+     *
      * $cancellation and $generation belong to the Chat turn the command
      * occupies; without them it ran beside another turn. Cancelled before the
      * answer, the command has still run, but the window stays where it is and
-     * a turn it started is stopped.
+     * a turn or run it started is stopped.
+     *
+     * @param (\Closure(object): void)|null $onQuestion
      *
      * @return PromiseInterface<null>
      */
-    public function execute(string $name, string $args, string $typed, ?CancellationSource $cancellation = null, ?int $generation = null): PromiseInterface
+    public function execute(string $name, string $args, string $typed, ?CancellationSource $cancellation = null, ?int $generation = null, ?\Closure $onQuestion = null): PromiseInterface
     {
         $listener = AdoptableTurn::listen($this->host);
         $land = function () use ($generation): null {
@@ -221,7 +227,7 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
             'command.exec',
             ['sessionId' => (string) $this->host->sessionId(), 'name' => $name] + ($args === '' ? [] : ['args' => $args]),
         )->then(
-            fn (array $answer): PromiseInterface => $this->landRemoteExec($answer, $typed, $cancellation, $listener),
+            fn (array $answer): PromiseInterface => $this->landRemoteExec($answer, $typed, $cancellation, $listener, $onQuestion),
             function (\Throwable $error) use ($listener, $typed, $name): null {
                 $listener->take();
                 $this->queueRemoteResult(CommandResult::errorReply(
@@ -241,10 +247,11 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
      * session leaves the window where it is, and a row says so.
      *
      * @param array<string, mixed> $answer the `command.exec` result frame
+     * @param (\Closure(object): void)|null $onQuestion {@see execute()}
      *
      * @return PromiseInterface<null> never rejects
      */
-    public function landRemoteExec(array $answer, string $typed, ?CancellationSource $cancellation = null, ?AdoptableTurn $listener = null): PromiseInterface
+    public function landRemoteExec(array $answer, string $typed, ?CancellationSource $cancellation = null, ?AdoptableTurn $listener = null, ?\Closure $onQuestion = null): PromiseInterface
     {
         $data = \is_array($answer['effectData'] ?? null) ? $answer['effectData'] : [];
         $cancelled = $cancellation?->isCancelled() === true;
@@ -254,6 +261,19 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
             if ($cancelled) {
                 $this->abandonAdopted();
                 unset($answer['turn']);
+            }
+        } elseif ($listener !== null && $cancellation !== null && $onQuestion !== null && \in_array(CommandEffectKind::OccupyTurn->value, (array) ($answer['effects'] ?? []), true)) {
+            $listener->asRun();
+            $this->adopt($listener);
+            if ($cancelled) {
+                $this->abandonAdopted();
+            } else {
+                $this->queueRemoteResult(self::wireResult($answer)->withEffect(CommandEffect::occupyTurn(
+                    fn (): PromiseInterface => $this->followRun($listener, $cancellation, $onQuestion),
+                    $cancellation,
+                )));
+
+                return resolve(null);
             }
         } else {
             // Beside a running turn there is no slot to follow it in: it is
@@ -295,6 +315,24 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
     }
 
     /**
+     * Follow the run $listener heard start until its report is here. A cancel
+     * is passed on and the run still followed, since its report comes after it;
+     * only its questions are no longer this window's.
+     *
+     * @param \Closure(object): void $onQuestion
+     *
+     * @return PromiseInterface<Message>
+     */
+    private function followRun(AdoptableTurn $listener, CancellationSource $cancellation, \Closure $onQuestion): PromiseInterface
+    {
+        if ($this->adopted === $listener) {
+            $this->adopted = null;
+        }
+
+        return $this->runTurn($listener, '', false, null, $cancellation, $onQuestion, null, null);
+    }
+
+    /**
      * Treat the turn $listener was given as this window's from here on: its
      * events are kept for {@see completeInteractive()}, not drawn as another
      * client's.
@@ -306,7 +344,7 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
         $turnId = $listener->turnId();
         $this->feedOwnTurnId = $turnId;
         $this->feedOwnQueueId = \is_string($listener->admission()['queueId'] ?? null) ? $listener->admission()['queueId'] : null;
-        $this->feedOwnStartPending = $turnId === null && $this->feedOwnQueueId === null;
+        $this->feedOwnStartPending = $turnId === null && $this->feedOwnQueueId === null && !$listener->isRun();
         if ($turnId !== null) {
             unset($this->feedForeign[$turnId]);
         }
@@ -675,6 +713,7 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
         $loop = $this->loop;
         $sessionId = (string) $host->sessionId();
         $deferred = new Deferred();
+        $run = $adopted?->isRun() === true ? new FollowedRun() : null;
 
         $settled = false;
         $admitted = false;
@@ -716,11 +755,11 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
         // Stop OUR turn, or take OUR prompt out of the queue — never the turn
         // another client is running. Before the admission names either, this
         // does nothing; the admission then calls it again.
-        $withdraw = static function () use ($host, &$turnId, &$queueId): void {
+        $withdraw = static function () use ($host, $run, &$turnId, &$queueId): void {
             if (!$host->isOpen()) {
                 return;
             }
-            if ($turnId !== null) {
+            if ($turnId !== null || $run !== null) {
                 $host->cancel($turnId)->then(null, static function (): void {
                 });
             } elseif ($queueId !== null) {
@@ -763,10 +802,18 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
             }
         };
 
-        $settleAsk = static function (PermissionResolved $resolution) use ($host, $cancellation, &$asks, &$answeredElsewhere, &$frames, &$put, $cut, $onEvent): void {
+        /** @var array<string, true> $stops the answers that end what asked */
+        $stops = [];
+        $settleAsk = static function (PermissionResolved $resolution) use ($host, $cancellation, &$stops, &$asks, &$answeredElsewhere, &$frames, &$put, $cut, $onEvent): void {
             $elsewhere = $answeredElsewhere[$resolution->askId] ?? null;
             $ask = $asks[$resolution->askId] ?? null;
             $key = \bin2hex(\random_bytes(12));
+            if (!$resolution->cancelled && StopAtRefusal::holds($cancellation)) {
+                $stops[$resolution->askId] = true;
+                // From here on the server refuses what is not to be shown: a question
+                // that still comes is of a closing stage, and its refusal ends only that.
+                StopAtRefusal::lift($cancellation);
+            }
             if ($elsewhere === null && $host->isReconnecting() && !$resolution->cancelled) {
                 // Whether it still can count is known only once the server is back.
                 $cut->owe($resolution, $key);
@@ -790,7 +837,7 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
                 $resolution->save,
                 $resolution->pattern,
                 $key,
-                stop: !$resolution->cancelled && StopAtRefusal::holds($cancellation),
+                stop: isset($stops[$resolution->askId]),
             );
             if ($resolution->cancelled) {
                 $sent->then(null, static function (): void {
@@ -837,7 +884,7 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
         // Back after a cut. A question that is still open is put again; one
         // that is closed is asked about with the very answer that was cut off,
         // which the server recognizes and does not act on a second time.
-        $reconcile = static function (array $open, bool $reset) use ($host, &$asks, &$answeredElsewhere, $cut, $put, $onEvent): void {
+        $reconcile = static function (array $open, bool $reset) use ($host, $run, $finish, &$stops, &$asks, &$answeredElsewhere, $cut, $put, $onEvent): void {
             $open = \array_column($open, null, 'askId');
             foreach ($cut->take() as $askId => [$given, $key]) {
                 $tool = $asks[$askId]->tool ?? '';
@@ -847,7 +894,7 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
 
                     continue;
                 }
-                $host->answerPermission($askId, $given->reply ?? PermissionReply::Reject, $given->note, $given->scope, $given->byUser, $given->save, $given->pattern, $key)->then(
+                $host->answerPermission($askId, $given->reply ?? PermissionReply::Reject, $given->note, $given->scope, $given->byUser, $given->save, $given->pattern, $key, isset($stops[$askId]))->then(
                     static function (array $result) use ($given, $tool, &$asks, $onEvent): void {
                         $onEvent?->__invoke(LateAnswer::arrived(LateAnswer::counted($given, $asks[$given->askId] ?? null, $result), $tool));
                     },
@@ -873,6 +920,9 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
             foreach ($cut->isTurnRunning() ? \array_diff_key($open, $asks) : [] as $data) {
                 $put($data);
             }
+            if ($run?->endedUnheard($host->snapshot(), $host->history()) === true) {
+                $finish($run->report(), null);
+            }
         };
 
         $handle = static function (array $envelope) use (
@@ -895,6 +945,7 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
             $onEvent,
             $onStep,
             $cancellation,
+            $run,
         ): void {
             $type = (string) ($envelope['type'] ?? '');
             $data = \is_array($envelope['data'] ?? null) ? $envelope['data'] : [];
@@ -904,8 +955,18 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
                 $cut->heard((string) ($data['askId'] ?? ''), $data);
             }
 
-            // Which turn is ours, when the admission did not say.
-            if ($turnId === null) {
+            if ($run !== null) {
+                // It has no turn id, and no turn runs beside it.
+                if ($run->hear($type, $data)) {
+                    $finish($run->report(), null);
+
+                    return;
+                }
+                if (!$run->isAbout($type)) {
+                    return;
+                }
+            } elseif ($turnId === null) {
+                // Which turn is ours, when the admission did not say.
                 if ($type === SessionEvent::TURN_DEQUEUED && $queueId !== null && ($data['queueId'] ?? null) === $queueId) {
                     if (($data['reason'] ?? 'sent') !== 'sent') {
                         $finish(null, new \RuntimeException('the queued prompt was removed on the server before it ran'));
@@ -1103,16 +1164,26 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
         if ($cancellation !== null) {
             // onCancel() hands back a Subscription; wrapping it as a closure
             // here keeps every detach handle one uniform shape for $finish.
-            $cancelSubscription = $cancellation->onCancel(static function () use ($withdraw, &$cancelRequested, $finish): void {
+            $cancelSubscription = $cancellation->onCancel(static function () use ($withdraw, &$cancelRequested, $finish, $run, &$asks): void {
                 $cancelRequested = true;
                 $withdraw();
+                if ($run !== null) {
+                    $run->cancel();
+                    foreach ($asks as $ask) {
+                        if (!$ask->isSettled()) {
+                            $ask->cancel('the run was cancelled');
+                        }
+                    }
+
+                    return;
+                }
                 $finish(null, new \RuntimeException('cancelled'));
             });
             $detachCancel = static function () use ($cancelSubscription): void {
                 $cancelSubscription->unsubscribe();
             };
-            $softTimer = $loop->addPeriodicTimer(self::SOFT_CANCEL_POLL_SECONDS, static function () use ($cancellation, $host, &$turnId, &$softSent, &$softTimer, $loop): void {
-                if ($softSent || !$cancellation->isSoftCancelled() || $cancellation->isCancelled() || $turnId === null) {
+            $softTimer = $loop->addPeriodicTimer(self::SOFT_CANCEL_POLL_SECONDS, static function () use ($cancellation, $host, $run, &$turnId, &$softSent, &$softTimer, $loop): void {
+                if ($softSent || !$cancellation->isSoftCancelled() || $cancellation->isCancelled() || ($turnId === null && $run === null)) {
                     return;
                 }
                 $softSent = true;
@@ -1124,7 +1195,7 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
             });
         }
 
-        $admit = static function (array $admission) use (&$admitted, &$buffer, &$turnId, &$queueId, &$takeNextStart, &$settled, &$cancelRequested, &$mirrorOwn, &$mirrorQueue, &$mirrorPending, &$mirrorForeign, $withdraw, $handle, $finish): void {
+        $admit = static function (array $admission) use (&$admitted, &$buffer, &$turnId, &$queueId, &$takeNextStart, &$settled, &$cancelRequested, &$mirrorOwn, &$mirrorQueue, &$mirrorPending, &$mirrorForeign, $withdraw, $handle, $finish, $run): void {
             if ($settled) {
                 // Cancelled before the server said what it did with the
                 // prompt: undo exactly that, now that it is known.
@@ -1136,7 +1207,9 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
 
                 return;
             }
-            switch ($admission['admitted'] ?? null) {
+            switch ($run === null ? $admission['admitted'] ?? null : 'run') {
+                case 'run':
+                    break;
                 case 'started':
                     $turnId = \is_string($admission['turnId'] ?? null) ? $admission['turnId'] : null;
                     $takeNextStart = $turnId === null;

@@ -8,6 +8,7 @@ use React\Promise\PromiseInterface;
 use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\App\RemoteFeedPumpMsg;
 use SugarCraft\Code\Backend\RemoteBackend;
+use SugarCraft\Code\Chat\LiveEventDrain;
 use SugarCraft\Code\Host\Commands\CommandEffectKind;
 use SugarCraft\Code\Message;
 use SugarCraft\Core\Cmd;
@@ -31,10 +32,11 @@ trait HandlesRemoteCommands
     private function runOnServer(RemoteBackend $backend, string $name, string $args, string $typed): array
     {
         $changes = ['inputBuf' => ''];
-        $cancellation = $generation = null;
+        $cancellation = $generation = $questions = null;
         if (!$this->inFlight) {
             $cancellation = CancellationSource::new();
             $generation = $this->generation + 1;
+            $questions = LiveEventDrain::questionsInto($this->liveToolEvents, $generation);
             $changes += [
                 'inFlight' => true,
                 'inFlightCancellation' => $cancellation,
@@ -47,7 +49,7 @@ trait HandlesRemoteCommands
             $this->mutate($changes),
             // Resolved either way, so the answer is drawn the moment it is
             // here and not at the feed's next tick.
-            Cmd::promise(static fn (): PromiseInterface => $backend->execute($name, $args, $typed, $cancellation, $generation)->then(
+            Cmd::promise(static fn (): PromiseInterface => $backend->execute($name, $args, $typed, $cancellation, $generation, $questions)->then(
                 static fn (): RemoteFeedPumpMsg => new RemoteFeedPumpMsg(),
             )),
         ];
@@ -90,7 +92,17 @@ trait HandlesRemoteCommands
         /** @var list<\Closure> $cmds */
         $cmds = [];
         $prompt = null;
+        $follows = false;
         foreach ($backend->takeRemoteResults() as $result) {
+            if ($result->effect(CommandEffectKind::OccupyTurn) !== null) {
+                if (!$landed) {
+                    // Cancelled in the moment its answer was on the way here.
+                    $backend->abandonAdopted();
+
+                    continue;
+                }
+                $follows = true;
+            }
             // The turn slot is released below, by the command that holds it;
             // and what was typed since the command went out stays in the box.
             $draft = $model->input;
@@ -107,7 +119,7 @@ trait HandlesRemoteCommands
             $model = $model->mutate(['history' => [...$model->history, ...$rows]]);
         }
 
-        if (!$landed) {
+        if (!$landed || $follows) {
             if ($prompt !== null) {
                 // Cancelled in the moment its answer was on the way here.
                 $backend->abandonAdopted();

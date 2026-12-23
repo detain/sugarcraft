@@ -10,7 +10,8 @@ use SugarCraft\Code\Host\SessionEvent;
 /**
  * A turn a `command.exec` started on the server (`/init`, `/review`, …), kept
  * for the window that typed the command: it follows that turn as its own,
- * though it never sent the prompt.
+ * though it never sent the prompt. Or the workflow run it started there, which
+ * holds the session as a turn does but has no turn id ({@see asRun()}).
  *
  * The server writes the turn's first events — a question among them — before
  * the answer that names it, so what the session says is kept from before the
@@ -29,6 +30,8 @@ final class AdoptableTurn
     private array $admission = [];
 
     private string $prompt = '';
+
+    private bool $isRun = false;
 
     private function __construct(RemoteSessionHost $host)
     {
@@ -66,6 +69,17 @@ final class AdoptableTurn
     {
         $this->admission = $admission;
         $this->prompt = $prompt;
+    }
+
+    /** The command's answer: it started a run that holds the session, and there is no prompt. */
+    public function asRun(): void
+    {
+        $this->isRun = true;
+    }
+
+    public function isRun(): bool
+    {
+        return $this->isRun;
     }
 
     /** @return array<string, mixed> */

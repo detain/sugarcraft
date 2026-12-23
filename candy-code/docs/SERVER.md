@@ -1670,7 +1670,9 @@ An attached window routes slash commands the server owns: a name whose
 the server's own copy through `command.exec`, and its reply rows land in the
 window the way a locally-run host command's do. A turn such a command starts
 is the window's own: its text streams, its questions open here, and Escape
-stops it. The provider and the model are the server's too: this machine needs
+stops it. A `/workflow run --wait` holds the window in the same way: what its
+agents ask opens here, `x` and Esc Esc stop it as they do in a terminal of its
+own, and its report ends it. The provider and the model are the server's too: this machine needs
 none, the first-run form is not shown, and one picked in the palette is switched
 on the server. Screen-only commands
 (`/theme`, `/keys`, `/help`) still run here, on the window's copy. An effect
