@@ -15,6 +15,25 @@ use SugarCraft\TreeList\Model;
 // Model::tree() = new() + the Default prefixer/suffixer pair (line-number
 // join column and a visible cursor marker). Plain new() stays undecorated
 // for custom-gutter consumers.
+//
+// Resize wiring (README "Resize wiring"): the lib never queries the terminal,
+// geometry is host-fed. A TTY host sources the viewport from sugar-core Tty
+// and re-clones it before every render:
+//
+//     use SugarCraft\Core\Util\Tty;
+//
+//     $tty = new Tty();                      // facade over the platform TTY backends
+//     $size = $tty->size();                  // @return array{cols: int, rows: int}
+//     $model = $model->withViewport($size['cols'], $size['rows']);
+//     echo $model->view();                   // a dimension change repaints the frame
+//
+// Inside a sugar-core Program there is no poll to write: the runtime emits
+// SugarCraft\Core\Msg\WindowSizeMsg (public readonly $cols/$rows) at startup
+// and on every resize, and update() re-clones from the message instead.
+//
+// The (80, 25) below is the non-TTY fallback, kept hardcoded on purpose: run
+// under a pipe there is no terminal size this demo's output is read against,
+// so pinning the viewport keeps the painted frame reproducible.
 $model = Model::tree()->withViewport(80, 25);
 
 $fruits = ['Apple', 'Banana', 'Cherry', 'Dragonfruit', 'Elderberry'];
