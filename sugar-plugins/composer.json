@@ -28,11 +28,17 @@
         "psr/http-message": "^1.1 || ^2.0",
         "react/event-loop": "^1.6",
         "react/promise": "^3.3",
+        "sugarcraft/sugar-async": "dev-master",
         "sugarcraft/sugar-core": "dev-master",
         "sugarcraft/sugar-mcp-client": "dev-master"
     },
     "require-dev": {
         "phpunit/phpunit": "^10.5"
+    },
+    "suggest": {
+        "ext-pcntl": "Lets the command authorizer kill everything a hanging program started on a system without setsid(1), such as macOS.",
+        "ext-pdo": "Needed by authorizer-sql, with the driver of your database, and by the account pins and session stores, with pdo_sqlite.",
+        "react/http": "Needed by the http authorizer (^1.11)."
     },
     "autoload": {
         "psr-4": {
