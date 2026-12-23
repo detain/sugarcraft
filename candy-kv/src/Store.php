@@ -869,7 +869,7 @@ final class Store
             $this->assertWritableDatabase($name);
         }
         if (isset($this->databases[$name])) {
-            if (!$create || !$this->databases[$name]->isReadOnly()) {
+            if (!$this->databases[$name]->isReadOnly()) {
                 return $this->databases[$name];
             }
             // A cached read-only handle cannot serve a write: close it and
