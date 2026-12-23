@@ -13,6 +13,11 @@ use React\EventLoop\LoopInterface;
  * fail with the payload still on disk. The retry decision lives here, apart from
  * the platform, so every platform can test it: the loop path retries on timers,
  * the blocking path retries with a synchronous sleep, and both give up loudly.
+ *
+ * @internal  Library plumbing — not part of the public API (dated 2026-12-23, sa-S31):
+ *            every removal runs through ChildRun and ChildRunLaunch, so no caller
+ *            names this class; it stays public only so each platform can test its own
+ *            retry arm.
  */
 final class StagedStdin
 {

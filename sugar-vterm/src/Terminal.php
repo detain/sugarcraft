@@ -22,4 +22,4 @@ namespace SugarCraft\Vterm;
  * the namespace `SugarCraft\Vterm\Terminal\` share a name prefix — the
  * absolute spelling keeps the registration unambiguous.
  */
-class_alias(\SugarCraft\Vterm\Renderer::class, 'SugarCraft\\Vterm\\Terminal');
+class_alias(\SugarCraft\Vterm\Renderer::class, 'SugarCraft\Vterm\Terminal');

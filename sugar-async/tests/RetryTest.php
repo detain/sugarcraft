@@ -420,6 +420,207 @@ final class RetryTest extends TestCase
     }
 
     /**
+     * A loop whose timers fire the moment they are armed: the whole cycle runs
+     * synchronously inside the call, and `$delays` is the exact schedule the
+     * engine armed. No timer reaches the shared loop, so nothing to clean.
+     */
+    private function immediateLoop(array &$delays): \React\EventLoop\LoopInterface
+    {
+        $loop = $this->createMock(\React\EventLoop\LoopInterface::class);
+        $loop->method('addTimer')->willReturnCallback(
+            function (float $interval, callable $cb) use (&$delays): \React\EventLoop\TimerInterface {
+                $delays[] = $interval;
+                $cb();
+
+                return $this->createStub(\React\EventLoop\TimerInterface::class);
+            },
+        );
+
+        return $loop;
+    }
+
+    /** Two failures, then success — the shape both engines are handed. */
+    private function flakyOperation(): callable
+    {
+        $n = 0;
+
+        return static function () use (&$n): \React\Promise\PromiseInterface {
+            return ++$n <= 2 ? reject(new \RuntimeException('down ' . $n)) : resolve('up');
+        };
+    }
+
+    public function testRetryArmsTheBackoffItIsGivenAndTheCapBindsIt(): void
+    {
+        // The headline of sugar-async-015: a retry caller that hands in a
+        // schedule gets that schedule. The cap is live (the 0.5 s ladder stops
+        // at 1.0 s instead of doubling to 2.0), and the baseBackoffSeconds
+        // shorthand beside it is not consulted at all — 100.0 never appears.
+        $delays = [];
+        $out = null;
+        Retry::retry(
+            $this->flakyOperation(),
+            4,
+            100.0,
+            null,
+            null,
+            0.0,
+            $this->immediateLoop($delays),
+            null,
+            null,
+            Backoff::new(0.5, 2.0, 1.0),
+        )->then(function (mixed $v) use (&$out): void {
+            $out = $v;
+        });
+
+        $this->assertSame('up', $out);
+        $this->assertSame([0.5, 1.0], $delays, 'forAttempt(1) then the capped forAttempt(2)');
+    }
+
+    public function testRetryHonoursTheServerHintOnItsSchedule(): void
+    {
+        // A Retry-After outranks the ladder for a redial; it must outrank it
+        // for a retry too, which is only true because both read the same object.
+        $delays = [];
+        Retry::retry(
+            static fn(): \React\Promise\PromiseInterface => reject(new \RuntimeException('down')),
+            3,
+            100.0,
+            null,
+            null,
+            0.0,
+            $this->immediateLoop($delays),
+            null,
+            null,
+            Backoff::new(0.5)->serverHint(0.25),
+        )->then(null, static function (): void {
+        });
+
+        $this->assertSame([0.25, 0.25], $delays, 'the hint wins every attempt, un-jittered and un-doubled');
+    }
+
+    public function testRetryDrawsFullJitterThroughTheSchedule(): void
+    {
+        // Seeded draw: 25% of each ceiling. This is the proof the jitter law on
+        // the retry path is FULL jitter (a draw down from the ceiling) rather
+        // than the retired band above it — under the band these reads would be
+        // 1.25 and 2.5, never 0.25 and 0.5.
+        $delays = [];
+        Retry::retry(
+            $this->flakyOperation(),
+            3,
+            1.0,
+            null,
+            null,
+            0.0,
+            $this->immediateLoop($delays),
+            null,
+            null,
+            Backoff::new(1.0, 2.0)->withJitter(static fn(float $ceiling): float => $ceiling * 0.25),
+        )->then(null, static function (): void {
+        });
+
+        $this->assertSame([0.25, 0.5], $delays);
+    }
+
+    public function testRetryStopsOnTheSchedulesOwnAttemptBudget(): void
+    {
+        // Backoff::allows() is the same stop reconnect() obeys, so a schedule
+        // can shorten the cycle below the caller's attempt cap (5).
+        $delays = [];
+        $n = 0;
+        $err = null;
+        Retry::retry(
+            static function () use (&$n): \React\Promise\PromiseInterface {
+                return reject(new \RuntimeException('down ' . ++$n));
+            },
+            5,
+            0.01,
+            null,
+            null,
+            0.0,
+            $this->immediateLoop($delays),
+            null,
+            null,
+            Backoff::new(0.01)->withAttempts(2),
+        )->then(null, function (\Throwable $e) use (&$err): void {
+            $err = $e;
+        });
+
+        $this->assertSame(2, $n, 'the schedule budget is the binding cap');
+        $this->assertSame([0.01], $delays);
+        $this->assertSame('down 2', $err?->getMessage());
+    }
+
+    public function testRetryAndReconnectArmOneScheduleAndReportOneShape(): void
+    {
+        // The two findings this step closes are one defect seen twice: two
+        // growth laws, and two callback shapes. The proof is that the two
+        // engines are indistinguishable from the outside — same armed delays,
+        // same hook transcript — for the same schedule and the same failures.
+        $retryDelays = [];
+        $retryHook = [];
+        Retry::retry(
+            $this->flakyOperation(),
+            3,
+            0.01,
+            null,
+            null,
+            0.0,
+            $this->immediateLoop($retryDelays),
+            null,
+            static function (int $attempt, float $delaySeconds, ?\Throwable $failure) use (&$retryHook): void {
+                $retryHook[] = [$attempt, $delaySeconds, $failure?->getMessage()];
+            },
+            Backoff::new(0.01, 2.0),
+        )->then(null, static function (): void {
+        });
+
+        $redialDelays = [];
+        $redialHook = [];
+        Retry::reconnect(
+            $this->flakyOperation(),
+            Backoff::new(0.01, 2.0),
+            null,
+            $this->immediateLoop($redialDelays),
+            static function (int $attempt, float $delaySeconds, ?\Throwable $failure) use (&$redialHook): void {
+                $redialHook[] = [$attempt, $delaySeconds, $failure?->getMessage()];
+            },
+        )->then(null, static function (): void {
+        });
+
+        $expected = [[1, 0.01, 'down 1'], [2, 0.02, 'down 2']];
+        $this->assertSame($expected, $retryHook, 'retry reports (attempt, delaySeconds, failure)');
+        $this->assertSame($expected, $redialHook, 'reconnect reports the same three arguments');
+        $this->assertSame($retryDelays, $redialDelays, 'one schedule, one armed ladder');
+    }
+
+    public function testTheUnifiedHookKeepsATwoArgumentListenerWorking(): void
+    {
+        // Widening the shape is only an addition: PHP hands a closure fewer
+        // arguments than it declares, never more, so a spinner written against
+        // (attempt, delaySeconds) keeps running. Declaring them by type also
+        // pins the units a ×1000 adapter used to have to guess.
+        $delays = [];
+        $seen = [];
+        Retry::retry(
+            $this->flakyOperation(),
+            3,
+            0.01,
+            null,
+            null,
+            0.0,
+            $this->immediateLoop($delays),
+            null,
+            static function (int $attempt, float $delaySeconds) use (&$seen): void {
+                $seen[] = [$attempt, $delaySeconds];
+            },
+        )->then(null, static function (): void {
+        });
+
+        $this->assertSame([[1, 0.01], [2, 0.02]], $seen);
+    }
+
+    /**
      * Cancelling the reconnect promise must drop the token registration it made. The
      * registration otherwise stays on the token until that token fires, however long
      * the caller keeps it.

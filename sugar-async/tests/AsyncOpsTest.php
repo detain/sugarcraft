@@ -552,12 +552,17 @@ final class AsyncOpsTest extends TestCase
         $this->assertSame('cancelled', $e->getMessage());
     }
 
-    public function testRetryUsesInjectedLoopAndJitterStaysWithinBounds(): void
+    public function testRetryUsesInjectedLoopAndJitterDrawsDownFromTheCeiling(): void
     {
         // A mock loop that fires each scheduled timer synchronously drives the
         // whole retry without touching the global Loop::get(). If retry() were
         // still hardcoded to Loop::get(), the backoff callbacks would never run
         // here and $result would stay null.
+        //
+        // The bounds are the CEILINGS, not a band above them: jitter: now arms
+        // full jitter on the default schedule (sugar-async-015), so a draw can
+        // land anywhere in [0, ceiling]. One CSPRNG draw proves only the
+        // envelope; RetryTest pins the draw itself with a seeded schedule.
         $delays = [];
         $loop = $this->createMock(\React\EventLoop\LoopInterface::class);
         $loop->method('addTimer')->willReturnCallback(
@@ -590,12 +595,12 @@ final class AsyncOpsTest extends TestCase
         $this->assertSame(3, $attempts);
         // Two backoffs were scheduled (after attempts 1 and 2).
         $this->assertCount(2, $delays);
-        // First backoff base=1.0, jitter 0.5 -> [1.0, 1.5].
-        $this->assertGreaterThanOrEqual(1.0, $delays[0]);
-        $this->assertLessThanOrEqual(1.5, $delays[0]);
-        // Second backoff base doubled to 2.0 -> [2.0, 3.0].
-        $this->assertGreaterThanOrEqual(2.0, $delays[1]);
-        $this->assertLessThanOrEqual(3.0, $delays[1]);
+        // First ceiling base=1.0 -> draw over [0, 1.0].
+        $this->assertGreaterThanOrEqual(0.0, $delays[0]);
+        $this->assertLessThanOrEqual(1.0, $delays[0]);
+        // Second ceiling doubled to 2.0 -> draw over [0, 2.0].
+        $this->assertGreaterThanOrEqual(0.0, $delays[1]);
+        $this->assertLessThanOrEqual(2.0, $delays[1]);
     }
 
     public function testRetryZeroJitterKeepsExactBackoff(): void
@@ -899,7 +904,7 @@ final class AsyncOpsTest extends TestCase
         );
 
         $this->assertSame(
-            ['operation', 'attempts', 'baseBackoffSeconds', 'token', 'maxTotalSeconds', 'jitter', 'now', 'onRetry', 'loop'],
+            ['operation', 'attempts', 'baseBackoffSeconds', 'token', 'maxTotalSeconds', 'jitter', 'now', 'onRetry', 'backoff', 'loop'],
             $names,
         );
     }

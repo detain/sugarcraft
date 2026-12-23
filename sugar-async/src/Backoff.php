@@ -25,9 +25,12 @@ use SugarCraft\Core\Concerns\Mutable;
  *
  * Pure means no clock, no sleep, no loop: the draw source is an injectable
  * `callable(float $ceilingSeconds): float`, so a test pins the edges without
- * touching a seed. {@see AsyncOps::retry()} keeps its own seconds/fraction
- * jitter for compatibility; this is the law new seats (provider retry, redial,
- * budget polls) share.
+ * touching a seed. Every waiting seat in the package arms a delay read from
+ * here — {@see Retry::retry()}, {@see Retry::reconnect()},
+ * {@see Retry::bounded()} and the `Poll` ladders — which is what retired the
+ * seconds/fraction jitter {@see Retry::retry()} used to carry for
+ * compatibility (sugar-async-015): there is no second law left to keep in
+ * step, and a caller that wants a different one changes this object.
  *
  * Seven positional inputs, and two of them are adjacent same-typed nullables
  * (`?float $hintSeconds`, `?int $attempts`): past that arity a hand-replicated
@@ -185,8 +188,9 @@ final class Backoff
             return max(0.0, min($ceiling, (float) ($this->rng)($ceiling)));
         }
 
-        // Uniform float draw over [0, ceiling] from the CSPRNG int source,
-        // the same idiom Retry::jitteredBackoff() uses for its band jitter.
+        // Uniform float draw over [0, ceiling] from the CSPRNG int source:
+        // random_int() rather than mt_rand() so no caller's mt_srand() seed is
+        // read or perturbed.
         return $ceiling * (random_int(0, PHP_INT_MAX) / PHP_INT_MAX);
     }
 }

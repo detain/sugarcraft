@@ -375,11 +375,15 @@ final class AsyncOps
      * (2^n) can stretch a bounded attempt count into an unbounded wait, and a
      * fleet of clients retrying in lockstep produces a thundering herd. Pass
      * $maxTotalSeconds to cap total elapsed time across attempts, and $jitter
-     * to randomize each backoff. Both default to the historical behavior
-     * (no cap, no jitter). The ladder itself plateaus at
-     * {@see self::MAX_BACKOFF_SECONDS}: a delay past that ceiling is clamped
-     * to it (and reported to $onRetry clamped), so the cycle can never arm a
-     * beyond-the-horizon forever-timer.
+     * (or a jittered $backoff) to draw each wait down from its ceiling. The
+     * ladder itself plateaus at {@see self::MAX_BACKOFF_SECONDS}: a delay past
+     * that ceiling is clamped to it (and reported to $onRetry clamped), so the
+     * cycle can never arm a beyond-the-horizon forever-timer.
+     *
+     * These knobs are the shorthand for a schedule; {@see Retry::retry()} arms
+     * the same {@see Backoff} either way, and `backoff:` hands that object in
+     * whole when a cap, a growth factor or a server hint is what the caller
+     * actually has.
      *
      * @param callable(): PromiseInterface $operation  The operation to retry
      * @param int $attempts  Maximum number of attempts (must be >= 1)
@@ -394,17 +398,23 @@ final class AsyncOps
      *        exhausted budget (the last failure rides along as `previous`), so
      *        "gave up after the budget" is distinguishable from "the operation
      *        keeps failing". Null (default) imposes no cap.
-     * @param float $jitter  Fractional randomization of each backoff in
-     *        [0, $jitter]; the delay lands in [backoff, backoff*(1+$jitter)].
-     *        0.0 (default) means no jitter (exactly the base backoff).
+     * @param float $jitter  > 0 arms full jitter on the default schedule: each
+     *        wait is a uniform draw over [0, ceiling]. The magnitude is not
+     *        read (full jitter has no fraction); 0.0 keeps the exact ceiling
+     *        ladder. Not consulted when $backoff is given.
      * @param null|callable(): float $now  Optional monotonic-seconds clock
      *        (test seam — fake it to drive budget exhaustion without sleeping);
      *        defaults to hrtime(true)/1e9.
-     * @param null|callable(int, float): void $onRetry  Progress hook fired at
-     *        scheduling time with (attemptNumber, plannedDelaySeconds) before
+     * @param null|callable(int, float, ?\Throwable): void $onRetry  Progress
+     *        hook fired at scheduling time with the family's unified shape
+     *        (int $attempt, float $delaySeconds, ?\Throwable $failure) before
      *        each backoff is armed — the surface an "attempt 2 of 3" spinner
-     *        renders from. Advisory: like the other notice hooks, a throw from
-     *        it is logged, never propagated.
+     *        renders from, and the shape `reconnect()`'s hook takes. A closure
+     *        declaring only the first two keeps working. Advisory: like the
+     *        other notice hooks, a throw from it is logged, never propagated.
+     * @param Backoff|null $backoff  Whole wait schedule (cap, hint, factor,
+     *        jitter law); given, it replaces $baseBackoffSeconds and $jitter.
+     *        Appended ahead of $loop, which stays last (sugar-async-040).
      * @param LoopInterface|null $loop  Optional event loop; uses Loop::get() if
      *        null. Trailing per this class's parameter-order rule (sugar-async-040).
      * @return PromiseInterface
@@ -418,9 +428,10 @@ final class AsyncOps
         float $jitter = 0.0,
         ?callable $now = null,
         ?callable $onRetry = null,
+        ?Backoff $backoff = null,
         ?LoopInterface $loop = null,
     ): PromiseInterface {
-        return Retry::retry($operation, $attempts, $baseBackoffSeconds, $token, $maxTotalSeconds, $jitter, $loop, $now, $onRetry);
+        return Retry::retry($operation, $attempts, $baseBackoffSeconds, $token, $maxTotalSeconds, $jitter, $loop, $now, $onRetry, $backoff);
     }
 
     /**
