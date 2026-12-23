@@ -2108,7 +2108,8 @@ session.
 
 `--restricted` (also `--restricted=true|false`) drops the code-running tools
 from every model-facing set for the whole launch: `Bash`, `PtyRun`, `Task`,
-`Workflow`, `Script`, `ShellStop` and `mcp_call` are removed after the config's
+`Workflow`, `Script`, `ShellStop` and `mcp_call`, every tool of an MCP server
+(`mcp__*`) and your own script tools (`user__*`) are removed after the config's
 allow/deny lists have had their say, from the session's tools and from those of
 every sub-agent, workflow stage and background run. A `!command` you type and the
 command stages of a workflow you start still run, for they are yours. File tools

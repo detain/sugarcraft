@@ -767,7 +767,8 @@ CandyCode — ターミナル向けAIコーディングアシスタント。
                          --continue や --resume との併用は拒否（これらは
                          保存済みセッションを再開するため）。
       --restricted       コード実行不可の起動：Bash、PtyRun、Task、
-                         Workflow、ShellStop、mcp_call が
+                         Workflow、Script、ShellStop、MCP ツール、
+                         自作のスクリプトツールが
                          セッション全期間でモデル向けセットから除外され、
                          /permissions でも復元不可。ファイルツールは
                          既存のパス制約下で残る。--restricted=true|false
@@ -4573,7 +4574,7 @@ TXT,
     // C-SEC-6.b: names the file, what it added, and what could not be honoured.
     // No trailing period — STDERR_LINE_FORMAT adds one (LaunchNoticeOwnPeriodTest).
     'appLaunch.notice.project_narrowing_rules' => '⚠ {file} によりこの起動の権限が制限されました: {count} 件の deny/ask ルールを優先読込、{dropped} 件の allow ルールを破棄 — プロジェクトファイルは allow を付与できません',
-    'appLaunch.notice.restricted' => '⚠ --restricted: この起動はコード実行ツールなしで動作 — Bash、PtyRun、Task、Workflow、ShellStop、mcp_call は全モデル向けセットから除外; ファイルツールはパス制約下に残り、/permissions で除外ツールを復元できません',
+    'appLaunch.notice.restricted' => '⚠ --restricted: この起動はコード実行ツールなしで動作 — Bash、PtyRun、Task、Workflow、Script、ShellStop、すべての MCP ツール、自作のスクリプトツールは全モデル向けセットから除外; ファイルツールはパス制約下に残り、/permissions で除外ツールを復元できません',
     'appLaunch.notice.safe_mode' => '⚠ --safe-mode: 信頼済みプロジェクトルート、バンドル、外部スキル・コマンド・エージェントはこの起動で全て無視 — 何も信頼されていないかのように動作',
 
     // --- fix-w2-chat 2026-10-14 ---

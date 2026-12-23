@@ -766,7 +766,8 @@ CandyCode — 터미널용 AI 코딩 어시스턴트.
                          --continue 또는 --resume과 함께 사용 시 거부,
                          저장된 세션을 다시 여는 옵션이므로.
       --restricted       코드를 실행할 수 없는 실행: Bash, PtyRun, Task,
-                         Workflow, ShellStop, mcp_call이
+                         Workflow, Script, ShellStop, MCP 도구와
+                         직접 만든 스크립트 도구가
                          세션 전체 동안 모든 모델 노출 세트에서 제거되며,
                          /permissions로 복원할 수 없습니다. 파일 도구는
                          기존 경로 제한 하에 유지됩니다.
@@ -4572,7 +4573,7 @@ TXT,
     // C-SEC-6.b: names the file, what it added, and what could not be honoured.
     // No trailing period — STDERR_LINE_FORMAT adds one (LaunchNoticeOwnPeriodTest).
     'appLaunch.notice.project_narrowing_rules' => '⚠ {file}이 이번 실행의 권한을 축소했습니다: {count}개 deny/ask 규칙이 먼저 로드됨, {dropped}개 allow 규칙 폐기 — 프로젝트 파일은 allow를 부여할 수 없음',
-    'appLaunch.notice.restricted' => '⚠ --restricted: 이번 실행은 코드 실행 도구 없이 동작합니다 — Bash, PtyRun, Task, Workflow, ShellStop, mcp_call이 모든 모델 노출 세트에서 제외됨; 파일 도구는 경로 제한 하에 유지되며 /permissions로 제거된 도구를 복원할 수 없음',
+    'appLaunch.notice.restricted' => '⚠ --restricted: 이번 실행은 코드 실행 도구 없이 동작합니다 — Bash, PtyRun, Task, Workflow, Script, ShellStop, 모든 MCP 도구와 직접 만든 스크립트 도구가 모든 모델 노출 세트에서 제외됨; 파일 도구는 경로 제한 하에 유지되며 /permissions로 제거된 도구를 복원할 수 없음',
     'appLaunch.notice.safe_mode' => '⚠ --safe-mode: 이번 실행에서 신뢰된 프로젝트 루트, 번들, 외부 스킬, 명령, 에이전트가 모두 무시됩니다 — 아무것도 신뢰된 적 없는 것처럼 동작합니다',
 
     // --- fix-w2-chat 2026-10-14 ---

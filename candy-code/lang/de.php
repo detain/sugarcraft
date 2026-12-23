@@ -770,7 +770,8 @@ Optionen:
                          Verweigert neben --continue oder --resume, die gespeicherte
                          Sitzungen wieder öffnen.
       --restricted       Start, der keinen Code ausführen kann: Bash, PtyRun, Task,
-                         Workflow, ShellStop und mcp_call werden aus
+                         Workflow, Script, ShellStop, die MCP-Tools und Ihre
+                         eigenen Skript-Tools werden aus
                          jedem Modell-Set für die gesamte Sitzung entfernt, und
                          /permissions kann sie nicht zurücksetzen. Dateitools bleiben,
                          unter der bestehenden Pfadbeschränkung. Akzeptiert auch
@@ -4576,7 +4577,7 @@ TXT,
     // C-SEC-6.b: names the file, what it added, and what could not be honoured.
     // No trailing period — STDERR_LINE_FORMAT adds one (LaunchNoticeOwnPeriodTest).
     'appLaunch.notice.project_narrowing_rules' => '⚠ {file} hat die Berechtigungen dieses Starts eingeschränkt: {count} deny/ask-Regel(n) zuerst geladen, {dropped} allow-Regel(n) verworfen — eine Projektdatei kann kein allow erteilen',
-    'appLaunch.notice.restricted' => '⚠ --restricted: dieser Start läuft ohne Code-Ausführungstools — Bash, PtyRun, Task, Workflow, ShellStop und mcp_call fehlen in jedem Modell-Set; Dateitools bleiben unter ihrer Pfadbeschränkung und /permissions kann die entfernten Tools nicht wiederherstellen',
+    'appLaunch.notice.restricted' => '⚠ --restricted: dieser Start läuft ohne Code-Ausführungstools — Bash, PtyRun, Task, Workflow, Script, ShellStop, alle MCP-Tools und Ihre eigenen Skript-Tools fehlen in jedem Modell-Set; Dateitools bleiben unter ihrer Pfadbeschränkung und /permissions kann die entfernten Tools nicht wiederherstellen',
     'appLaunch.notice.safe_mode' => '⚠ --safe-mode: vertrauenswürdige Projektwurzeln, Bundles und fremde Skills, Befehle und Agenten werden für diesen Start ignoriert — er verhält sich, als wäre nie etwas vertrauenswürdig gewesen',
 
     // --- fix-w2-chat 2026-10-14 ---

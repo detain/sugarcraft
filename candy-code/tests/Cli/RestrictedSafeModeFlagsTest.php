@@ -165,10 +165,11 @@ final class RestrictedSafeModeFlagsTest extends TestCase
 
     public function testRestrictedDropsCodeRunningToolsAndKeepsFileTools(): void
     {
-        $tools = self::toolSet(['Read', 'Edit', 'Bash', 'PtyRun', 'Task', 'Workflow', 'ShellStop', 'mcp_call']);
+        // The last three are what `mcp_call` and `Script` run, by names of their own.
+        $tools = self::toolSet(['Read', 'Edit', 'Bash', 'PtyRun', 'Task', 'Workflow', 'Script', 'ShellStop', 'mcp_call', 'mcp__git__push', 'mcp__files__read', 'user__deploy']);
 
         // Control, unarmed: everything the launch built passes through.
-        self::assertCount(8, Bootstrap::filterToolSet($tools));
+        self::assertCount(12, Bootstrap::filterToolSet($tools));
 
         Bootstrap::useRestricted(true);
         $kept = array_map(static fn (Tool $tool): string => $tool->name(), Bootstrap::filterToolSet($tools));

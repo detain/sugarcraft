@@ -770,7 +770,8 @@ acp выполняет ходы для редактора, пока редакт
                          Отклоняется рядом с --continue или --resume, которые повторно
                          открывают сохранённые сессии.
       --restricted       Запуск, который не может выполнять код: Bash, PtyRun, Task,
-                         Workflow, ShellStop и mcp_call исключаются из
+                         Workflow, Script, ShellStop, инструменты MCP и ваши
+                         инструменты-скрипты исключаются из
                          всех наборов для модели на всю сессию, и
                          /permissions не может вернуть их. Файловые инструменты остаются,
                          в рамках существующего ограничения путей. Также принимает
@@ -4576,7 +4577,7 @@ TXT,
     // C-SEC-6.b: names the file, what it added, and what could not be honoured.
     // No trailing period — STDERR_LINE_FORMAT adds one (LaunchNoticeOwnPeriodTest).
     'appLaunch.notice.project_narrowing_rules' => '⚠ {file} сузил разрешения этого запуска: сначала загружено {count} правил deny/ask, отброшено {dropped} правил allow — файл проекта не может выдать allow',
-    'appLaunch.notice.restricted' => '⚠ --restricted: этот запуск выполняется без инструментов исполнения кода — Bash, PtyRun, Task, Workflow, ShellStop и mcp_call отсутствуют во всех наборах для модели; файловые инструменты остаются в рамках своих путей, и /permissions не вернёт удалённые инструменты',
+    'appLaunch.notice.restricted' => '⚠ --restricted: этот запуск выполняется без инструментов исполнения кода — Bash, PtyRun, Task, Workflow, Script, ShellStop, все инструменты MCP и ваши собственные инструменты-скрипты отсутствуют во всех наборах для модели; файловые инструменты остаются в рамках своих путей, и /permissions не вернёт удалённые инструменты',
     'appLaunch.notice.safe_mode' => '⚠ --safe-mode: доверенные корни проектов, бандлы, а также внешние навыки, команды и агенты игнорируются для этого запуска — он ведёт себя так, будто ничего никогда не было доверенным',
 
     // --- fix-w2-chat 2026-10-14 ---

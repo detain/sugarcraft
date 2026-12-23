@@ -771,7 +771,8 @@ Opzioni:
                          Rifiutato accanto a --continue o --resume, che riaprono
                          sessioni conservate.
       --restricted       Avvio che non può eseguire codice: Bash, PtyRun, Task,
-                         Workflow, ShellStop e mcp_call vengono rimossi da
+                         Workflow, Script, ShellStop, i tool MCP e i tuoi
+                         tool di script vengono rimossi da
                          ogni set rivolto al modello per l'intera sessione, e
                          /permissions non può ripristinarli. I tool file restano,
                          sotto il vincolo di percorso esistente. Accetta anche
@@ -4577,7 +4578,7 @@ TXT,
     // C-SEC-6.b: names the file, what it added, and what could not be honoured.
     // No trailing period — STDERR_LINE_FORMAT adds one (LaunchNoticeOwnPeriodTest).
     'appLaunch.notice.project_narrowing_rules' => '⚠ {file} ha ridotto i permessi di questo avvio: {count} regola/e deny/ask caricata/e per prima, {dropped} regola/e allow scartata/e — un file di progetto non può concedere allow',
-    'appLaunch.notice.restricted' => '⚠ --restricted: questo avvio esegue senza tool di esecuzione codice — Bash, PtyRun, Task, Workflow, ShellStop e mcp_call sono assenti da ogni set esposto al modello; i tool file restano nel loro vincolo di percorso e /permissions non può ripristinare i tool rimossi',
+    'appLaunch.notice.restricted' => '⚠ --restricted: questo avvio esegue senza tool di esecuzione codice — Bash, PtyRun, Task, Workflow, Script, ShellStop, tutti i tool MCP e i tuoi tool di script sono assenti da ogni set esposto al modello; i tool file restano nel loro vincolo di percorso e /permissions non può ripristinare i tool rimossi',
     'appLaunch.notice.safe_mode' => '⚠ --safe-mode: root di progetto fidati, bundle, e skill, comandi e agenti esterni sono tutti ignorati per questo avvio — si comporta come se nulla fosse mai stato fidato',
 
     // --- fix-w2-chat 2026-10-14 ---

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Cli;
 
+use SugarCraft\Code\Runtime;
 use SugarCraft\Code\Tools\Tool;
 
 /**
@@ -18,8 +19,10 @@ final class RestrictedTools
     }
 
     /**
-     * $tools without the ones that run code ({@see Bootstrap::RESTRICTED_TOOL_NAMES})
-     * when the launch is restricted, all of them otherwise.
+     * $tools without the ones that run code when the launch is restricted, all
+     * of them otherwise: those of {@see Bootstrap::RESTRICTED_TOOL_NAMES}, and
+     * under their own names what `mcp_call` and `Script` would run, the tools
+     * of the MCP servers and the user's scripts.
      *
      * @param list<Tool> $tools
      * @return list<Tool>
@@ -27,7 +30,14 @@ final class RestrictedTools
     public static function of(array $tools): array
     {
         return Bootstrap::restricted()
-            ? array_values(array_filter($tools, static fn (Tool $tool): bool => !\in_array($tool->name(), Bootstrap::RESTRICTED_TOOL_NAMES, true)))
+            ? array_values(array_filter($tools, static fn (Tool $tool): bool => !self::runsCode($tool->name())))
             : $tools;
+    }
+
+    private static function runsCode(string $name): bool
+    {
+        return \in_array($name, Bootstrap::RESTRICTED_TOOL_NAMES, true)
+            || str_starts_with($name, Runtime::MCP_TOOL_PREFIX)
+            || str_starts_with($name, Runtime::USER_TOOL_PREFIX);
     }
 }

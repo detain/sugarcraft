@@ -764,7 +764,8 @@ CandyCode — 终端 AI 编程助手。
                          不可与 --continue 或 --resume 同时使用（它们会重新打开
                          已保存的会话）。
       --restricted       受限启动：无法执行代码。Bash、PtyRun、Task、
-                         Workflow、ShellStop 和 mcp_call 从整个会话的
+                         Workflow、Script、ShellStop、MCP 工具和
+                         您自己的脚本工具从整个会话的
                          所有面向模型的工具集中移除，且
                          /permissions 无法恢复。文件工具保留，
                          受现有路径限制约束。也接受
@@ -4569,7 +4570,7 @@ TXT,
     // C-SEC-6.b: names the file, what it added, and what could not be honoured.
     // No trailing period — STDERR_LINE_FORMAT adds one (LaunchNoticeOwnPeriodTest).
     'appLaunch.notice.project_narrowing_rules' => '⚠ {file} 收窄了本次启动的权限：优先加载 {count} 条 deny/ask 规则，丢弃 {dropped} 条 allow 规则 — 项目文件不能授予 allow',
-    'appLaunch.notice.restricted' => '⚠ --restricted：本次启动不含代码执行工具 — Bash、PtyRun、Task、Workflow、ShellStop 和 mcp_call 已从所有模型可用集中移除；文件工具仍受路径限制，且 /permissions 无法恢复被移除的工具',
+    'appLaunch.notice.restricted' => '⚠ --restricted：本次启动不含代码执行工具 — Bash、PtyRun、Task、Workflow、Script、ShellStop、所有 MCP 工具和您自己的脚本工具已从所有模型可用集中移除；文件工具仍受路径限制，且 /permissions 无法恢复被移除的工具',
     'appLaunch.notice.safe_mode' => '⚠ --safe-mode：本次启动忽略所有受信任的项目根目录、捆绑包及外部技能、命令和代理 — 行为等同于从未信任过任何内容',
 
     // --- fix-w2-chat 2026-10-14 ---

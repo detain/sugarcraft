@@ -843,7 +843,8 @@ Options:
                          Refused beside --continue or --resume, which reopen
                          kept sessions.
       --restricted       Launch that cannot run code: Bash, PtyRun, Task,
-                         Workflow, ShellStop and mcp_call are dropped from
+                         Workflow, Script, ShellStop, the MCP tools and your
+                         own script tools are dropped from
                          every model-facing set for the whole session, and
                          /permissions cannot put them back. File tools stay,
                          under the existing path confinement. Also accepts
@@ -4656,7 +4657,7 @@ TXT,
     // C-SEC-6.b: names the file, what it added, and what could not be honoured.
     // No trailing period — STDERR_LINE_FORMAT adds one (LaunchNoticeOwnPeriodTest).
     'appLaunch.notice.project_narrowing_rules' => '⚠ {file} narrowed this launch\'s permissions: {count} deny/ask rule(s) loaded first, {dropped} allow rule(s) dropped — a project file cannot grant allow',
-    'appLaunch.notice.restricted' => '⚠ --restricted: this launch runs with no code-executing tools — Bash, PtyRun, Task, Workflow, ShellStop and mcp_call are absent from every model-facing set; file tools stay under their path confinement and /permissions cannot put the dropped tools back',
+    'appLaunch.notice.restricted' => '⚠ --restricted: this launch runs with no code-executing tools — Bash, PtyRun, Task, Workflow, Script, ShellStop, every MCP tool and your own script tools are absent from every model-facing set; file tools stay under their path confinement and /permissions cannot put the dropped tools back',
     'appLaunch.notice.safe_mode' => '⚠ --safe-mode: trusted project roots, bundles, and foreign skills, commands and agents are all ignored for this launch — it behaves as if nothing had ever been trusted',
 
     // --- fix-w2-chat 2026-10-14 ---

@@ -772,7 +772,8 @@ Opciones:
                          Rechazado junto a --continue o --resume, que reabren
                          sesiones guardadas.
       --restricted       Inicio que no puede ejecutar código: Bash, PtyRun, Task,
-                         Workflow, ShellStop y mcp_call se eliminan de
+                         Workflow, Script, ShellStop, las herramientas MCP y tus
+                         propias herramientas de script se eliminan de
                          cada conjunto orientado al modelo durante toda la sesión, y
                          /permissions no puede devolverlos. Las herramientas de archivo siguen,
                          bajo la restricción de rutas existente. También acepta
@@ -4578,7 +4579,7 @@ TXT,
     // C-SEC-6.b: names the file, what it added, and what could not be honoured.
     // No trailing period — STDERR_LINE_FORMAT adds one (LaunchNoticeOwnPeriodTest).
     'appLaunch.notice.project_narrowing_rules' => '⚠ {file} redujo los permisos de esta ejecución: {count} regla(s) de denegar/pedir cargadas primero, {dropped} regla(s) de permitir descartadas — un archivo de proyecto no puede conceder permitir',
-    'appLaunch.notice.restricted' => '⚠ --restricted: esta ejecución se realiza sin herramientas de ejecución de código — Bash, PtyRun, Task, Workflow, ShellStop y mcp_call están ausentes de cada conjunto orientado al modelo; las herramientas de archivo permanecen bajo su confinamiento de ruta y /permissions no puede devolver las herramientas descartadas',
+    'appLaunch.notice.restricted' => '⚠ --restricted: esta ejecución se realiza sin herramientas de ejecución de código — Bash, PtyRun, Task, Workflow, Script, ShellStop, todas las herramientas MCP y tus propias herramientas de script están ausentes de cada conjunto orientado al modelo; las herramientas de archivo permanecen bajo su confinamiento de ruta y /permissions no puede devolver las herramientas descartadas',
     'appLaunch.notice.safe_mode' => '⚠ --safe-mode: las raíces de proyectos de confianza, bundles, y skills, comandos y agentes externos se ignoran todos para esta ejecución — se comporta como si nada hubiera sido nunca de confianza',
 
     // --- fix-w2-chat 2026-10-14 ---

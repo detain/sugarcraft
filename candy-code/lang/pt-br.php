@@ -770,7 +770,8 @@ Opções:
                          Recusado junto com --continue ou --resume, que reabrem
                          sessões guardadas.
       --restricted       Execução que não pode rodar código: Bash, PtyRun, Task,
-                         Workflow, ShellStop e mcp_call são removidos de
+                         Workflow, Script, ShellStop, as ferramentas MCP e suas
+                         próprias ferramentas de script são removidos de
                          todo conjunto voltado ao modelo durante toda a sessão, e
                          /permissions não pode devolvê-los. Ferramentas de arquivo permanecem,
                          sob o confinamento de caminho existente. Também aceita
@@ -4578,7 +4579,7 @@ TXT,
     // C-SEC-6.b: names the file, what it added, and what could not be honoured.
     // No trailing period — STDERR_LINE_FORMAT adds one (LaunchNoticeOwnPeriodTest).
     'appLaunch.notice.project_narrowing_rules' => '⚠ {file} restringiu as permissões desta execução: {count} regra(s) de negar/perguntar carregada(s) primeiro, {dropped} regra(s) de permitir descartada(s) — um arquivo de projeto não pode conceder permitir',
-    'appLaunch.notice.restricted' => '⚠ --restricted: esta execução roda sem ferramentas de execução de código — Bash, PtyRun, Task, Workflow, ShellStop e mcp_call estão ausentes de todos os conjuntos voltados ao modelo; ferramentas de arquivo permanecem sob seu confinamento de caminho e /permissions não pode restaurar as ferramentas removidas',
+    'appLaunch.notice.restricted' => '⚠ --restricted: esta execução roda sem ferramentas de execução de código — Bash, PtyRun, Task, Workflow, Script, ShellStop, todas as ferramentas MCP e suas próprias ferramentas de script estão ausentes de todos os conjuntos voltados ao modelo; ferramentas de arquivo permanecem sob seu confinamento de caminho e /permissions não pode restaurar as ferramentas removidas',
     'appLaunch.notice.safe_mode' => '⚠ --safe-mode: raízes de projetos confiáveis, bundles, e skills, comandos e agentes externos são todos ignorados nesta execução — comporta-se como se nada tivesse sido confiável',
 
     // --- fix-w2-chat 2026-10-14 ---

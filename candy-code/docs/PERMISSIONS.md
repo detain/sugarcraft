@@ -1705,7 +1705,9 @@ flags decide what it can even hold, and neither can be reopened from inside
 the session:
 
 `--restricted` removes the code-running tools — `Bash`, `PtyRun`, `Task`,
-`Workflow`, `Script`, `ShellStop` and `mcp_call` — from every set an agent is
+`Workflow`, `Script`, `ShellStop` and `mcp_call`, and what these last ones would
+reach under its own name: every tool of an MCP server (`mcp__*`) and your own
+script tools (`user__*`) — from every set an agent is
 given (`RestrictedTools::of()`), after the config's allow/deny lists have
 had their say: the session's own, those of its sub-agents and of the agents of a
 workflow's stages, `-p`, and all of them in a background session. An agent

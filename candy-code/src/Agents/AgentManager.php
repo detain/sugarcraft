@@ -289,7 +289,8 @@ final class AgentManager
         }
 
         $ceilingNames = [];
-        foreach ($this->toolUniverse as $tool) {
+        // What `--restricted` took is not the settings' doing, and is told at launch.
+        foreach (\SugarCraft\Code\Cli\RestrictedTools::of(array_values($this->toolUniverse)) as $tool) {
             if ($tool instanceof Tool) {
                 $ceilingNames[] = $tool->name();
             }

@@ -774,7 +774,8 @@ Options :
                          ANTÉRIEUREMENT restent lisibles. Refusé avec --continue
                          ou --resume, qui rouvrent des sessions conservées.
       --restricted       Lancement qui ne peut pas exécuter de code : Bash,
-                         PtyRun, Task, Workflow, ShellStop et mcp_call sont retirés
+                         PtyRun, Task, Workflow, Script, ShellStop, les outils MCP
+                         et vos propres outils de script sont retirés
                          de tout ensemble exposé au modèle pour toute la session,
                          et /permissions ne peut pas les rétablir. Les outils de
                          fichiers restent, sous le confinement de chemin existant.
@@ -4577,7 +4578,7 @@ TXT,
     // C-SEC-6.b: names the file, what it added, and what could not be honoured.
     // No trailing period — STDERR_LINE_FORMAT adds one (LaunchNoticeOwnPeriodTest).
     'appLaunch.notice.project_narrowing_rules' => '⚠ {file} a restreint les permissions de ce lancement : {count} règle(s) deny/ask chargée(s) en premier, {dropped} règle(s) allow supprimée(s) — un fichier de projet ne peut pas accorder allow',
-    'appLaunch.notice.restricted' => '⚠ --restricted : ce lancement s\'exécute sans outils d\'exécution de code — Bash, PtyRun, Task, Workflow, ShellStop et mcp_call sont absents de chaque ensemble exposé au modèle ; les outils de fichiers restent sous leur confinement de chemin et /permissions ne peut pas rétablir les outils supprimés',
+    'appLaunch.notice.restricted' => '⚠ --restricted : ce lancement s\'exécute sans outils d\'exécution de code — Bash, PtyRun, Task, Workflow, Script, ShellStop, tous les outils MCP et vos propres outils de script sont absents de chaque ensemble exposé au modèle ; les outils de fichiers restent sous leur confinement de chemin et /permissions ne peut pas rétablir les outils supprimés',
     'appLaunch.notice.safe_mode' => '⚠ --safe-mode : les racines de projets de confiance, les bundles, et les skills, commandes et agents externes sont tous ignorés pour ce lancement — il se comporte comme si rien n\'avait jamais été marqué comme de confiance',
 
     // --- fix-w2-chat 2026-10-14 ---

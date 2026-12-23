@@ -3767,6 +3767,27 @@ final class AgentManagerTest extends TestCase
         $this->assertSame(['Read'], self::toolNames($provider->requests[0]->tools));
     }
 
+    /** What `--restricted` took is told at launch, by that name; no setting removed it. */
+    public function testWhatARestrictedLaunchTookIsNotBlamedOnTheSettings(): void
+    {
+        $manager = $this->managerWithGrants(
+            $this->fakeRegistry('Read'),
+            $this->fakeRegistry('Read', 'Grep', 'Bash', 'mcp__git__push'),
+        );
+        $manager->register($this->agentDeclaring('coder', ['Read', 'Grep', 'Bash', 'mcp__git__*']));
+        $this->assertCount(3, $manager->narrowedGrantWarnings());
+
+        \SugarCraft\Code\Cli\Bootstrap::useRestricted(true);
+        try {
+            $warnings = $manager->narrowedGrantWarnings();
+        } finally {
+            \SugarCraft\Code\Cli\Bootstrap::useRestricted(false);
+        }
+
+        $this->assertCount(1, $warnings);
+        $this->assertStringContainsString('"Grep"', $warnings[0], 'a setting took this one');
+    }
+
     public function testARosterNameTheCeilingNeverHadIsSilentAtLoadAndRefusedAtGrant(): void
     {
         $manager = $this->managerWithGrants(
