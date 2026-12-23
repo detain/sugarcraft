@@ -10,7 +10,10 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Channels\ChannelsStore;
 use SugarCraft\Code\Channels\ChannelToolPolicyService;
+use SugarCraft\Code\Host\Commands\HandoffHostCommand;
+use SugarCraft\Code\Host\Commands\HandoffSeededMsg;
 use SugarCraft\Code\Host\SessionHost;
+use SugarCraft\Code\Host\TranscriptStore;
 use SugarCraft\Code\Host\WorkspaceContext;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Permissions\PermissionGate;
@@ -104,6 +107,23 @@ final class ChannelIdentityTest extends TestCase
         foreach ([$branch, $second, $child] as $id) {
             self::assertSame('discord group g1', $this->limitsOf($id));
         }
+    }
+
+    /** A handoff opens a new session whose transcript is a summary. */
+    public function testAHandoffKeepsTheLimits(): void
+    {
+        $this->store->createSession('s', 'p', 'm', name: self::NAME);
+        $history = [Message::user('hello'), Message::assistant('hi')];
+        $transcripts = TranscriptStore::new($this->store);
+        $transcripts->save('s', $history);
+
+        $opened = null;
+        HandoffHostCommand::call($this->store, $transcripts, 's', $history, null)()->then(static function (HandoffSeededMsg $msg) use (&$opened): void {
+            $opened = $msg->sessionId;
+        });
+
+        self::assertIsString($opened);
+        self::assertSame('discord group g1', $this->limitsOf($opened));
     }
 
     #[TestWith([self::NAME . ' (branch)'])]

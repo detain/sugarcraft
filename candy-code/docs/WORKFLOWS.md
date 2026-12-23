@@ -2575,7 +2575,9 @@ the run is handed. Each finding says what to write instead:
 | A prompt that says to run a command which the task's own `tools:` does not allow | warning |
 
 Commands are judged by the permission mode in force now, not by the one the
-session was launched in. A run in the background starts in that mode too, except on
+session was launched in. A run keeps the gate it started with: neither a later
+switch nor another session of the same server changes it.
+A run in the background starts in that mode too, except on
 a server that admitted the session with a stricter one: there a run whose command
 the background would refuse stays in the turn. On a resume only the stages still to run are judged: a
 finished stage whose board is gone since does not stop it.

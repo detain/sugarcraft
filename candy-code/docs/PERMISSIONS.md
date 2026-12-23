@@ -1778,7 +1778,14 @@ Which chat a session belongs to is written into the session when it is created
 under its `agent:…` name (`src/Session/ChannelIdentity.php`), so `/rename`, a
 generated title or a cleared name does not take the limits off. A branch,
 handoff or sub-agent session made from it is held to the same limits. For a
-session from before that was written down, the name counts.
+session from before that was written down, the name counts. An imported copy of
+its transcript is a new session of whoever imports it, and has no channel's
+limits.
+
+If that record is damaged, nobody can tell whose session it is. It is then
+refused every tool as long as any channel has limits, and so is every copy of
+it; without any limits nothing changes. A damaged record is never overwritten,
+and answers you ask to be remembered are not saved in it.
 
 An entry is a tool name or a name glob, without arguments. What it covers is
 what the tool can do, not only the name:

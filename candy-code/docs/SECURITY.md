@@ -45,7 +45,7 @@ column.
 
 | Input | Trust | What enforces it | Read |
 |---|---|---|---|
-| Model output: tool calls, edits, shell commands | Untrusted | The permission gate runs the circuit breaker, then the channel tool scope (only when a channel sets one), then the rules, then the mode. The circuit breaker denies recursive deletes of `/` or `~` unconditionally. | [PERMISSIONS.md](PERMISSIONS.md) (`src/Permissions/PermissionGate.php:1004-1049`) |
+| Model output: tool calls, edits, shell commands | Untrusted | The permission gate runs the circuit breaker, then the channel tool scope (only when a channel sets one), then the rules, then the mode. The circuit breaker denies recursive deletes of `/` or `~` unconditionally. | [PERMISSIONS.md](PERMISSIONS.md) (`src/Permissions/PermissionGate.php:1032-1105`) |
 | A project's settings file | Ignored until you trust the project | The project layer is read only when the project root is listed under `trustedProjectSettings` (`src/Config/LayeredSettings.php:233`). Once trusted, your own files outrank the project's, so it only fills in what you left unset. The `trustedProject*` keys cannot be written from the project layer (`src/Config/LayeredSettings.php:109-118`). | [SETTINGS.md](SETTINGS.md) |
 | A project's `.mcp.json` | Declined until you trust it | A project's servers start only after `candy-code mcp trust`, which records each server's command, arguments and environment. A later change is refused until you approve it again (`src/MCP/McpTrustPins.php:14`). | [MCP.md](MCP.md) |
 | A project's hooks file | Ignored until you trust the project | `<root>/.candy-code/hooks.yaml` loads only for a trusted project (`src/Hooks/HookManager.php:141`). | [HOOKS.md](HOOKS.md) |
@@ -74,7 +74,7 @@ your user account can reach, including the shell.
 - *Instructions planted in data the model reads.* A file, web page or tool result
   can carry text that tries to steer the model (prompt injection). The model's
   tool calls still pass the gate, which runs the circuit breaker, the channel
-  scope, the rules and then the mode (`src/Permissions/PermissionGate.php:1004-1049`).
+  scope, the rules and then the mode (`src/Permissions/PermissionGate.php:1032-1105`).
   Fetched web content is untrusted input to the model, and `WebFetch` re-runs its
   address guard on every redirect hop (`src/Tools/BuiltIn/WebFetch.php:23-58`).
 - *A project you clone.* Its `.mcp.json`, hooks, settings and bundles stay inert
