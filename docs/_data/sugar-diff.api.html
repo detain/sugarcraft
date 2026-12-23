@@ -245,7 +245,7 @@
 </tbody>
 </table>
 <h4 id="api-sugarcraft-diff-reader-unifiedscan"><code>UnifiedScan</code> <small>final class</small></h4>
-<p>Walks an already-rendered unified diff and tells a viewer which line of which file each row points at — the region/hunk model any renderer (or patch tool) can use to number rows without owning the counting rules. The candy-code gutter mirrors these rules and now delegates its scan half here (ScannedLine): numbering, file-header verdicts and hunk recognition ride self::lines() and self::isHunkHeader(); only the fixed-width gutter formatting stays app-side (D1a fold — landed on both sides).</p>
+<p>Walks an already-rendered unified diff and tells a viewer which line of which file each row points at — the region/hunk model any renderer (or patch tool) can use to number rows without owning the counting rules. The candy-code gutter mirrors these rules and now delegates its scan half here (ScannedLine): numbering, file-header verdicts and hunk recognition ride self::lines() and self::isHunkHeader(); only the fixed-width gutter formatting stays app-side (folded 2026-11-06 on both sides).</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>

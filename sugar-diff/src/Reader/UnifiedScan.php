@@ -15,7 +15,7 @@ use SugarCraft\Diff\BoundaryGuard;
  * half here ({@see ScannedLine}): numbering, file-header verdicts and
  * hunk recognition ride {@see self::lines()} and
  * {@see self::isHunkHeader()}; only the fixed-width gutter formatting
- * stays app-side (D1a fold — landed on both sides).
+ * stays app-side (folded 2026-11-06 on both sides).
  *
  * Counters come from each `@@ -a,b +c,d @@` header and advance the way
  * `diff -u` counts: context advances both sides, `-` advances old, `+`
