@@ -1381,7 +1381,12 @@ You said:
 <tr><td><code>lintView(Workflow $workflow): Workflow</code></td><td>The plan a lint should judge: every <code>preset:</code> merged under its task the way the run merges it, so the dry-run table and the tool and model checks see what each step will really run as (a preset&#039;s tools and model included), not the bare task. An unknown preset is left as written — the linter&#039;s own preset check reports it.</td></tr>
 <tr><td><code>storedContext(string $runId): ?array</code></td><td>The context the Workflow-tool run $runId was last handed; null when no such run has a stored plan here.</td></tr>
 <tr><td><code>storedPlan(string $runId): string</code></td><td>The plan, as YAML, the Workflow-tool run $runId was last handed.</td></tr>
+<tr><td><code>savedWorkflowToResume(string $runId): string</code></td><td>The name of the saved workflow whose run $runId is, one that left a record resume() goes on with. For a caller that looks at the workflow first; nothing is started or claimed.</td></tr>
+<tr><td><code>savedResumePreview(string $runId, Workflow $workflow): array</code></td><td>What resume() would carry of the saved workflow&#039;s run $runId and where it would go on, and the context the run was started with. Nothing is written or claimed.</td></tr>
 <tr><td><code>storedPlanIsSaved(string $runId): bool</code></td><td>Whether the plan the run $runId was last handed is a workflow the user saved.</td></tr>
+<tr><td><code>resumeObstacle(string $runId): ?string</code></td><td>What the user has to put right before run $runId, which could go on, does so from here: it was started in another directory, or its workflow&#039;s file is gone. Null when nothing is in the way.</td></tr>
+<tr><td><code>planToResume(string $runId): array</code></td><td>What plan run $runId goes on with when nobody hands it a plan: for a workflow the user saved its file as it is now, as for a run of the shell (resumeSaved()), for a plan written in a call the stored one.</td></tr>
+<tr><td><code>storedPlanIsByUser(string $runId): bool</code></td><td>Whether a user started plan run $runId, with <code>/workflow run</code> or the page&#039;s Run button, and not a model&#039;s <code>Workflow</code> call.</td></tr>
 <tr><td><code>surroundings(?array $context = null, bool $contextIsFinal = true, int $carried = 0, bool $saved = true, ?Workflow $workflow = null, ?int $budget = null, array $carriedInside = []): PlanSurroundings</code></td><td>What a plan run by this engine will meet, for WorkflowLinter::lint().</td></tr>
 <tr><td><code>askFreeReason(Workflow $workflow, ?string $spawnMode = null): ?string</code></td><td>Why $workflow could put a permission question on this engine, or null when none of its stages can: PlanAskRisk.</td></tr>
 <tr><td><code>static withPresetsFrom(Workflow $workflow, AgentManager|iterable $roster): Workflow</code></td><td>lintView() for a caller with a roster and no engine (the CLI lint): each named preset merged under its task, an unknown one skipped.</td></tr>
@@ -1400,18 +1405,20 @@ You said:
 <tr><td><code>setClosingClock(?\Closure $clock): void</code></td><td>The clock that times the closing stages of a cancelled run, for a test.</td></tr>
 <tr><td><code>runFromPhp(callable|string $workflowClass, array $context = []): WorkflowResult</code></td><td>Execute a workflow directly from a class name or callable that returns a Workflow.</td></tr>
 <tr><td><code>runWorkflow(Workflow $workflow, array $context = [], ?CancellationSource $cancellation = null, ?int $budgetTokens = null): WorkflowResult</code></td><td>Execute a Workflow value the CALLER built — the model-authored plan the <code>Workflow</code> tool parses with WorkflowRegistry::fromYamlString() (roadmap 4.10-2) — through the same stage loop, declaration checks and fail-fast rule as run().</td></tr>
-<tr><td><code>runPlan(Workflow $workflow, string $planYaml, array $context = [], ?CancellationSource $cancellation = null, ?int $budgetTokens = null, bool $saved = false): WorkflowResult</code></td><td>P1-8: run a Workflow-tool (model-authored) plan AS A RESUMABLE RUN.</td></tr>
-<tr><td><code>resumePlan(string $runId, ?Workflow $workflow = null, ?string $planYaml = null, ?array $context = null, ?CancellationSource $cancellation = null, ?int $budgetTokens = null, bool $saved = false): WorkflowResult</code></td><td>P1-8: resume Workflow-tool run $runId with $workflow — the plan as it stands now, possibly edited; null re-reads the stored plan, which is what <code>/workflow resume &lt;runId&gt;</code> does.</td></tr>
+<tr><td><code>runPlan(Workflow $workflow, string $planYaml, array $context = [], ?CancellationSource $cancellation = null, ?int $budgetTokens = null, ?string $saved = null): WorkflowResult</code></td><td>P1-8: run a Workflow-tool (model-authored) plan AS A RESUMABLE RUN.</td></tr>
+<tr><td><code>resumePlan(string $runId, ?Workflow $workflow = null, ?string $planYaml = null, ?array $context = null, ?CancellationSource $cancellation = null, ?int $budgetTokens = null, ?string $saved = null): WorkflowResult</code></td><td>P1-8: resume Workflow-tool run $runId with $workflow — the plan as it stands now, possibly edited; null takes what planToResume() says, which is what <code>/workflow resume &lt;runId&gt;</code> does.</td></tr>
 <tr><td><code>resumePreview(string $runId, ?Workflow $workflow = null, ?array $context = null): ?PlanResumePreview</code></td><td>What resumePlan() with the same arguments would carry and where it would go on; null when no plan is stored for $runId. Nothing is written, claimed or refused.</td></tr>
 <tr><td><code>runRecordDirectory(): string</code></td><td>P1-8: the directory this engine keeps run records in (<code>.running/</code> under the registry&#039;s user tier) — capture files live in <code>&lt;runId&gt;.stages/</code> under it (stageCapturePath()).</td></tr>
-<tr><td><code>claimPlanRun(string $planYaml, array $context = [], bool $saved = false): string</code></td><td>Claim a durable run identity for $planYaml without starting it: the stored plan and seed context land exactly as a foreground run writes them, and the returned id is all a background worker needs to resume the run by itself later (resumePlan() rebuilds the plan from the stored bytes when handed the id alone). No run-started narration fires — nothing is running yet, and a background dispatch has no host turn to narrate into.</td></tr>
+<tr><td><code>claimPlanRun(string $planYaml, array $context = [], ?string $saved = null, bool $byUser = false): string</code></td><td>Claim a durable run identity for $planYaml without starting it: the stored plan and seed context land exactly as a foreground run writes them, and the returned id is all a background worker needs to resume the run by itself later (resumePlan() rebuilds the plan from the stored bytes when handed the id alone). No run-started narration fires — nothing is running yet, and a background dispatch has no host turn to narrate into.</td></tr>
 <tr><td><code>static isDriven(string $recordDirectory, string $runId, string $workflow = &#039;&#039;): bool</code></td><td>Whether a live process, this one included, is executing run $runId of the record directory $recordDirectory: it holds the run&#039;s lease, or it signed the run&#039;s record, for a run of a version that took no lease or whose lease could not be written.</td></tr>
 <tr><td><code>static leftAs(string $recordDirectory, string $runId, string $workflow = &#039;&#039;): ?WorkflowStatus</code></td><td>How run $runId, which nobody executes (isDriven()), was left by its record: paused, or how it ended. Null when there is no record, or the last it says is that the run works: its process died.</td></tr>
-<tr><td><code>setAnnouncementSink(?\Closure $sink): void</code></td><td>P2-2: stream every announcement as it is made — <code>$sink($line, $meta)</code> with <code>$meta = [&#039;kind&#039; =&gt; announce|truncation|casualties|budget|ceiling|messages|command-retry|review-round|optional|closing|started-over, &#039;stage&#039; =&gt; ?string, &#039;workflowId&#039; =&gt; string]</code>. Called synchronously on the run&#039;s own path; a sink that throws is the caller&#039;s bug and is swallowed so it can never break the run. Null (the default) streams nothing — the lines are still collected on WorkflowResult::$announcements.</td></tr>
+<tr><td><code>setAnnouncementSink(?\Closure $sink): void</code></td><td>P2-2: stream every announcement as it is made — <code>$sink($line, $meta)</code> with <code>$meta = [&#039;kind&#039; =&gt; announce|truncation|casualties|budget|ceiling|messages|command-retry|review-round|optional|closing|started-over|edited, &#039;stage&#039; =&gt; ?string, &#039;workflowId&#039; =&gt; string]</code>. Called synchronously on the run&#039;s own path; a sink that throws is the caller&#039;s bug and is swallowed so it can never break the run. Null (the default) streams nothing — the lines are still collected on WorkflowResult::$announcements.</td></tr>
 <tr><td><code>setRunStartedSink(?\Closure $sink): void</code></td><td>Tell the caller a run&#039;s ID, and the workflow it runs, the moment the ID exists, while the run is still in flight. The ID otherwise reaches the caller only in the final result, so a process killed mid-run (the model path exits 143 with no pause record) would leave the user nothing to resume by. The plan is stored at claim time, so the ID is resumable from this point on. A saved workflow&#039;s run is announced too, a resumed one under the ID it had.</td></tr>
 <tr><td><code>setSession(?string $sessionId): void</code></td><td>The session the runs started from now on belong to. It is written to their record, stored plan and journal, and protects them from the pruning of old runs while the session is open.</td></tr>
 <tr><td><code>pause(string $workflowId): void</code></td><td>Persist the current state of a workflow so it can be resumed later.</td></tr>
-<tr><td><code>resume(string $workflowId, ?CancellationSource $cancellation = null, ?int $budgetTokens = null): WorkflowResult</code></td><td>Reload a paused workflow from its persisted state and continue execution.</td></tr>
+<tr><td><code>resume(string $workflowId, ?CancellationSource $cancellation = null, ?int $budgetTokens = null): WorkflowResult</code></td><td>Go on with a run that was paused, killed or cancelled, or that failed, from its record.</td></tr>
+<tr><td><code>runToResume(string $identifier): string</code></td><td>The ID of the run that resume() goes on with for $identifier, a run ID or a workflow&#039;s name; $identifier itself for a damaged or an old record that does not say whose it is. Nothing is started or claimed.</td></tr>
+<tr><td><code>resumableAs(string $identifier): ?string</code></td><td>The ID under which the run $identifier names can be resumed, or null when it cannot be: it runs, it completed, or it left no record. For whoever shows a run; runToResume() says what a name typed by the user takes up, and why nothing.</td></tr>
 <tr><td><code>listWorkflows(): array</code></td><td>List all available workflows from the registry.</td></tr>
 <tr><td><code>status(string $workflowId): WorkflowStatus</code></td><td>Return the current status of a workflow run.</td></tr>
 <tr><td><code>runProgress(string $identifier): ?WorkflowProgress</code></td><td>Where the run $identifier names (a run ID or a workflow name) stands, from its progress journal: the stage in flight, its agents and the whole run&#039;s spend, settled stages or not. status() says only whether it runs. Null when the run left no journal (one from before runs had them).</td></tr>
@@ -1455,13 +1462,13 @@ You said:
 <li><code>SugarCraft\Code\App\Tabs</code>: 8 public types</li>
 <li><code>SugarCraft\Code\Attachments</code>: 4 public types</li>
 <li><code>SugarCraft\Code\Automation</code>: 4 public types</li>
-<li><code>SugarCraft\Code\Backend</code>: 35 public types, 1 of them with a row above</li>
-<li><code>SugarCraft\Code\Background</code>: 26 public types</li>
+<li><code>SugarCraft\Code\Backend</code>: 36 public types, 1 of them with a row above</li>
+<li><code>SugarCraft\Code\Background</code>: 27 public types</li>
 <li><code>SugarCraft\Code\Bundles</code>: 7 public types</li>
 <li><code>SugarCraft\Code\Channels</code>: 6 public types</li>
 <li><code>SugarCraft\Code\Chat</code>: 8 public types</li>
 <li><code>SugarCraft\Code\Chat\Handlers</code>: 9 public types</li>
-<li><code>SugarCraft\Code\Cli</code>: 33 public types, 2 of them with a row above</li>
+<li><code>SugarCraft\Code\Cli</code>: 34 public types, 2 of them with a row above</li>
 <li><code>SugarCraft\Code\Cli\Serve</code>: 3 public types</li>
 <li><code>SugarCraft\Code\Commands</code>: 42 public types</li>
 <li><code>SugarCraft\Code\Commands\Specs</code>: 6 public types</li>
@@ -1501,7 +1508,7 @@ You said:
 <li><code>SugarCraft\Code\Notebook</code>: 2 public types</li>
 <li><code>SugarCraft\Code\Observability</code>: 10 public types</li>
 <li><code>SugarCraft\Code\Palette</code>: 8 public types</li>
-<li><code>SugarCraft\Code\Permissions</code>: 51 public types</li>
+<li><code>SugarCraft\Code\Permissions</code>: 53 public types</li>
 <li><code>SugarCraft\Code\Protocol</code>: 26 public types</li>
 <li><code>SugarCraft\Code\Protocol\Methods</code>: 27 public types</li>
 <li><code>SugarCraft\Code\Protocol\Schema</code>: 7 public types</li>
@@ -1555,7 +1562,7 @@ You said:
 <li><code>SugarCraft\Code\Tui\Window</code>: 9 public types</li>
 <li><code>SugarCraft\Code\Tui\Workflow</code>: 3 public types</li>
 <li><code>SugarCraft\Code\Util</code>: 5 public types</li>
-<li><code>SugarCraft\Code\Workflows</code>: 90 public types, 2 of them with a row above</li>
+<li><code>SugarCraft\Code\Workflows</code>: 91 public types, 2 of them with a row above</li>
 <li><code>SugarCraft\Code\Workflows\Queue</code>: 5 public types</li>
 <li><code>SugarCraft\Code\Workflows\ReviewFix</code>: 5 public types</li>
 <li><code>SugarCraft\Code\Workspace</code>: 11 public types</li>

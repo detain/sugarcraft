@@ -21,7 +21,54 @@ tagged commit's author date (`git log -1 --format=%ad <tag>`).
 |---|---|---|---|
 | `candy-code/v0.1.0` | 2026-10-20 | Original build, Remediation pass, Second audit pass, Feature-parity pass, Review wave (2026-10-14) | everything below it in time |
 | `candy-code/v0.1.1` | 2026-10-20 | (same set as v0.1.0 — a same-day re-tag) | Security and one-shot hardening (2026-10-21) onward |
-| `candy-code/latest` | rolling (last moved 2026-12-22, `dccac639f3`) | everything through the first part of round 6 (2026-12-22) | round 6, second to ninth part (2026-12-22) |
+| `candy-code/latest` | rolling (last moved 2026-12-22, `dccac639f3`) | everything through the first part of round 6 (2026-12-22) | round 6, second to tenth part (2026-12-22) |
+
+## Fixed — issue sweep round 6, tenth part, 2026-12-22
+
+Two more lanes, in the same form: Stop can no longer freeze the server, and a
+workflow run that failed can be resumed.
+
+- **Changed: a background agent asks before it writes.** Work that is handed to
+  the background starts in the mode the session has at that moment. In a session
+  in `default` or `accept-edits` it did not ask before if the config file named
+  no mode, or `bypass` (`01952b41de`).
+- **Stop or Esc could freeze candy-code for good.** An agent was stopped first
+  and killed a moment later; if it held OPcache's lock, the server waited for it
+  without a limit and never came to the kill. Stop and kill are one step now
+  (`b5a823e24a`).
+- **Resuming a workflow run.**
+  - A run of a saved workflow that failed, ran out of time or was cancelled keeps
+    its record, also one started with `candy-code workflow run`
+    (`ec67f1fd54`). `candy-code workflow resume` and
+    `/workflow resume` go on with it, and the run names its ID first and how to
+    resume it last (`5486fe2592`).
+  - `workflow status`, the run view and the web page offer a resume only when
+    there can be one, and say what is in its way
+    (`6bfd02fa35`, `0f326d05ae`,
+    `07b7213e91`).
+  - A run goes on only in the directory it was started in
+    (`9f0b5bbcbe`), with the workflow's file
+    as it is now (`a0066c2cdb`). A second
+    resume of the same run is refused (`168cb12e0c`).
+- **What a launch was limited to holds for all its work.**
+  - A background run keeps the config file, the mode and the locks of its launch
+    (`0b677a5fcf`), and so do sessions of another project on the
+    same server (`170b17efda`).
+  - `--restricted` takes the code-running tools from every agent, and
+    `--incognito` stores no session of any (`42fc6e83d7`).
+  - The file named with `--config` is protected from the agent
+    (`ba9f62c425`).
+- **"Reject & stop"** in a workflow run:
+  - Nothing more is asked after it (`d900f44951`).
+  - What it cut off counts as unfinished, so a resume does it again; a run the
+    model started stops as well (`c018fd9991`).
+- **Workflow runs elsewhere.**
+  - `/workflow run --wait` works in an attached terminal, questions included
+    (`2f71e5a10a`).
+  - Every client hears that a run was asked to stop after its step
+    (`060d8e8056`).
+  - A background run that was stopped inside a stage stays in the list
+    (`13920e0698`).
 
 ## Fixed — issue sweep round 6, ninth part, 2026-12-22
 
