@@ -11,8 +11,8 @@ use SugarCraft\Plugins\Host\HostRefusal;
  * allow it.
  *
  * The model writes the call, so nothing in it may hide a part of it. Every argument gets a line of
- * its own, what runs or is written first, with its value in JSON: no line break, control character,
- * direction mark or letter that only looks like another gets through that. A backtick is written as
+ * its own, what runs or is written first, with its value in {@see ReadableJson}: no line break, control
+ * character, direction mark or letter that only looks like another gets through that. A backtick is written as
  * `\u0060`, so a face can put {@see $call} into a code block. Whatever is left out or changed takes
  * the offer away ({@see allows()}), and so does an answer the host does not take from this client;
  * denying is always possible.
@@ -38,7 +38,7 @@ final readonly class ApprovalPrompt
     /** More than any platform takes in one message. */
     private const CUT_CHARS = 25000;
 
-    private const ENCODE = \JSON_UNESCAPED_SLASHES | \JSON_PRESERVE_ZERO_FRACTION;
+    private const ENCODE = \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_PRESERVE_ZERO_FRACTION;
 
     /**
      * @param string $headline which tool asks
@@ -237,7 +237,7 @@ final readonly class ApprovalPrompt
             return '';
         }
         $isWhole = true;
-        $shown = self::line($pattern, \PHP_INT_MAX) === $pattern ? $pattern : self::json($pattern, $isWhole);
+        $shown = \preg_match('/^[\x20-\x7e]+$/D', $pattern) === 1 ? $pattern : self::json($pattern, $isWhole);
 
         return $isWhole ? $t('approval.scope', ['pattern' => $shown]) : '';
     }
@@ -261,7 +261,7 @@ final readonly class ApprovalPrompt
         return $value instanceof \stdClass ? (object) $clean : $clean;
     }
 
-    /** $value in ASCII, and without a backtick. What cannot be written so is not whole. */
+    /** $value as somebody can judge it, and without a backtick. What cannot be written so is not whole. */
     private static function json(mixed $value, bool &$isWhole): string
     {
         $json = \json_encode($value, self::ENCODE);
@@ -270,7 +270,7 @@ final readonly class ApprovalPrompt
             $json = (string) \json_encode($value, self::ENCODE | \JSON_INVALID_UTF8_SUBSTITUTE | \JSON_PARTIAL_OUTPUT_ON_ERROR);
         }
 
-        return \str_replace(["\x7f", '`'], ['\u007f', '\u0060'], $json);
+        return \str_replace('`', '\u0060', ReadableJson::of($json));
     }
 
     private static function line(string $text, int $max): string

@@ -256,7 +256,8 @@ logged; the permission request is not touched.
 An approval shows the whole call or does not offer to allow it. If the call is
 too long for one message, or a secret was taken out of it, the prompt says so
 and offers only Deny: allow it in the session itself. *Always* appears only with
-what it covers. `/approve` follows the same rule, and an ask this chat has not
+what it covers. Letters that could pass for others are written as `\uXXXX`.
+`/approve` follows the same rule, and an ask this chat has not
 seen yet is shown first; send the line again to answer it.
 
 Approval prompts render as buttons (Approve once, Always allow, Deny) when

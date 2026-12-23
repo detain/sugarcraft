@@ -192,6 +192,20 @@ final class ApprovalPromptTest extends TestCase
         self::assertSame('it is a question', $denyOnly->fitting(static fn (ApprovalPrompt $p): bool => \mb_strlen($p->call) < 10)->note, 'cut or not, that is why');
     }
 
+    public function testTextOfAnyLanguageCanBeRead(): void
+    {
+        $prompt = self::prompt(['tool' => 'Edit', 'options' => ['once', 'always'], 'alwaysScope' => ['pattern' => 'сору *'], 'arguments' => [
+            'file_path' => 'лог.txt', 'old_string' => "Größe\n", 'new_string' => '設定を変更する', 'Größe' => "\u{0441}url файл\u{202E}",
+        ]]);
+
+        self::assertSame(
+            ['file_path: "лог.txt"', 'old_string: "Größe\n"', 'new_string: "設定を変更する"', '"Größe": "\u0441url файл\u202e"'],
+            \explode("\n", $prompt->call),
+        );
+        self::assertSame('approval.scope "\u0441\u043e\u0440\u0443 *"', $prompt->scope, 'a scope hides nothing either');
+        self::assertTrue($prompt->allows('once'));
+    }
+
     public function testWhatDoesNotFitIsCutWithItsCountAndCannotBeAllowed(): void
     {
         $prompt = self::prompt(self::bash(\str_repeat('a', 500) . '; touch marker', ['tool' => \str_repeat('T', 400), 'options' => ['once', 'always'], 'alwaysScope' => ['pattern' => 'a *']]));

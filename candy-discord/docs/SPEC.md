@@ -121,7 +121,10 @@ skip is disclosed to the asker, names-only.
 What an approver is shown is what runs, or the chat offers no way to allow it.
 The prompt (`SugarCraft\Plugins\Bridge\ApprovalPrompt`) gives every argument of the
 call a line of its own, what runs first and the agent's own description last,
-with each value as JSON. If the call does not fit one message, or a secret was
+with each value as JSON. Letters of one language stay readable there; what is
+invisible, passes for ASCII or changes the order on the line is written as
+`\uXXXX` (`ReadableJson`), and so are right-to-left scripts, emoji and short
+words made only of letters that look Latin. If the call does not fit one message, or a secret was
 taken out of it, or it is not valid text, or the host kept it back, the prompt
 says so and offers only Deny; the session itself (terminal, web) can still allow
 it. An answer that would be refused is not on offer: "always" needs a named
