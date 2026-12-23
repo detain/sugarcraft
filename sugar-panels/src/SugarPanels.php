@@ -32,7 +32,7 @@ use SugarCraft\Style\VAlign;
  * Biggest divergence (recorded 2026-11): upstream places separator rules
  * between panels and shares edges; we frame every node individually, because
  * border presets, titles and margins are per-node properties a shared edge
- * cannot express (see README *Border Characters*).
+ * cannot express (see README *Border characters*).
  *
  * @see https://github.com/treilik/bubbleboxer
  */

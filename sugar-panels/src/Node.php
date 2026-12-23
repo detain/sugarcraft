@@ -18,7 +18,7 @@ use SugarCraft\Style\VAlign;
  * Design antecedent: the kind vocabulary (leaf / horizontal / vertical /
  * noBorder) is modelled on the Node shape in treilik/bubbleboxer's boxer.go —
  * a port of that vocabulary, not of its code. {@see SugarPanels} carries the
- * same antecedent cite, and README *Border Characters* records where the port
+ * same antecedent cite, and README *Border characters* records where the port
  * deliberately diverges (per-node frames vs upstream shared separators).
  *
  * Every public dimension/style facet is a declared `readonly` property below;
