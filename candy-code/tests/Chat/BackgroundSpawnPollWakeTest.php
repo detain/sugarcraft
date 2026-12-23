@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tests\Chat;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\App\BackgroundSessionSpawnedMsg;
 use SugarCraft\Code\App\BackgroundTickMsg;
 use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Chat;
+use SugarCraft\Code\Cli\LaunchContext;
+use SugarCraft\Code\Message;
 use SugarCraft\Code\Tests\Sessions\StoppableDaemonFixtureTrait;
 use SugarCraft\Code\Tests\Support\SupervisorPump;
 use SugarCraft\Core\AsyncCmd;
@@ -82,6 +85,66 @@ final class BackgroundSpawnPollWakeTest extends TestCase
         $this->assertInstanceOf(BackgroundSessionSpawnedMsg::class, $spawned);
         $this->assertNull($spawned->error);
         $this->registerDaemon($supervisor, (string) $spawned->sessionId);
+    }
+
+    /** @return iterable<string, array{bool, string}> */
+    public static function shortRuns(): iterable
+    {
+        yield 'it answered' => [false, 'REBUILT'];
+        yield 'it was refused, its --config file is gone' => [true, 'cannot be read, so its permission rules are not known and nothing was run'];
+    }
+
+    /** The poll that first hears from the daemon is also the one that finds it gone. */
+    #[DataProvider('shortRuns')]
+    public function testARunThatIsOverBeforeTheFirstPollIsReportedOnce(bool $refused, string $says): void
+    {
+        putenv('CANDY_CODE_BACKEND_CMD=cat >/dev/null; printf REBUILT');
+        $config = $this->fixtureHome . '/launch.json';
+        if ($refused) {
+            LaunchContext::useConfigPath($config);
+        }
+        try {
+            $supervisor = new BackgroundSupervisor(tempRoot: $this->fixtureHome);
+            [$chat, $cmd] = $this->submit($supervisor, '/bg rebuild the docs');
+            $batch = $cmd === null ? null : $cmd();
+            $this->assertInstanceOf(BatchMsg::class, $batch);
+            $launched = ($batch->cmds[0])();
+            $this->assertInstanceOf(AsyncCmd::class, $launched);
+        } finally {
+            LaunchContext::useConfigPath(null);
+        }
+
+        // Nothing asks the supervisor meanwhile.
+        $deadline = hrtime(true) + 30 * 1_000_000_000;
+        while (!$this->isOver() && hrtime(true) < $deadline) {
+            SupervisorPump::pace();
+        }
+        $this->assertTrue($this->isOver(), 'the daemon ended');
+
+        for ($i = 0; $i < 3; $i++) {
+            [$chat] = $chat->update(new BackgroundTickMsg());
+        }
+
+        $told = array_values(array_filter($chat->history, static fn (Message $row): bool => str_contains($row->content, $says)));
+        $this->assertCount(1, $told, implode("\n", array_map(static fn (Message $row): string => $row->content, $chat->history)));
+    }
+
+    /** Whether the one daemon of this test has said how its task ended, and is gone. */
+    private function isOver(): bool
+    {
+        $tokens = glob($this->fixtureHome . '/' . BackgroundSupervisor::IPC_DIR_PREFIX . '*/*.token') ?: [];
+        $buffer = $tokens === [] ? '' : substr($tokens[0], 0, -\strlen('.token')) . '.buffer';
+        $said = $buffer === '' ? '' : @file_get_contents($buffer) . @file_get_contents($buffer . '.log');
+        if (preg_match('/\[session:task:(?:complete|failed)\]/', $said) !== 1) {
+            return false;
+        }
+        foreach (glob('/proc/[0-9]*/cmdline') ?: [] as $file) {
+            if (str_contains((string) @file_get_contents($file), $buffer)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /** Whether the chat's subscriptions include the background poll tick. */

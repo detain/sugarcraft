@@ -290,6 +290,15 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
     private array $adoptedSettled = [];
 
     /**
+     * Sessions spawned since the last {@see poll()}. One can be over before it:
+     * the poll that learns of the daemon then settles it in the same tick, so
+     * neither the sessions before that tick nor those after it have it.
+     *
+     * @var array<string, true>
+     */
+    private array $spawnedSincePoll = [];
+
+    /**
      * The process this supervisor was built in, as an index-record owner
      * stamp (roadmap 4.3-2). A session is recorded as owned by THIS process
      * even when the spawn happens in a process forked from it: a background
@@ -1546,6 +1555,7 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
     {
         $pending = $this->pendingSpawns[$sessionId];
         unset($this->pendingSpawns[$sessionId]);
+        $this->spawnedSincePoll[$sessionId] = true;
         fclose($pending['server']);
 
         $agent = $pending['agent'];
@@ -2355,7 +2365,8 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
      * is not known either. Listing it from the snapshot taken before the tick
      * lets the caller report it settled, and announce its result, exactly
      * once like any other. A handed-off session adopted already settled
-     * ({@see SettledRecord}) is listed by the first poll after it joins.
+     * ({@see SettledRecord}) is listed by the first poll after it joins, and
+     * one spawned here by the first poll after its daemon answered.
      *
      * @param list<string>     $knownIds the ids the caller has already reported
      * @param int|null         $now      Unix timestamp seam, passed to {@see tick()}
@@ -2367,6 +2378,9 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
         $before = [...array_keys($this->activeSessions()), ...array_keys($this->adoptedSettled)];
         $this->adoptedSettled = [];
         $this->tick($now);
+
+        $before = [...$before, ...array_keys($this->spawnedSincePoll)];
+        $this->spawnedSincePoll = [];
 
         $sessions = $this->activeSessions();
         foreach ([...$before, ...array_values($knownIds)] as $id) {
