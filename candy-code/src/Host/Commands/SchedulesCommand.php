@@ -58,6 +58,9 @@ final class SchedulesCommand implements HostCommand
     /** Sub-commands that read; anything else here mutates. */
     public const READ_VERBS = ['list'];
 
+    /** Sub-commands that stop a row or take it away, which is free for a `/loop` of the same conversation. */
+    public const ENDING_VERBS = ['disable', 'delete'];
+
     public function run(CommandContext $context, string $text): CommandResult
     {
         $registry = $context->scheduleRegistry;
@@ -71,17 +74,35 @@ final class SchedulesCommand implements HostCommand
 
         $words = CommandText::tokens($text);
         $verb = strtolower($words[1] ?? 'list');
+        $name = $words[2] ?? '';
+        if ($name !== '' && \in_array($verb, self::ENDING_VERBS, true)) {
+            $row = $registry->get($name);
+            $own = $row !== null && self::isOwn($row, $context);
+            if (!$own && $context->onlyOwn()) {
+                return self::answer($text, ScheduleEdit::unknown($name));
+            }
+            if ($own) {
+                // Whoever may write here may end what this conversation started.
+                return $verb === 'delete' ? self::delete($text, $registry, $words) : self::flip($text, $registry, $words, false);
+            }
+        }
         if (!self::isReadOnlyVerb($verb) && $context->permissionGate?->channelScope() !== null) {
             return CommandResult::errorReply($text, Lang::t('host.bg.limited'));
         }
 
         return match ($verb) {
-            'list' => CommandResult::reply($text, self::listing($registry)),
+            'list' => CommandResult::reply($text, self::listing($registry, $context->onlyOwn() ? static fn (Schedule $row): bool => self::isOwn($row, $context) : null)),
             'add' => self::add($text, $context, $registry),
             'enable', 'disable' => self::flip($text, $registry, $words, $verb === 'enable'),
             'delete' => self::delete($text, $registry, $words),
             default => CommandResult::errorReply($text, Lang::t('host.schedules.usage')),
         };
+    }
+
+    /** Whether $row is a `/loop` of the conversation the command was typed in. */
+    private static function isOwn(Schedule $row, CommandContext $context): bool
+    {
+        return $row->sessionId !== null && $row->sessionId === $context->sessionId;
     }
 
     /** Whether `/schedules …` as typed only reads (the Chat-side read-only gate asks this). */
@@ -170,10 +191,12 @@ final class SchedulesCommand implements HostCommand
      * so a hand-edit mistake reads HERE rather than only in the absence of
      * a fire. A persisted row with no `root` is listed as unbound and its
      * note says plainly that no host will ever fire it.
+     *
+     * @param (\Closure(Schedule): bool)|null $shown only the rows it lets through, with nothing about the rest
      */
-    public static function listing(ScheduleRegistry $registry): string
+    public static function listing(ScheduleRegistry $registry, ?\Closure $shown = null): string
     {
-        $rows = $registry->all();
+        $rows = $shown === null ? $registry->all() : array_filter($registry->all(), $shown);
         if ($rows === []) {
             $head = Lang::t('host.schedules.none');
         } else {
@@ -214,7 +237,7 @@ final class SchedulesCommand implements HostCommand
             }
             $head = implode("\n", $lines);
         }
-        $errors = $registry->loadErrors();
+        $errors = $shown === null ? $registry->loadErrors() : [];
         if ($errors !== []) {
             $head .= "\n" . Lang::t('host.schedules.errors_head') . "\n"
                 . implode("\n", array_map(static fn (string $e): string => '  - ' . $e, $errors));

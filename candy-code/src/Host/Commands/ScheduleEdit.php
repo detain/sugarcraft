@@ -116,7 +116,8 @@ final class ScheduleEdit
         ]));
     }
 
-    private static function unknown(string $name): self
+    /** The answer for a row there is none of. */
+    public static function unknown(string $name): self
     {
         return new self(Lang::t('host.schedules.unknown', ['name' => $name]), self::UNKNOWN);
     }

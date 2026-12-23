@@ -57,7 +57,7 @@ final class ChatCommandPolicyTest extends TestCase
     #[TestWith(['agents', '/agents accept reviewer'])]
     #[TestWith(['skills', '/skills accept howto'])]
     #[TestWith(['mcp', '/mcp login docs'])]
-    #[TestWith(['schedules', '/schedules remove 1'])]
+    #[TestWith(['schedules', '/schedules enable loop-1'])]
     #[TestWith(['insights', '/insights'])]
     #[TestWith(['loop', '/loop 1m look again'])]
     #[TestWith(['loop', '/loop 90s /status'])]

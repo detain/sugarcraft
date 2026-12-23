@@ -58,7 +58,8 @@ final class ChatCommandPolicy
         'agents' => ['', 'list', 'tree', 'proposed', 'new'],
         'skills' => ['', 'installed', 'list', 'proposed', 'history'],
         'mcp' => ['', 'list'],
-        'schedules' => ['', ...SchedulesCommand::READ_VERBS],
+        // The command shows and ends what this conversation started, and says no more to a sender who is not named.
+        'schedules' => ['', ...SchedulesCommand::READ_VERBS, ...SchedulesCommand::ENDING_VERBS],
         'loop' => [''],
         'goal' => [''],
         'grind' => [''],

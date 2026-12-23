@@ -39,6 +39,7 @@ final class BranchCommand implements HostCommand
 
         try {
             $branch = $store->forkSession($context->sessionId);
+            BranchGoal::settle($context, $branch);
         } catch (\Throwable $e) {
             return CommandResult::errorReply($text, Lang::t('host.rename.error', ['error' => $e->getMessage()]));
         }
