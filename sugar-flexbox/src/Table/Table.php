@@ -23,8 +23,8 @@ use SugarCraft\Core\Util\Width;
  * for bandwidth-efficient delta output. Table::render() always returns the full frame.
  *
  * Construction: `Table::new()` is the house shape. The public constructor
- * stays available until 2.0.0, when `new()` becomes the only door (FBX-24
- * note — not enforced yet).
+ * stays available until 2.0.0, when `new()` becomes the only door (the
+ * alias is not enforced yet).
  */
 final class Table
 {
@@ -122,11 +122,11 @@ final class Table
     /** Style for cursor row (ANSI string). */
     private string $cursorStyle = '';
 
-    /** Non-colour focus marker prepended to the cursor row's first cell. */
+    /** Non-color focus marker prepended to the cursor row's first cell. */
     private string $cursorMarker = '';
 
     /**
-     * No-match row text (FBX-41). Null — the stored default — renders the
+     * No-match row text. Null — the stored default — renders the
      * library's own i18n copy through Lang::t(); '' is the explicit
      * opt-out and keeps the historical bare header+ruler frame.
      */
@@ -138,11 +138,11 @@ final class Table
     /** Separator string between cells. */
     private string $separator = ' │ ';
 
-    /** Ruler fill/joint runes (FBX-42) — themable like the separator, default unicode exactly as shipped. */
+    /** Ruler fill/joint runes — themable like the separator, default unicode exactly as shipped. */
     private string $rulerFill = '─';
     private string $rulerJointChar = '┬';
 
-    /** Sort arrow runes (FBX-S29) — themable like the ruler runes, default unicode exactly as shipped. */
+    /** Sort arrow runes — themable like the ruler runes, default unicode exactly as shipped. */
     private string $sortArrowAsc = '▲';
     private string $sortArrowDesc = '▼';
 
@@ -199,7 +199,7 @@ final class Table
      * every with*() mutation — share it; independently built tables do not.
      * Version counters alone cannot separate two tables built from scratch
      * with equal shapes but different column styles, and a frame key must
-     * not alias those (finding 007).
+     * not alias those.
      */
     private string $lineage = '';
 
@@ -380,7 +380,7 @@ final class Table
      * A primary-key tie falls through to the columns authored through
      * Column::sorted(), walked in priority order (1 first; 0 consulted
      * last, in column order), each with its own direction — clicking
-     * never rewrites those declarations (FBX-37).
+     * never rewrites those declarations.
      */
     public function withSort(int $colIndex, bool $ascending = true): self
     {
@@ -509,18 +509,18 @@ final class Table
     }
 
     /**
-     * Non-colour focus marker prepended to the cursor row's first cell.
+     * Non-color focus marker prepended to the cursor row's first cell.
      *
-     * Colour-only focus is invisible on monochrome terminals, to colour-blind
-     * users and under NO_COLOR hosts (finding-023). The prefix rides INSIDE
+     * Color-only focus is invisible on monochrome terminals, to color-blind
+     * users and under NO_COLOR hosts. The prefix rides INSIDE
      * the first column's allocated width — mirroring the header's ▲/▼ sort
      * arrow precedent — so frame dimensions never move; a value wider than
      * the remaining space truncates on the focused row only. The string is
      * sanitized at ingress like the separator. Default '' renders exactly
      * the bytes it always did.
      *
-     * Accessibility pairing (FBX-09): the marker is a GLYPH change — a
-     * screen reader announces neither colour nor shape, so pair the cue
+     * Accessibility pairing: the marker is a GLYPH change — a
+     * screen reader announces neither color nor shape, so pair the cue
      * with a spoken one by reading cursor()/currentRow() on every move.
      * The prefix is free text: carry a localized label ('  › ',
      * '  ➜ ', a translated word) through the app's i18n layer instead
@@ -565,7 +565,7 @@ final class Table
      * separators until the ruler characters rode the same ingress as
      * the separator: sanitized, and STRICTLY one cell — a multi-cell
      * or zero-cell rune would desync the ruler line from the header
-     * width arithmetic that FBX-16/FBX-34 welded together, so the door
+     * width arithmetic this lib welded together, so the door
      * refuses anything but a single-cell grapheme, loudly and by name.
      */
     public function withRulerChars(string $fill, string $joint): self
@@ -614,7 +614,7 @@ final class Table
     }
 
     /**
-     * Paint a spanning row when a filter ate every row (FBX-41).
+     * Paint a spanning row when a filter ate every row.
      *
      * The row appears ONLY in the 'no match' state — data exists
      * (totalRowCount() > 0) but the settled view is empty. The 'no
@@ -776,7 +776,7 @@ final class Table
      * Rows SUPPLIED, before any filter or window: totalRowCount() > 0
      * with rowCount() === 0 is the 'no match' state; totalRowCount()
      * being 0 is plain 'no data'. The pair is what lets an app paint
-     * its own empty-state row with different copy (FBX-41).
+     * its own empty-state row with different copy.
      */
     public function totalRowCount(): int
     {
@@ -803,7 +803,7 @@ final class Table
     /**
      * The cursor's index in the materialized view, settling any pending
      * sort/filter first — the same law as rawCurrentRow(). Null means the
-     * index addresses no visible row: with FBX-26's refused out-of-range
+     * index addresses no visible row: with the refused out-of-range
      * cursors and the follow-its-row re-sort, the only reachable case is
      * an empty view holding the default index 0.
      */
@@ -876,7 +876,7 @@ final class Table
     }
 
     /**
-     * @deprecated Renamed to {@see self::rawCurrentRow()} (FBX-49) — the
+     * @deprecated Renamed to {@see self::rawCurrentRow()} — the
      *             benign name hiddenly answered with RAW unsanitized
      *             stored strings; the raw* spelling says so at every
      *             call site. REMOVED-IN: 2.0.0
@@ -884,7 +884,7 @@ final class Table
     public function currentRow(): ?array { return $this->rawCurrentRow(); }
 
     /**
-     * @deprecated Renamed to {@see self::rawCurrentCell()} (FBX-49);
+     * @deprecated Renamed to {@see self::rawCurrentCell()};
      *             see rawCurrentRow() for the trust-disclosure law.
      *             REMOVED-IN: 2.0.0
      */
@@ -921,7 +921,7 @@ final class Table
         $lines = [];
 
         // A width-0 column is a HIDDEN column: it contributes no cell,
-        // no joint, and no ruler cluster (FBX-34) — hiding the middle of
+        // no joint, and no ruler cluster — hiding the middle of
         // A/H/B must read 'A │ B', not 'A │  │ B'. The cursor marker and
         // the sort arrows keep working: 'first column' means first
         // VISIBLE column, and hidden columns are simply not a leg of the
@@ -936,7 +936,7 @@ final class Table
             // The active column's arrow comes from the Table's own sort
             // state (a click owns it, nothing else); every other column's
             // arrow is authored Column::sorted() state — the secondary
-            // tiebreak keys, shown honestly (FBX-37).
+            // tiebreak keys, shown honestly.
             $arrow = $ci === $this->sortColIndex
                 ? ($this->sortAscending ? 1 : -1)
                 : $col->sortDir();
@@ -997,7 +997,7 @@ final class Table
 
         $this->rowMemo = $memo;
 
-        // 'No match' (FBX-41): rows were supplied, the settled view is
+        // 'No match': rows were supplied, the settled view is
         // empty (the filter ate them all), and the row was not opted out
         // of. A null field is the DEFAULT, not 'off' — the state
         // announces itself with the library's own Lang::t() copy, so an
@@ -1045,7 +1045,7 @@ final class Table
                 $cellStr = CellText::applyStyle($cellStr, $col->ansiStyle);
             }
 
-            // Non-colour focus marker (finding-023): prepend like the
+            // Non-color focus marker: prepend like the
             // header's sort arrow, then re-clamp so the cell keeps its
             // exact allocated width. Applied AFTER the column style so
             // the prefix always renders un-styled and bare.
@@ -1066,7 +1066,7 @@ final class Table
 
         $line = \implode($this->separator, $rowCols);
 
-        // Row style wraps the IMPLoded line (finding-019): a per-cell
+        // Row style wraps the IMPLoded line: a per-cell
         // wrap left every ' │ ' joint bare between reset runs, so the
         // focused row rendered striped instead of solid.
         if ($isCursor && $this->cursorStyle !== '') {
@@ -1084,10 +1084,10 @@ final class Table
      * The authored secondary sort keys, in tiebreak order: every column
      * that declares sorted() — other than the active one, which the
      * Table owns outright — walked by explicit priority first (1 = the
-     * FIRST tiebreak; priority 0 means 'authored but unprioritised' and
+     * FIRST tiebreak; priority 0 means 'authored but unprioritized' and
      * sorts after every numbered one, in column order).
      *
-     * A sort click never authors and never erases these (FBX-37): the
+     * A sort click never authors and never erases these: the
      * old sync clobbered the whole roster, so sorted(-1, 5) survived
      * exactly zero interactions with sortBy(). Column::sorted() is the
      * only writer; this is the only reader.
@@ -1196,7 +1196,7 @@ final class Table
      * (sortColIndex, authored secondary declarations) for the key
      * vectors, plus direction for the permutation — a column or
      * declaration move rebuilds what it can no longer trust, a filter
-     * move rebuilds nothing (finding-055's decorate-sort-undecorate
+     * move rebuilds nothing (the decorate-sort-undecorate
      * pairing survives here unchanged, it just stops re-decorating).
      *
      * @return list<int>
@@ -1227,7 +1227,7 @@ final class Table
             $this->secKeyLaneMasks = [];
         }
         // Decorate: one precomputed key per row per sort column, built
-        // only for indices the memo has not seen (finding-055: comparing
+        // only for indices the memo has not seen (comparing
         // against a re-folded cell inside every comparison was ~250 ms
         // per 20k of pure re-normalisation churn). Each new key also ORs
         // its lane class into its column's bitmask — the O(1) homogeneity
@@ -1332,7 +1332,7 @@ final class Table
     /**
      * The settle comparator over memoized keys: the active column's key
      * first (the Table owns its direction), then every authored
-     * secondary in priority order, each with its own direction (FBX-37).
+     * secondary in priority order, each with its own direction.
      *
      * @param list<array{col: int, dir: int, priority: int}> $secs
      */
@@ -1494,7 +1494,7 @@ final class Table
     }
 
     /**
-     * The class's single copy path (FBX-23). Table's constructor takes
+     * The class's single copy path. Table's constructor takes
      * no arguments, so the core Mutable trait's spread cannot apply —
      * cloning IS the full-fidelity copy: every field, caches included,
      * rides the clone by construction instead of by hand. The two
@@ -1542,7 +1542,7 @@ final class Table
 
     /**
      * The Unicode fold shared by BOTH matching paths: the filter
-     * substring test and the string-sort leg (FBX-27).
+     * substring test and the string-sort leg.
      *
      * mbstring's full case fold is the guaranteed floor: 'Ärger' answers
      * to 'ärger', and 'ß' answers to 'ss'. When ext-intl is loaded the
@@ -1624,7 +1624,7 @@ final class Table
     /**
      * The columns a frame paints and the cell budget each one gets.
      *
-     * Two doors decide it: the authored width-0 HIDE (FBX-34 — a hidden
+     * Two doors decide it: the authored width-0 HIDE (a hidden
      * column takes neither a cell nor a joint) and the terminal-fit door
      * (sugar-flexbox-011). With no budget armed the answer is the authored
      * layout untouched, so every frame a table ever rendered is byte-for-byte
@@ -1778,7 +1778,7 @@ final class Table
     /**
      * Identity of the frame this table would paint next, as an opaque key.
      *
-     * Exists so TableRenderer can short-circuit idle redraws (finding 007):
+     * Exists so TableRenderer can short-circuit idle redraws:
      * two renders of the same table lineage whose keys match are guaranteed
      * to produce byte-identical frames, so the expensive rebuild-and-diff
      * path is skipped entirely. The view is settled first (ensureView) —

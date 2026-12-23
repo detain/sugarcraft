@@ -7,7 +7,7 @@ namespace SugarCraft\Flexbox\Support;
 use SugarCraft\Core\Util\Width;
 
 /**
- * Combined fit-then-pad for the render loops (finding-040).
+ * Combined fit-then-pad for the render loops.
  *
  * The naive pairing — `Width::truncateAnsi` then `Width::pad*` — walks a
  * line three times per frame: truncateAnsi rebuilds the line even when

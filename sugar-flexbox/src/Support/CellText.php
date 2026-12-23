@@ -9,7 +9,7 @@ use SugarCraft\Core\Util\Sanitize;
 
 /**
  * Single home for the two text legs every painted cell shares: the
- * data-origin sanitizer and the style wrapper (finding 029).
+ * data-origin sanitizer and the style wrapper.
  *
  * FlexBox and Table each carried a byte-identical private copy of both, and
  * the ECMA-48/C1 explanation that justifies the full strip was maintained
@@ -30,7 +30,7 @@ use SugarCraft\Core\Util\Sanitize;
  *    this method: the render loops wrap the laid-out line (which already ran
  *    through here) in `applyStyle()`, and truncation/padding is ANSI-aware
  *    `Width::`. So a hostile or stale escape living in the raw value must
- *    never reach the terminal, while the cell's real colour is applied
+ *    never reach the terminal, while the cell's real color is applied
  *    afterward and is untouched. The column title rides this same sweep at
  *    ingress, so a break-bearing title can never inflate the single header
  *    row into extra physical lines.
@@ -48,7 +48,7 @@ use SugarCraft\Core\Util\Sanitize;
  * Byte identity with the two deleted private copies IS the acceptance
  * contract — tests/Support/CellTextTest.php pins this door against the
  * inline legacy pairing over the adversarial corpus, both polarities, the
- * way CellPadTest pins fit+pad (finding-040).
+ * way CellPadTest pins fit+pad.
  */
 final class CellText
 {

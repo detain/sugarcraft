@@ -11,7 +11,7 @@ use SugarCraft\Forms\Scrollbar\ScrollbarState;
 /**
  * Immutable scrollbar wrapper over the canonical {@see FormsScrollbar}.
  *
- * Composes the sugar-forms Scrollbar directly (FBX-20): the lib once
+ * Composes the sugar-forms Scrollbar directly: the lib once
  * imported the deprecated `SugarCraft\Widgets\…` class_alias façade;
  * the require and these imports now name the canonical classes, so the
  * wrapper hands the forms viewport the same class it wraps.
@@ -58,7 +58,7 @@ final readonly class Scrollbar
     }
 
     /**
-     * One-cell door for the bar's runes (finding-004), mirroring the
+     * One-cell door for the bar's runes, mirroring the
      * in-lib precedent
      * {@see \SugarCraft\Flexbox\Table\Table::assertSingleCellRune()}: the
      * rune is sanitized and must come back as exactly ONE codepoint
@@ -91,8 +91,8 @@ final readonly class Scrollbar
     }
 
     /**
-     * The canonical forms scrollbar this wrapper delegates to (FBX-20:
-     * named directly, no alias hop). Needed so
+     * The canonical forms scrollbar this wrapper delegates to (named
+     * directly, no alias hop). Needed so
      * {@see Viewport::withVerticalScrollbar()} can accept THIS lib's
      * Scrollbar and unwrap it — the wrapper is opaque to the forms
      * delegate otherwise. The method name keeps its historical spelling:

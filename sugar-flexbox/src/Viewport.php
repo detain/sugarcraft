@@ -20,7 +20,7 @@ use SugarCraft\Flexbox\Support\CellPad;
  * Viewport and leaves the receiver at its old offset, so the for-effect call
  * `$viewport->pageDown();` scrolls nothing — rebind or chain the result.
  *
- * Composes the sugar-forms Viewport directly (FBX-20): the lib once
+ * Composes the sugar-forms Viewport directly: the lib once
  * imported the deprecated `SugarCraft\Widgets\…` class_alias façade;
  * the require and these imports now name the canonical classes, so no
  * alias hop remains anywhere in this lib's dependency graph. Adds
@@ -34,7 +34,7 @@ final readonly class Viewport implements Model
     use Mutable;
 
     /**
-     * The default "lines remain below this frame" hint (finding-050): the
+     * The default "lines remain below this frame" hint: the
      * rune the bottom row reserves its last cell for. An ASCII host swaps it
      * through {@see self::withMoreHint()}, `''` turns it off.
      */
@@ -75,11 +75,11 @@ final readonly class Viewport implements Model
 
     /**
      * Construct a content-carrying viewport. The factory verb is
-     * fromContent() (FBX-22): the old name read as the fluent
+     * fromContent(): the old name read as the fluent
      * with*Content setter and PHP happily resolved `\$vp->withContent()`
      * to the static — silently rebuilding an 80×24 box and discarding
      * the receiver's geometry. Instance content changes are
-     * {@see self::withContent()} (the instance setter, FBX-06 — the retired
+     * {@see self::withContent()} (the instance setter — the retired
      * static BC seat of that name is gone, so a static call now fails with
      * the engine's own "non-static method" Error).
      */
@@ -92,13 +92,13 @@ final readonly class Viewport implements Model
 
     /**
      * Pin the FIRST $rows lines as a sticky header region. The count is an
-     * ARGUMENT POLICY door (FBX-30): negative refuses loudly naming the
+     * ARGUMENT POLICY door: negative refuses loudly naming the
      * value — a silent clamp-to-0 here while Viewport::new() refuses a
      * negative dimension was three-way inconsistency in one class. 0
      * is legal and means 'no sticky region'; the render-time cap to
      * what the height can show stays a GEOMETRY clamp (lines 240/252
      * era pins), not an argument judgement. Toggling the region CAN
-     * change the row count a fitting document emits (finding-049): with
+     * change the row count a fitting document emits: with
      * nothing scrolled out the sticky face yields the streaming frame,
      * so hosts size sibling panes off {@see self::renderedLineCount()},
      * never off a sticky assumption.
@@ -115,13 +115,13 @@ final readonly class Viewport implements Model
 
     /**
      * Pin the LAST $rows lines as a sticky footer region. The count is an
-     * ARGUMENT POLICY door (FBX-30): negative refuses loudly naming the
+     * ARGUMENT POLICY door: negative refuses loudly naming the
      * value — a silent clamp-to-0 here while Viewport::new() refuses a
      * negative dimension was three-way inconsistency in one class. 0
      * is legal and means 'no sticky region'; the render-time cap to
      * what the height can show stays a GEOMETRY clamp (lines 240/252
      * era pins), not an argument judgement. Toggling the region CAN
-     * change the row count a fitting document emits (finding-049): with
+     * change the row count a fitting document emits: with
      * nothing scrolled out the sticky face yields the streaming frame,
      * so hosts size sibling panes off {@see self::renderedLineCount()},
      * never off a sticky assumption.
@@ -139,7 +139,7 @@ final readonly class Viewport implements Model
     /**
      * Record `$other` as this viewport's LINKED viewport.
      *
-     * ONE-WAY and DECORATIVE (FBX-48 named the state for what it is):
+     * ONE-WAY and DECORATIVE, named for what the state is:
      * the reference is stored so {@see self::hasLinkedViewport()} can
      * report it — no offset ever flows in either direction on its own
      * (and `$other` is unchanged). Callers that want synced panels must
@@ -161,7 +161,7 @@ final readonly class Viewport implements Model
     /**
      * The partner recorded by {@see self::withLinkedViewport()}, or null
      * when none is attached — the WHICH beside
-     * {@see self::hasLinkedViewport()}'s WHETHER (FBX-S27: the bare
+     * {@see self::hasLinkedViewport()}'s WHETHER (the bare
      * accessor was the missing half of the pair; null is itself the
      * meaning 'no partner', so no `$XSet` sentinel rides along).
      */
@@ -172,7 +172,7 @@ final readonly class Viewport implements Model
 
     /**
      * @deprecated Renamed to {@see self::withLinkedViewport()} — the old
-     *     name promised offset coupling it never had (finding-067).
+     *     name promised offset coupling it never had.
      *     REMOVED-IN: 2.0.0.
      */
     public function syncWith(Viewport $other): self { return $this->withLinkedViewport($other); }
@@ -183,12 +183,12 @@ final readonly class Viewport implements Model
      */
     public function isSynced(): bool { return $this->hasLinkedViewport(); }
 
-    // ---- init/update/view forwarding (the Core\Model trio, FBX-21) -----
+    // ---- init/update/view forwarding (the Core\Model trio) -------------
 
     /**
      * Forward to the canonical forms viewport.
      *
-     * This class IS a {@see Model} (FBX-21): init/update/view are the
+     * This class IS a {@see Model}: init/update/view are the
      * Model trio, `update()` hands back the wrapper (sticky regions and
      * link survive) rather than the bare delegate, and subscriptions()
      * forwards to the wrapped viewport so a program loop can run it
@@ -216,7 +216,7 @@ final readonly class Viewport implements Model
     public function view(): string
     {
         if ($this->stickyHeader === 0 && $this->stickyFooter === 0) {
-            // Width-invariant defence (finding 003): the forms delegate
+            // Width-invariant defence: the forms delegate
             // skips the right clamp whenever the bar is armed and appends
             // one column rune whatever the body measures, so a 40-cell
             // line in a 20-wide box emitted 41-cell rows and a 2-cell CJK
@@ -233,16 +233,16 @@ final readonly class Viewport implements Model
     }
 
     /**
-     * Plain window, no scrollbar, no sticky regions — width-invariant (FBX-43).
+     * Plain window, no scrollbar, no sticky regions — width-invariant.
      *
      * The delegate's view() returns RAGGED rows (each line at its own
      * length, and unclamped once xOffset > 0), while the sticky and
      * scrollbar frames normalise every row to width() cells. Same slice and
      * horizontal law as the delegate, then the shared clamp-and-pad so all
-     * three faces honour one row-width contract. Row COUNT stays the
+     * three faces honor one row-width contract. Row COUNT stays the
      * streaming face's: min(height, lines left), not padded to height — the
      * scrollbar face is the height-stable one, and this face's bottom row may
-     * carry the more-content hint (finding-050).
+     * carry the more-content hint.
      */
     private function renderPlain(): string
     {
@@ -257,7 +257,7 @@ final readonly class Viewport implements Model
             $out[] = $this->padRight($line, $width);
         }
         // The streaming face knows WHICH document line its last row shows, so
-        // it can say whether any line sits below the frame (finding-050).
+        // it can say whether any line sits below the frame.
         $lastPainted = max(0, $this->inner->yOffset) + count($out) - 1;
         return implode("\n", $this->markMoreContent($out, $lastPainted));
     }
@@ -283,7 +283,7 @@ final readonly class Viewport implements Model
                 $window,
             );
         }
-        // HEIGHT-stable chrome (finding-050): pad the window to the frame
+        // HEIGHT-stable chrome: pad the window to the frame
         // BEFORE painting, so the column exists from the first frame and an
         // armed pane never grows taller as content arrives — the pop the
         // finding names. Blank rows need no width here; paintScrollbar pads
@@ -299,8 +299,8 @@ final readonly class Viewport implements Model
      * Render the viewport with sticky header/footer regions.
      *
      * The contract binds WHERE STICKY MEANING EXISTS: a document longer
-     * than the frame (finding-052). A fitting document has nothing
-     * scrolled out, and honouring 'always visible at the bottom'
+     * than the frame. A fitting document has nothing
+     * scrolled out, and honoring 'always visible at the bottom'
      * literally there painted the tail line across a reserved blank
      * band — the plain streaming frame answers that shape instead; the
      * regions stay armed for growth.
@@ -313,12 +313,12 @@ final readonly class Viewport implements Model
         $yOffset = $this->inner->yOffset;
 
         // A document that fits the box has nothing scrolled out (every
-        // cursor is clamped to zero), so honouring the sticky contract
+        // cursor is clamped to zero), so honoring the sticky contract
         // LITERALLY here painted lines 1-4, a blank band, then the
         // footer line — reads as corruption. When nothing can scroll
         // out, fall back to the plain streaming layout: the sticky
         // regions stay armed for growth, the rows simply render in
-        // order with trailing padding (finding-052). total <= height
+        // order with trailing padding. total <= height
         // covers the degenerate region-overflow shapes too.
         if ($total <= $height) {
             return $this->inner->showScrollbar
@@ -397,7 +397,7 @@ final readonly class Viewport implements Model
         }
 
         // Which document line owns the bottom row decides the more-content
-        // hint (finding-050): a footer region paints the document's TAIL, so
+        // hint: a footer region paints the document's TAIL, so
         // its last row is the last line and nothing sits below it; with no
         // footer the middle window's last row answers.
         $lastPainted = $footerCount > 0
@@ -420,7 +420,7 @@ final readonly class Viewport implements Model
     {
         // CellPad: one memoized measure, truncate walk only on overflow;
         // byte-identical to the old truncateAnsi+str_repeat pairing
-        // (differential-pinned in tests/Support/CellPadTest.php, FBX-36).
+        // (differential-pinned in tests/Support/CellPadTest.php).
         [$fitted, $visual] = CellPad::fit($line, $width);
         return CellPad::pad($fitted, $visual, $width, 'right');
     }
@@ -445,7 +445,7 @@ final readonly class Viewport implements Model
     /**
      * Reserve the bottom row's last cell for the more-content hint.
      *
-     * The hint closes finding-050's "no DEFAULT affordance": a bar-off
+     * The hint closes the "no DEFAULT affordance" gap: a bar-off
      * overflow frame used to paint rows byte-identical to a fitting frame, so
      * nothing said lines remained below it. It marks ONLY when a document
      * line actually sits below the last painted row — never on a fitting
@@ -480,7 +480,7 @@ final readonly class Viewport implements Model
     }
 
     /**
-     * One-cell door for the scrollbar runes (finding-004).
+     * One-cell door for the scrollbar runes.
      *
      * Mirrors the in-lib precedent
      * {@see \SugarCraft\Flexbox\Table\Table::assertSingleCellRune()}: the rune
@@ -543,7 +543,7 @@ final readonly class Viewport implements Model
         // The thumb is a fraction of the window that represents the viewport.
         // No lines means nothing to represent: the column is pure TRACK. The
         // old max(1, ...) forced a thumb cell onto an empty document, which
-        // read as "you are here" over a frame of nothing (finding-050).
+        // read as "you are here" over a frame of nothing.
         $thumbHeight = $total > 0 && $rendered > 0
             ? max(1, (int) round($rendered * ($rendered / $total)))
             : 0;
@@ -571,7 +571,7 @@ final readonly class Viewport implements Model
 
         $out = [];
         foreach ($window as $i => $line) {
-            // Single pass (FBX-45): padRight already made the body
+            // Single pass: padRight already made the body
             // EXACTLY $bodyWidth cells, and the column was reserved as
             // the widest configured rune, so the row's final width is
             // arithmetic — the old second padRight re-truncated and
@@ -613,13 +613,13 @@ final readonly class Viewport implements Model
     /**
      * BC forwarder onto the single content spelling.
      *
-     * @deprecated Use {@see self::withContent()} (FBX-06: the `with*` verb
+     * @deprecated Use {@see self::withContent()} (the `with*` verb
      *     is the house spelling for returns-a-new-instance). REMOVED-IN: 2.0.0.
      */
     public function setContent(string $content): self { return $this->withContent($content); }
 
     /**
-     * Resize — THE single sizing spelling of this lib (FBX-06). Returns a
+     * Resize — THE single sizing spelling of this lib. Returns a
      * new Viewport; the receiver is unchanged (fluent house law). Unlike
      * {@see FlexBox::render()}'s clamp-tolerant geometry, the forms
      * delegate THROWS InvalidArgumentException on a negative dimension —
@@ -635,7 +635,7 @@ final readonly class Viewport implements Model
      *
      * @deprecated Resize through {@see self::withSize()} alone; this
      *     one-dimension twin was the second vocabulary the lib collapsed
-     *     away (finding-005) — it could also drift from withSize's
+     *     away — it could also drift from withSize's
      *     throw-at-door posture. Use withSize(). REMOVED-IN: 2.0.0.
      */
     public function setWidth(int $width): self { return $this->withSize($width, $this->height()); }
@@ -643,8 +643,8 @@ final readonly class Viewport implements Model
     /**
      * BC forwarder onto the single sizing spelling.
      *
-     * @deprecated Resize through {@see self::withSize()} alone (finding-005
-     *     collapse). Use withSize(). REMOVED-IN: 2.0.0.
+     * @deprecated Resize through {@see self::withSize()} alone: the lib
+     *     collapsed sizing onto one verb. Use withSize(). REMOVED-IN: 2.0.0.
      */
     public function setHeight(int $height): self { return $this->withSize($this->width(), $height); }
 
@@ -680,7 +680,7 @@ final readonly class Viewport implements Model
     /**
      * BC forwarder onto {@see self::withYOffset()}.
      *
-     * @deprecated Use withYOffset() (FBX-06). REMOVED-IN: 2.0.0.
+     * @deprecated Use withYOffset(). REMOVED-IN: 2.0.0.
      */
     public function setYOffset(int $offset): self { return $this->withYOffset($offset); }
 
@@ -695,7 +695,7 @@ final readonly class Viewport implements Model
     /**
      * BC forwarder onto {@see self::withXOffset()}.
      *
-     * @deprecated Use withXOffset() (FBX-06). REMOVED-IN: 2.0.0.
+     * @deprecated Use withXOffset(). REMOVED-IN: 2.0.0.
      */
     public function setXOffset(int $offset): self { return $this->withXOffset($offset); }
 
@@ -753,7 +753,7 @@ final readonly class Viewport implements Model
     }
 
     /**
-     * Theme the bottom-row "lines remain below" hint (finding-050).
+     * Theme the bottom-row "lines remain below" hint.
      *
      * The hint rides every bar-OFF frame whose bottom row is not the
      * document's last line, reserving that row's final cell; the armed face
@@ -855,17 +855,17 @@ final readonly class Viewport implements Model
     public function visibleLineCount(): int { return $this->inner->visibleLineCount(); }
 
     /**
-     * The number of lines {@see self::view()} actually emits (finding-049).
+     * The number of lines {@see self::view()} actually emits.
      *
      * The delegate's {@see self::visibleLineCount()} answers the DELEGATE's
      * window notion — min(height, lines left) — and merely HAPPENS to agree
      * with this wrapper's paint today because two independent laws hold: the
-     * finding-052 fallback moved fitting documents onto the streaming frame,
+     * fallback moved fitting documents onto the streaming frame,
      * and the offset door clamps every seek into range. Neither law is
      * pinned against the other, so a host stacking sibling panes asks THIS
      * query instead of trusting the coincidence. The branches mirror
      * view()'s dispatch exactly — the scrollbar face pads its window to the
-     * frame, so it answers height on EVERY document (finding-050 made that
+     * frame, so it answers height on EVERY document (the hint made that
      * chrome height-stable), and sticky armed AND a document longer than the
      * frame paints exactly height rows (padLines fills each region to its
      * share); every other shape is the streaming window — and the suite pins

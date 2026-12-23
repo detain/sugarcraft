@@ -333,7 +333,7 @@ final class StickyViewportTest extends TestCase
     {
         // finding-052 verbatim: a 5-line doc in a 10-row frame with
         // footer 1 painted lines 1-4, FIVE blanks, then line 5 —
-        // 'always visible at bottom' honoured literally, which reads as
+        // 'always visible at bottom' honored literally, which reads as
         // corruption. Nothing is scrolled out, so the plain streaming
         // frame rules; the sticky region stays armed for growth.
         $content = "l1\nl2\nl3\nl4\nl5";

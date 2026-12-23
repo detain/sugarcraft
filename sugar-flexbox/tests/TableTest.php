@@ -1183,7 +1183,7 @@ final class TableTest extends TestCase
         // rows chosen so the two legs DISAGREE — the visible order names
         // the winner.
         $t = Table::new()
-            ->addColumn(Column::new('City', 8)->sorted(-1, 0))    // desc, unprioritised
+            ->addColumn(Column::new('City', 8)->sorted(-1, 0))    // desc, unprioritized
             ->addColumn(Column::new('Region', 8)->sorted(1, 1))   // asc, FIRST tiebreak
             ->addColumn(Column::new('Name', 6))
             ->addRow(['Paris', 'south', 'x'])

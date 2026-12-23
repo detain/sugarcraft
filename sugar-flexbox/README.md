@@ -66,7 +66,7 @@ intercept.
   style is empty by default, so `withCursor()` alone marks nothing on screen —
   call `withCursorStyle()` to paint the cursor row. The style wraps the whole
   row, separator joints included, so the focused row renders solid; pair it
-  with `withCursorMarker('> ')` for focus a colour-less host can still see —
+  with `withCursorMarker('> ')` for focus a color-less host can still see —
   the marker rides inside the first column's allocated width (the first
   VISIBLE one when width-0 columns hide parts of the frame), so frame
   dimensions never move.
@@ -75,14 +75,14 @@ intercept.
 
 ### Viewport
 - **Scrollable viewport** — composes the canonical `sugar-forms` `Viewport`
-  directly (FBX-20: the lib's require and imports name Forms, not the
+  directly (the lib's require and imports name Forms, not the
   deprecated `sugar-widgets` `class_alias` façade)
 - **Keyboard navigation** — line-up/down, page-up/down, half-page-up/down (`halfPageUp()`/`halfPageDown()`), scroll-left/right, goto-top/bottom; every one is also reachable through `update()` with a `KeyMsg`, so a key handler and a wheel share one code path (the complete key→verb→method table lives under Accessibility below; `examples/viewport-keys.php` drives the whole contract headlessly)
 - **Sticky regions** — `withStickyHeader($rows)` / `withStickyFooter($rows)` pin lines across scrolling; a row can never appear
   in both regions (the footer is clamped when the document is shorter than header + footer), and a document that FITS the box —
   nothing scrolled out — renders the plain streaming frame instead of reserving blank bands for pinned rows.
   Toggling either setter can therefore change the row count a pane emits — ask `renderedLineCount()` for the rows
-  `view()` actually paints before sizing sibling panes (finding-049)
+  `view()` actually paints before sizing sibling panes
 - **Sync partner** — `withLinkedViewport($other)` is a decorative association: it marks the viewport as synced and is readable via
   `hasLinkedViewport()`, and the bare accessor `linkedViewport()` answers WHICH partner (the same instance that was attached, or
   `null` when none is), but propagates nothing (scroll state never crosses to the partner)
@@ -119,7 +119,7 @@ intercept.
   law covers both spellings
 - **Height-stable scrollbar chrome** — an armed viewport paints its thumb/track column
   at the FULL frame height from the first frame, so a pane never grows a row of chrome
-  when content arrives (finding-050); a document with no lines is pure track, because a
+  when content arrives; a document with no lines is pure track, because a
   thumb can only represent lines that exist. The bar-off faces keep the streaming row
   count, and `renderedLineCount()` mirrors both laws
 - **More-content hint** — a bar-OFF frame whose bottom row is not the document's last
@@ -464,13 +464,13 @@ left scroll drops cells first, then the clamp applies). The row COUNT
 follows the FACE, then the document. The scrollbar face pads its window
 to the frame, so a bar-on `Viewport` paints exactly `height` rows on
 EVERY document — an empty or one-line one included — which is what keeps
-its chrome from popping into existence as content arrives (finding-050).
+its chrome from popping into existence as content arrives.
 The bar-off faces follow the document: a document longer than the frame
 paints exactly `height` rows (the sticky face pads its regions; the
 streaming window is full), while a document that FITS the frame paints
 `min(height, lines left)` rows — a 1-line document in a 10-row frame
 paints 1 row — even with sticky regions armed, because nothing scrolled
-out means the streaming frame answers (finding-052). Toggling
+out means the streaming frame answers. Toggling
 `withStickyHeader()`/`withStickyFooter()` or `showScrollbar()` can
 therefore change the count a pane emits; never size sibling chrome off a
 sticky assumption — ask `renderedLineCount()`, which answers the rows
@@ -598,22 +598,22 @@ not ghost) — callers that clear the terminal out-of-band must still call
 
 The renderer's a11y posture, stated as contract rather than hope:
 
-- **Focus is never carried by colour alone.** The cursor row's default
+- **Focus is never carried by color alone.** The cursor row's default
   cue is its background style — invisible on monochrome terminals, to
-  colour-blind users, and under `NO_COLOR` hosts. `withCursorMarker()`
+  color-blind users, and under `NO_COLOR` hosts. `withCursorMarker()`
   prepends a glyph inside the first VISIBLE column's width (a width-0
   column hides its cell, so the cue lands on the leftmost painted one;
   frame dimensions never move); the glyph is a *shape* change, though, and a screen
-  reader announces neither colour nor shape — pair the visual cue with
+  reader announces neither color nor shape — pair the visual cue with
   a spoken one by reading `cursor()`/`currentRow()` on every change
   and announcing it in your app's layer. The sort state IS a glyph
-  (▲/▼ in the header, never colour), and a filtered-to-nothing table
+  (▲/▼ in the header, never color), and a filtered-to-nothing table
   says so by default with a neutral "No matches" row — `withEmptyText()`
   rewords that copy or opts out of it (with `totalRowCount()` and
   `filterText()` answering why the view is empty).
 - **Reduced motion has a real switch.** `withSmoothScroll(false)` makes
   every scroll jump settle in one frame; the mouse wheel never arms an
-  animation (that leg is instant by design, FBX-13), and `view()` is a
+  animation (that leg is instant by design), and `view()` is a
   pure function of state — repeated calls return identical bytes, so a
   restatement for a screen reader costs nothing.
 - **Keyboard is the primary path; the mouse is parity.** The wrapper
@@ -659,19 +659,19 @@ The renderer's a11y posture, stated as contract rather than hope:
   with cooked-terminal line-edit conventions (kill-to-start /
   delete-char), so a host mixing raw and cooked input owns that
   overlap.
-- **Colour policy is the host's, not the library's.** Nothing here
+- **Color policy is the host's, not the library's.** Nothing here
   reads `NO_COLOR` or `TERM` — stripping is the terminal's (or the
   user's wrapper's) decision, and style strings you pass in are
   validated SGR passed through *deliberately*: the semicolon form lands
   byte for byte, while the colon sub-param form canonicalizes to it
   (colorspace id dropped — see the trust boundary). The
   examples print a fixed `1;37` style for illustration; your app should
-  honour the same host policy its users set.
+  honor the same host policy its users set.
 - **Sticky header clamp is a content guarantee, not a layout quirk.**
   Header rows are capped at `height − footer rows`: a pinned header
   that left zero room for the body would repeat content screen-reader
   users already heard in the footer band. The row budget is the
-  disclosure; `cursor()` never lies (FBX-26's door refuses indexes
+  disclosure; `cursor()` never lies (the door refuses indexes
   that address nothing).
 
 ## Accessor deprecation (2026-10-24)

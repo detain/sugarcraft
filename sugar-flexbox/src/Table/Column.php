@@ -56,9 +56,9 @@ final class Column
             );
         }
         // Titles are rendered raw into the header line: sanitize at ingress,
-        // same trust boundary the data cells already honour — including the
+        // same trust boundary the data cells already honor — including the
         // newline/tab flattening, so a title can never inflate the single
-        // header row into extra physical lines. Header colours arrive
+        // header row into extra physical lines. Header colors arrive
         // through Table::withHeaderStyle(), never through the title.
         $this->title = CellText::sanitize($title);
         $this->formatter = $formatter;
@@ -86,7 +86,7 @@ final class Column
     }
 
     /**
-     * The class's single copy path (FBX-23): every mutator rebuilds
+     * The class's single copy path: every mutator rebuilds
      * through fromState with its delta applied — the readonly face
      * cannot be written on a clone, so rebuild is the honest one-way
      * door, and the delta map states exactly what each mutator owns.
@@ -100,7 +100,7 @@ final class Column
      * callers. Folding them into the public ctor would widen the entry
      * point for no caller benefit, so the trait spread cannot apply
      * yet; the hand-rolled rebuild is the law's sanctioned other
-     * option, in the shape of Table's FBX-23 note.
+     * option, in the shape of Table's single-copy-path note.
      *
      * @param array<string, mixed> $changes
      */
@@ -133,7 +133,7 @@ final class Column
 
     /**
      * Place cells of this column. The SHARED vocabulary is the Align
-     * enum (FBX-25) — the same cases FlexBox::withAlign() takes — and
+     * enum — the same cases FlexBox::withAlign() takes — and
      * the legacy 'left'/'right'/'center' strings still ride through a
      * coercion at the door; they retire with 2.0.0. Anything outside
      * both spellings throws (they used to fall through to 'left'
@@ -195,8 +195,8 @@ final class Column
     /**
      * Clear this column's cell style.
      *
-     * @deprecated Transitional helper for the FBX-S11 route-b door
-     *             widening — that widening landed, so `withStyle(null)`
+     * @deprecated Transitional helper for a door widening
+     *             that landed, so `withStyle(null)`
      *             is the honest clear verb and {@see self::withStyle()}
      *             with `''` is the same write.
      *             REMOVED-IN: 2.0.0
@@ -208,7 +208,7 @@ final class Column
      * Attach a cell formatter: `fn(string $storedValue, int $rowIndex)`
      * answering string or null (null keeps the raw value). The answer
      * is checked at format time and a non-string return refuses with
-     * this column's title (FBX-35): an array would have silently
+     * this column's title: an array would have silently
      * became 'Array' under the old cast and a plain object died a
      * stack-trace away from the offending formatter.
      */
@@ -218,7 +218,7 @@ final class Column
     }
 
     /**
-     * Arm the cut signal for this column (finding-052).
+     * Arm the cut signal for this column.
      *
      * A hard clip is silent: an 8-cell value shown in a 5-cell column and
      * the 5-cell value it was cut to paint the SAME bytes, so the frame
@@ -232,7 +232,7 @@ final class Column
      * The default `''` is today's hard clip, byte-identical. Any other
      * value rides the same one-cell door as the sort arrows and the
      * more-content hint: sanitized first (an escape-decorated hint stores
-     * its clean rune — the door cannot be repurposed as a colour channel),
+     * its clean rune — the door cannot be repurposed as a color channel),
      * then refused unless it measures exactly one cell over one codepoint.
      * A width-0 column stays the hidden-column law — it contributes no
      * cell at all, hint included.
@@ -273,9 +273,9 @@ final class Column
      *
      * This declaration is the ONLY writer of secondary sort state — a
      * click-driven Table::withSort() owns the primary key and never
-     * authors or erases these (FBX-37). On a primary tie the settle
+     * authors or erases these. On a primary tie the settle
      * walks every declaration in priority order: 1 is the FIRST
-     * tiebreaker, and priority 0 means 'authored but unprioritised' —
+     * tiebreaker, and priority 0 means 'authored but unprioritized' —
      * consulted after all numbered ones, in column order. Each
      * secondary leg compares with its own direction, and its arrow
      * shows in the header beside the active column's.
@@ -306,7 +306,7 @@ final class Column
             // and every other shape is the CALLER'S bug. The old (string)
             // cast turned arrays into the literal 'Array' with nothing
             // but a log warning, and killed __toString-less objects deep
-            // inside render() — far from the formatter that lied (FBX-35).
+            // inside render() — far from the formatter that lied.
             $type = \is_object($result) ? \get_class($result) : \gettype($result);
             throw new \InvalidArgumentException(
                 "Formatter for column '{$this->title}' must return a string or null; {$type} given."
@@ -322,7 +322,7 @@ final class Column
         $v = $this->format($value, $rowIndex);
 
         // Clamp to display width using ANSI-aware truncation (no mid-grapheme
-        // cuts). An armed hint changes only the OVERFLOW face (finding-052):
+        // cuts). An armed hint changes only the OVERFLOW face:
         // the column's last cell is reserved for the hint, and the re-clip
         // below still holds — the leg lands at exactly `width` cells. The
         // width-0 hidden-column law wins over the hint: no cell is painted.

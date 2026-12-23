@@ -19,7 +19,7 @@ namespace SugarCraft\Flexbox\Support;
  * The door also CANONICALIZES grammar: the T.416/xterm colon sub-parameter
  * form (38:2:0:R:G:B / 38:5:N) is accepted but rewritten to the plain
  * semicolon spelling before anything is stored. That is the whole coupling
- * story (finding 035): the emitter interpolates the stored bytes verbatim
+ * story: the emitter interpolates the stored bytes verbatim
  * into full frames while the renderer's SGR parser only speaks semicolon
  * grammar — two readers of one string. Normalizing at this single ingress
  * means a colon can never exist downstream, so emitter and parser cannot

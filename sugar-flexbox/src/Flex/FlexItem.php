@@ -56,7 +56,7 @@ final class FlexItem
     private ?int $heightMemo = null;
 
     /**
-     * The lib's copy path (FBX-23): every with* answers a new instance
+     * The lib's copy path: every with* answers a new instance
      * built from the four constructor fields plus the overrides. The
      * measured memos are deliberately NOT carried — a new content,
      * ratio or basis invalidates every memo anyway, and 'fresh by
@@ -184,7 +184,7 @@ final class FlexItem
      * Alias of withBasis(): the fixed MAIN-AXIS reservation. The name is
      * row-flavoured — in a column box this same value is the item's
      * HEIGHT in cells, not its width — which makes it an orthographic
-     * trap (finding-065: direction-flipping names lie in half the modes).
+     * trap (direction-flipping names lie in half the modes).
      *
      * @deprecated Use {@see self::withBasis()}, which names the axis by
      *     role, not by direction. REMOVED-IN: 2.0.0.

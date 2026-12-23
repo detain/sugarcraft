@@ -46,7 +46,7 @@ final class TableRenderer
     private ?int $prevHeight = null;
 
     /**
-     * Frame key accepted by the last painted frame (finding 007). An idle
+     * Frame key accepted by the last painted frame. An idle
      * redraw re-parses every line into a fresh Buffer and re-diffs the whole
      * grid for a guaranteed-empty op list; the key lets that work be skipped
      * BEFORE buildLines runs. Cleared whenever the stored frame is cleared.
@@ -68,7 +68,7 @@ final class TableRenderer
      */
     public function render(Table $table): string
     {
-        // Idle short-circuit (finding 007): a table lineage whose frame key
+        // Idle short-circuit: a table lineage whose frame key
         // matches the last painted frame cannot change a byte — return before
         // buildLines, the Buffer rebuild and the whole-grid diff. Guarded by
         // previousFrame so the first frame after construction/reset always
@@ -91,7 +91,7 @@ final class TableRenderer
         $width = $table->computeTotalWidth();
 
         // A changed size still re-emits, but NEVER drop the old frame bare
-        // on a SHRINK (finding 004): cells right of the narrower box and
+        // on a SHRINK: cells right of the narrower box and
         // below the shorter one sat outside every new full frame, so stale
         // ghosts painted on screen forever. Diff on a blank canvas sized
         // max(previous, current) instead — cellbuffer turns the out-of-range
@@ -118,7 +118,7 @@ final class TableRenderer
 
         // First frame — and any frame that only grew: emit full output.
         // The string is imploded only on this path; delta frames never pay
-        // for bytes nobody will print (finding 053's copy leg).
+        // for bytes nobody will print.
         if ($this->previousFrame === null || ($dimensionChanged && !$shrank)) {
             $this->previousFrame = $this->bufferFromOutput($lines, $width, $height);
             return \implode("\n", $lines);

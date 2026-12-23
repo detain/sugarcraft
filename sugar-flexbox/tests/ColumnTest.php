@@ -339,7 +339,7 @@ final class ColumnTest extends TestCase
     public function testEscapeDecoratedHintIsSanitizedAtTheDoor(): void
     {
         // The door sanitizes before it measures, so a decorated hint
-        // stores its clean rune — the knob cannot smuggle colour past the
+        // stores its clean rune — the knob cannot smuggle color past the
         // Trust boundary the README states for cells.
         $col = Column::new('X', 5)->withTruncation("\x1b[31m…\x1b[0m");
         $this->assertSame('…', $col->truncationHint);

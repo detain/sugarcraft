@@ -35,7 +35,7 @@ final class ReadmeTruthPinsTest extends TestCase
         // below (testTheSweepMatchesItsDocumentation...).
         'DELETED (not replaced)',
         'over-allocation, never a truncation',
-        'announces neither colour nor shape',
+        'announces neither color nor shape',
         'row is exactly `width()` cells',
         'share one code path',
         // FBX-29 posture claims: load-bearing exactly because they age.

@@ -140,7 +140,7 @@ final class CellTextTest extends TestCase
     public function testSweepKeepsTheLibraryStyleAppliedDownstream(): void
     {
         // The documented ordering: sanitize first, wrap after — a hostile
-        // SGR inside the data is stripped while the box's own colour
+        // SGR inside the data is stripped while the box's own color
         // survives, because applyStyle runs downstream of the sweep.
         $hostile = "a\x1b[32mGREEN\x1b[0mb";
         $wrapped = CellText::applyStyle(CellText::sanitize($hostile), '31');

@@ -18,7 +18,7 @@ use SugarCraft\Flexbox\Table\TableRenderer;
  * WHY NOT DELEGATE: core's state is boolean flags plus RAW byte strings for
  * fg/bg (it exists to re-EMIT prefixes byte-exactly), wrapped in a Token
  * feed, and it tracks surfaces the cell model has no arms for at all
- * (underline colour 58, OSC 8 links). The renderer needs packed-integer
+ * (underline color 58, OSC 8 links). The renderer needs packed-integer
  * colors for cellbuffer Style objects. Delegating would be a lossy
  * int→raw→int round trip inside every parse, importing tracking the diff
  * renderer must never see. Two shapes, two truth-sources — so the pair is
@@ -253,7 +253,7 @@ final class SgrStateDifferentialTest extends TestCase
 
     public function testDocumentedDivergenceStaysInItsLane(): void
     {
-        // 58 (underline colour) is core-TRACKED but renderer-INVISIBLE by
+        // 58 (underline color) is core-TRACKED but renderer-INVISIBLE by
         // design: it must not materialize a cell Style (a phantom style
         // churns every diff), and it must not move core's fg/bg/attrs.
         // This is the divergence line — pinned, so 58 can never silently
@@ -276,7 +276,7 @@ final class SgrStateDifferentialTest extends TestCase
         $this->assertNotSame(
             $coreUc->underlineColor(),
             $corePlain->underlineColor(),
-            '…it rides the underline-colour channel core alone owns'
+            '…it rides the underline-color channel core alone owns'
         );
     }
 }

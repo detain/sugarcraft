@@ -22,7 +22,7 @@ final readonly class FlexBox
     use Mutable;
 
     /**
-     * Sanity bound on render height (finding-036): `render(80, PHP_INT_MAX >> 1)`
+     * Sanity bound on render height: `render(80, PHP_INT_MAX >> 1)`
      * used to materialize one array entry per requested row before the final
      * slice — a 17GB allocation attempt and an OOM kill, not a failure an
      * application can catch. Ten million rows is already hundreds of megabytes
@@ -168,7 +168,7 @@ final readonly class FlexBox
             return '';
         }
 
-        // Sanity gate (finding-036): the blank-fill paths materialize one
+        // Sanity gate: the blank-fill paths materialize one
         // array entry per requested row before the final slice, so an absurd
         // height was an OOM kill (render(80, PHP_INT_MAX >> 1) → 17GB, exit
         // 137) — a crash the application cannot catch. Refuse loudly instead,
@@ -194,7 +194,7 @@ final readonly class FlexBox
     /**
      * The number of lines this box's content claims at the given width: the
      * smallest height at which {@see render()} loses no line to the vertical
-     * budget (finding-012). Apps compare it against their pane height to
+     * budget. Apps compare it against their pane height to
      * paginate, grow the pane, or show a "more" hint instead of watching
      * wrap-grown lines and tall items vanish silently under the clamp.
      *
@@ -240,7 +240,7 @@ final readonly class FlexBox
     /**
      * Does the box's content need more lines than the given budget at the
      * given width? The one-call form of the comparison an app otherwise
-     * writes itself — `requiredHeight($w) > $h` (finding-012): wrap-grown
+     * writes itself — `requiredHeight($w) > $h`: wrap-grown
      * lines and tall items vanish silently under render()'s vertical clamp,
      * and this asks before they do.
      *
@@ -589,7 +589,7 @@ final readonly class FlexBox
             $itemLines = \array_slice($itemLines, 0, \max(0, $m['allocated']));
             // Fit contract: cap the cell at the container width. A measured
             // width wider than totalWidth (plain or CJK/emoji cells) must
-            // truncate, not just pad — alignCell honours Width::truncateAnsi
+            // truncate, not just pad — alignCell honors Width::truncateAnsi
             // up to this ceiling, so a 20-cell line in a 10-wide box prints
             // exactly 10, matching renderRow's final clamp.
             $maxW = $this->align === Align::Stretch
@@ -832,7 +832,7 @@ final readonly class FlexBox
     {
         // One memoized measure; the truncate walk runs only on overflow
         // (CellPad's byte-identity to the naive pairing is pinned by
-        // tests/Support/CellPadTest.php — finding-040).
+        // tests/Support/CellPadTest.php).
         [$line, $visualWidth] = CellPad::fit($text, $width);
         if ($visualWidth >= $width) {
             return $line;

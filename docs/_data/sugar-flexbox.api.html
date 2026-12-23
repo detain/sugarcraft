@@ -14,7 +14,7 @@
 <tr><td><code>withTrackChar(string $char): self</code></td><td>Set the track rune; passes the one-cell door before the delegate sees it.</td></tr>
 <tr><td><code>withThumbChar(string $char): self</code></td><td>Set the thumb rune; passes the one-cell door before the delegate sees it.</td></tr>
 <tr><td><code>withArrows(bool $show): self</code></td><td></td></tr>
-<tr><td><code>widgetScrollbar(): FormsScrollbar</code></td><td>The canonical forms scrollbar this wrapper delegates to (FBX-20: named directly, no alias hop). Needed so Viewport::withVerticalScrollbar() can accept THIS lib&#039;s Scrollbar and unwrap it — the wrapper is opaque to the forms delegate otherwise. The method name keeps its historical spelling: renaming a public accessor is vocabulary-owner territory.</td></tr>
+<tr><td><code>widgetScrollbar(): FormsScrollbar</code></td><td>The canonical forms scrollbar this wrapper delegates to (named directly, no alias hop). Needed so Viewport::withVerticalScrollbar() can accept THIS lib&#039;s Scrollbar and unwrap it — the wrapper is opaque to the forms delegate otherwise. The method name keeps its historical spelling: renaming a public accessor is vocabulary-owner territory.</td></tr>
 <tr><td><code>view(ScrollbarState|array $state, int $height): string</code></td><td>Render the scrollbar into <code>$height</code> rows.</td></tr>
 </tbody>
 </table>
@@ -25,12 +25,12 @@
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>static new(int $width = 80, int $height = 24): self</code></td><td>Construct with default dimensions (80×24).</td></tr>
-<tr><td><code>static fromContent(string $content, int $width = 80, int $height = 24): self</code></td><td>Construct a content-carrying viewport. The factory verb is fromContent() (FBX-22): the old name read as the fluent with*Content setter and PHP happily resolved <code>\$vp-&gt;withContent()</code> to the static — silently rebuilding an 80×24 box and discarding the receiver&#039;s geometry. Instance content changes are self::withContent() (the instance setter, FBX-06 — the retired static BC seat of that name is gone, so a static call now fails with the engine&#039;s own &quot;non-static method&quot; Error).</td></tr>
-<tr><td><code>withStickyHeader(int $rows): self</code></td><td>Pin the FIRST $rows lines as a sticky header region. The count is an ARGUMENT POLICY door (FBX-30): negative refuses loudly naming the value — a silent clamp-to-0 here while Viewport::new() refuses a negative dimension was three-way inconsistency in one class. 0 is legal and means &#039;no sticky region&#039;; the render-time cap to what the height can show stays a GEOMETRY clamp (lines 240/252 era pins), not an argument judgement. Toggling the region CAN change the row count a fitting document emits (finding-049): with nothing scrolled out the sticky face yields the streaming frame, so hosts size sibling panes off self::renderedLineCount(), never off a sticky assumption.</td></tr>
-<tr><td><code>withStickyFooter(int $rows): self</code></td><td>Pin the LAST $rows lines as a sticky footer region. The count is an ARGUMENT POLICY door (FBX-30): negative refuses loudly naming the value — a silent clamp-to-0 here while Viewport::new() refuses a negative dimension was three-way inconsistency in one class. 0 is legal and means &#039;no sticky region&#039;; the render-time cap to what the height can show stays a GEOMETRY clamp (lines 240/252 era pins), not an argument judgement. Toggling the region CAN change the row count a fitting document emits (finding-049): with nothing scrolled out the sticky face yields the streaming frame, so hosts size sibling panes off self::renderedLineCount(), never off a sticky assumption.</td></tr>
+<tr><td><code>static fromContent(string $content, int $width = 80, int $height = 24): self</code></td><td>Construct a content-carrying viewport. The factory verb is fromContent(): the old name read as the fluent with*Content setter and PHP happily resolved <code>\$vp-&gt;withContent()</code> to the static — silently rebuilding an 80×24 box and discarding the receiver&#039;s geometry. Instance content changes are self::withContent() (the instance setter — the retired static BC seat of that name is gone, so a static call now fails with the engine&#039;s own &quot;non-static method&quot; Error).</td></tr>
+<tr><td><code>withStickyHeader(int $rows): self</code></td><td>Pin the FIRST $rows lines as a sticky header region. The count is an ARGUMENT POLICY door: negative refuses loudly naming the value — a silent clamp-to-0 here while Viewport::new() refuses a negative dimension was three-way inconsistency in one class. 0 is legal and means &#039;no sticky region&#039;; the render-time cap to what the height can show stays a GEOMETRY clamp (lines 240/252 era pins), not an argument judgement. Toggling the region CAN change the row count a fitting document emits: with nothing scrolled out the sticky face yields the streaming frame, so hosts size sibling panes off self::renderedLineCount(), never off a sticky assumption.</td></tr>
+<tr><td><code>withStickyFooter(int $rows): self</code></td><td>Pin the LAST $rows lines as a sticky footer region. The count is an ARGUMENT POLICY door: negative refuses loudly naming the value — a silent clamp-to-0 here while Viewport::new() refuses a negative dimension was three-way inconsistency in one class. 0 is legal and means &#039;no sticky region&#039;; the render-time cap to what the height can show stays a GEOMETRY clamp (lines 240/252 era pins), not an argument judgement. Toggling the region CAN change the row count a fitting document emits: with nothing scrolled out the sticky face yields the streaming frame, so hosts size sibling panes off self::renderedLineCount(), never off a sticky assumption.</td></tr>
 <tr><td><code>withLinkedViewport(Viewport $other): self</code></td><td>Record <code>$other</code> as this viewport&#039;s LINKED viewport.</td></tr>
 <tr><td><code>hasLinkedViewport(): bool</code></td><td>True when a self::withLinkedViewport() partner is attached.</td></tr>
-<tr><td><code>linkedViewport(): ?Viewport</code></td><td>The partner recorded by self::withLinkedViewport(), or null when none is attached — the WHICH beside self::hasLinkedViewport()&#039;s WHETHER (FBX-S27: the bare accessor was the missing half of the pair; null is itself the meaning &#039;no partner&#039;, so no <code>$XSet</code> sentinel rides along).</td></tr>
+<tr><td><code>linkedViewport(): ?Viewport</code></td><td>The partner recorded by self::withLinkedViewport(), or null when none is attached — the WHICH beside self::hasLinkedViewport()&#039;s WHETHER (the bare accessor was the missing half of the pair; null is itself the meaning &#039;no partner&#039;, so no <code>$XSet</code> sentinel rides along).</td></tr>
 <tr><td><code>syncWith(Viewport $other): self</code></td><td></td></tr>
 <tr><td><code>isSynced(): bool</code></td><td></td></tr>
 <tr><td><code>init(): ?\Closure</code></td><td>Forward to the canonical forms viewport.</td></tr>
@@ -39,7 +39,7 @@
 <tr><td><code>view(): string</code></td><td></td></tr>
 <tr><td><code>withContent(string $content): self</code></td><td>Returns a new Viewport; the receiver is unchanged (fluent house law).</td></tr>
 <tr><td><code>setContent(string $content): self</code></td><td>BC forwarder onto the single content spelling.</td></tr>
-<tr><td><code>withSize(int $width, int $height): self</code></td><td>Resize — THE single sizing spelling of this lib (FBX-06). Returns a new Viewport; the receiver is unchanged (fluent house law). Unlike FlexBox::render()&#039;s clamp-tolerant geometry, the forms delegate THROWS InvalidArgumentException on a negative dimension — see the README argument policy.</td></tr>
+<tr><td><code>withSize(int $width, int $height): self</code></td><td>Resize — THE single sizing spelling of this lib. Returns a new Viewport; the receiver is unchanged (fluent house law). Unlike FlexBox::render()&#039;s clamp-tolerant geometry, the forms delegate THROWS InvalidArgumentException on a negative dimension — see the README argument policy.</td></tr>
 <tr><td><code>setWidth(int $width): self</code></td><td>BC forwarder onto the single sizing spelling.</td></tr>
 <tr><td><code>setHeight(int $height): self</code></td><td>BC forwarder onto the single sizing spelling.</td></tr>
 <tr><td><code>width(): int</code></td><td></td></tr>
@@ -58,7 +58,7 @@
 <tr><td><code>showScrollbar(bool $on = true): self</code></td><td>Toggle the scrollbar column on/off.</td></tr>
 <tr><td><code>withScrollbar(bool $on = true): self</code></td><td>BC forwarder for the pre-rename toggle name.</td></tr>
 <tr><td><code>withScrollbarRunes(string $thumb, string $track): self</code></td><td>Set the sticky path&#039;s thumb/track runes. Both pass the one-cell door (self::assertScrollbarRune()) before the delegate sees them.</td></tr>
-<tr><td><code>withMoreHint(string $hint): self</code></td><td>Theme the bottom-row &quot;lines remain below&quot; hint (finding-050).</td></tr>
+<tr><td><code>withMoreHint(string $hint): self</code></td><td>Theme the bottom-row &quot;lines remain below&quot; hint.</td></tr>
 <tr><td><code>moreHint(): string</code></td><td>The themed hint: self::DEFAULT_MORE_HINT until self::withMoreHint() moves it, <code>&#039;&#039;</code> when off.</td></tr>
 <tr><td><code>withVerticalScrollbar(Scrollbar $scrollbar): self</code></td><td>Attach the lib&#039;s own Scrollbar component and render it.</td></tr>
 <tr><td><code>withSmoothScroll(bool $enable = true): self</code></td><td></td></tr>
@@ -74,7 +74,7 @@
 <tr><td><code>gotoBottom(): self</code></td><td></td></tr>
 <tr><td><code>totalLineCount(): int</code></td><td></td></tr>
 <tr><td><code>visibleLineCount(): int</code></td><td></td></tr>
-<tr><td><code>renderedLineCount(): int</code></td><td>The number of lines self::view() actually emits (finding-049).</td></tr>
+<tr><td><code>renderedLineCount(): int</code></td><td>The number of lines self::view() actually emits.</td></tr>
 <tr><td><code>atTop(): bool</code></td><td></td></tr>
 <tr><td><code>atBottom(): bool</code></td><td></td></tr>
 <tr><td><code>atLeftmost(): bool</code></td><td></td></tr>
@@ -108,8 +108,8 @@
 <tr><td><code>addItem(FlexItem $item): self</code></td><td>Append one item.</td></tr>
 <tr><td><code>withItems(FlexItem ...$items): self</code></td><td>Bulk path: replace the whole item list in a single copy. Building N items with chained addItem() calls is O(N²) in list copies; withItems() is the O(N) construction the row()/column() factories use.</td></tr>
 <tr><td><code>render(int $totalWidth, int $totalHeight): string</code></td><td>Render the FlexBox into a string within the given viewport.</td></tr>
-<tr><td><code>requiredHeight(int $totalWidth): int</code></td><td>The number of lines this box&#039;s content claims at the given width: the smallest height at which render() loses no line to the vertical budget (finding-012). Apps compare it against their pane height to paginate, grow the pane, or show a &quot;more&quot; hint instead of watching wrap-grown lines and tall items vanish silently under the clamp.</td></tr>
-<tr><td><code>contentOverflowed(int $totalWidth, int $totalHeight): bool</code></td><td>Does the box&#039;s content need more lines than the given budget at the given width? The one-call form of the comparison an app otherwise writes itself — <code>requiredHeight($w) &gt; $h</code> (finding-012): wrap-grown lines and tall items vanish silently under render()&#039;s vertical clamp, and this asks before they do.</td></tr>
+<tr><td><code>requiredHeight(int $totalWidth): int</code></td><td>The number of lines this box&#039;s content claims at the given width: the smallest height at which render() loses no line to the vertical budget. Apps compare it against their pane height to paginate, grow the pane, or show a &quot;more&quot; hint instead of watching wrap-grown lines and tall items vanish silently under the clamp.</td></tr>
+<tr><td><code>contentOverflowed(int $totalWidth, int $totalHeight): bool</code></td><td>Does the box&#039;s content need more lines than the given budget at the given width? The one-call form of the comparison an app otherwise writes itself — <code>requiredHeight($w) &gt; $h</code>: wrap-grown lines and tall items vanish silently under render()&#039;s vertical clamp, and this asks before they do.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-flexbox-flex-flexitem"><code>FlexItem</code> <small>final class</small></h4>
@@ -126,7 +126,7 @@
 <tr><td><code>withRatio(int $ratio): self</code></td><td></td></tr>
 <tr><td><code>withBasis(int $basis): self</code></td><td></td></tr>
 <tr><td><code>withStyle(?string $ansiStyle): self</code></td><td>Set the SGR style applied to this item.</td></tr>
-<tr><td><code>withWidth(int $width): self</code></td><td>Alias of withBasis(): the fixed MAIN-AXIS reservation. The name is row-flavoured — in a column box this same value is the item&#039;s HEIGHT in cells, not its width — which makes it an orthographic trap (finding-065: direction-flipping names lie in half the modes).</td></tr>
+<tr><td><code>withWidth(int $width): self</code></td><td>Alias of withBasis(): the fixed MAIN-AXIS reservation. The name is row-flavoured — in a column box this same value is the item&#039;s HEIGHT in cells, not its width — which makes it an orthographic trap (direction-flipping names lie in half the modes).</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-flexbox-flex-justify"><code>Justify</code> <small>enum</small></h4>
@@ -139,7 +139,7 @@
 <p>PHP also provides <code>cases()</code>.</p>
 <h3>SugarCraft\Flexbox\Support</h3>
 <h4 id="api-sugarcraft-flexbox-support-cellpad"><code>CellPad</code> <small>final class</small></h4>
-<p>Combined fit-then-pad for the render loops (finding-040).</p>
+<p>Combined fit-then-pad for the render loops.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -148,7 +148,7 @@
 </tbody>
 </table>
 <h4 id="api-sugarcraft-flexbox-support-celltext"><code>CellText</code> <small>final class</small></h4>
-<p>Single home for the two text legs every painted cell shares: the data-origin sanitizer and the style wrapper (finding 029).</p>
+<p>Single home for the two text legs every painted cell shares: the data-origin sanitizer and the style wrapper.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -172,12 +172,12 @@
 <tbody>
 <tr><td><code>static new(string $title, int $width): self</code></td><td></td></tr>
 <tr><td><code>static make(string $title, int $width): self</code></td><td></td></tr>
-<tr><td><code>withAlign(Align|string $align): self</code></td><td>Place cells of this column. The SHARED vocabulary is the Align enum (FBX-25) — the same cases FlexBox::withAlign() takes — and the legacy &#039;left&#039;/&#039;right&#039;/&#039;center&#039; strings still ride through a coercion at the door; they retire with 2.0.0. Anything outside both spellings throws (they used to fall through to &#039;left&#039; silently).</td></tr>
+<tr><td><code>withAlign(Align|string $align): self</code></td><td>Place cells of this column. The SHARED vocabulary is the Align enum — the same cases FlexBox::withAlign() takes — and the legacy &#039;left&#039;/&#039;right&#039;/&#039;center&#039; strings still ride through a coercion at the door; they retire with 2.0.0. Anything outside both spellings throws (they used to fall through to &#039;left&#039; silently).</td></tr>
 <tr><td><code>static alignOf(Align|string $align): string</code></td><td>Resolve either alignment vocabulary to the renderer&#039;s padding string. Start/Center/End map onto left/center/right; Stretch is FlexBox sizing language with no cell meaning here and refuses.</td></tr>
 <tr><td><code>withStyle(?string $ansiStyle): self</code></td><td>Set the SGR style applied to every data cell of this column at render (the cursor style is painted OVER this one on a cursor row — see Table::buildLines() — so the selected row stays visually dominant).</td></tr>
 <tr><td><code>clearStyle(): self</code></td><td>Clear this column&#039;s cell style.</td></tr>
-<tr><td><code>withFormatter(callable $fn): self</code></td><td>Attach a cell formatter: <code>fn(string $storedValue, int $rowIndex)</code> answering string or null (null keeps the raw value). The answer is checked at format time and a non-string return refuses with this column&#039;s title (FBX-35): an array would have silently became &#039;Array&#039; under the old cast and a plain object died a stack-trace away from the offending formatter.</td></tr>
-<tr><td><code>withTruncation(string $hint): self</code></td><td>Arm the cut signal for this column (finding-052).</td></tr>
+<tr><td><code>withFormatter(callable $fn): self</code></td><td>Attach a cell formatter: <code>fn(string $storedValue, int $rowIndex)</code> answering string or null (null keeps the raw value). The answer is checked at format time and a non-string return refuses with this column&#039;s title: an array would have silently became &#039;Array&#039; under the old cast and a plain object died a stack-trace away from the offending formatter.</td></tr>
+<tr><td><code>withTruncation(string $hint): self</code></td><td>Arm the cut signal for this column.</td></tr>
 <tr><td><code>sorted(int $direction = 1, int $priority = 0): self</code></td><td>Author this column as a sort key. The direction is NORMALIZED to the header-arrow contract: &gt; 0 renders as +1 (ascending), &lt; 0 as -1 (descending), 0 clears the marker.</td></tr>
 <tr><td><code>unsorted(): self</code></td><td></td></tr>
 <tr><td><code>format(string $value, int $rowIndex): string</code></td><td></td></tr>
@@ -207,12 +207,12 @@
 <tr><td><code>withCursor(int $rowIndex): self</code></td><td>Move the cursor to $rowIndex of the materialized view.</td></tr>
 <tr><td><code>setCursor(int $rowIndex): self</code></td><td></td></tr>
 <tr><td><code>withCursorStyle(?string $ansiStyle): self</code></td><td>SGR style painted over the cursor row. The semicolon form passes through byte-identical; the colon sub-param form canonicalizes at the shared Sgr door (colorspace id dropped). &#039;&#039; or null clears the style — null is coerced to &#039;&#039; at this door — so a host can drop a previously set cursor style without naming the empty string.</td></tr>
-<tr><td><code>withCursorMarker(string $prefix): self</code></td><td>Non-colour focus marker prepended to the cursor row&#039;s first cell.</td></tr>
+<tr><td><code>withCursorMarker(string $prefix): self</code></td><td>Non-color focus marker prepended to the cursor row&#039;s first cell.</td></tr>
 <tr><td><code>withHeaderStyle(?string $ansiStyle): self</code></td><td>SGR style painted over the header titles. The semicolon form passes through byte-identical; the colon sub-param form canonicalizes at the shared Sgr door (colorspace id dropped). &#039;&#039; or null clears the style — null is coerced to &#039;&#039; at this door.</td></tr>
 <tr><td><code>withSeparator(string $s): self</code></td><td>Set the cell separator. The string is rendered raw between every pair of cells, so it is sanitized at ingress exactly like data cells: control sequences cannot ride the separator into the terminal (ruler jointing then measures the sanitized display width).</td></tr>
-<tr><td><code>withRulerChars(string $fill, string $joint): self</code></td><td>Theme the ruler&#039;s two runes: the horizontal fill and the column joint (default &#039;─&#039; / &#039;┬&#039;, byte-identical to every frame ever rendered). ASCII-themed tables mixed unicode rulers under ASCII separators until the ruler characters rode the same ingress as the separator: sanitized, and STRICTLY one cell — a multi-cell or zero-cell rune would desync the ruler line from the header width arithmetic that FBX-16/FBX-34 welded together, so the door refuses anything but a single-cell grapheme, loudly and by name.</td></tr>
+<tr><td><code>withRulerChars(string $fill, string $joint): self</code></td><td>Theme the ruler&#039;s two runes: the horizontal fill and the column joint (default &#039;─&#039; / &#039;┬&#039;, byte-identical to every frame ever rendered). ASCII-themed tables mixed unicode rulers under ASCII separators until the ruler characters rode the same ingress as the separator: sanitized, and STRICTLY one cell — a multi-cell or zero-cell rune would desync the ruler line from the header width arithmetic this lib welded together, so the door refuses anything but a single-cell grapheme, loudly and by name.</td></tr>
 <tr><td><code>withSortArrows(string $asc, string $desc): self</code></td><td>Theme the two sort-arrow runes: the ascending and descending glyphs prepended to a sorted column&#039;s title (default &#039;▲&#039; / &#039;▼&#039;, byte-identical to every frame ever rendered). An ASCII-themed table kept smuggling unicode arrows into the header after the ruler and the separator went ASCII, so the arrows ride the same ingress as the ruler runes: sanitized, and STRICTLY one cell — the arrow is prepended before the title is truncated, so an off-by-one arrow desyncs the header width arithmetic exactly the way a bad ruler rune desyncs the ruler line, and the door refuses by name.</td></tr>
-<tr><td><code>withEmptyText(?string $text): self</code></td><td>Paint a spanning row when a filter ate every row (FBX-41).</td></tr>
+<tr><td><code>withEmptyText(?string $text): self</code></td><td>Paint a spanning row when a filter ate every row.</td></tr>
 <tr><td><code>withVisibleRange(int $from, ?int $to = null): self</code></td><td>Paint only the view rows in [$from, $to) (open-ended when $to is null). This is the virtualization door for large tables: a 24-line viewport never renders the cells of 20k rows, only its window.</td></tr>
 <tr><td><code>withMaxWidth(int $cells): self</code></td><td>Paint the frame inside a terminal-fit budget of $cells columns-wide.</td></tr>
 <tr><td><code>clearMaxWidth(): self</code></td><td>Take the fit door off: the frame goes back to the authored widths, whatever they measure.</td></tr>
@@ -220,10 +220,10 @@
 <tr><td><code>rowCount(): int</code></td><td></td></tr>
 <tr><td><code>colCount(): int</code></td><td></td></tr>
 <tr><td><code>maxWidth(): ?int</code></td><td>The armed terminal-fit budget in cells, or null when the door is off and the frame paints at its authored width.</td></tr>
-<tr><td><code>totalRowCount(): int</code></td><td>Rows SUPPLIED, before any filter or window: totalRowCount() &gt; 0 with rowCount() === 0 is the &#039;no match&#039; state; totalRowCount() being 0 is plain &#039;no data&#039;. The pair is what lets an app paint its own empty-state row with different copy (FBX-41).</td></tr>
+<tr><td><code>totalRowCount(): int</code></td><td>Rows SUPPLIED, before any filter or window: totalRowCount() &gt; 0 with rowCount() === 0 is the &#039;no match&#039; state; totalRowCount() being 0 is plain &#039;no data&#039;. The pair is what lets an app paint its own empty-state row with different copy.</td></tr>
 <tr><td><code>filterText(): string</code></td><td>The active filter text (&#039;&#039; when unfiltered).</td></tr>
 <tr><td><code>columns(): array</code></td><td>The column roster, index-addressed exactly as the sort keys and header render see it.</td></tr>
-<tr><td><code>cursor(): ?int</code></td><td>The cursor&#039;s index in the materialized view, settling any pending sort/filter first — the same law as rawCurrentRow(). Null means the index addresses no visible row: with FBX-26&#039;s refused out-of-range cursors and the follow-its-row re-sort, the only reachable case is an empty view holding the default index 0.</td></tr>
+<tr><td><code>cursor(): ?int</code></td><td>The cursor&#039;s index in the materialized view, settling any pending sort/filter first — the same law as rawCurrentRow(). Null means the index addresses no visible row: with the refused out-of-range cursors and the follow-its-row re-sort, the only reachable case is an empty view holding the default index 0.</td></tr>
 <tr><td><code>cursorPainted(): bool</code></td><td>Does the cursor row survive the paint window? True exactly when render() marks a selection: the index addresses a row of the settled view AND that row sits inside [$visibleFrom, $visibleTo) — an open-ended window paints everything at or below its floor. The answer settles a pending sort/filter first, the same law as every other cursor query (sugar-flexbox-051).</td></tr>
 <tr><td><code>rawCurrentRow(): ?array</code></td><td>The cursor row of the MATERIALIZED view, RAW: a pending sort or filter is settled first, so this always answers about what render() would show, not about the stale last-settled frame. Null when the view has no rows at all — an out-of-range cursor cannot exist to fall off (withCursor() refuses it, and re-sorts carry the selection with its row), so the empty view is the one honest null source.</td></tr>
 <tr><td><code>rawCurrentCell(int $colIndex): ?string</code></td><td>One cell under the cursor, RAW like self::rawCurrentRow() — the stored string with no sweep applied — or null when the cursor is off the view or the column index is out of range.</td></tr>
