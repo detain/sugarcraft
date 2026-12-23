@@ -97,15 +97,27 @@ final class InheritedLaunchTest extends TestCase
         self::assertSame($may ? PermissionDecision::Allow : PermissionDecision::Deny, DelegatedPermissionGate::foresee($this->engine()->permissionGate())->evaluate(new ToolCall('Bash', ['command' => 'touch first'])), 'and the session knows it before');
     }
 
-    /** `auto` lets a command run that `plan`, the mode of the file, does not. */
-    public function testTheModeOfTheCommandLineHoldsThereAsItDoesInTheSession(): void
+    /** @return iterable<string, array{string, ?string, ?PermissionMode, string}> the file's mode, `--permission-mode`, what the session was switched to, how the run ends */
+    public static function modesOfASession(): iterable
     {
-        $plan = "name: waits\nstages:\n  - {name: wait, type: command, command: [sleep, '0']}\n";
-        foreach (['auto' => 'complete', '' => 'failed'] as $mode => $end) {
-            $this->configure(['permissionMode' => 'plan'], ['permissionMode' => 'plan'], $mode);
+        yield 'the command line wins over the file' => ['plan', 'auto', null, 'complete'];
+        yield 'the file\'s' => ['plan', '', null, 'failed'];
+        yield 'switched from the mode of the command line' => ['default', 'plan', PermissionMode::Auto, 'complete'];
+        yield 'switched from the mode of the file' => ['plan', null, PermissionMode::Auto, 'complete'];
+        yield 'switched to a stricter one' => ['auto', 'auto', PermissionMode::Plan, 'failed'];
+    }
 
-            self::assertStringContainsString("[session:task:{$end}]", $this->drive($this->claim($plan)), $mode);
-        }
+    /** `auto` lets a command run that `plan` does not. */
+    #[DataProvider('modesOfASession')]
+    public function testABackgroundRunStartsInTheModeTheSessionHasNow(string $file, ?string $flag, ?PermissionMode $switched, string $end): void
+    {
+        $this->configure(['permissionMode' => $file], ['permissionMode' => $file], $flag);
+        $engine = $this->engine();
+        $engine = $switched === null ? $engine : $engine->withPermissionGate(($engine->permissionGate() ?? self::fail('no gate'))->withMode($switched));
+        $plan = "name: waits\nstages:\n  - {name: wait, type: command, command: [sleep, '0']}\n";
+
+        self::assertSame($end === 'complete' ? PermissionDecision::Allow : PermissionDecision::Deny, DelegatedPermissionGate::foresee($engine->permissionGate() ?? self::fail('no gate'))->evaluate(new ToolCall('Bash', ['command' => 'sleep 0'])), 'the session knows it before');
+        self::assertStringContainsString("[session:task:{$end}]", $this->drive($this->claim($plan), $engine));
     }
 
     public function testAResumeIsJudgedByTheSessionThatResumes(): void

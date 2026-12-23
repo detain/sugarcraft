@@ -1075,10 +1075,10 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
     ): PromiseInterface {
         $permissionMode ??= $this->spawnPermissionMode;
         if ($delegation !== null && $delegation !== []) {
-            // Work the session hands on starts in the mode `--permission-mode`
-            // named, as the session did: read from the settings file only, a
-            // stricter mode there would refuse what the session may do.
-            $permissionMode ??= \SugarCraft\Code\Cli\LaunchContext::permissionModeOverride();
+            // Work the session hands on starts in the mode the session has now.
+            // The settings file, the environment and `--permission-mode` only
+            // say what it began in, and it may have been switched since.
+            $permissionMode ??= ($delegation['permissionMode'] ?? '') === '' ? null : $delegation['permissionMode'];
         }
         if ($permissionMode !== null && \SugarCraft\Code\Permissions\PermissionMode::tryFrom($permissionMode) === null) {
             throw new \InvalidArgumentException("not a permission mode: {$permissionMode}");

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Background;
 
 use SugarCraft\Code\Backend\EngineBackend;
-use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionMode;
 
@@ -13,9 +12,9 @@ use SugarCraft\Code\Permissions\PermissionMode;
  * The permission mode a daemon runs delegated work under: NEVER WIDER THAN
  * THE SESSION THAT ASKED.
  *
- * A daemon's own gate is the launch's background-surface one (`/bg`'s,
- * `bypass-permissions` unless configured otherwise), and the delegating
- * session may have been stricter: the stricter of the two governs. Both
+ * A daemon that takes on delegated work starts in the mode the session has at
+ * that moment, or in the one its server admitted it with
+ * ({@see BackgroundSupervisor::spawnSessionAsync()}): the stricter of the two governs. Both
  * kinds of delegation a daemon runs — a background `Task` and a background
  * `Workflow` run — pass through this one clamp, so a plan-mode session's
  * workflow cannot widen into writes just because the daemon was launched in
@@ -60,9 +59,9 @@ final class DelegatedPermissionGate
             ));
         }
 
-        if ($asked->isStricterThan($gate->mode())) {
-            // With its classifier: under `auto` a gate without one refuses
-            // every command.
+        if ($asked === $gate->mode() || $asked->isStricterThan($gate->mode())) {
+            // The same mode as well, for the name of its source. With its
+            // classifier: under `auto` a gate without one refuses every command.
             return $backend->withPermissionGate($gate->relaunchedIn($asked, 'the session that started ' . $starter));
         }
 
@@ -70,42 +69,16 @@ final class DelegatedPermissionGate
     }
 
     /**
-     * The mode a daemon that takes on this session's work launches in when the
-     * supervisor names none, '' for its default: `--permission-mode` of this
-     * launch ({@see BackgroundSupervisor::spawnSessionAsync()}), the
-     * environment it inherits, or the settings files this launch reads
-     * ({@see InheritedLaunch}).
-     */
-    private static function launchMode(): string
-    {
-        $flag = \SugarCraft\Code\Cli\LaunchContext::permissionModeOverride();
-        if ($flag !== null) {
-            return $flag;
-        }
-        $env = getenv('CANDY_CODE_PERMISSION_MODE');
-        if (is_string($env) && $env !== '') {
-            return $env;
-        }
-        try {
-            $configured = Bootstrap::permissionConfig()['permissionMode'] ?? '';
-        } catch (\Throwable) {
-            // The daemon refuses to launch on such a file, whatever is guessed here.
-            return '';
-        }
-
-        return is_string($configured) ? $configured : '';
-    }
-
-    /**
      * The gate a daemon started by a session under $session would end up
      * with, as {@see clamp()} makes it: the user's rules without this
-     * session's answers, under the stricter of both modes.
+     * session's answers, under the mode the session has now, or under a
+     * stricter one the supervisor names to its daemons.
      *
      * @param ?string $spawnMode the mode the supervisor names to its daemons ({@see BackgroundSupervisor::spawnPermissionMode()})
      */
     public static function foresee(PermissionGate $session, ?string $spawnMode = null): PermissionGate
     {
-        $own = PermissionMode::tryFrom($spawnMode ?? self::launchMode());
+        $own = PermissionMode::tryFrom($spawnMode ?? '');
         $asked = $session->mode();
 
         return $session->relaunchedIn($own === null || $asked->isBypass() ? $asked : $asked->stricterOf($own));

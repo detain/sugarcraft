@@ -80,9 +80,10 @@ final class WorkflowDaemonControl
     /**
      * The daemon resume of plan run $runId, a refusal when the daemon already
      * runs it, or null for the in-process resume (no daemon here, not a plan
-     * run, no stored plan, or a plan that could ask).
+     * run, no stored plan). A string is why a plan the daemon could take goes
+     * on in this process, for the user.
      */
-    public static function resume(CommandContext $context, string $inputText, string $runId, WorkflowRegistry $registry): ?CommandResult
+    public static function resume(CommandContext $context, string $inputText, string $runId, WorkflowRegistry $registry): CommandResult|string|null
     {
         $supervisor = $context->backgroundSupervisor;
         $backend = $context->runBackend;
@@ -109,8 +110,9 @@ final class WorkflowDaemonControl
         } catch (\Throwable) {
             return null;
         }
-        if (WorkflowTool::backgroundEngine($backend, $context->root ?? '', $registry)->askFreeReason($workflow, $supervisor->spawnPermissionMode()) !== null) {
-            return null;
+        $why = WorkflowTool::backgroundEngine($backend, $context->root ?? '', $registry)->askFreeReason($workflow, $supervisor->spawnPermissionMode());
+        if ($why !== null) {
+            return $why;
         }
 
         // The daemon resumes the record this engine keeps, so it is handed the
@@ -121,15 +123,15 @@ final class WorkflowDaemonControl
 
     /**
      * Saved workflow $name claimed as a plan run and handed to the daemon, or
-     * null when it has to run in this process: no daemon here, the
-     * `workflow.background` setting off, a PHP workflow (there is no text to
-     * store, and resuming would have nothing to read), or a plan that could
-     * ask a permission question.
+     * null when it has to run in this process: no daemon here, or the
+     * `workflow.background` setting off. A string is why else it has to, for
+     * the user: a PHP workflow (there is no text to store, and resuming would
+     * have nothing to read), or a plan that could ask a permission question.
      *
      * @param array<string, mixed> $runContext
      * @param string $warnings the lint warnings to show under the answer, '' for none
      */
-    public static function run(CommandContext $context, string $inputText, string $name, array $runContext, WorkflowRegistry $registry, string $warnings = ''): ?CommandResult
+    public static function run(CommandContext $context, string $inputText, string $name, array $runContext, WorkflowRegistry $registry, string $warnings = ''): CommandResult|string|null
     {
         $supervisor = $context->backgroundSupervisor;
         $backend = $context->runBackend;
@@ -137,14 +139,18 @@ final class WorkflowDaemonControl
             return null;
         }
         try {
-            $found = $registry->loadsPhp($name) ? null : $registry->yamlDefinition($name);
+            if ($registry->loadsPhp($name)) {
+                return Lang::t('host.workflow.here_php');
+            }
+            $found = $registry->yamlDefinition($name);
             if ($found === null) {
                 return null;
             }
             $workflow = $registry->fromYamlString($found['text'], $found['path']);
             $engine = WorkflowTool::backgroundEngine($backend, $context->root ?? '', $registry);
-            if ($engine->askFreeReason($workflow, $supervisor->spawnPermissionMode()) !== null) {
-                return null;
+            $why = $engine->askFreeReason($workflow, $supervisor->spawnPermissionMode());
+            if ($why !== null) {
+                return $why;
             }
             $engine->setSession($context->sessionId);
             $runId = $engine->claimPlanRun($found['text'], $runContext, saved: true);

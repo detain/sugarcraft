@@ -14,8 +14,9 @@ use SugarCraft\Code\Cli\LaunchContext;
  * A daemon inherits the environment and reads the settings files by itself,
  * but not the flags. Without these it judged by `~/.candy-code/config.json`
  * what its session had judged by another file, and had the tools and the trust
- * its session was launched without. The permission mode travels with what the
- * session delegates ({@see BackgroundSupervisor::spawnSessionAsync()},
+ * its session was launched without. The permission mode is the one the session
+ * has when it delegates, not one of the launch, and travels with the work
+ * ({@see BackgroundSupervisor::spawnSessionAsync()},
  * {@see DelegatedPermissionGate}); a `/bg` session has a mode of its own. An
  * answer given in the session stays there.
  *

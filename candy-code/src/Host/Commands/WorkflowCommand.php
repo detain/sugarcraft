@@ -328,7 +328,7 @@ final class WorkflowCommand implements HostCommand
         // session stays usable and the run outlives this process.
         $background = $wait || $commandContext === null ? null
             : WorkflowDaemonControl::run($commandContext, $inputText, $workflowName, $context, self::registryFor($commandContext), $lintWarnings);
-        if ($background !== null) {
+        if ($background instanceof CommandResult) {
             return $background;
         }
 
@@ -365,9 +365,17 @@ final class WorkflowCommand implements HostCommand
         // run, and a second prompt must queue behind it rather than interleave
         // with it. Released when drive() settles, on both the success and the
         // error path -- both resolve, neither rejects.
-        return CommandResult::echo($inputText)->withEffect(
+        return self::echoing($inputText, $background)->withEffect(
             CommandEffect::occupyTurn(static fn (): PromiseInterface => self::drive($fiber, onStep: $local->step(...)), $cancellation),
         );
+    }
+
+    /** $inputText echoed, with why the run holds this turn when $why says so. */
+    private static function echoing(string $inputText, ?string $why): CommandResult
+    {
+        return $why === null
+            ? CommandResult::echo($inputText)
+            : CommandResult::reply($inputText, Lang::t('host.workflow.here', ['reason' => $why]));
     }
 
     /**
@@ -823,7 +831,9 @@ final class WorkflowCommand implements HostCommand
             }
         }
 
-        return WorkflowDaemonControl::resume($context, $inputText, $runId, self::registryFor($context)) ?? self::resume($engine, $inputText, $named, $context);
+        $background = WorkflowDaemonControl::resume($context, $inputText, $runId, self::registryFor($context));
+
+        return $background instanceof CommandResult ? $background : self::resume($engine, $inputText, $named, $context, $background);
     }
 
     /** Whether the run that ended with $result can be resumed. */
@@ -842,8 +852,10 @@ final class WorkflowCommand implements HostCommand
      * whole length and — since nothing else could run while it did — could
      * never be paused. It also printed "resumed and completed" whatever the
      * result was; the heading now comes from {@see describeWorkflowResult()}.
+     *
+     * @param ?string $why why a run the daemon could have taken is resumed here
      */
-    public static function resume(WorkflowEngineInterface $engine, string $inputText, string $args, ?CommandContext $context = null): CommandResult
+    public static function resume(WorkflowEngineInterface $engine, string $inputText, string $args, ?CommandContext $context = null, ?string $why = null): CommandResult
     {
         $workflowId = trim($args);
 
@@ -875,7 +887,7 @@ final class WorkflowCommand implements HostCommand
         });
 
         // A resumed run is a turn exactly as a fresh one is; see start().
-        return CommandResult::echo($inputText)->withEffect(
+        return self::echoing($inputText, $why)->withEffect(
             CommandEffect::occupyTurn(static fn (): PromiseInterface => self::drive($fiber, onStep: $local->step(...)), $cancellation),
         );
     }

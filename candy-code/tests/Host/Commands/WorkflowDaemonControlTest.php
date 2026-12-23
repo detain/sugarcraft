@@ -154,6 +154,7 @@ final class WorkflowDaemonControlTest extends TestCase
         $result = (new WorkflowCommand())->run($this->context(new BackgroundSupervisor(tempRoot: $this->dir), [self::probe('Bash')]), '/workflow resume ' . $runId);
 
         self::assertSame(CommandEffectKind::OccupyTurn, $result->effects[0]->kind ?? null, 'it resumes here, where a question can be asked');
+        self::assertStringStartsWith('The workflow runs in this turn, not in the background: stage "a" ', self::lastRow($result));
     }
 
     /** The turn is free at once: the run is claimed with its context and handed to the daemon. */
@@ -191,19 +192,19 @@ final class WorkflowDaemonControlTest extends TestCase
         }
     }
 
-    /** @return iterable<string, array{string, bool, bool}> the command, whether the plan could ask, whether the setting is off */
+    /** @return iterable<string, array{string, bool, bool, string}> the command, whether the plan could ask, whether the setting is off, the end of the last row */
     public static function runsInTheTurn(): iterable
     {
-        yield 'asked to wait' => ['/workflow run --wait ship', false, false];
-        yield 'asked to wait, after the name' => ['/workflow run ship --wait', false, false];
-        yield 'a plan that could ask' => ['/workflow run ship', true, false];
-        yield 'the setting off' => ['/workflow run ship', false, true];
-        yield 'a PHP workflow' => ['/workflow run code', false, false];
-        yield 'a PHP workflow with a YAML one beside it' => ['/workflow run both', false, false];
+        yield 'asked to wait' => ['/workflow run --wait ship', false, false, '/workflow run --wait ship'];
+        yield 'asked to wait, after the name' => ['/workflow run ship --wait', false, false, '/workflow run ship --wait'];
+        yield 'a plan that could ask' => ['/workflow run ship', true, false, 'stage "a" may ask: Bash.'];
+        yield 'the setting off' => ['/workflow run ship', false, true, '/workflow run ship'];
+        yield 'a PHP workflow' => ['/workflow run code', false, false, 'not in the background: a PHP workflow has no text to store for a resume.'];
+        yield 'a PHP workflow with a YAML one beside it' => ['/workflow run both', false, false, 'not in the background: a PHP workflow has no text to store for a resume.'];
     }
 
     /** @dataProvider runsInTheTurn */
-    public function testARunThatCannotLeaveTheTurnStaysInIt(string $command, bool $couldAsk, bool $off): void
+    public function testARunThatCannotLeaveTheTurnStaysInItAndSaysWhy(string $command, bool $couldAsk, bool $off, string $says): void
     {
         $yaml = "name: ship\nstages:\n  - {name: a, prompt: go}\n";
         $php = "<?php\nreturn SugarCraft\\Code\\Workflows\\WorkflowBuilder::new('code')->stage('a', new SugarCraft\\Code\\Workflows\\WorkflowTask('coder', 'go'));\n";
@@ -219,29 +220,34 @@ final class WorkflowDaemonControlTest extends TestCase
 
         self::assertSame([CommandEffectKind::OccupyTurn], array_map(static fn ($effect): CommandEffectKind => $effect->kind, $result->effects), self::lastRow($result));
         self::assertSame([], glob($this->savedWorkflows() . '/.running/*.plan') ?: [], 'no plan run was claimed');
+        self::assertStringEndsWith($says, self::lastRow($result));
     }
 
-    /** @return iterable<string, array{string, CommandEffectKind}> the user's config, where the run goes */
+    /** @return iterable<string, array{string, ?PermissionMode, CommandEffectKind, string}> the user's config, the mode a server admits its sessions in, where the run goes, what is said */
     public static function configuredModes(): iterable
     {
-        yield 'none configured' => ['{}', CommandEffectKind::Async];
-        yield 'one that asks, which the daemon launches in' => ['{"permissionMode": "default"}', CommandEffectKind::OccupyTurn];
+        yield 'none configured' => ['{}', null, CommandEffectKind::Async, 'Workflow `ship` runs in the background'];
+        yield 'one that asks, which the session was switched from' => ['{"permissionMode": "default"}', null, CommandEffectKind::Async, 'Workflow `ship` runs in the background'];
+        yield 'a server that names one that asks' => ['{}', PermissionMode::Default, CommandEffectKind::OccupyTurn, 'The workflow runs in this turn, not in the background: stage "a" runs `make test`, which only this session\'s auto mode, not the background\'s default, allows.'];
     }
 
     /**
-     * A session switched to auto runs `make`; a daemon that would refuse it is not given the run.
+     * A session switched to auto runs `make`, and so does its daemon; one that would refuse it is not given the run.
      *
      * @dataProvider configuredModes
      */
-    public function testACommandTheDaemonWouldRefuseIsRunHere(string $config, CommandEffectKind $where): void
+    public function testACommandTheDaemonWouldRefuseIsRunHere(string $config, ?PermissionMode $admitted, CommandEffectKind $where, string $says): void
     {
         $this->saved('ship.yaml', "name: ship\nstages:\n  - {name: a, type: command, command: [make, test]}\n");
         file_put_contents(\dirname($this->savedWorkflows()) . '/config.json', $config);
-        $context = $this->context(new BackgroundSupervisor(tempRoot: $this->dir), gate: new PermissionGate(PermissionMode::Auto, [], new SafetyClassifier()));
+        $supervisor = new BackgroundSupervisor(tempRoot: $this->dir);
+        $supervisor->setSpawnPermissionMode($admitted);
+        $context = $this->context($supervisor, gate: new PermissionGate(PermissionMode::Auto, [], new SafetyClassifier()));
 
         $result = (new WorkflowCommand())->run($context, '/workflow run ship');
 
         self::assertSame($where, $result->effects[0]->kind ?? null, self::lastRow($result));
+        self::assertStringStartsWith($says, self::lastRow($result));
     }
 
     private function savedWorkflows(): string

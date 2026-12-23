@@ -171,8 +171,9 @@ separate line when the process is up.
   provider, permission mode and rules, not those of `~/.candy-code/config.json`), and
   `--restricted` and `--safe-mode` when they were given. A file that is gone by then
   ends the session before anything runs. Work handed over by the session, a workflow
-  run, its resume or a `Task`, also starts in the mode `--permission-mode` named, and
-  never in a wider one than the session is in at that moment. An answer you gave in the
+  run, its resume or a `Task`, starts in the mode the session is in at that moment,
+  however it was launched; on a server, never in a wider one than the server admitted
+  it with. An answer you gave in the
   session, "always allow" among them, stays there
   ([`PERMISSIONS.md`](PERMISSIONS.md#a-sub-agents-mode)).
 - `/fork` shares the spawn path, and `/bg` has no argument-less form. An empty `/bg`

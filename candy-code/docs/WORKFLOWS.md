@@ -2435,8 +2435,8 @@ four `as:` shapes:
 plan run, like a plan the model writes, and the session daemon runs it: the
 answer names the run ID at once, the session stays usable, closing the TUI does
 not end the run, and its summary arrives as a message when it settles. The lint
-warnings are listed under the answer. The run stays in the turn, and Esc Esc
-stops it, when
+warnings are listed under the answer. It starts in the permission mode the session
+is in at that moment. The run stays in the turn, and Esc Esc stops it, when
 
 - the command says `--wait`;
 - the [`workflow.background`](SETTINGS.md) setting is off;
@@ -2444,6 +2444,8 @@ stops it, when
 - the plan could raise a permission question, which needs somebody at the turn;
 - the host has no daemon.
 
+For a PHP workflow and for a plan that could ask, the answer says so in one
+sentence, with the stage and the command or tool it is about.
 `candy-code workflow run` always waits.
 
 A run that stays in the turn works with the session's model and puts the
@@ -2544,8 +2546,9 @@ the run is handed. Each finding says what to write instead:
 | A prompt that says to run a command which the task's own `tools:` does not allow | warning |
 
 Commands are judged by the permission mode in force now, not by the one the
-session was launched in, and a run whose command the background's own gate would
-refuse stays in the turn. On a resume only the stages still to run are judged: a
+session was launched in. A run in the background starts in that mode too, except on
+a server that admitted the session with a stricter one: there a run whose command
+the background would refuse stays in the turn. On a resume only the stages still to run are judged: a
 finished stage whose board is gone since does not stop it.
 
 A stage with a `when:` may be skipped, so for it the errors of this table are

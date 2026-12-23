@@ -114,8 +114,9 @@ allow-all by construction and a human who launched the session in it chose
 that for the whole tree of work; the preset's tool grants still scope which
 tools exist, and the breaker/deny-rule/policy floor still refuses. A
 background (`--resume`-daemon) delegation inherits the same way, and its daemon
-judges by the rules and the mode of the session's own launch: the file `--config`
-named and `--permission-mode` hold there too ([`BACKGROUND.md`](BACKGROUND.md#background-sessions)). The session's gate judges every
+judges by the rules of the session's own launch, those of the file `--config`
+named among them, and starts in the mode the session is in at that moment
+([`BACKGROUND.md`](BACKGROUND.md#background-sessions)). The session's gate judges every
 call the sub-agent makes, exactly as it judges the caller's own; when the preset
 asks for a stricter mode, the sub-agent's own gate (`AgentManager::createSubAgent()`,
 built for that mode) judges each call as well, and both must allow it. So a
