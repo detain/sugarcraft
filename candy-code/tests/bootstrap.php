@@ -513,6 +513,19 @@ $GLOBALS['__candyCodeHomeSandbox'] = $homeSandbox;
 AuditHook::pinDefaultLogDirectory($sandbox . '/audit');
 
 /*
+ * The store for large tool results, for the same reason: a plain
+ * `vendor/bin/phpunit` put some 80 MB a run into `/tmp/sc-tool-out-<uid>`, the
+ * developer's own, and candy-code keeps a file there for seven days. Named as a
+ * child process names it, which has the sandbox as its temp directory.
+ * `tests/Support/ToolOutputSpillProductionPathIsolationTest.php` asserts it.
+ */
+\SugarCraft\Code\Support\ToolOutputSpill::pinDefaultDirectory(
+    $sandbox . '/' . basename(\SugarCraft\Code\Support\PrivateRetainedDir::forCurrentUser(\SugarCraft\Code\Support\ToolOutputSpill::DIR_NAME)),
+);
+// The sandbox outlives the run, and the store's own seven days would let it fill.
+\SugarCraft\Code\Support\PrivateRetainedDir::sweep((string) \SugarCraft\Code\Support\ToolOutputSpill::defaultDirectoryPin(), 86_400, 'suite spill');
+
+/*
  * C-EXT-6.b: and the hook log rides the same lesson. `HookRegistry::scan()`
  * appends one entry per configured, NON-built-in hook run, and several suites
  * drive exactly that through `executeHooks()` — without this pin every one of

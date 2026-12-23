@@ -114,6 +114,15 @@ final class ToolOutputSpill
      */
     private static ?string $directoryOverride = null;
 
+    /**
+     * What {@see directory()} answers when nothing is overridden, or null for
+     * the real per-user store. `tests/bootstrap.php` assigns it, once: a test
+     * that reaches a spilling tool without thinking of the store must not fill
+     * the developer's own, and {@see useDirectoryForTesting()} with null comes
+     * back to this and not to the real one.
+     */
+    private static ?string $directoryPin = null;
+
     private function __construct()
     {
     }
@@ -121,7 +130,18 @@ final class ToolOutputSpill
     /** This user's store path, whether or not it exists yet. */
     public static function directory(): string
     {
-        return self::$directoryOverride ?? PrivateRetainedDir::forCurrentUser(self::DIR_NAME);
+        return self::$directoryOverride ?? self::$directoryPin ?? PrivateRetainedDir::forCurrentUser(self::DIR_NAME);
+    }
+
+    /** Null puts the real per-user store back; see {@see $directoryPin}. */
+    public static function pinDefaultDirectory(?string $directory): void
+    {
+        self::$directoryPin = $directory;
+    }
+
+    public static function defaultDirectoryPin(): ?string
+    {
+        return self::$directoryPin;
     }
 
     /**
