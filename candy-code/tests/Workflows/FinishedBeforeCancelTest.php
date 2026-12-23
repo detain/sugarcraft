@@ -25,6 +25,7 @@ use SugarCraft\Core\Util\Proc\BoundedShutdown;
  *
  * The run is driven in a Fiber, as the terminal drives it, and is not resumed
  * between the end of the work and the cancel. So it is always in that instant.
+ * Its plans say how many work at once, which else depends on the machine.
  */
 final class FinishedBeforeCancelTest extends TestCase
 {
@@ -76,7 +77,7 @@ final class FinishedBeforeCancelTest extends TestCase
             while [ ! -e '{$this->dir}/go' ]; do sleep 0.01; done
             echo "done \$1"
             SH);
-        file_put_contents($this->dir . '/workflows/ship.yaml', "name: ship\nstages:\n  - {name: build, " . str_replace('%s', $this->dir, $stage) . "}\n  - {name: check, agent: coder, prompt: 'check {{build.output}}'}\n");
+        file_put_contents($this->dir . '/workflows/ship.yaml', "name: ship\nconfig: {maxConcurrent: 4}\nstages:\n  - {name: build, " . str_replace('%s', $this->dir, $stage) . "}\n  - {name: check, agent: coder, prompt: 'check {{build.output}}'}\n");
         file_put_contents($this->dir . '/workflows/inner.yaml', "name: inner\nstages:\n  - {name: p, type: pipeline, stages: [{agent: coder, prompt: quick a}, {agent: coder, prompt: 'then {{prevResult}}'}]}\nresult: '{{p.output}}'\n");
         $cancel = CancellationSource::new();
         $engine = $this->engine();
@@ -121,7 +122,7 @@ final class FinishedBeforeCancelTest extends TestCase
     #[DataProvider('longBefore')]
     public function testTheAnswersTheRunHasAreKept(string $stage, array $left): void
     {
-        file_put_contents($this->dir . '/workflows/ship.yaml', "name: ship\nstages:\n  - {name: build, {$stage}}\n  - {name: check, agent: coder, prompt: check}\n");
+        file_put_contents($this->dir . '/workflows/ship.yaml', "name: ship\nconfig: {maxConcurrent: 4}\nstages:\n  - {name: build, {$stage}}\n  - {name: check, agent: coder, prompt: check}\n");
         $cancel = CancellationSource::new();
         $engine = $this->engine();
         $recorded = 0;
@@ -228,10 +229,50 @@ final class FinishedBeforeCancelTest extends TestCase
         self::assertSame(['quick a', 'b', 'check'], $this->asked());
     }
 
+    /** @return iterable<string, array{0: string, 1: int, 2: list<string>, 3: list<string>}> the agents, how many work at once, what had been asked at the stop, and what the resume has to do */
+    public static function roundsStopped(): iterable
+    {
+        yield 'one that waited for its place' => ['agents: [{prompt: "l{{round}}", outputSchema: {type: object}}, {prompt: "r{{round}}", outputSchema: {type: object}}]', 1, ['l1'], ['r1', 'l2', 'r2']];
+        yield 'one that was refused' => ['minSuccess: 1, agents: [{prompt: "l{{round}}", outputSchema: {type: object}}, {prompt: "refused r{{round}}", outputSchema: {type: object}}]', 2, ['l1', 'refused r1'], ['refused r1', 'l2', 'refused r2']];
+    }
+
+    /**
+     * A round of a gathering loop that a stop left short of an agent is not done:
+     * what that one would have found was missing in the end, and nothing said so.
+     *
+     * @param list<string> $asked
+     * @param list<string> $left
+     */
+    #[DataProvider('roundsStopped')]
+    public function testARoundThatAStopCutShortIsGatheredWhole(string $agents, int $width, array $asked, array $left): void
+    {
+        file_put_contents($this->dir . '/workflows/ship.yaml', "name: ship\nconfig: {maxConcurrent: {$width}}\nstages:\n  - {name: build, type: parallel, loop: {max: 2, until: {dry: 9}, accumulate: {pointer: /items}}, {$agents}}\n  - {name: check, agent: coder, prompt: check}\n");
+        [$run, $cancel] = $this->started(null);
+        $this->step($run, fn (): bool => $this->sorted() === $asked);
+        $cancel->cancelSoft();
+        touch($this->dir . '/go');
+        $this->step($run, static fn (): bool => $run->isTerminated());
+        self::assertSame(WorkflowStatus::Cancelled, $run->getReturn()->status);
+        self::assertSame($asked, $this->sorted(), 'nothing started after the stop');
+
+        file_put_contents($this->dir . '/asked', '');
+        $resumed = $this->engine()->resume($run->getReturn()->workflowId);
+
+        self::assertSame(WorkflowStatus::Completed, $resumed->status, (string) $resumed->firstFailure()?->error);
+        sort($left, SORT_STRING);
+        $again = array_values(array_diff($this->sorted(), ['check']));
+        self::assertSame($left, $again);
+        $gathered = json_decode((string) $resumed->stageResults[0]->output, true)['items'];
+        sort($gathered, SORT_STRING);
+        $all = array_values(array_unique([...$asked, ...$left]));
+        sort($all, SORT_STRING);
+        self::assertSame($all, $gathered);
+    }
+
     /** Nothing was left to cancel. */
     public function testARunWhoseLastWorkHadEndedIsCompleted(): void
     {
-        file_put_contents($this->dir . '/workflows/ship.yaml', "name: ship\nstages:\n  - {name: build, agent: coder, prompt: quick a}\n");
+        file_put_contents($this->dir . '/workflows/ship.yaml', "name: ship\nconfig: {maxConcurrent: 4}\nstages:\n  - {name: build, agent: coder, prompt: quick a}\n");
         [$run, $cancel] = $this->started(null);
         $this->step($run, fn (): bool => $this->asked() === ['quick a']);
         touch($this->dir . '/go');
@@ -299,7 +340,7 @@ final class FinishedBeforeCancelTest extends TestCase
     private function started(?string $stage, ?WorkflowEngine $engine = null): array
     {
         if ($stage !== null) {
-            file_put_contents($this->dir . '/workflows/ship.yaml', "name: ship\nstages:\n  - {name: build, {$stage}}\n  - {name: check, agent: coder, prompt: check}\n");
+            file_put_contents($this->dir . '/workflows/ship.yaml', "name: ship\nconfig: {maxConcurrent: 4}\nstages:\n  - {name: build, {$stage}}\n  - {name: check, agent: coder, prompt: check}\n");
         }
         $cancel = CancellationSource::new();
         $engine ??= $this->engine();

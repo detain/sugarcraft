@@ -95,7 +95,9 @@ final class RejectAndStopTest extends TestCase
         });
         self::assertSame([], $this->lines('touched'));
         self::assertNotContains('quiet check', $this->lines('asked'));
-        self::assertStringNotContainsString('had started', self::text($host->history()), 'all three had');
+        if ($this->dataName() === 'parallel agents of which one is enough') {
+            self::assertStringContainsString('you stopped the run before all of it was done', self::text($host->history()));
+        }
 
         self::assertSame(1, preg_match('/`\/workflow resume ([^`]+)`/', self::text($host->history()), $id));
         file_put_contents($this->dir . '/asked', '');

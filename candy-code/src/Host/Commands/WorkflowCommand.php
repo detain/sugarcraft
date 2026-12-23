@@ -706,8 +706,9 @@ final class WorkflowCommand implements HostCommand
      * the fiber is suspended in that pool's idle poll and could not look at a
      * flag itself — killing the stage's forked agents (asynchronously, with a
      * grace, on the loop), and the stage loop then stops with a Cancelled
-     * result instead of starting the next stage. When all the work of the last
-     * stage had ended by then, nothing was left to cancel and the run is
+     * result instead of starting the next stage. When the last stage is a
+     * command or has its agents one after the other, without a `loop:`, and
+     * all of them had ended by then, nothing was left to cancel and the run is
      * completed. An engine that ignores the token just finishes.
      *
      * THE PARTIAL REPORT STILL LANDS, marked cancelled

@@ -5341,9 +5341,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
                     // #26: persist the settled rounds of an accumulate loop, so a
                     // kill or pause before the stage settles resumes at the next
                     // round with this set. Written best-effort, as the O1 refresh.
-                    // A round that a cancel or its failure cut off is not one of them:
-                    // its set is short, and the resume does that round again.
-                    if ($accumulate !== null && $stageResult->isSuccess() && !$this->isCancelled()) {
+                    // A round that a cancel, a stop or its failure cut off is not one of
+                    // them: its set is short, and the resume does that round again.
+                    if ($accumulate !== null && $stageResult->isSuccess() && !$this->isCancelled() && !$this->cutShort) {
                         $this->liveRuns[$liveToken]['loopRound'] = [
                             'stage' => $loopName,
                             'stageIndex' => $stageIndex,

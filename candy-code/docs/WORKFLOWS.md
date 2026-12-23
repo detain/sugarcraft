@@ -2461,10 +2461,13 @@ the web interface, ends the run and withdraws the open question. What had ended 
 then is kept for a resume: finished stages, items, agents beside each other and
 commands. What was still working is killed, and the resume starts it again. A stage
 or step whose agents work one after the other (a `pipeline`, several `tasks:`, a
-`verification`, one round of a loop or of a review) starts again from its first, also
-when some of them had answered. Whether something had ended by itself is not guessed:
-in doubt it had not, and it is done again. When all the work of the last stage had
-ended, nothing was left to cancel, and the run reads **completed**.
+`verification`, one round of a review) starts again from its first, also when some of
+them had answered. A plain `loop:` starts again at round 1; one with `accumulate`, or
+over a plan board, at the round it was in. Whether something had ended by itself is not
+guessed: in doubt it had not, and it is done again. When the last stage is one agent,
+several `tasks:`, a `pipeline`, a `verification` or a command, without a `loop:`, and all
+its work had ended, nothing was left to cancel, and the run reads **completed**. After
+any other last stage it reads **cancelled** also then, and a resume completes it.
 
 A run whose process is ended from outside (a pause of a background run, Ctrl-C or a
 `kill` of `candy-code workflow run`, also `kill -9`, Esc Esc on a turn that waits for
@@ -2479,8 +2482,9 @@ step or retry starts. The items of a map that are in work go on through their
 steps, but no new round of a review and no waiting parallel agent starts in them.
 It holds inside a `uses:` stage as well. Stages with `always: true` run as after a
 cancel. The report says **cancelled** and that you stopped it, and
-`/workflow resume <id>` goes on from there: finished items, agents and rounds are
-kept as after a crash. An agent that still waited for a place under `maxConcurrent` had
+`/workflow resume <id>` goes on from there: finished items, agents, and the rounds of a
+review, of a loop with `accumulate` and of one over a plan board are kept as after a
+crash; a plain `loop:` starts again at round 1. An agent that still waited for a place under `maxConcurrent` had
 not started, so the resume starts it. A stop in the last stage changes nothing, since nothing was
 left to start. A run in the background or of another session is not touched.
 
