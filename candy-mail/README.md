@@ -575,10 +575,11 @@ STDERR; the parent sweeps control bytes (`OffLoopSender::sanitize`) and the
 What the child may see is narrow by construction. `OffLoopSender::childEnvironment()`
 is the whole environment the child gets — sugar-async's `ChildRun` replaces it, never
 merges — and it forwards exactly `PATH`, `HOME`, `TMP`, `TMPDIR`, `TEMP`, `LANG`,
-`LC_ALL`, `LC_CTYPE`, `RESEND_API_KEY` and the `CANDY_MAIL_*` prefix, so credentials
-outside that roster never reach the child. Transport configuration then resolves
-through the very same `buildTransport()` the in-process path uses, so the child
-cannot dial a different endpoint than the parent would have. The envelope itself
+`LC_ALL`, `LC_CTYPE`, `RESEND_API_KEY`, `MAILGUN_API_KEY` and the `CANDY_MAIL_*`
+prefix, so credentials outside that roster never reach the child. Transport
+configuration then resolves through the very same `buildTransport()` the
+in-process path uses, so the child cannot dial a different endpoint than the
+parent would have. The envelope itself
 rides STDIN uncapped today (the parent's one-shot body read carries the 4 MiB cap; a
 cap on the child's envelope read is a recorded follow-on), and no wall-clock timer or
 cancellation token is armed on the child: the dial is bounded only by the socket-level
