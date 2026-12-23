@@ -465,6 +465,11 @@ final class BackgroundPermissionRelayTest extends TestCase
         self::assertStringContainsString('(this run)', self::modal($chat));
         self::assertStringNotContainsString('this session', self::modal($chat));
         self::assertSame(!$isolated, isset($chat->pendingPermission()?->pendingAsk?->alwaysScope['saves']), 'a rule to save would name the files of the project');
+        self::assertSame(!$isolated, str_contains(self::modal($chat), '(save to config)'));
+        if ($isolated) {
+            [$chat] = $chat->update(new KeyMsg(KeyType::Char, 'p'));
+            self::assertNotNull($chat->pendingPermission(), '`p` answers nothing');
+        }
         [$chat, $cmd] = $chat->update(new KeyMsg(KeyType::Char, 'a'));
         self::assertNull($cmd);
         self::assertSame([], $chat->permissionGrants());

@@ -775,6 +775,9 @@ Opciones:
                          El registro de trabajo de un subagente se elimina cuando el
                          agente termina. Lo que deja un cierre inesperado se elimina en un
                          inicio posterior: tras una hora; el de una ejecución en segundo plano, tras siete días.
+                         Lo que se escribe solo se puede recuperar en esa sesión y no se
+                         guarda en ningún sitio. El registro de auditoría se sigue escribiendo:
+                         es la constancia de seguridad de lo que se ejecutó.
       --restricted       Inicio que no puede ejecutar código: Bash, PtyRun, Task,
                          Workflow, Script, ShellStop, las herramientas MCP y tus
                          propias herramientas de script se eliminan de

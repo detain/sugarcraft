@@ -186,6 +186,12 @@ final class PermissionPrompt
         [$tool, $arguments] = $request->pendingAsk !== null
             ? [$request->pendingAsk->tool, $request->pendingAsk->arguments]
             : [$request->toolCall->name, $request->toolCall->arguments];
+        // Whoever put the question knows best whether a rule can say it: that of
+        // a run in a worktree of its own would name the project's files instead
+        // ({@see \SugarCraft\Code\Background\BackgroundSession::askShown()}).
+        if ($request->pendingAsk !== null && $request->pendingAsk->alwaysScope !== [] && ($request->pendingAsk->alwaysScope['saves'] ?? '') === '') {
+            return [];
+        }
         // Chat's own tool path remembers a subject-less tool as the EXACT
         // call ({@see \SugarCraft\Code\Chat::rememberNative()}), which no rule expresses — the
         // engine path's whole-tool grant does translate, and stays.

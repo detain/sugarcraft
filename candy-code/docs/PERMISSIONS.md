@@ -1462,15 +1462,16 @@ The file `--config` named takes the place of `~/.candy-code/config.json`, so it 
 refused like that one, wherever it lies and however a call spells it: absolute,
 relative, from `~` or `$HOME`, after a `cd`, or through a link. When `--config`
 named a link, the link and what it leads to are both protected. A Bash line that only
-reads, by the list `plan` mode goes by, may say the name: `cat config.json`,
-`cd other && cat config.json`, `grep config.json notes.txt`. A line that can write is
-refused as soon as it says it, also where it means another file or prints a text
+reads, by the list `plan` mode goes by, may say the name or a wildcard for it:
+`cat config.json`, `cd other && cat config.json`, `git status *.json`,
+`find . -name '*.json' -exec grep x {} +`. So may `git add`, which leaves the file as it
+is. Any other line that can write is refused as soon as it says it, also where it means another file or prints a text
 (`ls | grep config.json | xargs rm`, `git commit -m "config.json: …"`): run that one
 in a shell of your own. So is one that would put another file in its place without
 naming it: `cp`, `mv`, `install`, `rsync`, `scp` or `ln` into the directory of the file
 (or one above it) when a source has the name, or it cannot be told, as with `*.json` or
 `"$FILE"`. And so is one that says the name with a wildcard: `sed -i s/a/b/ *.json`,
-`for f in *.json; do …`, `find . -name '*.json' -exec sed -i …`, also where a shell reads
+`for f in *.json; do …`, `find . -name '*.json' -exec sed -i …`, `echo {} > conf*.json`, also where a shell reads
 it from a here-document. That holds for the
 session, its sub-agents and what it runs in the background.
 

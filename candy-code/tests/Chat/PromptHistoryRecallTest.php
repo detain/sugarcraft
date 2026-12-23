@@ -126,6 +126,27 @@ final class PromptHistoryRecallTest extends TestCase
         $this->assertSame('from before', self::press($sent, self::up(), self::up())->inputBuf);
     }
 
+    /** What is typed in an incognito session can be recalled there, and only there. */
+    public function testAnIncognitoSessionReadsTheFileAndWritesNothing(): void
+    {
+        $file = $this->file(['from before']);
+        $marker = $this->dir . '/unsent_draft.json';
+        file_put_contents($marker, '{"chars":7}');
+        $chat = new Chat(inputBuf: 'a draft', incognito: true, promptHistory: new PromptHistory($file->path(), readOnly: true));
+
+        $chat = self::press($chat, new KeyMsg(KeyType::Char, 'c', ctrl: true));
+        $this->assertSame('', $chat->inputBuf, 'fixture: Ctrl+C took the draft');
+        $chat = self::press($chat, new KeyMsg(KeyType::Char, 'x'), new KeyMsg(KeyType::Enter));
+
+        $this->assertSame('x', self::press($chat, self::up())->inputBuf);
+        $this->assertSame('a draft', self::press($chat, self::up(), self::up())->inputBuf);
+        $this->assertSame('from before', self::press($chat, self::up(), self::up(), self::up())->inputBuf);
+        $this->assertSame(['from before'], $file->entries());
+        $this->assertSame('{"chars":7}', file_get_contents($marker), 'what a kept session left is told in a kept one');
+        $this->assertSame(7, (new \SugarCraft\Code\Session\DraftJournal($marker, readOnly: true))->take());
+        $this->assertFileExists($marker);
+    }
+
     public function testRecallingAndResendingAPromptDoesNotDuplicateIt(): void
     {
         $file = $this->file(['same']);

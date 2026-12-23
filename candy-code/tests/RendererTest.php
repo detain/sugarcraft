@@ -1880,7 +1880,7 @@ final class RendererTest extends TestCase
             'gate',
             'default',
             ['once', 'always', 'reject'],
-            ['tool' => 'Bash'],
+            \SugarCraft\Code\Backend\PendingAsk::alwaysScopeOf('Bash', $arguments, null),
             static function (): void {
             },
         ));

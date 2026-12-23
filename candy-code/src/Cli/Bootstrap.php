@@ -1627,9 +1627,9 @@ final class Bootstrap
 
         // G-14: a Ctrl+C that journaled an unsent draft last session says so
         // once; the text is in the prompt history (Up recalls it).
-        $draftChars = (new \SugarCraft\Code\Session\DraftJournal(
-            dirname(self::promptHistory()->path()) . '/unsent_draft.json',
-        ))->take();
+        $prompts = self::promptHistory();
+        $draftJournal = new \SugarCraft\Code\Session\DraftJournal(dirname($prompts->path()) . '/unsent_draft.json', $prompts->readOnly);
+        $draftChars = $draftJournal->take();
         if ($draftChars !== null) {
             LaunchNotices::record(Lang::t('chat.ctrlc.draft_restored', ['chars' => $draftChars]), self::launchNoticeLimit());
         }
@@ -4335,10 +4335,10 @@ public static function pinPromptHistoryPath(?string $path): void
         LaunchContext::pinPromptHistoryPath($path);
     }
 
-    /** The cross-session prompt file ↑/↓ recall reads and Enter appends to. */
+    /** The cross-session prompt file ↑/↓ recall reads and Enter appends to, unless the session is an incognito one. */
     public static function promptHistory(): PromptHistory
     {
-        return new PromptHistory(LaunchContext::promptHistoryPath() ?? self::configDir() . '/prompt_history.jsonl');
+        return new PromptHistory(LaunchContext::promptHistoryPath() ?? self::configDir() . '/prompt_history.jsonl', readOnly: self::incognito());
     }
 
     /**

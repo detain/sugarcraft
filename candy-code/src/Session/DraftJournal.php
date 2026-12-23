@@ -19,7 +19,8 @@ namespace SugarCraft\Code\Session;
  */
 final class DraftJournal
 {
-    public function __construct(private readonly string $path)
+    /** @param bool $readOnly an incognito session's: it leaves the marker as it is */
+    public function __construct(private readonly string $path, private readonly bool $readOnly = false)
     {
     }
 
@@ -31,7 +32,7 @@ final class DraftJournal
     /** Record that a draft of $chars characters was journaled. */
     public function mark(int $chars): void
     {
-        if ($chars < 1) {
+        if ($this->readOnly || $chars < 1) {
             return;
         }
 
@@ -50,7 +51,7 @@ final class DraftJournal
     /** Forget the marker: the user moved on (sent a prompt). */
     public function clear(): void
     {
-        if (is_file($this->path)) {
+        if (!$this->readOnly && is_file($this->path)) {
             @unlink($this->path);
         }
     }
@@ -66,7 +67,7 @@ final class DraftJournal
         }
 
         $raw = @file_get_contents($this->path);
-        @unlink($this->path);
+        $this->clear();
         if ($raw === false) {
             return null;
         }

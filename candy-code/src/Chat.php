@@ -533,7 +533,7 @@ final class Chat implements Model
     {
         return $this->promptHistory === null
             ? null
-            : new \SugarCraft\Code\Session\DraftJournal(dirname($this->promptHistory->path()) . '/unsent_draft.json');
+            : new \SugarCraft\Code\Session\DraftJournal(dirname($this->promptHistory->path()) . '/unsent_draft.json', $this->promptHistory->readOnly);
     }
 
     /** Alias of {@see \SugarCraft\Code\Host\CompactionService::PARK_NOTICE_PREFIX}, which documents it. */

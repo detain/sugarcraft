@@ -35,10 +35,12 @@ final class PromptHistory
      * @param int    $limit How many entries survive a compaction. The file may
      *                      grow to twice this before it is rewritten, so the
      *                      rewrite is amortised rather than paid per prompt.
+     * @param bool   $readOnly An incognito session's: it recalls what is there and adds nothing.
      */
     public function __construct(
         private readonly string $path,
         private readonly int $limit = self::DEFAULT_LIMIT,
+        public readonly bool $readOnly = false,
     ) {
         if ($limit < 1) {
             throw new \InvalidArgumentException("Prompt history limit must be at least 1; got {$limit}.");
@@ -92,7 +94,7 @@ final class PromptHistory
      */
     public function append(string $entry): void
     {
-        if (trim($entry) === '') {
+        if ($this->readOnly || trim($entry) === '') {
             return;
         }
 

@@ -16,6 +16,7 @@ import type { PastedDocument, PastedImage } from '../lib/paste'
 import { useConnectionStore } from './connection'
 import { useClientToolsStore } from './clientTools'
 import { useDraftsStore } from './drafts'
+import { markIncognito } from './incognito'
 import { useLayoutStore } from './layout'
 import { sentMessages, type SentMessage } from './sentMessages'
 import { useSessionsStore } from './sessions'
@@ -242,6 +243,7 @@ function setup(sessionId: string) {
 
   function applySubscription(subscription: Subscription): void {
     if ('reset' in subscription) {
+      if (subscription.snapshot.ephemeral === true) markIncognito(sessionId)
       applySnapshot(state, subscription.snapshot)
       cursor = new SeqCursor(subscription.throughSeq)
       // G4-C contract: the drop line is audit copy — it stays above the

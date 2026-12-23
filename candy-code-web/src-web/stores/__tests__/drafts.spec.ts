@@ -1,6 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DRAFT_MAX_PERSISTED_CHARS, useLayoutStore } from '../layout'
+import { markIncognito } from '../incognito'
 import { dropCacheScope, enterCacheScope, storageKey } from '../storage'
 
 /**
@@ -47,6 +48,22 @@ describe('draft persistence (MA-14/MA-15)', () => {
     layout.setDraft('mine', 'x')
     vi.advanceTimersByTime(300)
     expect(storedDrafts()).toEqual({ other: 'tab B newer text', mine: 'x' })
+  })
+
+  it('stores no draft of an incognito session, and takes back one stored before it was known', () => {
+    layout.setDraft('kept', 'k')
+    layout.setDraft('incog-1', 'a secret')
+    vi.advanceTimersByTime(300)
+    expect(storedDrafts()).toEqual({ kept: 'k', 'incog-1': 'a secret' })
+    markIncognito('incog-1')
+    expect(storedDrafts()).toEqual({ kept: 'k' })
+    layout.setDraft('incog-1', 'a secret more')
+    vi.advanceTimersByTime(300)
+    expect(storedDrafts()).toEqual({ kept: 'k' })
+    // Another tab's write is no news of it.
+    window.dispatchEvent(new StorageEvent('storage', { key: storageKey('drafts'), newValue: JSON.stringify({ kept: 'k2' }) }))
+    expect(layout.draft('incog-1')).toBe('a secret more')
+    expect(layout.draft('kept')).toBe('k2')
   })
 
   it('treats an emptied draft as a deletion, not a preservation', () => {

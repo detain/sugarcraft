@@ -188,7 +188,7 @@ final class UnkeptRuns
                 continue;
             }
             $this->lanesOver[$id] = true;
-            $this->ended($lane->parentSessionId(), $this->laneLogs[$id] ?? null);
+            $this->ended($lane->parentSessionId(), $this->laneLogs[$id] ?? self::logOnCard((string) $lane->parentSessionId(), $id));
             unset($this->laneLogs[$id]);
             $directory = self::directoryOf($id);
             if ($directory !== null) {
@@ -220,6 +220,18 @@ final class UnkeptRuns
         if ($log !== null) {
             unset($this->over[$log], $this->over[\dirname($log)]);
         }
+    }
+
+    /** The log of background session $id by its run's card: one that was over before anybody followed it told nobody what it writes. */
+    private static function logOnCard(string $parent, string $id): ?string
+    {
+        foreach (AgentRunCards::runs($parent) as $card) {
+            if ($card['background'] === $id && $card['log'] !== '') {
+                return $card['log'];
+            }
+        }
+
+        return null;
     }
 
     private function now(): float

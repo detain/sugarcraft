@@ -846,6 +846,9 @@ Options:
                          A sub-agent's working log is removed when the agent
                          ends. What a crash leaves is removed at a later start:
                          after an hour, a background run's after seven days.
+                         What is typed is recalled in that session only and stored
+                         nowhere. The audit log is still written: it is the
+                         security record of what was run.
       --restricted       Launch that cannot run code: Bash, PtyRun, Task,
                          Workflow, Script, ShellStop, the MCP tools and your
                          own script tools are dropped from

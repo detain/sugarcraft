@@ -1,5 +1,6 @@
 import { randomKey } from '../protocol/client'
 import type { EventEnvelope, MethodResult } from '../protocol/generated'
+import { isIncognito, onIncognito } from './incognito'
 import { onKeyErased, readJson, removeJson, writeJson } from './storage'
 
 /** One message this browser sent, from before it goes out until the conversation has it. */
@@ -49,8 +50,20 @@ function stored(): Record<string, SentMessage> {
   return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, SentMessage> : {}
 }
 
-/** False when this browser stores nothing. */
+/** What was sent to an incognito session goes with the page. */
+onIncognito((sessionId) => {
+  for (const message of of(sessionId)) {
+    unstore(message.key)
+    mine.set(message.key, { message, stored: false })
+  }
+})
+
+/** False when this browser stores nothing; an incognito session's message is not meant to be stored. */
 function keep(message: SentMessage): boolean {
+  if (isIncognito(message.sessionId)) {
+    mine.set(message.key, { message, stored: false })
+    return true
+  }
   const all = stored()
   all[message.key] = { ...message, text: message.text.slice(0, MAX_CHARS), box: message.box?.slice(0, MAX_CHARS) ?? null }
   for (const [key, { at }] of Object.entries(all)) if (Date.now() - at > KEPT_MS) delete all[key]
@@ -66,6 +79,14 @@ function find(key: string, all = stored()): SentMessage | undefined {
   const there = all[key]
   if (own?.stored === true && there === undefined) mine.delete(key)
   return own?.stored === false ? own.message : there === undefined ? undefined : own?.message ?? there
+}
+
+function unstore(key: string): void {
+  const all = stored()
+  if (all[key] === undefined) return
+  delete all[key]
+  if (Object.keys(all).length === 0) removeJson(KEY)
+  else writeJson(KEY, all)
 }
 
 function of(sessionId: string): SentMessage[] {
@@ -128,11 +149,7 @@ export const sentMessages = {
   drop(key: string): void {
     mine.delete(key)
     rode.delete(key)
-    const all = stored()
-    if (all[key] === undefined) return
-    delete all[key]
-    if (Object.keys(all).length === 0) removeJson(KEY)
-    else writeJson(KEY, all)
+    unstore(key)
   },
 
   /** $sessionId is gone, and what was sent to it with it. */

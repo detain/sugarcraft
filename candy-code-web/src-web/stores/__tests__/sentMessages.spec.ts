@@ -35,7 +35,7 @@ function gone(): void {
 const IDLE = { reset: true, throughSeq: 0, pendingAsks: [], snapshot: { sessionId: 's1', status: 'idle', lastSeq: 0, pendingAsks: [], queue: [], messages: [] } }
 
 /** A page of its own, with modules of its own, let in as $account and following s1. */
-async function open(account = 'a0a0a0a0') {
+async function open(account = 'a0a0a0a0', subscription: Record<string, unknown> = IDLE) {
   vi.resetModules()
   setActivePinia(createPinia())
   const storage = await import('../storage')
@@ -47,7 +47,7 @@ async function open(account = 'a0a0a0a0') {
   const session = useSessionStore('s1')
   const layout = useLayoutStore()
   const subscribed = session.subscribe()
-  wire.answer('session.subscribe', IDLE)
+  wire.answer('session.subscribe', subscription)
   await subscribed
   await flush()
   return {
@@ -439,5 +439,43 @@ describe('another tab', () => {
     expect(one.session.sendNotice).toContain('never got this message')
     expect(two.session.sendNotice).toBeNull()
     expect(two.layout.draft('s1')).toBe('hello')
+  })
+})
+
+describe('a message sent to an incognito session', () => {
+  it('is known to this page and stored nowhere', async () => {
+    const page = await open()
+    const { useSessionsStore } = await import('../sessions')
+    const created = useSessionsStore().create({ ephemeral: true })
+    page.wire.answer('session.create', { id: 's1', status: 'idle', ephemeral: true })
+    await created
+    const { key } = await page.send('a secret')
+    const { sentMessages } = await import('../sentMessages')
+    expect(sends()).toEqual({})
+    expect(sentMessages.stands(key)).toBe(true)
+    sentMessages.taken(key, 'q1')
+    expect(sends()).toEqual({})
+    sentMessages.drop(key)
+    expect(sentMessages.stands(key)).toBe(false)
+  })
+
+  it('is not stored by a page loaded anew either, which no listing tells', async () => {
+    const page = await open('a0a0a0a0', { ...IDLE, snapshot: { ...IDLE.snapshot, ephemeral: true } })
+    await page.send('a secret')
+    expect(sends()).toEqual({})
+    expect(globalThis.localStorage?.getItem('candy-code-web:a0a0a0a0/drafts') ?? '').not.toContain('a secret')
+  })
+
+  it('is taken back out of the storage once the session is known as one', async () => {
+    const page = await open()
+    const { key } = await page.send('a secret')
+    expect(Object.keys(sends())).toEqual([key])
+    const { useSessionsStore } = await import('../sessions')
+    const loaded = useSessionsStore().load()
+    await page.wire.answer('session.list', { items: [{ id: 's1', status: 'busy', ephemeral: true }], nextCursor: null })
+    await loaded
+    const { sentMessages } = await import('../sentMessages')
+    expect(sends()).toEqual({})
+    expect(sentMessages.stands(key)).toBe(true)
   })
 })

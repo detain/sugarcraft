@@ -773,6 +773,9 @@ Opções:
                          O log de trabalho de um subagente é removido quando o agente
                          termina. O que uma falha deixa é removido em um início posterior:
                          após uma hora; o de uma execução em segundo plano, após sete dias.
+                         O que é digitado só pode ser recuperado nessa sessão e não é
+                         salvo em lugar nenhum. O log de auditoria continua sendo gravado:
+                         é o registro de segurança do que foi executado.
       --restricted       Execução que não pode rodar código: Bash, PtyRun, Task,
                          Workflow, Script, ShellStop, as ferramentas MCP e suas
                          próprias ferramentas de script são removidos de

@@ -377,7 +377,7 @@ watch(
 );
 
 /** WEB-5a-i: the persisted ring (cap and dedupe live in `stores/promptHistory`). */
-const history = ref<string[]>(loadPromptHistory());
+const history = ref<string[]>(loadPromptHistory(activeSessionId.value));
 /** -1 while typing a fresh draft; ≥0 indexes `history` from the newest entry. */
 let historyIndex = -1;
 /** The draft recall interrupted, restored when recall walks back to the head. */
@@ -390,11 +390,14 @@ let draftBackup = "";
  * subscription takes up what is stored the moment the ring is erased, here or
  * anywhere, or the server says whose page this is; unsubscribed on unmount.
  */
-const stopHistoryCleared = onPromptHistoryCleared(() => {
-    history.value = loadPromptHistory();
+function takeUpHistory(): void {
+    history.value = loadPromptHistory(activeSessionId.value);
     historyIndex = -1;
     draftBackup = "";
-});
+}
+const stopHistoryCleared = onPromptHistoryCleared(takeUpHistory);
+// What was typed into an incognito session is recalled in that one only.
+watch(activeSessionId, takeUpHistory);
 onBeforeUnmount(stopHistoryCleared);
 
 function submit(): void {
@@ -407,7 +410,7 @@ function submit(): void {
     const sent = expandPasteChips(text, textChips);
     // WEB-5a-i: the ring records what was sent, newest first (a failed
     // delivery keeps its prompt too, as in a shell — the prompt happened).
-    history.value = pushPromptHistory(history.value, sent);
+    history.value = pushPromptHistory(history.value, sent, activeSessionId.value);
     historyIndex = -1;
     emit(
         "send",

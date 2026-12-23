@@ -353,6 +353,8 @@ export interface SessionSnapshot {
   spendUnpriced?: boolean
   /** What the session may spend before the server refuses a turn. Absent means no cap. */
   spendCapUsd?: number
+  /** True for an incognito session: a client keeps nothing of what is typed into it. Absent means false. */
+  ephemeral?: boolean
   lastSeq: number
   permissionMode?: PermissionMode | null
   pendingAsks: PendingAsk[]

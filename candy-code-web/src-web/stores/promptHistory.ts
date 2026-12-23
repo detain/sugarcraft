@@ -7,6 +7,7 @@
  * nothing else in the UI changes.
  */
 import { ref } from 'vue'
+import { isIncognito } from './incognito'
 import { onKeyErased, onScopeChange, physicalKeyMatches, readJson, removeJson, writeJson } from './storage'
 
 /** How far back the ring reaches; the oldest entry falls off the tail. */
@@ -35,8 +36,13 @@ function clampEntry(text: string): string {
 
 const KEY = 'promptHistory'
 
-/** The stored ring, sanitised: only non-empty strings, never more than the cap. */
-export function loadPromptHistory(): string[] {
+/** What was typed into each incognito session, newest first: recalled there, gone with the page. */
+const typed = new Map<string, string[]>()
+
+/** The stored ring, sanitised: only non-empty strings, never more than the cap. An incognito $sessionId's own prompts come before it. */
+export function loadPromptHistory(sessionId = ''): string[] {
+  const own = typed.get(sessionId)
+  if (own !== undefined) return [...own, ...loadPromptHistory()].slice(0, PROMPT_HISTORY_CAP)
   const stored = readJson<unknown>(KEY, [])
   if (!Array.isArray(stored)) return []
   return stored
@@ -64,12 +70,18 @@ export function loadPromptHistory(): string[] {
  * Clamping the compare side first makes the dedupe see what the ring holds.
  * Two prompts that diverge only beyond 16 KiB are stored identically, so
  * comparing their stored forms is exactly the dedupe law the entries obey.
+ *
+ * What is typed into an incognito $sessionId is not stored.
  */
-export function pushPromptHistory(history: string[], prompt: string): string[] {
+export function pushPromptHistory(history: string[], prompt: string, sessionId = ''): string[] {
   const text = prompt.trim()
   const head = clampEntry(text)
   const prior = history[0]
   if (text === '' || (prior !== undefined && clampEntry(prior) === head)) return history
+  if (isIncognito(sessionId)) {
+    typed.set(sessionId, [text, ...(typed.get(sessionId) ?? [])].slice(0, PROMPT_HISTORY_CAP))
+    return loadPromptHistory(sessionId)
+  }
   const stored = loadPromptHistory()
   const storedHead = stored[0]
   if (storedHead !== undefined && clampEntry(storedHead) === head) return stored
@@ -98,6 +110,7 @@ const clearedListeners = new Set<ClearedListener>()
 let clearWatchAttached = false
 
 function notifyCleared(): void {
+  typed.clear()
   for (const listener of [...clearedListeners]) listener()
 }
 

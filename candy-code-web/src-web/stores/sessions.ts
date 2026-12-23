@@ -4,6 +4,7 @@ import { computed, ref, watch } from 'vue'
 import type { Events, MethodResult, PermissionMode, SessionSummary } from '../protocol/generated'
 import { ProtocolError } from '../protocol/jsonrpc'
 import { useConnectionStore } from './connection'
+import { markIncognito } from './incognito'
 import { useSessionTreeStore } from './sessionTree'
 
 const PAGE = 200
@@ -73,6 +74,7 @@ export const useSessionsStore = defineStore('sessions', () => {
   )
 
   function put(summary: SessionSummary): void {
+    if (summary.ephemeral === true) markIncognito(summary.id)
     byId.value = { ...byId.value, [summary.id]: { ...byId.value[summary.id], ...summary } }
   }
 
@@ -100,6 +102,7 @@ export const useSessionsStore = defineStore('sessions', () => {
       // request was in flight survive; a pre-existing row the server omits
       // is retired; a mid-flight update with a newer stamp beats the page's
       // older copy of the same row.
+      for (const { id, ephemeral } of Object.values(next)) if (ephemeral === true) markIncognito(id)
       const merged = { ...next }
       for (const [id, summary] of Object.entries(byId.value)) {
         const pageCopy = merged[id]

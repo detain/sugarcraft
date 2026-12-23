@@ -778,6 +778,9 @@ Options :
                          de l'agent. Ce que laisse un plantage est supprimé à un
                          lancement ultérieur : après une heure, celui d'une
                          exécution en arrière-plan après sept jours.
+                         Ce qui est saisi n'est rappelé que dans cette session et n'est
+                         enregistré nulle part. Le journal d'audit est toujours écrit :
+                         c'est la trace de sécurité de ce qui a été exécuté.
       --restricted       Lancement qui ne peut pas exécuter de code : Bash,
                          PtyRun, Task, Workflow, Script, ShellStop, les outils MCP
                          et vos propres outils de script sont retirés

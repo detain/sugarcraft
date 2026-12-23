@@ -130,6 +130,7 @@ final class IncognitoLaunchTest extends TestCase
             $store = (new \ReflectionProperty(Chat::class, 'workspace'))->getValue($tab)->sessionStore;
             self::assertInstanceOf(EnhancedSessionStore::class, $store, 'the tab rides a real workspace store — the rows the bug could write are real ones');
             self::assertTrue($tab->incognito());
+            self::assertTrue((new \ReflectionProperty(Chat::class, 'promptHistory'))->getValue($tab)->readOnly, 'what is typed there goes into no file');
             self::assertNull((new \ReflectionProperty(Chat::class, 'sessionMint'))->getValue($tab), 'an incognito tab is handed no minter to fire');
 
             // Seed an aged, nameless, transcript-less row: exactly the shape

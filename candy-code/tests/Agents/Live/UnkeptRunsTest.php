@@ -44,6 +44,13 @@ final class UnkeptRunsTest extends TestCase
             rmdir($directory);
         }
         rmdir($this->root);
+        $cards = \dirname($this->root) . '/' . \SugarCraft\Code\Agents\Live\AgentInbox::DIR_NAME;
+        foreach (glob($cards . '/*/*/{,.}[!.,!..]*', GLOB_BRACE) ?: [] as $file) {
+            unlink($file);
+        }
+        foreach ([...glob($cards . '/*/*') ?: [], ...glob($cards . '/*') ?: [], ...is_dir($cards) ? [$cards] : []] as $directory) {
+            rmdir($directory);
+        }
         rmdir(\dirname($this->root));
     }
 
@@ -212,6 +219,24 @@ final class UnkeptRunsTest extends TestCase
         $runs->hear(self::beat(SubAgentActivity::OP_FINISHED, 'incog', $log));
         $runs->drop();
         self::assertFileDoesNotExist($log->path());
+    }
+
+    /** One that Ctrl+B moved to the background and that was over before the first look: only its card says which log it wrote. */
+    public function testTheLogOfAMovedRunThatNobodySawWorkingGoesToo(): void
+    {
+        $runs = $this->runs('incog');
+        $supervisor = new BackgroundSupervisor(tempRoot: \dirname($this->root));
+        $log = $this->log('incog', 'run_1');
+        $other = $this->log('incog', 'run_2');
+        foreach ([['run_3', self::LANE, $log], ['run_4', 'sess_20261223010101_cafe0003', $other]] as [$run, $lane, $its]) {
+            self::assertTrue(\SugarCraft\Code\Agents\Live\AgentRunCards::recordRun('incog', ['runId' => $run, 'agent' => 'coder', 'parent' => 'main', 'inboxSession' => $lane, 'background' => $lane, 'status' => 'complete', 'log' => $its->path()]));
+        }
+        $supervisor->addSession($this->lane(self::LANE, 'incog', BackgroundSessionStatus::Completed));
+        $runs->lookAtLanes($supervisor);
+        $runs->drop();
+
+        self::assertFileDoesNotExist($log->path());
+        self::assertFileExists($other->path());
     }
 
     public function testACopyBeginsWithWhatTheOtherHasAndIsItsOwn(): void

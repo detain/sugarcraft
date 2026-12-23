@@ -1045,6 +1045,10 @@ final class ReadPathCensusTest extends TestCase
             'CALLER_SUPPLIED — the `.git` file of the directory a shell line would start git in, 4 KiB of it, read as '
                 . 'git reads it to learn whose repository that is; a directory it names is only compared, never opened',
         ],
+        'Permissions/LaunchConfigLine.php|scandir' => [
+            'NAMES_ONLY — the names in the project directory, to see whether one could be taken for an '
+                . 'option where a shell line has a wildcard; no file is opened and no name is shown',
+        ],
         'Permissions/ProjectLinks.php|opendir' => [
             'CALLER_SUPPLIED — directories a shell line names, listed for their entry names only to find links '
                 . 'that lead out of the project; the text of each path was judged to be inside before',

@@ -93,6 +93,10 @@ final class SessionSummaryPinnedTest extends TestCase
 
         self::assertTrue($summary['ephemeral']);
         self::assertFalse($summary['pinned'], 'incognito leaves no row to pin — the flag answers false, never a missing key');
+        // No listing names it, so whoever opens it by its address reads it in the snapshot.
+        self::assertTrue($client->call('session.subscribe', ['sessionId' => $summary['id']])['snapshot']['ephemeral']);
+        $kept = $client->call('session.create', [])['id'];
+        self::assertArrayNotHasKey('ephemeral', $client->call('session.subscribe', ['sessionId' => $kept])['snapshot']);
     }
 
     public function testUnpinningFlipsTheFlagBackOnTheNextSummary(): void

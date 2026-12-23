@@ -1336,6 +1336,10 @@
                     "minimum": 0,
                     "description": "What the session may spend before the server refuses a turn. Absent means no cap."
                 },
+                "ephemeral": {
+                    "type": "boolean",
+                    "description": "True for an incognito session: a client keeps nothing of what is typed into it. Absent means false."
+                },
                 "lastSeq": {
                     "type": "integer",
                     "minimum": 0

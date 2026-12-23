@@ -443,7 +443,7 @@ The full key map, grouped by the part of the screen that owns each key, is in [d
 | `Ctrl+G` | **Broadcast**: the composer sends to every running agent of the batch at once — see the fine print below. |
 | `Enter` (Agent View) | Send the draft **to the agent on screen**, never to the main model — see the fine print below. |
 | `Ctrl+W` / `Alt+Backspace` | Delete the previous word |
-| `Up` (empty input) | Recall the last prompt you sent — press again to walk further back, into earlier sessions too (a fresh launch's first `Up` is the previous session's last prompt). History lives in `~/.candy-code/prompt_history.jsonl`; editing a recalled prompt ends the walk |
+| `Up` (empty input) | Recall the last prompt you sent — press again to walk further back, into earlier sessions too (a fresh launch's first `Up` is the previous session's last prompt). History lives in `~/.candy-code/prompt_history.jsonl`, to which an `--incognito` session adds nothing; editing a recalled prompt ends the walk |
 | `Down` (while recalling) | Step forward through recalled prompts; past the newest one, the draft you were typing comes back |
 | `Right` (empty input) | Take the greyed suggestion — after each turn the empty box shows a guess at your next message (`CANDY_CODE_DISABLE_PROMPT_SUGGESTIONS=1` turns it off) |
 | `Page Up` / `Page Down` | Scroll the transcript a screenful; `End` returns to the newest output |
@@ -1244,11 +1244,17 @@ the background: none of them becomes a stored session. The files a run works wit
 are there while it works. The log a sub-agent is watched by, under
 `~/.candy-code/subagents/`, is removed when the agent ends, also when you stopped it,
 so its view cannot be opened after that. An agent of a kept session that is resumed
-here goes on in a copy, and the kept one stays as it was. What a crash or a `kill -9` leaves there is
+here goes on in a copy, and the kept one's log and conversation stay as they were; its
+files do not when it has a worktree of its own, for it goes on working in that one.
+What a crash or a `kill -9` leaves in that directory is
 removed at a later start: after an hour, that of a background run, which may outlive
 the launch, after seven days. A workflow's records under
 `~/.candy-code/workflows/.running/`, without which it could not be resumed, and the
 transcripts of its agents stay until they are cleaned up like any other run's.
+What you type can be recalled with `Up` in that session only: neither it nor an unsent
+draft is written to `~/.candy-code/prompt_history.jsonl`, or to the storage of the
+browser. The audit log under `~/.candy-code/audit/` is still written, for it is the
+security record of what was run.
 What was stored *earlier* stays fully readable:
 saved memory still reaches the system prompt the way any fresh session reads
 it, and the status bar carries an `incognito` segment the whole launch, because

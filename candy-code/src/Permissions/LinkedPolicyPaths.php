@@ -109,7 +109,7 @@ final readonly class LinkedPolicyPaths
         $launch = array_filter($names, static fn (string $name): bool => str_starts_with($name, LaunchConfigFile::JUDGED_AS));
         if ($this->config !== null && $lines !== []) {
             $line = LaunchConfigLine::of($this->config, $this->root);
-            if ($launch !== [] && $whole && array_filter($lines, static fn (string $said): bool => !$line::onlyReads($said)) === []) {
+            if ($launch !== [] && $whole && array_filter($lines, static fn (string $said): bool => !$line->onlyReads($said)) === []) {
                 $names = array_diff($names, $launch);
             } elseif ($launch === [] && array_filter($lines, $line->mayReach(...)) !== []) {
                 $names[] = LaunchConfigFile::JUDGED_AS;

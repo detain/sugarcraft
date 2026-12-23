@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { useConnectionStore } from './connection'
+import { isIncognito, onIncognito } from './incognito'
 import { sentMessages } from './sentMessages'
 import { useSessionsStore } from './sessions'
 import { cacheScope, eraseKey, onKeyErased, onScopeChange, physicalKeyMatches, readJson, removeJson, storageKey, writeJson } from './storage'
@@ -157,6 +158,10 @@ export const useLayoutStore = defineStore('layout', () => {
     const stored = readJson<Record<string, string>>('drafts', {})
     const merged: Record<string, string> = { ...stored }
     for (const [id, text] of Object.entries(drafts.value)) {
+      if (isIncognito(id)) {
+        delete merged[id]
+        continue
+      }
       // CW-DBA-5: the same touch-keeps-recency law across the storage
       // merge — an existing stored slot is re-opened so the memory order
       // (this tab's freshest edits) lands at the tail eviction drops from
@@ -240,6 +245,10 @@ export const useLayoutStore = defineStore('layout', () => {
     drafts.value = {}
   })
 
+  onIncognito((sessionId) => {
+    if (drafts.value[sessionId] !== undefined) persistDrafts()
+  })
+
   // Another account's text is stored under another name, and stays there.
   onScopeChange({
     leave: () => { if (dirtyKeys.size > 0) persistDrafts() },
@@ -301,7 +310,7 @@ export const useLayoutStore = defineStore('layout', () => {
         if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
           const foreign = parsed as Record<string, string>
           const next: Record<string, string> = { ...foreign }
-          for (const key of dirtyKeys) {
+          for (const key of [...dirtyKeys, ...Object.keys(drafts.value).filter(isIncognito)]) {
             const inFlight = drafts.value[key]
             if (inFlight !== undefined) next[key] = inFlight
             else delete next[key] // this tab's pending erase outranks the stale copy

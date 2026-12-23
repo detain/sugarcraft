@@ -368,7 +368,9 @@ Everything this UI keeps client-side lives in `localStorage` under the
 server restarts. Sign-out clears the credential, the transcript caches and
 the tab-restore keys (`tabs`, `focused`, `lastSession`). `promptHistory`,
 `drafts` and `sends` are stored per account (`candy-code-web:<account>/…`): a page reads
-them once the server has said who it let in, and only that account's.
+them once the server has said who it let in, and only that account's. None of the three
+takes anything typed into an incognito session: it can be recalled in that session until
+the page is closed or loaded anew.
 Device preferences survive sign-out.
 
 | Key | Contents | Bound | Cleared by |

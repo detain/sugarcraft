@@ -10,7 +10,8 @@ use SugarCraft\Code\Support\HomeDirectory;
  * What a shell line does to the `--config` file ({@see LaunchConfigFile}),
  * beyond whether it says the file's name.
  *
- * SAYING THE NAME IS NO HARM IN A LINE THAT ONLY READS ({@see onlyReads()}).
+ * SAYING THE NAME IS NO HARM IN A LINE THAT ONLY READS, or adds to git's index
+ * ({@see onlyReads()}).
  * In any other line it is taken for a write: what a search or an `echo` prints
  * may be the operand of the next command (`ls | grep config.json | xargs rm`)
  * or a script that is run (`echo "rm config.json" > s; sh s`), and a line that
@@ -38,6 +39,9 @@ final readonly class LaunchConfigLine
     /** A shell that is started, as a word of a line: what is written or fed there may be what it runs. */
     private const RUNS_A_SHELL = '/(?<![\w.-])(?:sh|bash|dash|zsh|ksh|ash|eval|source)(?![\w.-])/';
 
+    /** What a wildcard is taken to stand for. */
+    private const A_FILE = './found';
+
     /** Lines in lines are read this far. */
     private const DEPTH = 4;
 
@@ -59,21 +63,96 @@ final readonly class LaunchConfigLine
         return new self($files, array_values(array_unique(array_map(basename(...), $files))), rtrim($projectRoot, '/'));
     }
 
-    /** Whether $command writes nothing at all, by the list `plan` mode goes by. */
-    public static function onlyReads(string $command): bool
+    /**
+     * Whether $command leaves the file as it is: it writes nothing at all, by
+     * the list `plan` mode goes by, or only into git's index (`git add`). The
+     * list does not take what a wildcard may turn into an option, nor what
+     * `find` runs; here both are looked at once more ({@see spelledOut()}).
+     */
+    public function onlyReads(string $command): bool
     {
-        return ReadOnlyCommands::planAllows($command);
+        if (ReadOnlyCommands::planAllows($command)) {
+            return true;
+        }
+        $spelled = $this->spelledOut($command);
+
+        return $spelled !== null && ($spelled === '' || ReadOnlyCommands::planAllows($spelled));
+    }
+
+    /**
+     * $command for that list: without a `git add`, a file in the place of each
+     * wildcard, and what `find -exec` runs as a command of its own. Null when
+     * it cannot be told.
+     */
+    private function spelledOut(string $command): ?string
+    {
+        $line = ShellWords::parse($command);
+        if (!$line->complete || $line->substitutions !== []
+            || array_filter($line->redirections, static fn (array $to): bool => !ShellWords::isInertRedirection($to)) !== []) {
+            return null;
+        }
+        $commands = [];
+        foreach ($line->commands as $i => $words) {
+            if ($words === [] || \in_array($words[0], ['cd', 'pushd'], true)) {
+                return null; // a wildcard behind it may stand for a file that is named like an option
+            }
+            if (\array_slice($words, 0, 2) === ['git', 'add']) {
+                continue;
+            }
+            $said = [];
+            foreach ($words as $k => $word) {
+                if (($line->expandable[$i][$k] ?? false) && $word !== '{}') {
+                    if (preg_match('#^[\w./*?\[][\w./*?\[\]-]*$#', $word) !== 1) {
+                        return null;
+                    }
+                    $said[] = strpbrk($word, '*?[') === false ? $word : self::A_FILE;
+                } else {
+                    $said[] = escapeshellarg($word);
+                }
+            }
+            if ($words[0] !== 'find') {
+                $commands[] = implode(' ', $said);
+                continue;
+            }
+            $find = [];
+            for ($k = 0, $n = \count($words); $k < $n; $k++) {
+                if ($words[$k] !== '-exec' && $words[$k] !== '-execdir') {
+                    $find[] = $said[$k];
+                    continue;
+                }
+                $run = [];
+                while (++$k < $n && $words[$k] !== ';' && !($words[$k] === '+' && $words[$k - 1] === '{}')) {
+                    $run[] = str_contains($words[$k], '{}') ? escapeshellarg(str_replace('{}', self::A_FILE, $words[$k])) : $said[$k];
+                }
+                if ($k >= $n || $run === []) {
+                    return null;
+                }
+                $commands[] = implode(' ', $run);
+            }
+            $commands[] = implode(' ', $find);
+        }
+        // `*.json` can also stand for an option, when a file is named like one.
+        if (preg_match('/[*?\[]/', $command) === 1) {
+            foreach (@scandir($this->root) ?: ['-'] as $file) {
+                if ($file[0] === '-') {
+                    return null;
+                }
+            }
+        }
+
+        return implode('; ', $commands);
     }
 
     /**
      * Whether $command, which does not say the name, may still change this
      * file. It copies, moves or links into a directory the file lies in, and a
      * source has the name in question, or it cannot be told what it is called.
-     * Or it does not only read, and a wildcard in it stands for the name.
+     * Or it does not only read, and a wildcard in it stands for the name, also
+     * the one it writes its output to (`> conf*.json`).
      */
     public function mayReach(string $command): bool
     {
-        return !self::onlyReads($command)
+        return !$this->onlyReads($command)
             && $this->lineReaches($command, [$this->root], false, self::DEPTH, preg_match(self::RUNS_A_SHELL, $command) === 1);
     }
 
@@ -121,6 +200,18 @@ final readonly class LaunchConfigLine
                 $fed = array_intersect(['xargs', 'parallel'], array_slice($words, 0, $head)) !== [];
                 if ($this->copies($name, array_slice($words, $head + 1), array_slice($flags, $head + 1), $places, $elsewhere, $fed)) {
                     return true;
+                }
+            }
+        }
+
+        // bash puts the name in where one file alone matches.
+        foreach ($runs || $depth === self::DEPTH ? $line->redirections : [] as $to) {
+            $target = (string) ($to['target'] ?? '');
+            if (!str_starts_with($to['op'], '<<') && !ShellWords::isInertRedirection($to) && preg_match('/[*?\[{]/', $target) === 1) {
+                foreach (self::alternatives($this->expanded($target)) as $pattern) {
+                    if ($this->isMatched($pattern, $places, $anywhere)) {
+                        return true;
+                    }
                 }
             }
         }

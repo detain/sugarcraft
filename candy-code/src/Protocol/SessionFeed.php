@@ -350,6 +350,10 @@ final class SessionFeed
         $snapshot['pendingAsks'] = \array_map(self::askSummary(...), $this->host->pendingAsks());
         $snapshot['queue'] = $this->queueEntries();
         $snapshot['subagents'] = \array_values($this->subagents);
+        if ($this->host->isEphemeral()) {
+            // No listing has a row of it, so a page loaded anew reads it here.
+            $snapshot['ephemeral'] = true;
+        }
         if ($this->subagentsDropped > 0) {
             // Named only while a trimmed row is still unfinished: an
             // untrimmed (or fully retracted) snapshot stays byte-identical

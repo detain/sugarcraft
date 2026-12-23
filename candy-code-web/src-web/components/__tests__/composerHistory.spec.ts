@@ -1,6 +1,8 @@
 import { mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { clearPromptHistory, loadPromptHistory } from '../../stores/promptHistory'
+import { markIncognito } from '../../stores/incognito'
 import { removeJson, storageKey, writeJson } from '../../stores/storage'
 import Composer from '../Composer.vue'
 
@@ -31,6 +33,37 @@ describe('Composer prompt history (WEB-5a-i)', () => {
     await wrapper.setProps({ modelValue: 'ship it' })
     await press(wrapper, 'Enter')
     expect(loadPromptHistory()).toEqual(['ship it'])
+  })
+
+  it('what is typed into an incognito session is recalled there only, and not stored', async () => {
+    setActivePinia(createPinia())
+    writeJson('promptHistory', ['from before'])
+    markIncognito('incog-h')
+    const wrapper = mountComposer({ sessionId: 'incog-h' })
+    const recalled = () => wrapper.emitted('update:modelValue')?.at(-1)
+    await wrapper.setProps({ modelValue: 'a secret' })
+    await press(wrapper, 'Enter')
+    expect(wrapper.emitted('send')).toHaveLength(1)
+    expect(loadPromptHistory()).toEqual(['from before'])
+    await press(wrapper, 'ArrowUp', true)
+    expect(recalled()).toEqual(['a secret'])
+    await press(wrapper, 'ArrowUp', true)
+    expect(recalled()).toEqual(['from before'])
+
+    // The same box, now of another session.
+    await wrapper.setProps({ sessionId: 'kept', modelValue: '' })
+    await press(wrapper, 'ArrowUp', true)
+    expect(recalled()).toEqual(['from before'])
+    await wrapper.setProps({ modelValue: 'kept words' })
+    await press(wrapper, 'Enter')
+    expect(loadPromptHistory()).toEqual(['kept words', 'from before'])
+
+    await wrapper.setProps({ sessionId: 'incog-h', modelValue: '' })
+    await press(wrapper, 'ArrowUp', true)
+    expect(recalled()).toEqual(['a secret'])
+    clearPromptHistory()
+    await press(wrapper, 'ArrowUp', true)
+    expect(loadPromptHistory('incog-h')).toEqual([])
   })
 
   it('Ctrl+Up walks the ring oldest-ward, Ctrl+Down walks back to the draft', async () => {
