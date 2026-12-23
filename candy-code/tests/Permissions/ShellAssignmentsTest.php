@@ -103,7 +103,8 @@ final class ShellAssignmentsTest extends TestCase
         yield 'for name' => ['set -- 1; for {N}; do echo x; done', false];
         yield 'for ((…))' => ['for (({N}=1; {N}<2; {N}++)); do echo x; done', false];
         yield 'select' => ['select {N} in a; do break; done <<<1', false];
-        yield 'coproc' => ['coproc {N} { :; }', false];
+        // Bash unsets the name once the process has ended, so this one lives as long as the shell.
+        yield 'coproc' => ['coproc {N} { cat; }', false];
         yield 'case' => ['case x in x) {N}=1;; esac', false];
         yield '[[ -v ]]' => ['[[ -v zz_arr[{N}=1] ]]', false];
         yield '[[ -eq ]]' => ['[[ {N}=1 -eq 1 ]]', false];
