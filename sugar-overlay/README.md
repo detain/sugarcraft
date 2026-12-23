@@ -226,7 +226,7 @@ animation the scrim ramps with the transition —
 the first frames are partially dimmed, full strength lands only with the
 settled frame (see [Animations](#animations)).
 
-### Scrim modes
+### Scrim Modes
 
 Those two limits are a choice now, not a constant:
 `withBackdropMode(DimMode $mode)` picks **which pen** the armed scrim writes,
@@ -787,7 +787,7 @@ no zone markers), and anything derived from the model veil — a
 `withContent()` variant per tick — renders through the SAME delta chain,
 which is the point: one remembered frame, one screen.
 
-### Holding your veil
+### Holding Your Veil
 
 The rule above — the session rides in the model — has a door that makes it
 the easy shape: `OverlayDriver`. It holds ONE `Veil` (and through it one
