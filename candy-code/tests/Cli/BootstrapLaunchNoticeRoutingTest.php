@@ -72,7 +72,8 @@ final class BootstrapLaunchNoticeRoutingTest extends TestCase
     {
         parent::setUp();
 
-        $this->tmpDir = sys_get_temp_dir() . '/bootstrap_noticeroute_' . uniqid('', true);
+        // Short: one notice names two paths below it and is clipped by length.
+        $this->tmpDir = sys_get_temp_dir() . '/notice_' . bin2hex(random_bytes(6));
         $this->home = $this->tmpDir . '/home';
         $this->configDir = $this->home . '/.candy-code';
         $this->projectRoot = $this->tmpDir . '/repo';

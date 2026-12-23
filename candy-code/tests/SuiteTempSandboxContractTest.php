@@ -206,6 +206,13 @@ final class SuiteTempSandboxContractTest extends TestCase
             \sys_get_temp_dir(),
             'the export moved this process onto the sandbox: every in-process temp path has moved with it',
         );
+        // A ParaTest worker takes TMPDIR from ParaTest's own process. The first
+        // two assertions hold just as well one sandbox further down.
+        $this->assertStringStartsNotWith(
+            'sc_suite_tmp_',
+            \basename($captured),
+            'the sandbox of ParaTest\'s own process became the real temp directory of its workers',
+        );
 
         // AN ABSOLUTE ANCHOR, because the two assertions above are only
         // SELF-CONSISTENT. MEASURED while building this test: a bootstrap that

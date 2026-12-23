@@ -38,7 +38,7 @@ phpunit --no-configuration --bootstrap tools/tests/_bootstrap.php tools/tests/
 
 **`SUGARCRAFT_*_ROOT` overrides.** Five names redirect the root a tooling script resolves under: `SUGARCRAFT_CHECK_PATH_REPOS_ROOT` (`tools/check-path-repos.php`), `SUGARCRAFT_GEN_DOCS_ROOT` (`tools/gen-docs.php`, `tools/gen-ansi-readme.php`), `SUGARCRAFT_ANSI_ROOT` (`tools/ansi-view.php`, `tools/prune-low-rated-ansi.php`, `tools/gen-ansi-readme.php`), `SUGARCRAFT_RENAME_ROOT` (`tools/rename-lib.php`, `tools/check-rename-residue.php`) and `SUGARCRAFT_REFRESH_ROOT` (`scripts/refresh-deps.php`). `tools/tests/ToolsEnvRosterTest.php` polices the four `tools/` names in both directions — every variable a `tools/` script reads is named in its `--help`, and every `--help` name is read — and `scripts/` sits outside its population. The sanctioned scratch-tree idiom: point `SUGARCRAFT_GEN_DOCS_ROOT` at a copy, regenerate there, copy back only your slug's page.
 
-**Internal helpers.** `scripts/parallel-tests-make-shards.php`, `scripts/paratest-lpt-config.php` and `scripts/paratest-worker-prelude.php` are internal to `scripts/parallel-tests.sh` / `scripts/paratest.sh` respectively — not entrypoints; each says so in its own header.
+**Internal helpers.** `scripts/parallel-tests-make-shards.php`, `scripts/paratest-lpt-config.php` and `scripts/paratest-worker-prelude.php` are internal to `scripts/parallel-tests.sh` / `scripts/paratest.sh` respectively — not entrypoints; each says so in its own header. Both source `scripts/suite-tmpdir.sh`, which gives a run a temporary directory of its own (`sctest.XXXXXX`) and removes it at the end.
 
 ## Naming
 

@@ -70,6 +70,10 @@
 #    variable, so it is inert for all other libs. Each shard re-runs
 #    tests/bootstrap.php in its own process (TMPDIR sandbox, loop pin, stdin
 #    pin, HOME handling are all per-process).
+#  * The shards share one temporary directory of this run's own directly below
+#    the caller's TMPDIR (sctest.XXXXXX). When the script ends, whatever the
+#    way, it goes, and so does every process still using it
+#    (scripts/suite-tmpdir.sh). --out is not in it.
 #  * CRITICAL RUNNER REQUIREMENT (measured 2026-09-10): do NOT wrap shards in
 #    `setsid -w` — util-linux 2.39.3 setsid dies with SIGHUP/rc=129 after
 #    ~90s when sibling shards run concurrently (killed 2/4 shards in run-k4;
@@ -107,6 +111,8 @@ REPO=$(git rev-parse --show-toplevel 2>/dev/null) || {
 	echo "parallel-tests: not inside a git repository" >&2
 	exit 1
 }
+# shellcheck source=scripts/suite-tmpdir.sh
+. "$REPO/scripts/suite-tmpdir.sh"
 
 K=$(nproc)
 if [ "$K" -gt 24 ]; then K=24; fi
@@ -234,6 +240,7 @@ if [ -n "$CLOVER" ]; then
 	sed -i 's/<ini name="memory_limit" value="1G"/<ini name="memory_limit" value="3G"/' "$CONFIG"
 fi
 declare -a PIDS
+run_tmp_make || exit 1
 START=$(date -u +%s)
 
 for i in $(seq 0 $((K - 1))); do

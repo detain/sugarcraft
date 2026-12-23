@@ -75,6 +75,10 @@
 #  * Home. HOME is <out>/launch-home, never the caller's. A file that appears
 #    under its .candy-code was written past the suite's own pin and fails the
 #    run, and so does a finding of the suite's guards (<out>/guard-findings).
+#  * Temporary directory. TMPDIR is a directory of this run's own directly below
+#    the caller's (sctest.XXXXXX). When the script ends, whatever the way, it
+#    goes, and so does every process still using it (scripts/suite-tmpdir.sh).
+#    --out is not in it.
 #
 # Exit status is paratest's (124 when --timeout fires), or 1 when paratest
 # passed and the guards or the --against-json check did not.
@@ -88,6 +92,8 @@ REPO=$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel 2>/dev/
 	echo "paratest.sh: not inside a git repository" >&2
 	exit 1
 }
+# shellcheck source=scripts/suite-tmpdir.sh
+. "$REPO/scripts/suite-tmpdir.sh"
 
 LIB=candy-code
 K=""
@@ -249,15 +255,19 @@ mkdir -p "$LAUNCH_HOME/.candy-code" || exit 1
 find "$LAUNCH_HOME/.candy-code" ! -type d | sort >"$OUT/launch-home.before"
 : >"$GUARDS"
 
+cd "$LIBDIR" || exit 1
+run_tmp_make || exit 1
 START=$(date +%s.%N)
-(
-	cd "$LIBDIR" &&
-		CANDY_CODE_MCP_DISABLE=1 env -u LINES -u COLUMNS -u CANDY_CODE_SUITE_LAUNCH_HOME \
-			HOME="$LAUNCH_HOME" CANDY_CODE_SUITE_GUARD_REPORT="$GUARDS" timeout "$RUN_TIMEOUT" \
-			vendor/bin/paratest -c "$CONFIG" -p "$K" --colors=never --verbose \
-			--cache-directory "$OUT/cache" --log-junit "$OUT/junit.xml" \
-			"${PASSTHRU[@]}" "${EXTRA[@]}" </dev/null >"$OUT/paratest.log" 2>&1
-)
+# In the background, because bash runs a trap only once a foreground command has
+# ended.
+{
+	CANDY_CODE_MCP_DISABLE=1 env -u LINES -u COLUMNS -u CANDY_CODE_SUITE_LAUNCH_HOME \
+		HOME="$LAUNCH_HOME" CANDY_CODE_SUITE_GUARD_REPORT="$GUARDS" timeout "$RUN_TIMEOUT" \
+		vendor/bin/paratest -c "$CONFIG" -p "$K" --colors=never --verbose \
+		--cache-directory "$OUT/cache" --log-junit "$OUT/junit.xml" \
+		"${PASSTHRU[@]}" "${EXTRA[@]}" </dev/null >"$OUT/paratest.log" 2>&1 &
+}
+wait "$!"
 STATUS=$?
 END=$(date +%s.%N)
 

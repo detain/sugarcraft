@@ -269,10 +269,11 @@ putenv('CANDY_CODE_NO_OPCACHE=1');
  * written — abandoned payloads of ours, older than an hour, owned by this uid —
  * and it is the only place the suite reaches the machine's /tmp at all.
  *
- * The directory is stable rather than per-run, and is never torn down: it has
- * to outlive the run (PHP silently falls back to /tmp when TMPDIR names
- * anything that is not a writable directory, which would put the children right
- * back on the real one), a shutdown hook would be inherited by every forked
+ * The directory is stable rather than per-run, and nothing here tears it down
+ * (scripts/paratest.sh and scripts/parallel-tests.sh give a whole run a temp
+ * directory of its own and remove that, this one included): it has to outlive
+ * the process (tempnam() fails when TMPDIR names anything that is not a
+ * writable directory), a shutdown hook would be inherited by every forked
  * child and run at the wrong time, and the sweep above prunes it on the next
  * run anyway. Per-uid because /tmp is shared.
  *
@@ -375,13 +376,19 @@ $sandbox = $realTempDir . '/sc_suite_tmp_' . (function_exists('posix_geteuid') ?
 
 ToolIpcFiles::sweepOnce($sandbox);
 
-putenv('TMPDIR=' . $sandbox);
-// Windows PHP resolves its temp directory from TMP, then TEMP, and never
-// reads TMPDIR: the same export, spelled for that host, so the children this
-// suite spawns land in the sandbox there too.
-if (\DIRECTORY_SEPARATOR === '\\') {
-    putenv('TMP=' . $sandbox);
-    putenv('TEMP=' . $sandbox);
+// Not in ParaTest's own process, which runs no test: a worker inherits this
+// variable when the launch had one, would take the sandbox for the real temp
+// directory and make its own inside it, where the paths of the background
+// sessions' sockets are longer than a socket's may be.
+if (!str_starts_with(basename((string) ($_SERVER['argv'][0] ?? '')), 'paratest')) {
+    putenv('TMPDIR=' . $sandbox);
+    // Windows PHP resolves its temp directory from TMP, then TEMP, and never
+    // reads TMPDIR: the same export, spelled for that host, so the children this
+    // suite spawns land in the sandbox there too.
+    if (\DIRECTORY_SEPARATOR === '\\') {
+        putenv('TMP=' . $sandbox);
+        putenv('TEMP=' . $sandbox);
+    }
 }
 
 /*

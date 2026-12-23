@@ -127,6 +127,8 @@ const FORCE_ALL_FILES = [
     // a wrong schedule, worker loop or conservation verdict only shows in
     // that lib's leg.
     'scripts/paratest.sh',
+    // Sourced by both suite runners.
+    'scripts/suite-tmpdir.sh',
     'scripts/paratest-lpt-config.php',
     'scripts/paratest-worker-prelude.php',
     'scripts/paratest-conservation.php',

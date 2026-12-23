@@ -417,18 +417,23 @@ final class HomeDirectoryTest extends TestCase
      * behaviour and a different test ({@see
      * testAnUnsetHomeFallsBackToThePasswdEntryNotToTheTempDirectory()}).
      */
-    public function testTheDocumentedTempDirectoryStandInIsWorldWritable(): void
+    public function testAWorldWritableStandInLikeTheTempDirectoryIsRefused(): void
     {
         HostFs::requireModeBits();
-        $temp = sys_get_temp_dir();
-        $perms = fileperms($temp);
+        // One of our own: the temp directory of a test run is private.
+        $temp = sys_get_temp_dir() . '/home_directory_1777_' . bin2hex(random_bytes(6));
+        mkdir($temp);
+        chmod($temp, 0o1777);
 
-        $this->assertNotFalse($perms);
-        $this->assertNotSame(0, $perms & 0o002, 'sys_get_temp_dir() is world-writable on this host');
-
-        $this->useHomeSandbox($temp);
-        $this->assertSame($temp, HomeDirectory::path());
-        $this->assertNull(HomeDirectory::owned(), 'and owned() is what refuses it');
+        try {
+            $this->useHomeSandbox($temp);
+            $this->assertSame($temp, HomeDirectory::path());
+            $this->assertNull(HomeDirectory::owned(), 'and owned() is what refuses it');
+            chmod($temp, 0o700);
+            $this->assertSame($temp, HomeDirectory::owned(), 'for its mode, and for nothing else');
+        } finally {
+            rmdir($temp);
+        }
     }
 
     /**

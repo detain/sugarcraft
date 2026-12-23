@@ -49,6 +49,7 @@ final class ScriptsShellHygieneTest extends TestCase
         'paratest.sh' => 'the ParaTest runner the candy-code CI test cell uses (LPT file order, worker stdin prelude, --against-json conservation); conservation guarded by ParatestConservationTest, LPT scheduling by ParatestLptConfigTest, the worker stdin protocol by ParatestWorkerPreludeTest',
         'rename-remote.sh' => 'one-shot remote rename helper',
         'set-org-default-master.sh' => 'one-shot default-branch flip; data shape guarded by ProvisioningRosterTest',
+        'suite-tmpdir.sh' => 'the temporary directory of one test run and its removal, sourced by parallel-tests.sh and paratest.sh; guarded by SuiteTempDirTest',
         'sync-sugarcraft-local.sh' => 'manual sync-sugarcraft runner with no CI gate',
     ];
 
