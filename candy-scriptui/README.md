@@ -722,7 +722,13 @@ Every subcommand except `spin` is pure PHP plus terminal IO and runs
 wherever PHP 8.3 does — including native Windows, where the launcher is
 a PHP file (`bin/candy-scriptui`), not a shell script, and the pager is
 built in: no external pager binary (`less`) is ever spawned or expected
-on `PATH`.
+on `PATH`. One leg inside that set does spawn: `write`'s Ctrl+O
+round-trips the buffer through `$EDITOR` — sugar-core's `Editor`
+discovery chain run as a `Cmd::exec` child (see the keyboard map
+below). It is the operator's own editor behind an explicit keystroke,
+not a tool dependency, and it needs neither ext-posix nor ext-pcntl;
+on native Windows it lands on the `notepad` default arm, which
+sugar-core marks untested on CI.
 
 `spin` runs its child through `RealProcess`, which needs POSIX process
 control. The honest ladder:
@@ -737,9 +743,11 @@ control. The honest ladder:
   `pcntl_exec`), else a plain spawn. On that last rung the child stays
   in our group and signals reach the direct child only — grandchildren
   (`sh -c 'sleep 27 & sleep 27'`) survive a cancel as orphans. Both
-  extensions are `suggest` entries, not requires: 14 of the 15
-  subcommands never spawn, so a hard `ext-posix` require would exclude
-  Windows hosts that lose nothing by it.
+  extensions are `suggest` entries, not requires: 13 of the 15
+  subcommands never spawn at all, the 14th spawns only the `$EDITOR`
+  its Ctrl+O asks for, and neither leg needs ext-posix — so a hard
+  `ext-posix` require would exclude Windows hosts that lose nothing
+  by it.
 - Signal delivery itself (`kill(2)`) routes through sugar-pty's `Libc`,
   which prefers `posix_kill()` when ext-posix is loaded and falls back
   to libc-over-FFI — so signalling works without ext-posix wherever
