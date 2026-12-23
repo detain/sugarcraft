@@ -170,6 +170,38 @@ final class AttachWorkflowRunTest extends TestCase
         self::assertSame([], $this->touched());
     }
 
+    public function testARunQueuedBehindItIsNotTakenForIt(): void
+    {
+        $this->attach();
+        $this->stages("  - {name: build, prompt: ask build}\n");
+        $this->type('/workflow run --wait ship');
+        $this->until(fn (): bool => $this->chat->pendingPermission() !== null);
+        $queued = null;
+        $this->host->call('session.send', ['sessionId' => (string) $this->host->sessionId(), 'text' => '/workflow run --wait ship'])
+            ->then(static function (array $answer) use (&$queued): void {
+                $queued = $answer;
+            });
+        $this->until(static function () use (&$queued): bool {
+            return $queued !== null;
+        });
+        $this->press(new KeyMsg(KeyType::Char, 'y'));
+        $this->until(fn (): bool => !$this->chat->inFlight);
+
+        self::assertStringContainsString("Workflow 'ship' completed", $this->rows());
+        self::assertNull($this->chat->pendingPermission());
+        self::assertSame(['build'], $this->touched());
+
+        // Nothing of it goes on after the test.
+        $ended = false;
+        $this->host->onEvent(static function (array $event) use (&$ended): void {
+            $ended = $ended || ($event['type'] === 'message.created' && \str_contains($event['data']['content'], "Workflow 'ship' cancelled"));
+        });
+        $this->host->cancel(null);
+        $this->until(static function () use (&$ended): bool {
+            return $ended;
+        });
+    }
+
     public function testTheRunIsStillFollowedAfterTheLineWasCut(): void
     {
         $this->attach();
@@ -347,6 +379,8 @@ final class AttachWorkflowRunTest extends TestCase
                     $this->inbox[] = $answer;
                 }
             });
+        } elseif ($msg !== null) {
+            $this->inbox[] = $msg;
         }
     }
 

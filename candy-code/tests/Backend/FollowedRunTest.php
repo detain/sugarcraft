@@ -44,6 +44,16 @@ final class FollowedRunTest extends TestCase
         self::assertTrue($run->hear('turn.started', ['turnId' => 't1']));
     }
 
+    /** Between two runs the session is not free, and the second one has no turn to name. */
+    public function testAQueuedRunEndsItAndAPromptTakenOutOfTheQueueDoesNot(): void
+    {
+        $run = new FollowedRun();
+        $run->hear('session.status', ['status' => 'busy']);
+        self::assertFalse($run->hear('turn.dequeued', ['reason' => 'removed']));
+        self::assertFalse($run->hear('message.created', self::REPORT));
+        self::assertTrue($run->hear('turn.dequeued', ['reason' => 'sent']));
+    }
+
     public function testOnlyItsQuestionsAreForTheWindow(): void
     {
         $run = new FollowedRun();

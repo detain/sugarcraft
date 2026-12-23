@@ -41,8 +41,8 @@ final class FollowedRun
             $this->over = $this->running && ($data['status'] ?? null) === 'idle';
         } elseif (!$this->running) {
             return false; // of whatever was there before it
-        } elseif ($type === SessionEvent::TURN_STARTED) {
-            $this->over = true; // a queued prompt goes on without a pause
+        } elseif ($type === SessionEvent::TURN_STARTED || ($type === SessionEvent::TURN_DEQUEUED && ($data['reason'] ?? 'sent') === 'sent')) {
+            $this->over = true; // a queued prompt goes on without a pause, and a queued run names no turn
         } elseif ($type === SessionEvent::MESSAGE_CREATED && ($data['role'] ?? null) === Role::Assistant->value) {
             $this->rows[] = (string) ($data['content'] ?? '');
             $this->error = ($data['error'] ?? false) === true;
