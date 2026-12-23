@@ -203,13 +203,16 @@ final class Ladder implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withHorizontal(bool $horizontal): self
     {
-        return new self(
+        $next = new self(
             steps: $this->steps,
             horizontal: $horizontal,
             completeColor: $this->completeColor,
             currentColor: $this->currentColor,
             pendingColor: $this->pendingColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -217,13 +220,16 @@ final class Ladder implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withCompleteColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             steps: $this->steps,
             horizontal: $this->horizontal,
             completeColor: $color,
             currentColor: $this->currentColor,
             pendingColor: $this->pendingColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -231,13 +237,16 @@ final class Ladder implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withCurrentColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             steps: $this->steps,
             horizontal: $this->horizontal,
             completeColor: $this->completeColor,
             currentColor: $color,
             pendingColor: $this->pendingColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -245,12 +254,15 @@ final class Ladder implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withPendingColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             steps: $this->steps,
             horizontal: $this->horizontal,
             completeColor: $this->completeColor,
             currentColor: $this->currentColor,
             pendingColor: $color,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

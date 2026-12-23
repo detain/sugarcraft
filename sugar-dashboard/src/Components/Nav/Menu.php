@@ -235,7 +235,7 @@ final class Menu implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withSelectedIndex(int $index): self
     {
-        return new self(
+        $next = new self(
             items: $this->items,
             selectedIndex: max(0, min($index, count($this->items) - 1)),
             submenuIndex: 0,
@@ -245,6 +245,9 @@ final class Menu implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             activeItemColor: $this->activeItemColor,
             submenuColor: $this->submenuColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -260,7 +263,7 @@ final class Menu implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             $maxSubmenuIndex = count($currentItem['items']) - 1;
         }
 
-        return new self(
+        $next = new self(
             items: $this->items,
             selectedIndex: $this->selectedIndex,
             submenuIndex: max(0, min($index, $maxSubmenuIndex)),
@@ -270,6 +273,9 @@ final class Menu implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             activeItemColor: $this->activeItemColor,
             submenuColor: $this->submenuColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -277,7 +283,7 @@ final class Menu implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withSubmenuOpen(bool $open): self
     {
-        return new self(
+        $next = new self(
             items: $this->items,
             selectedIndex: $this->selectedIndex,
             submenuIndex: $this->submenuIndex,
@@ -287,6 +293,9 @@ final class Menu implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             activeItemColor: $this->activeItemColor,
             submenuColor: $this->submenuColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -296,7 +305,7 @@ final class Menu implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withItems(array $items): self
     {
-        return new self(
+        $next = new self(
             items: $items,
             selectedIndex: min($this->selectedIndex, max(0, count($items) - 1)),
             submenuIndex: 0,
@@ -306,6 +315,9 @@ final class Menu implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             activeItemColor: $this->activeItemColor,
             submenuColor: $this->submenuColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -313,7 +325,7 @@ final class Menu implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBarColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             items: $this->items,
             selectedIndex: $this->selectedIndex,
             submenuIndex: $this->submenuIndex,
@@ -323,6 +335,9 @@ final class Menu implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             activeItemColor: $this->activeItemColor,
             submenuColor: $this->submenuColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -330,7 +345,7 @@ final class Menu implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withItemColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             items: $this->items,
             selectedIndex: $this->selectedIndex,
             submenuIndex: $this->submenuIndex,
@@ -340,6 +355,9 @@ final class Menu implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             activeItemColor: $this->activeItemColor,
             submenuColor: $this->submenuColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -347,7 +365,7 @@ final class Menu implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withActiveItemColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             items: $this->items,
             selectedIndex: $this->selectedIndex,
             submenuIndex: $this->submenuIndex,
@@ -357,6 +375,9 @@ final class Menu implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             activeItemColor: $color,
             submenuColor: $this->submenuColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -364,7 +385,7 @@ final class Menu implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withSubmenuColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             items: $this->items,
             selectedIndex: $this->selectedIndex,
             submenuIndex: $this->submenuIndex,
@@ -374,5 +395,8 @@ final class Menu implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             activeItemColor: $this->activeItemColor,
             submenuColor: $color,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

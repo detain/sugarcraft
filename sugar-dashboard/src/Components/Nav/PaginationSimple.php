@@ -157,7 +157,7 @@ final class PaginationSimple implements \SugarCraft\Charts\Plot\Foundation\Sized
      */
     public function withCurrentPage(int $page): self
     {
-        return new self(
+        $next = new self(
             currentPage: $page,
             totalPages: $this->totalPages,
             activeColor: $this->activeColor,
@@ -165,6 +165,9 @@ final class PaginationSimple implements \SugarCraft\Charts\Plot\Foundation\Sized
             prevLabel: $this->prevLabel,
             nextLabel: $this->nextLabel,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -172,7 +175,7 @@ final class PaginationSimple implements \SugarCraft\Charts\Plot\Foundation\Sized
      */
     public function withTotalPages(int $total): self
     {
-        return new self(
+        $next = new self(
             currentPage: $this->currentPage,
             totalPages: max(1, $total),
             activeColor: $this->activeColor,
@@ -180,6 +183,9 @@ final class PaginationSimple implements \SugarCraft\Charts\Plot\Foundation\Sized
             prevLabel: $this->prevLabel,
             nextLabel: $this->nextLabel,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -187,7 +193,7 @@ final class PaginationSimple implements \SugarCraft\Charts\Plot\Foundation\Sized
      */
     public function withActiveColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             currentPage: $this->currentPage,
             totalPages: $this->totalPages,
             activeColor: $color,
@@ -195,6 +201,9 @@ final class PaginationSimple implements \SugarCraft\Charts\Plot\Foundation\Sized
             prevLabel: $this->prevLabel,
             nextLabel: $this->nextLabel,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -202,7 +211,7 @@ final class PaginationSimple implements \SugarCraft\Charts\Plot\Foundation\Sized
      */
     public function withInactiveColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             currentPage: $this->currentPage,
             totalPages: $this->totalPages,
             activeColor: $this->activeColor,
@@ -210,6 +219,9 @@ final class PaginationSimple implements \SugarCraft\Charts\Plot\Foundation\Sized
             prevLabel: $this->prevLabel,
             nextLabel: $this->nextLabel,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -217,7 +229,7 @@ final class PaginationSimple implements \SugarCraft\Charts\Plot\Foundation\Sized
      */
     public function withPrevLabel(string $label): self
     {
-        return new self(
+        $next = new self(
             currentPage: $this->currentPage,
             totalPages: $this->totalPages,
             activeColor: $this->activeColor,
@@ -225,6 +237,9 @@ final class PaginationSimple implements \SugarCraft\Charts\Plot\Foundation\Sized
             prevLabel: $label,
             nextLabel: $this->nextLabel,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -232,7 +247,7 @@ final class PaginationSimple implements \SugarCraft\Charts\Plot\Foundation\Sized
      */
     public function withNextLabel(string $label): self
     {
-        return new self(
+        $next = new self(
             currentPage: $this->currentPage,
             totalPages: $this->totalPages,
             activeColor: $this->activeColor,
@@ -240,5 +255,8 @@ final class PaginationSimple implements \SugarCraft\Charts\Plot\Foundation\Sized
             prevLabel: $this->prevLabel,
             nextLabel: $label,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }
