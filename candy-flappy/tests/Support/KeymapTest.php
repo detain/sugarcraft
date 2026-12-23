@@ -87,6 +87,29 @@ final class KeymapTest extends TestCase
         $this->assertSame(['space', 'enter', 'up', 'w'], $defaults->tokens('flap'));
     }
 
+    public function testASyntaxBrokenFileSurfacesAsRuntimeExceptionNamingThePath(): void
+    {
+        // candy-flappy-006: the reader throws \JsonException on a
+        // syntax error, which is NOT a RuntimeException — unwrapped it
+        // escapes bin's catch (\RuntimeException) as a raw trace instead
+        // of the warn-and-shipped-table route, and the load() docblock
+        // promises RuntimeException for the unparseable case.
+        $path = $this->writeSlot('{"flap": ["space"');
+        $defaults = Keymap::table();
+
+        try {
+            Keymap::load($path, $defaults);
+            $this->fail('a syntax-broken keys.json must surface as RuntimeException');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('not valid JSON', $e->getMessage());
+            $this->assertStringContainsString($path, $e->getMessage());
+        }
+
+        // The shipped table rides untouched: the failure is the file's,
+        // not the defaults'.
+        $this->assertSame(['space', 'enter', 'up', 'w'], $defaults->tokens('flap'));
+    }
+
     public function testAValidFileRebindsListedActionsAndKeepsTheRest(): void
     {
         $path = $this->writeSlot('{"flap":["j","k"]}');

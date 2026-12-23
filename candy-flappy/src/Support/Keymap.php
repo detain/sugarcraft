@@ -160,7 +160,21 @@ final class Keymap
             throw new RuntimeException(self::problem($path, 'key file is not a regular file'));
         }
 
-        $entries = AtomicJsonFile::new($path)->read();
+        // A syntax-broken file throws JsonException out of the reader,
+        // which bin's catch (\RuntimeException) would not see — the raw
+        // trace is exactly the internals-on-display shape this lane's
+        // warn-and-shipped-table fallback exists to avoid, and the
+        // docblock above already promises RuntimeException for the
+        // unparseable case (candy-flappy-006).
+        try {
+            $entries = AtomicJsonFile::new($path)->read();
+        } catch (\JsonException $problem) {
+            throw new RuntimeException(
+                self::problem($path, 'key file is not valid JSON: ' . $problem->getMessage()),
+                0,
+                $problem,
+            );
+        }
 
         $bindings = $defaults;
         foreach ($entries as $id => $tokens) {
