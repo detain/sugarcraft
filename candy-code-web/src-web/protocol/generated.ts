@@ -273,6 +273,8 @@ export interface PendingAsk {
   alwaysScope?: Record<string, string>
   /** On a question relayed from a background run only: the asking it is. A daemon re-asks a re-issued call under the same `askId` with a fresh token, so `permission.respond` must echo this one; an answer naming another is refused `ask_reissued`. */
   askToken?: string
+  /** On a question relayed from a background run: an `always` to it holds for that run alone, because the conversation that started it is not open here or the run works in another directory. Without it that conversation remembers the answer too. */
+  runOnly?: true
   /** The canonical absolute subjects of a `protect-files` policy question, present only when the question can be answered per file or per directory for the session; `permission.respond` `scope` picks which list the always applies to (`file` records `files` and nothing else; only `dir` records `dirs`). Session grants only — never written to disk, so `remember: "user"` is refused for one. */
   policyScope?: {
     files: string[]
@@ -2754,6 +2756,8 @@ export interface Events {
     alwaysScope?: Record<string, string>
     /** On a question relayed from a background run only: the asking it is. A daemon re-asks a re-issued call under the same `askId` with a fresh token, so `permission.respond` must echo this one; an answer naming another is refused `ask_reissued`. */
     askToken?: string
+    /** On a question relayed from a background run: an `always` to it holds for that run alone, because the conversation that started it is not open here or the run works in another directory. Without it that conversation remembers the answer too. */
+    runOnly?: true
     /** The canonical absolute subjects of a `protect-files` policy question, present only when the question can be answered per file or per directory for the session; `permission.respond` `scope` picks which list the always applies to (`file` records `files` and nothing else; only `dir` records `dirs`). Session grants only — never written to disk, so `remember: "user"` is refused for one. */
     policyScope?: {
       files: string[]

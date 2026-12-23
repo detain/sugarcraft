@@ -208,12 +208,11 @@ final class PermissionFsmExtractionParityTest extends TestCase
         self::assertStringNotContainsString('new Deferred(', $body, 'the Deferred is armed inside armAsk(); a second one here would orphan the first promise.');
     }
 
-    public function testAnswerPermissionUsesTheSixMovedResolvers(): void
+    public function testAnswerPermissionUsesTheMovedResolvers(): void
     {
         $body = self::bodyOf(Chat::class, 'answerPermission');
         foreach ([
             'rememberedLabel',
-            'enginePathGrants',
             'answeredLabel',
             'refusalPair',
             'askFor',
@@ -225,6 +224,9 @@ final class PermissionFsmExtractionParityTest extends TestCase
                 "answerPermission() must route exactly one call to the moved $moved() — a second copy means logic re-inlined onto the Chat side.",
             );
         }
+        // What an answer adds to the session's grants has one place, for the session's own answer and for one it is handed.
+        self::assertSame(1, substr_count($body, '$this->grantsWith('));
+        self::assertSame(1, substr_count(self::bodyOf(Chat::class, 'grantsWith'), 'enginePathGrants('));
         self::assertStringNotContainsString('SessionPermissionMemo::', $body, 'grant-memo computation belongs to PermissionPrompt.');
         self::assertStringNotContainsString('ApprovalVerdict::', $body, 'refusal wording belongs to PermissionPrompt::refusalPair().');
         // The pieces that must STAY on Chat: the recursion, the dispatch, the queue release.

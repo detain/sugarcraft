@@ -262,6 +262,12 @@ trait HandlesSessionSurface
                 'backgroundStatuses' => $statuses,
             ]), null];
         }
+        if ($msg instanceof \SugarCraft\Code\App\SessionGrantMsg) {
+            return $msg->sessionId !== $this->currentSessionId ? [$this, null] : [$this->mutate([
+                ...$this->grantsWith($msg->ask, $msg->scope),
+                ...($msg->notice === '' ? [] : ['history' => [...$this->history, Message::notice($msg->notice)]]),
+            ]), null];
+        }
         if ($msg instanceof ScheduleFiredMsg) {
             // The launches that answered after the tick that started them: the same
             // verdict lines that tick writes for the ones it could already decide.
@@ -274,7 +280,7 @@ trait HandlesSessionSurface
                 return $this->pumpBackgroundSessions($msg);
             }
             [$next, $cmd] = $this->pumpBackgroundWithShellEnds($msg);
-            [$next, $cmd] = $this->pumpRelayedPermissionAsks($next, $cmd);
+            [$next, $cmd] = $this->pumpRelayedPermissionAsks($next, $cmd, $msg->openElsewhere);
             [$next, $cmd] = $next->tellOfLostMessages($cmd);
 
             return [$next, $this->rewakeWhileStopWaits($msg, $cmd)];
@@ -535,7 +541,7 @@ trait HandlesSessionSurface
     /** @var array<string, \SugarCraft\Code\Backend\PendingAsk> the shown relayed question, keyed "bgId:askId" */
     private static array $relayShown = [];
 
-    /** @var array<string, array{run: string, item: int}> label of the shown relayed question */
+    /** @var array<string, array{run: string, item: int, keeper: ?string}> label of the shown relayed question, and the conversation that remembers an `always` to it */
     private static array $relayLabels = [];
 
     /**
@@ -545,11 +551,14 @@ trait HandlesSessionSurface
      * answer file the serve host writes.
      *
      * It offers what the same question offers in the turn. An `always` is
-     * remembered by the run itself, and by this session when the run is its
-     * own ({@see isOwnRun()}): what this session has allowed already answers
-     * the questions of its runs here, before they are put to anybody.
+     * remembered by the run itself, and by the conversation that started it
+     * while that is open in one of the tabs ({@see keeperOf()}): what it has
+     * allowed already answers the questions of its runs here, before they are
+     * put to anybody.
+     *
+     * @param array<string, \SugarCraft\Code\Permissions\SessionGrants> $openElsewhere {@see BackgroundTickMsg::$openElsewhere}
      */
-    private function pumpRelayedPermissionAsks(self $chat, ?\Closure $cmd): array
+    private function pumpRelayedPermissionAsks(self $chat, ?\Closure $cmd, array $openElsewhere): array
     {
         $supervisor = $chat->backgroundSupervisor;
         if ($supervisor === null) {
@@ -569,7 +578,7 @@ trait HandlesSessionSurface
             // settled ids come from the same pass.
             [$asks[$bgId], $settled[$bgId]] = $supervisor->permissionRelaySnapshot($bgId);
             $answered[$bgId] = $supervisor->permissionAnswers($bgId);
-            if ($asks[$bgId] !== [] && $chat->answersFromGrants($session, $asks[$bgId], $answered[$bgId])) {
+            if ($asks[$bgId] !== [] && $chat->answersFromGrants($session, $asks[$bgId], $answered[$bgId], $openElsewhere)) {
                 $answered[$bgId] = $supervisor->permissionAnswers($bgId);
             }
         }
@@ -602,7 +611,7 @@ trait HandlesSessionSurface
 
         $arm = $plan['arm'];
         if ($arm !== null) {
-            [$chat, $cmd] = $this->armRelayedPermissionAsk($chat, $arm, $cmd);
+            [$chat, $cmd] = $this->armRelayedPermissionAsk($chat, $arm, $cmd, $openElsewhere);
         }
 
         if ($notices !== []) {
@@ -612,26 +621,55 @@ trait HandlesSessionSurface
         return [$chat, $cmd];
     }
 
-    /** Whether $bgId is a run of this conversation, in this project: what is allowed for one holds for the other. */
-    private function isOwnRun(string $bgId): bool
+    /** What this conversation has allowed for its session. */
+    public function sessionGrants(): \SugarCraft\Code\Permissions\SessionGrants
     {
-        $run = $this->backgroundSupervisor?->session($bgId);
-
-        return $run !== null
-            && $run->parentSessionId() === $this->currentSessionId
-            && \realpath($run->workingDirectory) === \realpath($this->projectRoot());
+        return new \SugarCraft\Code\Permissions\SessionGrants($this->currentSessionId, $this->permissionGrants, $this->policySessionGrants, $this->projectRoot());
     }
 
     /**
-     * Answer those of $asks that an `always` of this session covers, as one
-     * of the running turn is answered.
+     * The conversation that started $run, when it is open in this tab or in
+     * another and what is allowed for it holds for the run too; null when only
+     * the run itself can remember an answer.
+     *
+     * @param array<string, \SugarCraft\Code\Permissions\SessionGrants> $openElsewhere
+     */
+    private function keeperOf(?\SugarCraft\Code\Background\BackgroundSession $run, array $openElsewhere): ?\SugarCraft\Code\Permissions\SessionGrants
+    {
+        $parent = $run?->parentSessionId();
+        $keeper = $parent === null ? null : ($parent === $this->currentSessionId ? $this->sessionGrants() : $openElsewhere[$parent] ?? null);
+
+        return $run !== null && $keeper?->holdFor($run) === true ? $keeper : null;
+    }
+
+    /** What this session allows once $ask was answered `always`, as {@see mutate()} takes it. */
+    private function grantsWith(\SugarCraft\Code\Backend\PendingAsk $ask, ?string $scope): array
+    {
+        return $ask->isGateAlone()
+            ? ['permissionGrants' => $this->permissionPrompt()->enginePathGrants($this->permissionGrants, $ask, $scope)]
+            : ['policySessionGrants' => ($this->policySessionGrants ?? \SugarCraft\Code\Permissions\PolicyPathGrants::new())->withSubjects($ask->policyScope ?? [], $scope ?? '')];
+    }
+
+    /** Tell the conversation of another tab what was allowed for its run; null when the run alone remembers it. */
+    private function grantElsewhere(\SugarCraft\Code\Backend\PendingAsk $ask, ?string $scope, string $notice): ?\Closure
+    {
+        $keeper = $this->permissionKeeper();
+
+        return $keeper === null ? null : Cmd::send(new \SugarCraft\Code\App\SessionGrantMsg($keeper, $ask, $scope, $notice));
+    }
+
+    /**
+     * Answer those of $asks that an `always` of the conversation that started
+     * $session covers, as one of its running turn is answered.
      *
      * @param list<array<string, mixed>> $asks    the open questions of $session
      * @param list<array<string, mixed>> $answers what was answered of them already
+     * @param array<string, \SugarCraft\Code\Permissions\SessionGrants> $openElsewhere
      */
-    private function answersFromGrants(\SugarCraft\Code\Background\BackgroundSession $session, array $asks, array $answers): bool
+    private function answersFromGrants(\SugarCraft\Code\Background\BackgroundSession $session, array $asks, array $answers, array $openElsewhere): bool
     {
-        if ($this->permissionGrants === [] && $this->policySessionGrants === null || !$this->isOwnRun($session->id)) {
+        $keeper = $this->keeperOf($session, $openElsewhere);
+        if ($keeper === null) {
             return false;
         }
 
@@ -644,7 +682,7 @@ trait HandlesSessionSurface
                 }
             }
             $ask = \SugarCraft\Code\Background\BackgroundPermissionRelay::question($row, static function (): void {});
-            if ($ask !== null && \SugarCraft\Code\Permissions\PolicyGrantDecision::autoAnswers($ask, $this->permissionGrants, $this->policySessionGrants, $this->projectRoot())) {
+            if ($ask !== null && $keeper->answer($ask)) {
                 $given = $this->backgroundSupervisor?->answerPermissionAsk($session->id, $ask->askId, \SugarCraft\Code\Permissions\PermissionReply::Once->value, '', $token) === true || $given;
             }
         }
@@ -660,10 +698,11 @@ trait HandlesSessionSurface
      * either way so the next question in line can have it.
      *
      * @param array{bgId: string, askId: string, token: string, row: array<string, mixed>} $arm
+     * @param array<string, \SugarCraft\Code\Permissions\SessionGrants> $openElsewhere
      *
      * @return array{0: self, 1: ?\Closure}
      */
-    private function armRelayedPermissionAsk(self $chat, array $arm, ?\Closure $cmd): array
+    private function armRelayedPermissionAsk(self $chat, array $arm, ?\Closure $cmd, array $openElsewhere): array
     {
         $supervisor = $chat->backgroundSupervisor;
         $bridge = self::$relayBridge;
@@ -734,6 +773,7 @@ trait HandlesSessionSurface
         self::$relayLabels[$key] = [
             'run' => (string) ($row['run'] ?? $arm['bgId']),
             'item' => (int) ($row['item'] ?? 1),
+            'keeper' => $chat->keeperOf($supervisor->session($arm['bgId']), $openElsewhere)?->sessionId,
         ];
         $chat->dispatchOutboundWebhook(\SugarCraft\Code\Automation\WebhookEvent::permissionAsked(
             (string) ($chat->currentSessionId ?? ''),
@@ -752,12 +792,21 @@ trait HandlesSessionSurface
         return $this->relayedSeatKey() !== null;
     }
 
-    /** Whether an `always` to the question that is up is this session's to remember, beside the run that asked. */
-    private function keepsAnswer(): bool
+    /**
+     * The conversation that remembers an `always` to the question that is up:
+     * this one, or for a background run the one that started it ({@see keeperOf()}).
+     */
+    private function permissionKeeper(): ?string
     {
         $key = $this->relayedSeatKey();
 
-        return $key === null || $this->isOwnRun(\explode(':', $key, 2)[0]);
+        return $key === null ? $this->currentSessionId : (self::$relayLabels[$key]['keeper'] ?? null);
+    }
+
+    /** Whether an `always` to the question that is up holds for the background run that asked, and for nothing else. */
+    public function permissionHoldsForRun(): bool
+    {
+        return $this->permissionRelayed() && $this->permissionKeeper() === null;
     }
 
     /**

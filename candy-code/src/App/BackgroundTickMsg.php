@@ -6,6 +6,7 @@ namespace SugarCraft\Code\App;
 
 use SugarCraft\Core\Msg;
 use SugarCraft\Code\Chat;
+use SugarCraft\Code\Permissions\SessionGrants;
 
 /**
  * Internal Msg produced by the background-session poll subscription
@@ -30,7 +31,8 @@ use SugarCraft\Code\Chat;
  * conversation that started it. The shell says in {@see $openElsewhere} which
  * conversations the other tabs hold, so the front tab leaves their runs alone,
  * and then hands each of those tabs a tick of its own naming the runs that
- * moved ({@see $handed}).
+ * moved ({@see $handed}). What those conversations have allowed comes along: it
+ * answers the questions of their runs, which only the front tab puts.
  */
 final class BackgroundTickMsg implements Msg
 {
@@ -39,7 +41,7 @@ final class BackgroundTickMsg implements Msg
      *                         flight; the subscription's ticks carry false
      * @param int|null $chain  the rewake chain a re-queued tick continues; null on a
      *                         tick a stop or spawn queues
-     * @param list<string> $openElsewhere the conversations open in the other tabs
+     * @param array<string, SessionGrants> $openElsewhere the conversations open in the other tabs, by session id
      * @param list<string> $handed the runs a tab behind the front one is told of; [] on every tick that polls
      */
     public function __construct(
@@ -50,15 +52,15 @@ final class BackgroundTickMsg implements Msg
     ) {
     }
 
-    /** @param list<string> $sessionIds */
-    public function withOpenElsewhere(array $sessionIds): self
+    /** @param array<string, SessionGrants> $conversations */
+    public function withOpenElsewhere(array $conversations): self
     {
-        return new self($this->rewake, $this->chain, $sessionIds, $this->handed);
+        return new self($this->rewake, $this->chain, $conversations, $this->handed);
     }
 
     /** Whether the tab this tick reaches reports a run that conversation $parent started, null when none did. */
     public function reports(?string $parent): bool
     {
-        return $parent === null || !\in_array($parent, $this->openElsewhere, true);
+        return $parent === null || !isset($this->openElsewhere[$parent]);
     }
 }

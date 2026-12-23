@@ -192,7 +192,7 @@ final class PermissionMethods
         $saved = null;
         if ($rememberUser && $reply === PermissionReply::Always && $asked !== null) {
             $saved = $resolution->reply === PermissionReply::Always
-                ? self::saveAnsweredGrant($asked, $host->workspace(), $pattern)
+                ? self::saveAnsweredGrant($asked, $host->workspace(), $host->workspace()->root, $pattern)
                 : Lang::t('chat.permission.not_persisted_once', ['tool' => $asked->tool]);
         }
 
@@ -264,10 +264,11 @@ final class PermissionMethods
      * ({@see SavedRules::append()}), why it could not be, or that no rule says
      * what was granted. Whoever asked to save must not be left to believe that
      * a later session will not ask again.
+     *
+     * @param ?string $root the directory the call was asked for in, which the rule shown was read against
      */
-    private static function saveAnsweredGrant(PendingAsk $asked, WorkspaceContext $workspace, string $pattern): string
+    private static function saveAnsweredGrant(PendingAsk $asked, WorkspaceContext $workspace, ?string $root, string $pattern): string
     {
-        $root = $workspace->root;
         $patterns = $asked->isGateAlone() ? SessionPermissionMemo::savablePatterns($asked->tool, $asked->arguments, $root, $pattern === '' ? null : $pattern) : [];
         if ($patterns === []) {
             return Lang::t('chat.permission.not_persistable', ['scope' => self::scopeOf($asked, $pattern, $root)]);
@@ -316,11 +317,12 @@ final class PermissionMethods
         $parent = $events->conversationOf($sessionId);
         $host = $parent === null ? null : $call->server->hub()->get($parent);
         $workspace = $host?->workspace() ?? $call->server->hub()->workspace();
+        $root = $events->supervisor()->session($sessionId)->workingDirectory ?? $workspace->root;
         if ($asked !== null) {
             if ($rememberUser && $asked->isPolicyAsk()) {
                 throw RpcError::of(ErrorCode::Forbidden, 'a protect-files policy answer is a session grant and is never saved; answer it without remember: "user"', 'remember_refused');
             }
-            $pattern = self::checkedPattern($pattern, $reply, $asked, $workspace->root);
+            $pattern = self::checkedPattern($pattern, $reply, $asked, $root);
             self::assertOffersPaths($reply, $asked, $scope);
         }
 
@@ -342,7 +344,7 @@ final class PermissionMethods
         $saved = null;
         if ($asked !== null && $applied === PermissionReply::Always) {
             $host?->keepGrant($asked, $scope ?? '', $pattern);
-            $saved = $rememberUser ? self::saveAnsweredGrant($asked, $workspace, $pattern) : null;
+            $saved = $rememberUser ? self::saveAnsweredGrant($asked, $workspace, $root, $pattern) : null;
         } elseif ($asked !== null && $rememberUser && $reply === PermissionReply::Always) {
             $saved = Lang::t('chat.permission.not_persisted_once', ['tool' => $asked->tool]);
         }
@@ -353,7 +355,7 @@ final class PermissionMethods
             'reply' => $applied->value,
             'cascaded' => [],
             'saved' => $saved,
-            'granted' => $asked === null ? null : self::granted(PermissionResolved::replied($askId, $applied, scope: $scope ?? '')->withPattern($pattern), $asked, $workspace->root),
+            'granted' => $asked === null ? null : self::granted(PermissionResolved::replied($askId, $applied, scope: $scope ?? '')->withPattern($pattern), $asked, $root),
         ];
     }
 

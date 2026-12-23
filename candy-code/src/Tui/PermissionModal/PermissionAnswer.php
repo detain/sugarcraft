@@ -22,6 +22,7 @@ final readonly class PermissionAnswer
 {
     /** The label of an answer that waits for its key a second time. */
     public const DIR_CONFIRM = 'tui.permission.dir_confirm';
+    public const DIR_CONFIRM_RUN = 'tui.permission.dir_confirm_run';
 
     /**
      * The wording of each label in the compact footer ({@see AnswerFooter}),
@@ -35,6 +36,10 @@ final readonly class PermissionAnswer
         'tui.permission.always_scope' => ['tui.permission.short.always', 'tui.permission.short.always_below'],
         'tui.permission.always_file' => ['tui.permission.short.always_file', 'tui.permission.short.always_below'],
         'tui.permission.always_dir' => ['tui.permission.short.always_dir', 'tui.permission.short.always_dir_below'],
+        'tui.permission.always_scope_run' => ['tui.permission.short.always', 'tui.permission.short.always_below'],
+        'tui.permission.always_file_run' => ['tui.permission.short.always_file', 'tui.permission.short.always_below'],
+        'tui.permission.always_dir_run' => ['tui.permission.short.always_dir', 'tui.permission.short.always_dir_below'],
+        self::DIR_CONFIRM_RUN => ['tui.permission.short.dir_confirm', 'tui.permission.short.dir_confirm_below'],
         self::DIR_CONFIRM => ['tui.permission.short.dir_confirm', 'tui.permission.short.dir_confirm_below'],
         'tui.permission.persist_scope' => ['tui.permission.short.persist', null],
         'tui.permission.edit_scope' => ['tui.permission.short.edit_scope', null],
@@ -60,7 +65,7 @@ final readonly class PermissionAnswer
     /** Whether pressing the key now grants what a first press only offered. */
     public function awaitsConfirmation(): bool
     {
-        return $this->label === self::DIR_CONFIRM;
+        return $this->label === self::DIR_CONFIRM || $this->label === self::DIR_CONFIRM_RUN;
     }
 
     /** The label in the active locale. */

@@ -84,6 +84,15 @@ final class PermissionAnswers
      */
     public const DISARMED_NOTICE = 'tui.permission.disarmed';
 
+    /** The labels that say how long an `always` holds, each with the one for a single run. */
+    private const RUN_LABELS = [
+        'tui.permission.always_scope' => 'tui.permission.always_scope_run',
+        'tui.permission.always_file' => 'tui.permission.always_file_run',
+        'tui.permission.always_dir' => 'tui.permission.always_dir_run',
+        PermissionAnswer::DIR_CONFIRM => PermissionAnswer::DIR_CONFIRM_RUN,
+        'tui.permission.save_scope' => 'tui.permission.save_scope_run',
+    ];
+
     /**
      * The answers for $stage — question-aware (roadmap 5.7-2). A question the
      * model put itself ($question, from
@@ -114,6 +123,7 @@ final class PermissionAnswers
      * @param ?array{files: list<string>, dirs: list<string>} $policyScope
      * @param bool $dirArm Whether the first `d` has already been pressed
      * @param bool $relayed Whether the question came from a background run
+     * @param bool $runOnly Whether an `always` holds for that run alone, which its rows then say
      *
      * @return list<PermissionAnswer>
      */
@@ -127,6 +137,7 @@ final class PermissionAnswers
         ?array $policyScope = null,
         bool $dirArm = false,
         bool $relayed = false,
+        bool $runOnly = false,
     ): array {
         $rows = match ($stage) {
             PermissionPromptStage::EditingScope => self::SCOPE_OPTIONS,
@@ -164,7 +175,11 @@ final class PermissionAnswers
         return array_values(array_map(
             static fn (array $row): PermissionAnswer => new PermissionAnswer(
                 $row[0],
-                $relayed && $row[1] === 'tui.permission.reject_and_stop' ? 'tui.permission.reject_and_stop_run' : $row[1],
+                match (true) {
+                    $relayed && $row[1] === 'tui.permission.reject_and_stop' => 'tui.permission.reject_and_stop_run',
+                    $runOnly => self::RUN_LABELS[$row[1]] ?? $row[1],
+                    default => $row[1],
+                },
                 $row[2] ?? [],
             ),
             $rows,

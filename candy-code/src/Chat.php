@@ -3171,13 +3171,13 @@ final class Chat implements Model
             // server's, and its answer brings the rows ({@see \SugarCraft\Code\Backend\LateAnswer}).
             $kept = $ask->isKeptOnServer();
             $remembers = !$kept && $reply === PermissionReply::Always && $ask->offers(PermissionReply::Always) && !$ask->isSettled();
-            if ($remembers && !$this->keepsAnswer()) {
-                // A run of another conversation keeps the grant itself.
+            $elsewhere = null;
+            if ($remembers && ($this->permissionHoldsForRun() || $this->permissionKeeper() !== $this->currentSessionId)) {
+                // A run of another conversation keeps the grant itself, and so does that conversation where it is open.
+                $elsewhere = $this->grantElsewhere($ask, $scope, ($rememberedNotice[0] ?? null)?->content ?? '');
                 $rememberedNotice = [];
-            } elseif ($remembers && $ask->isGateAlone()) {
-                $cleared['permissionGrants'] = $this->permissionPrompt()->enginePathGrants($this->permissionGrants, $ask, $scope);
             } elseif ($remembers) {
-                $cleared['policySessionGrants'] = ($this->policySessionGrants ?? PolicyPathGrants::new())->withSubjects($ask->policyScope ?? [], $scope ?? '');
+                $cleared = [...$cleared, ...$this->grantsWith($ask, $scope)];
             }
             if ($remembers) {
                 $notice = $persist && $persistPatterns !== [] ? [Message::notice($this->persistPermissionRules($persistPatterns))]
@@ -3201,7 +3201,7 @@ final class Chat implements Model
             }
             $ask->reply($reply, $note === '' ? null : $note, $scope ?? '', byUser: true, save: $kept && $persistPatterns !== [], notice: $kept ? $answered : '', pattern: $scope ?? '');
 
-            return [$this->mutate($cleared), null];
+            return [$this->mutate($cleared), $elsewhere];
         }
 
         // A denial ENDS the turn, with no AssistantMsg to follow it, so a queue

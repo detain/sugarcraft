@@ -295,6 +295,20 @@ describe('PermissionCard explains itself', () => {
     expect(once.find('[data-testid="ask-always-save"]').exists()).toBe(false)
   })
 
+  it('says so where only the background run remembers an always', async () => {
+    const card = (extra: Partial<PendingAsk>) => mount(PermissionCard, { props: { ask: ask({ askToken: 't1', options: ['once', 'always', 'reject'], ...extra }), canAnswer: true } })
+    const label = (wrapper: ReturnType<typeof card>, id: string) => wrapper.find(`[data-testid="${id}"]`).text()
+    const alwaysScope = { pattern: 'Bash(make *)' }
+    expect(label(card({ alwaysScope }), 'ask-always')).toBe('Always (Bash(make *), this session)')
+    expect(label(card({ alwaysScope, runOnly: true }), 'ask-always')).toBe('Always (Bash(make *), this run)')
+    expect(label(card({ runOnly: true }), 'ask-always')).toBe('Always (this run)')
+    const files = card({ runOnly: true, policyScope: { files: ['/p/.env'], dirs: ['/p/.git'] } })
+    expect(label(files, 'ask-always-file')).toBe('Always this file (this run)')
+    expect(label(files, 'ask-always-dir')).toBe('Always this directory (this run)')
+    await files.find('[data-testid="ask-always-dir"]').trigger('click')
+    expect(files.text()).toContain('for this run. It is not saved.')
+  })
+
   it('tells who is not shown a question that one is open, and takes no answer from there, whatever the sign-in may do', async () => {
     for (const canAnswer of [false, true]) {
       const wrapper = mount(PermissionCard, { props: { ask: ask({ arguments: {}, options: ['once', 'always', 'reject'], reason: undefined, withheld: true }), canAnswer } })

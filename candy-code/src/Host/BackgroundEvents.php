@@ -135,6 +135,7 @@ final class BackgroundEvents
      * @param \Closure(string, array<string, mixed>): void $emit
      * @param (\Closure(list<BackgroundSession>, string): ?bool)|null $deliver
      * @param (\Closure(PendingAsk, string): bool)|null $granted
+     * @param (\Closure(string): bool)|null $isOpen
      */
     private function __construct(
         private readonly BackgroundSupervisor $supervisor,
@@ -145,6 +146,7 @@ final class BackgroundEvents
         private readonly ?WebhookDispatcher $webhooks = null,
         private readonly ?\Closure $deliver = null,
         private readonly ?\Closure $granted = null,
+        private readonly ?\Closure $isOpen = null,
     ) {
     }
 
@@ -166,6 +168,9 @@ final class BackgroundEvents
      * @param (\Closure(PendingAsk, string): bool)|null $granted
      *        whether what the conversation named has allowed for its session
      *        answers a question of one of its runs; null asks every time
+     * @param (\Closure(string): bool)|null $isOpen
+     *        whether the conversation named is open here, so that it can
+     *        remember an `always` to a question of one of its runs
      */
     public static function new(
         BackgroundSupervisor $supervisor,
@@ -176,8 +181,9 @@ final class BackgroundEvents
         ?WebhookDispatcher $webhooks = null,
         ?\Closure $deliver = null,
         ?\Closure $granted = null,
+        ?\Closure $isOpen = null,
     ): self {
-        return new self($supervisor, $root, $emit, $schedules, $agentManager, $webhooks, $deliver, $granted);
+        return new self($supervisor, $root, $emit, $schedules, $agentManager, $webhooks, $deliver, $granted, $isOpen);
     }
 
     public function supervisor(): BackgroundSupervisor
@@ -681,7 +687,7 @@ final class BackgroundEvents
                 if ($this->fileAnswer($session->id, $askId, (string) ($ask['askToken'] ?? '')) !== null) {
                     continue;
                 }
-                $items[] = ['sessionId' => $session->id, 'bgId' => $session->id, ...$this->relayRow($ask)];
+                $items[] = ['sessionId' => $session->id, 'bgId' => $session->id, ...$this->relayRow($session->id, $ask)];
             }
         }
 
@@ -816,12 +822,18 @@ final class BackgroundEvents
      * A relayed ask row as the wire sees it: an empty argument map must ride
      * as `{}`, not `[]` — the same object shape {@see SessionFeed::askSummary()}
      * gives a hosted session's question, so one client renders both.
+     * `runOnly` says that nobody but the run can remember an `always` to it.
      *
      * @param array<string, mixed> $ask
      * @return array<string, mixed>
      */
-    private function relayRow(array $ask): array
+    private function relayRow(string $bgId, array $ask): array
     {
+        $parent = $this->conversationOf($bgId);
+        if (\in_array(BackgroundPermissionRelay::REPLY_ALWAYS, (array) ($ask['options'] ?? []), true)
+            && ($parent === null || $this->isOpen === null || !($this->isOpen)($parent))) {
+            $ask['runOnly'] = true;
+        }
         $arguments = $ask['arguments'] ?? [];
         $ask['arguments'] = $arguments === [] ? new \stdClass() : $arguments;
         $askedAt = \is_string($ask['requestedAt'] ?? null) ? \strtotime($ask['requestedAt']) : false;
@@ -842,7 +854,7 @@ final class BackgroundEvents
      */
     private function emitAsk(string $bgId, array $ask): int
     {
-        ($this->emit)(EventType::PERMISSION_ASKED, ['sessionId' => $bgId, 'bgId' => $bgId, ...$this->relayRow($ask)]);
+        ($this->emit)(EventType::PERMISSION_ASKED, ['sessionId' => $bgId, 'bgId' => $bgId, ...$this->relayRow($bgId, $ask)]);
 
         return 1;
     }

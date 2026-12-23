@@ -103,6 +103,7 @@ final class PermissionModalLayout
             $chat->permissionPolicyScope(),
             $chat->permissionPolicyDirArmed(),
             $chat->permissionRelayed(),
+            $chat->permissionHoldsForRun(),
         );
 
         $arguments = $call->arguments;

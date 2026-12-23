@@ -374,7 +374,10 @@ final class BgPermissionAskRelayTest extends TestCase
             $events = $fixture->context->background();
             self::assertNotNull($events);
             $events->poll();
-            self::assertSame(['once', 'always', 'reject'], $client->events('permission.asked')[0]['data']['options'] ?? null, $case);
+            $question = $client->events('permission.asked')[0]['data'] ?? [];
+            self::assertSame(['once', 'always', 'reject'], $question['options'] ?? null, $case);
+            self::assertSame($same ? null : true, $question['runOnly'] ?? null, 'and it says where the run alone would remember: ' . $case);
+            self::assertSame($same ? null : true, $events->pendingAsks()[0]['runOnly'] ?? null, $case);
 
             $answered = $this->checked($client, 'permission.respond', ['sessionId' => $id, 'askId' => $first, 'askToken' => self::token($first), 'reply' => 'always']);
             self::assertSame('always', $answered['reply'], $case);
@@ -409,6 +412,63 @@ final class BgPermissionAskRelayTest extends TestCase
         $config = (array) json_decode((string) \file_get_contents($fixture->dir . '/config.json'), true);
         self::assertSame([['pattern' => 'Bash(make -j4)', 'action' => 'allow', 'saved' => true]], $config['permissionRules'] ?? null);
         self::assertSame('make -j4', $this->answerRows($fixture, $id)[0]['pattern'] ?? null, 'and the run remembers that scope');
+    }
+
+    /** @return iterable<string, array{string, array<string, string>, list<string>, bool}> */
+    public static function questionsToSave(): iterable
+    {
+        $always = ['once', 'always', 'reject'];
+        yield 'a file, in a worktree' => ['Edit', ['file_path' => 'src/a.php'], $always, true];
+        yield 'a command' => ['Bash', ['command' => 'make -j4'], $always, true];
+        yield 'a line no rule can say' => ['Bash', ['command' => 'make -j4 | tail -3'], $always, false];
+        yield 'a question that offers no always' => ['Bash', ['command' => 'make -j4'], ['once', 'reject'], false];
+    }
+
+    /**
+     * What `remember: "user"` writes is the rule the question showed, read
+     * against the directory the run works in; where it showed none, nothing.
+     *
+     * @param array<string, string> $arguments
+     * @param list<string>          $options
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('questionsToSave')]
+    public function testOnlyTheRuleTheQuestionShowedIsSaved(string $tool, array $arguments, array $options, bool $savable): void
+    {
+        $id = 'sess_20261017000000_aaaa0014';
+        $askId = '5a0b0c0d0e0f1018';
+        $worktree = $this->tempRoot . '/worktree';
+        mkdir($worktree);
+        if (isset($arguments['file_path'])) {
+            $arguments['file_path'] = $worktree . '/' . $arguments['file_path'];
+        }
+        $shown = \SugarCraft\Code\Backend\PendingAsk::alwaysScopeOf($tool, $arguments, $worktree);
+        self::assertSame($savable || $options === ['once', 'reject'], isset($shown['saves']), 'fixture');
+        [$fixture, , $supervisor] = $this->serveWithAskedQuestion($id, (string) json_encode([
+            ...(array) json_decode($this->askRow($askId, $tool), true),
+            'arguments' => $arguments,
+            'options' => $options,
+            ...($options === ['once', 'reject'] ? [] : ['alwaysScope' => $shown]),
+        ]) . "\n");
+        $client = $fixture->client();
+        $supervisor->addSession(new BackgroundSession(
+            id: $id,
+            name: 'ask relay job',
+            agent: $this->agent(),
+            task: 'hold a question',
+            workingDirectory: $worktree,
+            status: BackgroundSessionStatus::Running,
+        ));
+        $fixture->context->background()?->poll();
+
+        $answered = $this->checked($client, 'permission.respond', ['sessionId' => $id, 'askId' => $askId, 'askToken' => self::token($askId), 'reply' => 'always', 'remember' => 'user']);
+
+        self::assertNotNull($answered['saved'], 'and what became of it is said');
+        $config = \is_file($fixture->dir . '/config.json') ? (array) json_decode((string) \file_get_contents($fixture->dir . '/config.json'), true) : [];
+        $rules = array_column($config['permissionRules'] ?? [], 'pattern');
+        self::assertSame($savable ? \SugarCraft\Code\Permissions\SessionPermissionMemo::savablePatterns($tool, $arguments, $worktree) : [], $rules);
+        if ($savable) {
+            self::assertContains($shown['saves'], $rules);
+        }
     }
 
     public function testWithoutASupervisorTheLegacyAskNotFoundIsByteForByteWhatItAlwaysWas(): void

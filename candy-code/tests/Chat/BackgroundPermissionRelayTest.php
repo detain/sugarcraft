@@ -414,6 +414,69 @@ final class BackgroundPermissionRelayTest extends TestCase
      * The question belongs to a background run, not to the tab it came up in:
      * it is asked in the tab in front, and a tab left behind keeps none.
      */
+    /** The conversation that started the run is open in the tab behind: what is allowed there holds for its run, and the other way round. */
+    public function testAlwaysToAQuestionOfAnotherTabsRunIsKeptByThatTab(): void
+    {
+        [$front, $supervisor, $askFile, $project] = $this->relayChat('a1b2c3d4e5f60771', 'run it', conversation: 'here', startedBy: 'there', arm: false);
+        $behind = new Chat(backend: new \SugarCraft\Code\Backend\EchoBackend(), backgroundSupervisor: $supervisor, currentSessionId: 'there', projectRoot: $project);
+        $app = App::new($this->createMock(ProviderInterface::class), 'test-model')->withChat($behind)
+            ->withTabFactory(static fn (?string $sessionId): Chat => $front);
+        [$app] = $app->update(new WindowSizeMsg(100, 30));
+        $tab = (string) $app->deck?->activeKey();
+        [$app] = $app->update(new OpenTabMsg());
+        [$app] = $app->update(new BackgroundTickMsg());
+        self::assertSame('here', $app->chat?->currentSessionId(), 'fixture');
+        self::assertNotNull($app->chat?->pendingPermission());
+        self::assertStringContainsString('(this session)', self::modal($app->chat));
+
+        [$app, $cmd] = $app->update(new KeyMsg(KeyType::Char, 'a'));
+        self::assertNotNull($cmd);
+        self::assertSame([], $app->chat?->permissionGrants());
+        $sent = $cmd();
+        $all = $sent instanceof \SugarCraft\Core\BatchMsg ? array_map(static fn (\Closure $each): mixed => $each(), $sent->cmds) : [$sent];
+        foreach ($all as $msg) {
+            if ($msg instanceof \SugarCraft\Core\Msg) {
+                [$app] = $app->update($msg);
+            }
+        }
+
+        $kept = $app->deck?->model($tab);
+        self::assertInstanceOf(Chat::class, $kept);
+        self::assertNotSame([], $kept->permissionGrants());
+        self::assertSame([], $app->chat?->permissionGrants(), 'the tab that answered allows nothing more itself');
+        self::assertStringContainsString('make build', $kept->history[array_key_last($kept->history)]->content);
+
+        $this->ask($askFile, 'a1b2c3d4e5f60772', 'make build');
+        [$app] = $app->update(new BackgroundTickMsg());
+        self::assertNull($app->chat?->pendingPermission(), 'answered by what the other tab allows');
+        self::assertSame(['always', 'once'], array_column($supervisor->permissionAnswers(self::RELAY_SESSION_ID), 'reply'));
+    }
+
+    /** @return iterable<string, array{?string, ?string, bool}> */
+    public static function runsNobodyHereStarted(): iterable
+    {
+        yield 'a conversation that is not open' => ['here', 'there', false];
+        yield 'the same one, in another directory' => ['here', 'here', true];
+        yield 'neither is stored' => [null, null, false];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('runsNobodyHereStarted')]
+    public function testWhereOnlyTheRunRemembersTheChoiceSaysSo(?string $conversation, ?string $startedBy, bool $elsewhere): void
+    {
+        [$chat] = $this->relayChat('a1b2c3d4e5f60781', 'run it', conversation: $conversation, startedBy: $startedBy, elsewhere: $elsewhere, offered: true);
+
+        self::assertStringContainsString('(this run)', self::modal($chat));
+        self::assertStringNotContainsString('this session', self::modal($chat));
+        [$chat, $cmd] = $chat->update(new KeyMsg(KeyType::Char, 'a'));
+        self::assertNull($cmd);
+        self::assertSame([], $chat->permissionGrants());
+    }
+
+    private static function modal(Chat $chat): string
+    {
+        return Ansi::strip(implode("\n", \SugarCraft\Code\Tui\PermissionModal\PermissionModalLayout::view($chat, \SugarCraft\Code\Theme::dark())->rows));
+    }
+
     public function testARelayedQuestionGoesWithTheUserToAnotherTab(): void
     {
         [$chat, $supervisor, $askFile] = $this->relayChat('a1b2c3d4e5f60718', 'rotate the logs');
@@ -556,9 +619,9 @@ final class BackgroundPermissionRelayTest extends TestCase
     }
 
     /**
-     * @return array{0: Chat, 1: BackgroundSupervisor, 2: string}
+     * @return array{0: Chat, 1: BackgroundSupervisor, 2: string, 3: string}
      */
-    private function relayChat(string $askId, string $reason, ?\SugarCraft\Async\CancellationSource $turn = null, ?\ArrayObject $workingTurn = null, ?string $conversation = null, ?string $startedBy = null, bool $elsewhere = false, array $grants = []): array
+    private function relayChat(string $askId, string $reason, ?\SugarCraft\Async\CancellationSource $turn = null, ?\ArrayObject $workingTurn = null, ?string $conversation = null, ?string $startedBy = null, bool $elsewhere = false, array $grants = [], bool $offered = false, bool $arm = true): array
     {
         $root = (string) realpath(\sys_get_temp_dir());
         $runDir = $root . '/relay-fold-' . bin2hex(\random_bytes(6));
@@ -619,7 +682,7 @@ final class BackgroundPermissionRelayTest extends TestCase
         $this->assertCount(1, $supervisor->reconnect($project), 'the planted session is adopted');
 
         $askFile = $dir . '/' . $id . '.ask';
-        $conversation !== null ? $this->ask($askFile, $askId, 'make build') : \file_put_contents($askFile, \json_encode([
+        $conversation !== null || $offered ? $this->ask($askFile, $askId, 'make build') : \file_put_contents($askFile, \json_encode([
             'askId' => $askId,
             'askToken' => 'tttttttttttttttttttttttttttttttt',
             'toolCallId' => 'c1',
@@ -642,11 +705,11 @@ final class BackgroundPermissionRelayTest extends TestCase
             liveToolEvents: $workingTurn,
             currentSessionId: $conversation,
             permissionGrants: $grants,
-            projectRoot: $conversation === null ? null : ($elsewhere ? $runDir : $project),
+            projectRoot: $conversation === null && !$offered ? null : ($elsewhere ? $runDir : $project),
         );
-        [$armed] = $chat->update(new BackgroundTickMsg());
+        [$armed] = $arm ? $chat->update(new BackgroundTickMsg()) : [$chat];
 
-        return [$armed, $supervisor, $askFile];
+        return [$armed, $supervisor, $askFile, $project];
     }
 
     /** Write the line a run writes for a question the gate alone asks. */

@@ -4406,7 +4406,21 @@ final class App implements Model, RevisionCapable
         $emptyPump = $msg instanceof ToolEventPumpMsg && $this->chat?->inFlight === true && !$this->chat->hasLiveEvents();
         HoverState::beginMessage();
         if ($msg instanceof BackgroundTickMsg) {
-            $msg = $msg->withOpenElsewhere(array_values(array_map(static fn (Chat $tab): string => (string) $tab->currentSessionId(), $this->parkedConversations())));
+            $elsewhere = [];
+            foreach ($this->parkedConversations() as $tab) {
+                $elsewhere[(string) $tab->currentSessionId()] = $tab->sessionGrants();
+            }
+            $msg = $msg->withOpenElsewhere($elsewhere);
+        }
+        $grant = $msg instanceof TabScopedMsg ? $msg->inner() : $msg;
+        if ($grant instanceof SessionGrantMsg) {
+            $msg = $grant;
+            foreach ($this->parkedConversations() as $key => $tab) {
+                if ($tab->currentSessionId() === $grant->sessionId) {
+                    $msg = new TabScopedMsg((string) $key, $grant);
+                    break;
+                }
+            }
         }
         [$next, $cmd] = $this->armDeck()->updateShell(\SugarCraft\Code\Tui\CtrlJ::of($msg));
         $next = $next->withoutEmptyRunList();

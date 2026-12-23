@@ -66,12 +66,15 @@ const spelled = computed(() => hasSpelled(props.ask))
 
 /** A background run's question names its asking. It has no turn here to stop, and waits by a time of its own. */
 const relayed = computed(() => props.ask.askToken !== undefined)
+/** Only that run remembers an `always`: the conversation that started it is not open, or it works in another directory. */
+const runOnly = computed(() => props.ask.runOnly === true)
 /** The files and directories a protect-files question is about, when an `always` is given for them. */
 const policy = computed(() => (offers.value.has('always') ? props.ask.policyScope : undefined))
 const offersAlways = computed(() => offers.value.has('always') && policy.value === undefined)
 /** What an `always` covers, in the server's words: a pattern, this exact call, or every call of the tool. */
 const alwaysLabel = computed(() => {
   const detail = props.ask.alwaysScope?.pattern ?? ''
+  if (runOnly.value) return detail !== '' ? t('web.approvals.always_detail_run', { detail: visibleLine(detail) }) : t('web.approvals.always_run')
   return detail !== '' ? t('web.approvals.always_detail', { detail: visibleLine(detail) }) : t('web.approvals.always_session')
 })
 /** What would be saved; '' when no rule says it, and then saving is not offered. */
@@ -390,8 +393,8 @@ function onKey(event: KeyboardEvent): void {
           <button v-if="editable" ref="scopeButton" type="button" :disabled="locked" :aria-expanded="editing" data-testid="ask-always-edit" @click="click($event, () => (editing ? leaveScope() : editScope()))">{{ t('web.approvals.always_edit') }}</button>
           <button v-if="saves" type="button" :disabled="locked" data-testid="ask-always-save" :aria-describedby="armed === 'save' ? `ask-confirm-${ask.askId}` : undefined" @click="clickTwice($event, 'save')">{{ t('web.approvals.always_save') }}</button>
         </template>
-        <button v-if="policy?.files.length" type="button" :disabled="locked" data-testid="ask-always-file" @click="click($event, () => answer('always', { scope: 'file' }))">{{ t('web.approvals.always_file') }}</button>
-        <button v-if="policy?.dirs.length" type="button" :disabled="locked" data-testid="ask-always-dir" :aria-describedby="armed === 'dir' ? `ask-confirm-${ask.askId}` : undefined" @click="clickTwice($event, 'dir')">{{ t('web.approvals.always_dir') }}</button>
+        <button v-if="policy?.files.length" type="button" :disabled="locked" data-testid="ask-always-file" @click="click($event, () => answer('always', { scope: 'file' }))">{{ runOnly ? t('web.approvals.always_file_run') : t('web.approvals.always_file') }}</button>
+        <button v-if="policy?.dirs.length" type="button" :disabled="locked" data-testid="ask-always-dir" :aria-describedby="armed === 'dir' ? `ask-confirm-${ask.askId}` : undefined" @click="clickTwice($event, 'dir')">{{ runOnly ? t('web.approvals.always_dir_run') : t('web.approvals.always_dir') }}</button>
         <button type="button" :disabled="locked" data-testid="ask-reject" @click="click($event, () => answer('reject'))">{{ t('web.approvals.reject') }}</button>
         <button v-if="!relayed" type="button" class="danger" :disabled="locked" data-testid="ask-reject-stop" @click="click($event, () => answer('reject', { cascade: true }))">{{ t('web.approvals.reject_stop') }}</button>
       </div>
@@ -421,7 +424,7 @@ function onKey(event: KeyboardEvent): void {
           <button type="button" data-testid="ask-scope-back" @click="leaveScope">{{ t('web.panels.cancel') }}</button>
         </div>
       </div>
-      <p v-if="armed" :id="`ask-confirm-${ask.askId}`" class="save-confirm" role="status" :data-testid="`ask-${armed}-confirm`">{{ armed === 'dir' ? t('web.approvals.dir_confirm') : t('web.approvals.save_confirm', { detail: visibleLine(armed === 'scope' ? narrowed.trim() : saves) }) }}</p>
+      <p v-if="armed" :id="`ask-confirm-${ask.askId}`" class="save-confirm" role="status" :data-testid="`ask-${armed}-confirm`">{{ armed === 'dir' ? (runOnly ? t('web.approvals.dir_confirm_run') : t('web.approvals.dir_confirm')) : t('web.approvals.save_confirm', { detail: visibleLine(armed === 'scope' ? narrowed.trim() : saves) }) }}</p>
       <p v-if="missed" class="save-confirm" role="status" data-testid="ask-missed">{{ t('web.approvals.unsteady') }}</p>
       <p v-if="relayed" class="note" data-testid="ask-relayed">{{ t('web.approvals.relayed') }}</p>
       <p v-else-if="ask.alwaysAsks" class="note" data-testid="ask-no-always">{{ t('web.approvals.no_always', { reason: visibleText(ask.alwaysAsks, 'prose') }) }}</p>

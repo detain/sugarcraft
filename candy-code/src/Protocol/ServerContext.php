@@ -269,6 +269,7 @@ final class ServerContext
                     $workspace->service(\SugarCraft\Code\Automation\WebhookDispatcher::class),
                     $this->deliverBackgroundResult(...),
                     fn (PendingAsk $ask, string $sessionId): bool => $this->hub->get($sessionId)?->isGranted($ask) === true,
+                    fn (string $sessionId): bool => $this->hub->get($sessionId) !== null,
                 );
             }
         }

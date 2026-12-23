@@ -1061,6 +1061,12 @@
                     "maxLength": 64,
                     "description": "On a question relayed from a background run only: the asking it is. A daemon re-asks a re-issued call under the same `askId` with a fresh token, so `permission.respond` must echo this one; an answer naming another is refused `ask_reissued`."
                 },
+                "runOnly": {
+                    "enum": [
+                        true
+                    ],
+                    "description": "On a question relayed from a background run: an `always` to it holds for that run alone, because the conversation that started it is not open here or the run works in another directory. Without it that conversation remembers the answer too."
+                },
                 "policyScope": {
                     "type": "object",
                     "properties": {
@@ -9045,6 +9051,12 @@
                                 "type": "string",
                                 "maxLength": 64,
                                 "description": "On a question relayed from a background run only: the asking it is. A daemon re-asks a re-issued call under the same `askId` with a fresh token, so `permission.respond` must echo this one; an answer naming another is refused `ask_reissued`."
+                            },
+                            "runOnly": {
+                                "enum": [
+                                    true
+                                ],
+                                "description": "On a question relayed from a background run: an `always` to it holds for that run alone, because the conversation that started it is not open here or the run works in another directory. Without it that conversation remembers the answer too."
                             },
                             "policyScope": {
                                 "type": "object",
