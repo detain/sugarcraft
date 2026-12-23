@@ -614,6 +614,7 @@ candy-code/tests/Host/ChatCommandFilesTest.php	1.415	22
 candy-code/tests/Chat/AgentMentionRoutingTest.php	1.413	9
 candy-code/tests/Chat/PaletteNewSessionCommandTest.php	1.413	2
 candy-code/tests/Session/CheckpointIntegrityTest.php	1.409	9
+candy-code/tests/Host/ChatMcpPromptTest.php	1.400	6
 candy-code/tests/Workflows/StageOutputSchemaTest.php	1.392	19
 candy-code/tests/Chat/BudgetCommandTest.php	1.389	48
 candy-code/tests/Session/SessionQueryTest.php	1.388	15

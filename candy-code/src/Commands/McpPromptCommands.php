@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Commands;
 use SugarCraft\Code\CommandParser;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\MCP\McpClient;
+use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\Tools\McpToolBridge;
 use SugarCraft\Core\Util\Sanitize;
 
@@ -114,6 +115,21 @@ final class McpPromptCommands
     public static function isMcpPrompt(CommandSpec $spec): bool
     {
         return $spec->tier === self::TIER && self::decode($spec->template ?? '') !== null;
+    }
+
+    /**
+     * The tool call that fetching $spec's body with $arguments amounts to,
+     * under the server's own bridge name, for a caller who has to judge it
+     * first; null when $spec is no placeholder of this class.
+     */
+    public static function call(CommandSpec $spec, string $arguments): ?ToolCall
+    {
+        $marker = $spec->tier === self::TIER ? self::decode($spec->template ?? '') : null;
+
+        return $marker === null ? null : new ToolCall(
+            McpToolBridge::wireNameFor($marker['server'], $marker['prompt']),
+            self::argumentMap($marker['arguments'], $arguments),
+        );
     }
 
     /**

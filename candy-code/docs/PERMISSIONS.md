@@ -1827,6 +1827,7 @@ rules, mode and guard hooks (`src/Host/ChatTextJudge.php`):
 | `@mcp:server:…` | `mcp__server__read_5Fresource`, the name of such a tool of that server: a character other than a letter, a digit or `-` is spelled by its code |
 | `@session:…` | `Recall`, and only for a named approver: the mention reads any conversation, the tool its own |
 | `$skill`, `/skill` | `Skill(name)` |
+| `/mcp__server__prompt` | `mcp__server__prompt` with its arguments, before the server is asked for the text |
 
 What is allowed runs, in the `bashSandbox` jail if there is one. What is refused
 does not run, and the chat is told so; a refused mention or skill attaches

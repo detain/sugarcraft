@@ -252,6 +252,13 @@ trait SessionAdmission
             if ($this->workspace->backend === null) {
                 return TurnTicket::refused($turns->noBackendNotice());
             }
+            // Fetching the body of an MCP prompt calls its server, here or in
+            // the fork below.
+            $fetch = McpPromptCommands::call(...$command);
+            $refused = $fetch === null ? null : $this->chatJudge($options->approval, $options->modeCeiling)?->refusal($fetch);
+            if ($refused !== null) {
+                return TurnTicket::refused($turns->bangRefusedNotice($text, $refused));
+            }
             // The serve path carries the same user-tier opt-in
             // lists the TUI forwards — an empty pair here would deny-all a
             // bundle the owner explicitly trusted in their own config.
