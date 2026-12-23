@@ -26,7 +26,7 @@ use PHPUnit\Framework\TestCase;
  */
 final class SuiteFigureDriftTest extends TestCase
 {
-    /** README band: "- 630 tests / 10459 assertions — ...". */
+    /** README band shape "- <n> tests / <m> assertions — ..."; the pair is asserted, never quoted here. */
     private const README_PATH = __DIR__ . '/../README.md';
 
     private const ARTIFACT_PATH = __DIR__ . '/Config/suite-figure.json';
