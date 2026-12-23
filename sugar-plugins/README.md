@@ -10,7 +10,7 @@ This is original work. Plugin hosting is specific to SugarCraft, so there is no 
 composer require sugarcraft/sugar-plugins
 ```
 
-Requires PHP 8.3+ with the `tokenizer` extension, which the loader's collision scan uses to read a file's declarations without executing it. The library depends on `psr/http-message` (the webhook contract), `react/event-loop` (the loop a context carries), `sugarcraft/sugar-core` (the `SugarCraft\Core\I18n` translation registry behind the `Lang` base) and `sugarcraft/sugar-mcp-client` (the `SugarCraft\McpClient\Protocol\Refusal` contract that `RefusedCall` extends, so a refusal reads the same on the wire and in-process).
+Requires PHP 8.3+ with the `tokenizer` extension, which the loader's collision scan uses to read a file's declarations without executing it. The library depends on `psr/http-message` (the webhook contract), `react/event-loop` (the loop a context carries), `sugarcraft/sugar-async` (which runs an authorizer program with a deadline and an output limit), `sugarcraft/sugar-core` (the `SugarCraft\Core\I18n` translation registry behind the `Lang` base) and `sugarcraft/sugar-mcp-client` (the `SugarCraft\McpClient\Protocol\Refusal` contract that `RefusedCall` extends, so a refusal reads the same on the wire and in-process). Optional: `ext-pdo` for `authorizer-sql` and the account pins, `react/http` for the `http` authorizer.
 
 ## What it provides
 
@@ -50,6 +50,17 @@ The two channel bundles shipped drift-twins of the same support code. P4-10C ded
 - **`SugarCraft\Plugins\Support\MessageChunker`**: the shared outbound chunking engine — limits, counting currency (UTF-16 versus codepoints) and the single-pass cutoff are injected by the bundle door, so each platform still validates in its own currency.
 - **`SugarCraft\Plugins\Support\ChannelsStore`**: the `channels.json` credential discipline both bundles carried verbatim — the version-1 record shape, whole-record mutations, foreign keys preserved, and the ancestor-refusal flag the doors set per platform.
 - **`SugarCraft\Plugins\Support\PairingEngine`**: DM pairing codes — an 8-glyph hour-lived code over an alphabet without 0/O/1/I, approval appending the peer to the account allowlist inside `channels.json` (0600, user tier).
+
+### Access control for chat users
+
+`SugarCraft\Plugins\Authorization` decides what one person on a chat platform may make a bot do. An authorizer looks the person up in the operator's own user directory and returns an account and its grants; profiles in the configuration turn grants into rights. Setup, the contract for your own authorizer and an SQL example are in [docs/AUTHORIZATION.md](docs/AUTHORIZATION.md).
+
+- **`AuthorizationConfig`**: the strict reader of the `authorization` section. A mistake throws `InvalidShapeException` with the path of the key and never its value.
+- **`AuthorizationGate`**: `authorize(PersonIdentity, Place)` resolves to an `AccessDecision` with a `Principal` and an `AccessPolicy`, or a refusal. It never rejects. It runs one lookup per person at a time, reuses a yes for `cacheSeconds` and a no for 60 seconds, and never reuses an error. `current()` answers without a lookup, and `onChange()` reports what a later lookup changed.
+- **`AuthorizerInterface`** and its three kinds: `CommandAuthorizer` (a program), `HttpAuthorizer` (a web service) and `StaticAuthorizer` (a list in the configuration).
+- **`AccountPins`**: remembers which chat user belongs to which account, one to one, in an SQLite file.
+- **`bin/authorizer-sql`**: an authorizer for any PDO database with prepared statements.
+- **`bin/authorizer-check`**: shows what the configured bot would let one person do, and removes a person's pin. Its texts are in `lang/`.
 
 ## Quickstart
 

@@ -1,0 +1,195 @@
+# Access control for chat users
+
+By default everybody who may talk to a chat bot gets everything the bot can do. With access control, each
+message is checked against your own user directory first:
+
+1. The chat platform says who wrote the message (a user id and an email address).
+2. An **authorizer** looks that person up and returns an account and its **grants**, such as `role:staff`.
+3. **Profiles** in the bot's settings turn grants into rights: tools, chat commands, mode, approvals.
+
+A person who isn't found, isn't allowed or matches no profile is refused. So is everybody while the
+authorizer doesn't answer.
+
+## Settings
+
+In the bot's own settings file, `~/.candy-code/config.json`:
+
+```json
+{
+  "channels.msteams": {
+    "authorization": {
+      "enabled": true,
+      "authorizer": {
+        "type": "command",
+        "argv": ["/srv/bot/vendor/bin/authorizer-sql", "--config=/home/bot/.candy-code/authorization/directory.json"],
+        "timeoutSeconds": 5
+      },
+      "identity": { "allowGuests": false, "emailDomains": ["example.com"] },
+      "cacheSeconds": 300,
+      "onRefused": "reply",
+      "rooms": { "modeCeiling": "default" },
+      "profiles": {
+        "reader": { "tools": ["Read(/srv/work/**)", "mcp__tickets__get_*"] },
+        "operator": {
+          "tools": ["mcp__tickets__*"],
+          "deny": ["mcp__tickets__delete_*"],
+          "commands": ["new", "model"],
+          "approve": "own"
+        },
+        "maintainer": { "tools": ["Bash"], "modeCeiling": "accept-edits", "approve": "any", "dmOnly": true }
+      },
+      "assign": [
+        { "grant": "role:staff", "profile": "reader" },
+        { "grant": "role:support", "profile": "operator" },
+        { "grant": "perm:deploy", "profile": "maintainer" }
+      ]
+    }
+  }
+}
+```
+
+An unknown key, a wrong type or an unknown profile name is an error, and the channel doesn't start.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `enabled` | required | Whether people are checked at all |
+| `authorizer` | required when enabled | See [Authorizers](#authorizers) |
+| `identity.allowGuests` | `false` | Whether guest accounts of the chat platform are looked up |
+| `identity.emailDomains` | all | Only addresses in exactly these domains are looked up. A subdomain is another domain. |
+| `cacheSeconds` | `300` | How long a yes is reused, at most a day. Somebody you remove keeps access this long. |
+| `onRefused` | `reply` | `reply` or `silent` |
+| `rooms.modeCeiling` | `default` | The most permissive mode in group chats and channels |
+| `profiles` | none | Named sets of rights |
+| `assign` | none | Which grant gives which profile. Grants are compared exactly. |
+| `defaultProfile` | none | The profile of allowed people whose grants match nothing |
+
+A no is reused for 60 seconds. An error isn't reused: the next message asks again.
+
+### Profiles
+
+A person gets every profile that one of their grants is assigned to.
+
+| Field | Default | Several profiles together |
+|---|---|---|
+| `tools` | nothing | All of them. Patterns are those of `permissionRules`; MCP tools are `mcp__server__tool`. |
+| `deny` | nothing | All of them, and a deny always wins |
+| `modeCeiling` | `default` | The most permissive of `plan`, `default`, `accept-edits`, `auto`, but in rooms at most `rooms.modeCeiling` |
+| `commands` | `help`, `whoami`, `status`, `stop` | All of them, on top of the defaults |
+| `approve` | `none` | The highest of `none`, `own` (requests of their own turns) and `any` |
+| `dmOnly` | `false` | Not combined. The profile doesn't count in rooms. |
+
+Whoever has a shell can do everything the bot's system user can, including reading its passwords and changing
+these settings. Give `Bash`, `PtyRun`, `ShellSend` and `Script` only to people who could log in to that machine
+anyway. File tools without a path have a similar effect, so give them one: `Read(/srv/work/**)`.
+
+## One user, one account
+
+The first time a person is allowed, their chat user id is tied to the account that was found. Later, a user id
+that turns up with another account is refused, and so is an account that turns up with another user id. An
+address that was given to a new employee therefore doesn't bring the old rights along.
+
+After a legitimate change, remove the tie:
+
+```sh
+authorizer-check --channel=msteams --forget=<user id>
+```
+
+## Trying it out
+
+```sh
+authorizer-check --channel=msteams --email=jane@example.com --user-id=<user id>
+```
+
+This runs the configured authorizer the way the bot does and prints the account, the grants, and the rights in
+a direct message and in a room. It warns about tools that make the other limits pointless. It also works while
+`enabled` is `false`, and it changes nothing. It reads `config.json` only, so settings in other files don't
+show. The exit status is 0 for allowed, 1 for refused and 2 if it couldn't be found out.
+
+## Authorizers
+
+| `type` | Options |
+|---|---|
+| `command` | `argv`: the program and its arguments; the program needs an absolute path. `timeoutSeconds`: default 5, at most 60. |
+| `http` | `url`: `https`, or `http` on this machine. `tokenFile`: a private file whose content is sent as a bearer token. `timeoutSeconds`. Needs `react/http`. |
+| `static` | `people`: a list of `{"email", "account", "grants"}`, with `userId` and `label` optional. For small teams and tests. |
+
+### A database: `authorizer-sql`
+
+Works with every PDO driver that has real prepared statements. Say your application has these tables:
+
+```sql
+CREATE TABLE users (id INTEGER PRIMARY KEY, email VARCHAR(255), full_name VARCHAR(100), status VARCHAR(20));
+CREATE TABLE roles (id INTEGER PRIMARY KEY, name VARCHAR(50));
+CREATE TABLE user_roles (user_id INTEGER, role_id INTEGER);
+```
+
+Then `directory.json` is:
+
+```json
+{
+  "dsn": "mysql:host=db.example.com;dbname=app;charset=utf8mb4",
+  "username": "chatbot_ro",
+  "passwordFile": "/home/bot/.candy-code/authorization/db.pass",
+  "account": {
+    "query": "SELECT id, email, full_name, status FROM users WHERE email = :email",
+    "id": "id",
+    "email": "email",
+    "label": "full_name",
+    "require": { "status": ["active"] }
+  },
+  "grants": [
+    {
+      "prefix": "role:",
+      "query": "SELECT r.name FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = :account"
+    }
+  ]
+}
+```
+
+- Give it a database user that can only read these tables.
+- This file and the password file must belong to the bot's user and have mode `0600`. Links are refused.
+- `:email` is lowercase. If your database compares case-sensitively, write `lower(email) = :email`.
+- Exactly one row must match; two are a no. Don't add `LIMIT 1`, which would hide the second one.
+- The address in the row is compared again, exactly except for upper and lower case, because many databases
+  treat accented and plain letters as equal.
+- `require` lists the accepted values of a column as text. A number is compared as its digits, true and false
+  as `1` and `0`. `NULL` is never accepted.
+- Each grant query returns one column. Every value becomes a grant with the prefix in front.
+
+### Your own program
+
+The program gets one JSON object on standard input:
+
+```json
+{"version": 1, "platform": "msteams", "tenantId": "t-1", "userId": "u-1", "email": "jane@example.com",
+ "upn": "jane@example.com", "name": "Jane", "guest": false, "pinnedAccount": null}
+```
+
+It writes one JSON object to standard output and exits with status 0:
+
+```json
+{"version": 1, "allowed": true, "account": {"id": "42", "label": "Jane"}, "grants": ["role:support"]}
+```
+
+Or, for a no:
+
+```json
+{"version": 1, "allowed": false}
+```
+
+- Everything else is an error and refuses the person for now: another exit status, other keys, more than
+  64 KiB, or no answer in time.
+- Match on `email`, which is lowercase and plain ASCII, or on `userId`. Never match on `name`; everybody can
+  choose their own. `upn` can be `null`.
+- `pinnedAccount` is the account this user was tied to earlier, or `null`. You don't have to check it.
+- `account.id` must stay the same for the same person.
+- The program runs without a shell, in `/`, with only `PATH` and `LANG` set. It can't rely on other variables.
+- When time is up, it is killed with everything it started. It can't leave processes running in the background.
+- What it writes to standard error is dropped, so keep a log of your own if you need one.
+
+[examples/authorizer.py](examples/authorizer.py) is a complete one in Python.
+
+### Your own web service
+
+The `http` kind sends the same request as a `POST` with `Content-Type: application/json` and expects the same
+answer with status 200. Redirects aren't followed; they are errors like every other status.
