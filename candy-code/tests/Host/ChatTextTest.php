@@ -148,7 +148,8 @@ final class ChatTextTest extends TestCase
     public function testJudgingInAutoModeIsNoStrike(): void
     {
         $gate = new PermissionGate(PermissionMode::Auto, [], new SafetyClassifier());
-        $this->open($gate);
+        $this->open($gate, mode: 'auto');
+        self::assertSame(PermissionMode::Auto, $this->session()->permissionGate()?->mode());
         $before = $gate->autoBreaker();
 
         for ($i = 0; $i < 4; $i++) {
@@ -343,7 +344,7 @@ final class ChatTextTest extends TestCase
     }
 
     /** @param array<string, string> $files under the project root */
-    private function open(PermissionGate $gate, array $files = [], ?Bash $bash = null, ?ScheduleRegistry $schedules = null): void
+    private function open(PermissionGate $gate, array $files = [], ?Bash $bash = null, ?ScheduleRegistry $schedules = null, ?string $mode = null): void
     {
         $path = $this->dir . '/turn';
         $lock = fopen($path, 'c');
@@ -382,7 +383,7 @@ final class ChatTextTest extends TestCase
         });
         $this->host = InProcessHostServices::new($this->fixture->dispatcher, Loop::get());
         $this->fixture->await($this->host->connect());
-        $this->id = $this->call($this->host->createSession(null, null))['id'];
+        $this->id = $this->call($this->host->createSession(null, $mode))['id'];
     }
 
     private function fixture(): ProtocolFixture
