@@ -117,8 +117,14 @@ Source: findings/plan_sugar-mouse.md — Item 5.3
   never "Mirrors".
 - "Mirrors bubblezone's `X`" stays reserved for surfaces with verified
   upstream parity: `Mark`/`Scan`/`Get`, the `Manager` methods
-  (`SetEnabled`, `NewPrefix`, `SetMotionTracking`, `Close`,
-  `AnyInBounds`, `AnyInBoundsAndUpdate`), and the package-level facade.
+  (`SetEnabled`, `NewPrefix`, `Close`, `AnyInBounds`,
+  `AnyInBoundsAndUpdate`), and the package-level facade.
+  `SetMotionTracking` left that list on 2026-12-21: re-verified against
+  lrstanley/bubblezone @ master 3179700 it is a phantom — no such method,
+  and no mouse-mode byte string in any upstream file, so the parity cite
+  was reserved for a symbol that does not exist upstream (the dated
+  amendment in `docs/research/libraries/sugar-mouse-zones-research.md`
+  carries the read). Motion tracking stays "Extends bubblezone".
   Cites must be self-contained — always name bubblezone, never a bare
   "Mirrors `SetEnabled`" without the upstream qualifier.
 - **[shared-index-absorption:SM-S30]** The `ClickCounter` -> `MultiClickTracker` rename (2026-11-13) landed across two sibling sugar-panels commits by shared-index absorption: `e3eac6252` carried the two `git mv` path moves (R100 pairs), `4def79268` carried the final content of all six paths (shim, renamed class, flipped test + alias pin, README/CALIBER/research-doc). Both verified byte-intact; the lane owns the content, the siblings own the commit objects. The SM-S28 MarkTest static-flip fixup is `21a298ce2`.

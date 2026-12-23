@@ -22,6 +22,14 @@
 > `Manager`/`DefaultManager`/`zoneWorker`/`Scanner`/`New*Tracker` names
 > needs an upstream clone — a could-not-verify leg deferred to the
 > researcher lane for a later re-merge pass.
+>
+> **Dated pointer (2026-12-21, sugar-mouse-STEP-15).** The clause above
+> crediting this lib with shipping "the 1006 companion upstream omits"
+> still assumes upstream emits a bare 1003 pair; the 2026-12-21
+> re-verification under Priority 4 below retires that premise — upstream
+> writes no mouse-mode byte string at all, so the shipped 1003+1006
+> builder is this lib's own extension, not a companion to an upstream
+> emitter. History kept; that phrase is superseded.
 
 > **Rename note (2026-11-13, sugar-mouse SM-S30).** The streak counter
 > proposed below as `ClickCounter` shipped as `Zones\MultiClickTracker`;
