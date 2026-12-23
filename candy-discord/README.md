@@ -406,9 +406,11 @@ appear in any of them — they are redaction secrets.
   Add your user id under `approvals.approvers`, or set
   `approvals.open: true` if you want the conversation to answer.
 - **`/approve` says the answer was refused**: the answer came from another
-  conversation, carried a stale nonce (the card is from before a restart or
-  after the ask was already answered), or came from a user not on the roster.
-  Re-ask, or answer from the conversation the ask was presented in.
+  conversation or carried a stale nonce (the card is from before a restart or
+  after the ask was already answered). Re-ask, or answer from the conversation
+  the ask was presented in.
+- **An answer says the approval is not yours**: you are not on
+  `approvals.approvers`. The request is still open for somebody who is.
 - **`always` says it needs a configured approver**: the roster is empty. Add
   your user id under `approvals.approvers`.
 - **Slash commands do not appear**: the bot was invited without

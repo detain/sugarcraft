@@ -28,6 +28,10 @@ worked out for each message. A prompt with words of several people carries the
 lowest right among them, as in a collected batch. While approvals fail closed
 (§7.9) the word is `none` for everybody.
 
+What the host refuses with a sentence for the person (a command that needs a
+named approver, a `!` line a rule denies) reaches the chat as that sentence.
+Any other failure gets a general line, and its text stays in the log.
+
 ## §7 — The channel face
 
 A bundle face is one account's front door: gateway dispatches in, REST out.

@@ -69,6 +69,9 @@ final class FakeServe implements HostServices
     /** @var list<array{name: string, args: string, approval: string}> every command.exec, in order */
     public array $execs = [];
 
+    /** What every session.send and command.exec is refused with, while set. */
+    public ?\Throwable $refuseWith = null;
+
     public bool $lastHasMedia = false;
 
     public bool $refuseMediaOnce = false;
@@ -223,6 +226,9 @@ final class FakeServe implements HostServices
         $this->lastIdempotencyKey = $idempotencyKey;
         $this->lastDelivery = $delivery;
         $this->sends[] = ['text' => $text, 'delivery' => $delivery, 'approval' => $approval];
+        if ($this->refuseWith !== null) {
+            return reject($this->refuseWith);
+        }
         $this->lastHasMedia = $images !== [] || $documents !== [];
 
         if ($this->lastHasMedia && $this->refuseMediaOnce) {
@@ -264,6 +270,9 @@ final class FakeServe implements HostServices
     {
         $this->execSeen++;
         $this->execs[] = ['name' => $name, 'args' => $args, 'approval' => $approval];
+        if ($this->refuseWith !== null) {
+            return reject($this->refuseWith);
+        }
 
         return resolve(['rows' => [['role' => 'system', 'content' => 'switched', 'uiOnly' => false]], 'effects' => []]);
     }

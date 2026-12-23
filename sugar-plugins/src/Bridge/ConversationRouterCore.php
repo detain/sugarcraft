@@ -8,6 +8,7 @@ use React\EventLoop\LoopInterface;
 use React\Promise\Deferred;
 use React\Promise\PromiseInterface;
 use SugarCraft\Plugins\Host\ApprovalRight;
+use SugarCraft\Plugins\Host\HostRefusal;
 
 /**
  * The platform-neutral middle of a chat bridge: channel inbounds become
@@ -388,7 +389,11 @@ abstract class ConversationRouterCore
                 }
                 $this->serve->call('command.exec', $params)->then(
                     fn (array $result) => $this->deliver($channel, $ref, $this->commandResultText($result)),
-                    fn (\Throwable $e) => $this->failWith($channel, $ref, $this->t('model.failed', ['error' => $this->failureReason($e)])),
+                    function (\Throwable $e) use ($channel, $ref): void {
+                        if (!$this->saysWhatTheHostSaid($channel, $ref, $e)) {
+                            $this->failWith($channel, $ref, $this->t('model.failed', ['error' => $this->failureReason($e)]));
+                        }
+                    },
                 );
                 break;
             case 'pair':
@@ -1087,6 +1092,24 @@ abstract class ConversationRouterCore
         return ($this->translate)($key, $params);
     }
 
+    /**
+     * Pass on the sentence the host wrote for the person it refused, if $error carries one. It
+     * may quote what they typed, so the log gets the kind only.
+     *
+     * @return bool whether there was one; if not, the caller says something general
+     */
+    protected function saysWhatTheHostSaid(PlatformFace $channel, array $ref, \Throwable $error): bool
+    {
+        $refusal = HostRefusal::in($error);
+        if ($refusal === null) {
+            return false;
+        }
+        $this->log->info('host_refused', ['channel' => $channel->name(), 'kind' => $refusal->kind]);
+        $this->deliver($channel, $ref, $refusal->sentence);
+
+        return true;
+    }
+
     protected function failWith(PlatformFace $channel, array $ref, string $message): void
     {
         $this->log->error('bridge_failure', ['channel' => $channel->name(), 'error' => $message]);
@@ -1197,6 +1220,9 @@ abstract class ConversationRouterCore
      */
     private function refusePrompt(PlatformFace $channel, array $ref, string $sessionId, \Throwable $error): void
     {
+        if ($this->saysWhatTheHostSaid($channel, $ref, $error)) {
+            return;
+        }
         $this->log->warn('prompt_refused', ['session' => $sessionId, 'kind' => $this->refusalKind($error)]);
         $this->failWith($channel, $ref, $this->t('prompt.failed', ['error' => $this->failureReason($error)]));
     }

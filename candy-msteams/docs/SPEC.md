@@ -30,6 +30,10 @@ worked out for each message. A prompt with words of several people carries the
 lowest right among them: a collected batch, quoted group chat, thread replies.
 An author nobody can name counts as `none`.
 
+What the host refuses with a sentence for the person (a command that needs a
+named approver, a `!` line a rule denies) reaches the chat as that sentence.
+Any other failure gets a general line, and its text stays in the log.
+
 ## §7.1 — State files are private at birth (D4)
 
 The bridge state store (the SessionMap SQLite ledger of bindings, reply-address

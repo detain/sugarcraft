@@ -13,6 +13,7 @@ use CandyCode\Bundles\Discord\Support\OutboundChunker;
 use CandyCode\Bundles\Discord\Support\QueueGate;
 use CandyCode\Bundles\Discord\Support\SessionMap;
 use CandyCode\Bundles\Discord\Support\TextSafety;
+use CandyCode\Bundles\Discord\Tests\Fixture\FakeRefusal;
 use CandyCode\Bundles\Discord\Tests\Fixture\FakeServe;
 use PHPUnit\Framework\TestCase;
 use React\EventLoop\LoopInterface;
@@ -251,6 +252,28 @@ final class ConversationRouterTest extends TestCase
 
         self::assertSame([], $this->face->prompted, 'a dm-only target must keep channel-conversation asks unrendered');
         self::assertSame([], $this->face->delivered);
+    }
+
+    /** What the host wrote for the person has something to act on; a general error has not. */
+    public function testTheChatSeesWhatTheHostSaidWhenItRefuses(): void
+    {
+        $rows = [];
+        $this->boot([], new Log(static function (string $line) use (&$rows): void {
+            $rows[] = $line;
+        }));
+        $this->inboundDm('bind me', false, 'm-1');
+        $this->face->delivered = [];
+
+        $this->serve->refuseWith = new FakeRefusal('refused', 'Did not run `touch marker`: ask for it in words.');
+        $this->inboundDm('!touch marker', false, 'm-2');
+        $this->serve->refuseWith = new FakeRefusal('command_refused', '/model fast needs a named approver.');
+        $this->router->runCommand('discord', self::DM_KEY, ['channelId' => 'chan-9'], ['name' => 'model', 'args' => ['fast']]);
+        self::runFor($this->loop, 300);
+
+        self::assertSame(['Did not run `touch marker`: ask for it in words.', '/model fast needs a named approver.'], $this->face->delivered);
+        $log = \implode("\n", $rows);
+        self::assertStringContainsString('"kind":"command_refused"', $log);
+        self::assertStringNotContainsString('touch marker', $log, 'the sentence quotes the message, so the log only names the kind');
     }
 
     public function testTheRosterRefusesStrangers(): void

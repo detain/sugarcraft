@@ -13,6 +13,7 @@ use CandyCode\Bundles\MsTeams\Support\OutboundChunker;
 use CandyCode\Bundles\MsTeams\Support\QueueGate;
 use CandyCode\Bundles\MsTeams\Support\SessionMap;
 use CandyCode\Bundles\MsTeams\Support\TextSafety;
+use CandyCode\Bundles\MsTeams\Tests\Fixture\FakeRefusal;
 use CandyCode\Bundles\MsTeams\Tests\Fixture\FakeServe;
 use CandyCode\Bundles\MsTeams\Tests\Support\Settle;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -293,6 +294,28 @@ final class ConversationRouterTest extends TestCase
 
         self::assertSame([], $this->face->prompted, 'a dm-only target must keep channel-conversation asks unrendered');
         self::assertSame([], $this->face->delivered);
+    }
+
+    /** What the host wrote for the person has something to act on; a general error has not. */
+    public function testTheChatSeesWhatTheHostSaidWhenItRefuses(): void
+    {
+        $rows = [];
+        $this->boot([], null, new Log(static function (string $line) use (&$rows): void {
+            $rows[] = $line;
+        }));
+        $this->inboundDm('bind me', false, 'm-1');
+        $this->face->delivered = [];
+
+        $this->serve->refuseWith = new FakeRefusal('refused', 'Did not run `touch marker`: ask for it in words.');
+        $this->inboundDm('!touch marker', false, 'm-2');
+        $this->serve->refuseWith = new FakeRefusal('command_refused', '/model fast needs a named approver.');
+        $this->router->runCommand('msteams', self::DM_KEY, ['conversationId' => 'conv-1'], ['name' => 'model', 'args' => ['fast']]);
+        self::runFor($this->loop, 300);
+
+        self::assertSame(['Did not run `touch marker`: ask for it in words.', '/model fast needs a named approver.'], $this->face->delivered);
+        $log = \implode("\n", $rows);
+        self::assertStringContainsString('"kind":"command_refused"', $log);
+        self::assertStringNotContainsString('touch marker', $log, 'the sentence quotes the message, so the log only names the kind');
     }
 
     public function testTheRosterRefusesStrangers(): void
@@ -720,9 +743,9 @@ final class ConversationRouterTest extends TestCase
     }
 
     /** @param array<string,mixed> $policy */
-    private function boot(array $policy = [], ?PlatformFace $face = null): void
+    private function boot(array $policy = [], ?PlatformFace $face = null, ?Log $log = null): void
     {
-        $this->router = new ConversationRouter($this->bridge, $this->map, Log::silent(), new TextSafety(), $this->loop, $policy);
+        $this->router = new ConversationRouter($this->bridge, $this->map, $log ?? Log::silent(), new TextSafety(), $this->loop, $policy);
         $this->router->addChannel($face ?? $this->face, 'default');
 
         $started = false;

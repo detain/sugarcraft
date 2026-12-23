@@ -297,14 +297,17 @@ final class ConversationRouter extends ConversationRouterCore
 
         // A prompt the serve never admitted must NOT end as silence: the
         // placeholder closes (refresh tick stops) and the chat gets one
-        // visible line. The wire error text stays log-only (SPEC copy law:
-        // chat gets a generic per-family sentence, never the raw kind).
+        // visible line: the host's own sentence when it wrote one for the
+        // user, else a generic one. Any other wire error text stays log-only.
         // Callers do not chain on this promise, so the rejection ends here.
         return $this->sendPromptOnWire($channel, $ref, $sessionId, $fenced, $delivery, $images, $documents, $approval)->then(
             null,
             function (\Throwable $error) use ($channel, $ref, $sessionId): void {
                 if ($channel instanceof StreamingFace) {
                     $channel->abandonReply($ref);
+                }
+                if ($this->saysWhatTheHostSaid($channel, $ref, $error)) {
+                    return;
                 }
                 $this->log->warn('prompt_refused', ['session' => $sessionId, 'error' => $error->getMessage()]);
                 $this->deliver($channel, $ref, Lang::t('channels.msteams.prompt.refused'));
