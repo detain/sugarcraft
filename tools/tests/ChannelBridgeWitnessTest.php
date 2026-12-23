@@ -1169,6 +1169,33 @@ final class ChannelBridgeWitnessTest extends TestCase
         self::assertCount(1, $channel->delivered);
     }
 
+    public function testAnAskShownDuringTheWaitIsNotShownAgain(): void
+    {
+        [$bridge, $channel, $serve] = $this->witnessApprovalBridge();
+        require_once __DIR__ . '/../../scripts/channel-bridge/src/Discord/RestException.php';
+        $calls = $this->connect($serve);
+        $timers = [];
+        $loop = $this->createStub(LoopInterface::class);
+        $loop->method('addTimer')->willReturnCallback(function (int|float $seconds, callable $run) use (&$timers): TimerInterface {
+            $timers[] = $run;
+
+            return $this->createStub(TimerInterface::class);
+        });
+        (new \ReflectionProperty(Bridge::class, 'loop'))->setValue($bridge, $loop);
+        $limit = new RestException('limited', 429, retryAfter: 2.5);
+        $channel->refuseCards = $limit;
+        $channel->refuseMessages = [$limit];
+        (new \ReflectionMethod(Bridge::class, 'presentApproval'))->invoke($bridge, 's-1', self::ASK);
+
+        $this->typeApprove($bridge, $serve, $calls);
+        self::assertCount(1, $timers, 'the card and the text wait together');
+        $this->typeApprove($bridge, $serve, $calls);
+        self::assertCount(1, $channel->delivered);
+        $timers[0]();
+        self::assertCount(1, $channel->delivered);
+        self::assertSame([], self::answers($calls));
+    }
+
     public function testDiscordsRateLimitSaysHowLong(): void
     {
         $this->requireReactPromise();

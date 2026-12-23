@@ -299,6 +299,37 @@ final class ApprovalPresentationTest extends TestCase
         self::assertSame([], $this->replies());
     }
 
+    public function testAnAskShownDuringTheWaitIsNotShownAgain(): void
+    {
+        $this->build();
+        $this->listed();
+        $this->face->refuseCards = true;
+        $this->face->refusal = new RateLimited(2.0);
+        $this->ask();
+        self::assertSame(self::TEXT, $this->approve('once'));
+        ($this->timers[0][1])();
+
+        self::assertSame([self::TEXT], $this->face->delivered);
+    }
+
+    public function testAPlaceWaitsForAnAskOnceAtATime(): void
+    {
+        $this->build();
+        $this->listed();
+        $this->face->refuseCards = true;
+        $this->face->refusal = new RateLimited(2.0);
+        $this->face->refuseMessages = [new RateLimited(2.0), new RateLimited(2.0), new RateLimited(2.0)];
+        $this->ask();
+        $this->approve('once');
+        self::assertCount(1, $this->timers, 'the card and the text wait together');
+        $this->approve('once', ['conversationId' => 'c2']);
+        self::assertCount(2, $this->timers, 'another place has a wait of its own');
+
+        ($this->timers[0][1])();
+        $this->approve('once');
+        self::assertSame([self::TEXT], $this->face->delivered, 'after the wait it can be shown again');
+    }
+
     public function testNothingIsShownOfAnAskThatWasAnsweredMeanwhile(): void
     {
         $this->build();

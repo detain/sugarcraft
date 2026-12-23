@@ -92,6 +92,9 @@ abstract class ConversationRouterCore
      */
     private array $askShown = [];
 
+    /** @var array<string, array<string, true>> askId → place → a message waits there for the end of a rate limit */
+    private array $askWaits = [];
+
     /** @var array<string, string> askId → per-ask answer nonce minted at presentation (C-1) */
     protected array $askNonce = [];
 
@@ -667,7 +670,7 @@ abstract class ConversationRouterCore
             fn () => $this->arrived($askId, $ref, $prompt),
             function (\Throwable $e) use ($channel, $ref, $askId, $ask): void {
                 $this->log->warn('approval_prompt_failed', ['error' => $e->getMessage()]);
-                if (!$this->waitedFor($e, $askId, fn () => $this->sayApproval($channel, $ref, $askId, $ask, false))) {
+                if (!$this->waitedFor($e, $askId, $ref, fn () => $this->sayApproval($channel, $ref, $askId, $ask, false))) {
                     $this->sayApproval($channel, $ref, $askId, $ask);
                 }
             },
@@ -687,18 +690,28 @@ abstract class ConversationRouterCore
     }
 
     /**
-     * Whether $error ends by itself while the ask can still be answered; $again runs then.
+     * Whether $error ends by itself while the ask can still be answered; $again runs then, unless
+     * the ask has arrived at $ref meanwhile. A place has one wait per ask at a time.
      *
      * @param \Closure(): void $again
      */
-    private function waitedFor(\Throwable $error, string $askId, \Closure $again): bool
+    private function waitedFor(\Throwable $error, string $askId, array $ref, \Closure $again): bool
     {
         $seconds = $error instanceof RetryLater ? $error->retryAfter() : 0.0;
         if ($seconds <= 0.0 || $seconds > AskExpiry::ASK_EXPIRY_SECONDS) {
             return false;
         }
-        $this->loop->addTimer($seconds, function () use ($askId, $again): void {
-            if (isset($this->askSession[$askId])) {
+        $place = self::placeOf($ref);
+        if (isset($this->askWaits[$askId][$place])) {
+            return true;
+        }
+        $this->askWaits[$askId][$place] = true;
+        $this->loop->addTimer($seconds, function () use ($askId, $place, $again): void {
+            unset($this->askWaits[$askId][$place]);
+            if (($this->askWaits[$askId] ?? []) === []) {
+                unset($this->askWaits[$askId]);
+            }
+            if (isset($this->askSession[$askId]) && !isset($this->askShown[$askId][$place])) {
                 $again();
             }
         });
@@ -745,7 +758,7 @@ abstract class ConversationRouterCore
         $this->deliverChunks($channel, $literal($prompt)[0], $chunks($prompt))->then(function (?\Throwable $failure) use ($channel, $ref, $askId, $ask, $prompt, $mayWait): void {
             if ($failure === null) {
                 $this->arrived($askId, $ref, $prompt);
-            } elseif (!$mayWait || !$this->waitedFor($failure, $askId, fn () => $this->sayApproval($channel, $ref, $askId, $ask, false))) {
+            } elseif (!$mayWait || !$this->waitedFor($failure, $askId, $ref, fn () => $this->sayApproval($channel, $ref, $askId, $ask, false))) {
                 $this->log->warn('approval_not_shown', ['ask' => $askId]);
                 unset($this->presentedAsks[$askId]);
             }
