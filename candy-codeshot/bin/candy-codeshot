@@ -402,7 +402,7 @@ function candy_codeshot_theme_from_file(string $path, bool $unsafe): Theme
     }
 
     try {
-        $data = $json === false ? null : json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+        $data = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
     } catch (\JsonException) {
         $data = null;
     }
