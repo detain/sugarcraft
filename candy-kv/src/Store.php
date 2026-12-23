@@ -601,7 +601,7 @@ final class Store
         //
         // 'xb' also refuses to pre-follow a symlink at the temp path;
         // rename() replaces the destination link itself rather than
-        // writing through it, which the old fopen('wb') silently did
+        // writing through it, which the old fopen('wb') silently did.
         // The temp lives in the target's own directory —
         // rename() is not atomic across filesystems.
         $tempPath = $filePath . '.tmp';
