@@ -55,3 +55,13 @@
   change already edits an old rule for another finding, adopt the token in
   that hunk. Batch sweeps are off the table until a visual-regression harness
   exists to catch them.
+- **STEP-03's landing is stamped with the finding id, not the step id.** The
+  closed-drawer a11y work (seat `candy-code-web-STEP-03`, covering finding
+  `candy-code-web-005`) landed at `b6e502e499` with `(candy-code-web-005)` in
+  the subject, so `git log --grep='candy-code-web-STEP-03'` was a dead end for
+  the audit's step-to-landing route. This entry is the pointer: the step's
+  code and tests are all of `b6e502e499` (App.vue drawer visibility/inert
+  arms, aria-expanded/aria-controls, focus move-and-return,
+  e2e/topbar-mobile.spec.ts, the source-shape pin block in app.spec.ts).
+  Law for future landings: stamp the subject with the step id the seat names;
+  the covered finding ids belong in the seat, not the commit subject.
