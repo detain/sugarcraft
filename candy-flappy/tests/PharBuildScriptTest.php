@@ -27,7 +27,7 @@ use SugarCraft\Releases\PharVersion;
  *  4. the RENAMED, suffix-less archive boots through the Phar::mapPhar()
  *     door, whose alias the builder stamps — both sides pinned, and a
  *     faithful stub subprocess actually executes it (flappy-34).
- *  5. the PACKAGED SET carries the `lang/` catalogue and a built archive
+ *  5. the PACKAGED SET carries the `lang/` catalog and a built archive
  *     resolves translations from INSIDE itself (candy-flappy-STEP-03,
  *     findings -001/-003/-004): `src/Lang.php` reads `__DIR__ . '/../lang'`,
  *     so a lang-less phar silently emits dotted keys across every locale.
@@ -343,7 +343,7 @@ final class PharBuildScriptTest extends TestCase
     public function testThePackagedSetCarriesEveryLangCatalogueFile(): void
     {
         // STEP-03 (findings -001/-003/-004): src/Lang.php resolves its
-        // catalogue through `__DIR__ . '/../lang'`, so an archive without
+        // catalog through `__DIR__ . '/../lang'`, so an archive without
         // lang/ silently emits dotted keys across every locale — sugar-core's
         // lookup chain (exact → base → en → raw key) never errors. The
         // packaging arm drives the REAL build script (copied verbatim into a
@@ -353,7 +353,7 @@ final class PharBuildScriptTest extends TestCase
         self::assertStringContainsString(
             "const INCLUDE_ROOTS = ['bin', 'src', 'vendor', 'lang'];",
             $builder,
-            "INCLUDE_ROOTS must carry 'lang' — the catalogue is data the archive ships",
+            "INCLUDE_ROOTS must carry 'lang' — the catalog is data the archive ships",
         );
 
         $scratch = self::scratchPackage();
@@ -378,11 +378,11 @@ final class PharBuildScriptTest extends TestCase
         );
         sort($onDisk);
 
-        self::assertNotEmpty($onDisk, 'sanity: the checkout carries lang catalogues');
+        self::assertNotEmpty($onDisk, 'sanity: the checkout carries lang catalogs');
         self::assertSame(
             $onDisk,
             $packaged,
-            'the archive must package every catalogue the checkout ships, and nothing else '
+            'the archive must package every catalog the checkout ships, and nothing else '
             . '(the plan body counted 16; disk carries ' . count($onDisk) . ' — disk governs)',
         );
         self::assertContains('lang/en.php', $packaged);
@@ -523,7 +523,7 @@ final class PharBuildScriptTest extends TestCase
         }
         // The stub is the archive's vendor/autoload.php: SugarCraft\Flappy\
         // resolves INSIDE the archive (that is the whole point of the pin —
-        // the catalogue read rides the same phar:// layout), and every other
+        // the catalog read rides the same phar:// layout), and every other
         // namespace delegates to the checkout's installed dependencies.
         // ORDER IS LOAD-BEARING: the checkout's composer autoload classmaps
         // SugarCraft\Flappy\* to the WORKING TREE, and composer's ClassLoader

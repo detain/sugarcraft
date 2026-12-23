@@ -41,7 +41,7 @@ final class BinPlayPathTest extends TestCase
         self::assertStringContainsString('$final = $final->settleOnExit();', $src);
         // The ack itself, brand-prefixed like every other CLI line — the
         // brand now rides inside the bin.new_best value (STEP-17: the ack is
-        // catalogued, so the pin anchors on the call, not the English bytes).
+        // cataloged, so the pin anchors on the call, not the English bytes).
         self::assertStringContainsString("Lang::t('bin.new_best', ['score' => \$final->score])", $src);
         // Gate law: a crashed board keeps its in-band banner silent-out; the
         // ack is for clean settling exits only.

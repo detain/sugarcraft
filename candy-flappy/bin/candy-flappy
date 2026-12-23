@@ -79,11 +79,11 @@ use SugarCraft\Flappy\Lang;
 use SugarCraft\Flappy\Support\Keymap;
 use SugarCraft\Flappy\Support\Version;
 
-// Locale first: every tool-printed line below rides the catalogue (STEP-17,
+// Locale first: every tool-printed line below rides the catalog (STEP-17,
 // findings -012/-013). flappy-05 (finding -005) introduced this setLocale for
 // the in-game renderer (house pattern, cf. candy-minesweeper); it moved up so
 // the usage and refusal lines answer in the detected locale too. The one
-// English exemption is the autoload bail above — the catalogue is not loaded
+// English exemption is the autoload bail above — the catalog is not loaded
 // yet there, so no translation machinery can answer it (README, localization).
 \SugarCraft\Core\I18n\T::setLocale(\SugarCraft\Core\I18n\T::detect());
 

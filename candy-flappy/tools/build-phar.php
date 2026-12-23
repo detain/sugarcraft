@@ -63,7 +63,7 @@ declare(strict_types=1);
  * The archive root mirrors the package root (bin/, src/, vendor/, lang/, LICENSE) so the binary's
  * autoload guard resolves inside the archive with no composer-mode change,
  * and so every `__DIR__`-relative DATA read keeps the layout it was written
- * against: `src/Lang.php` resolves its catalogue through `__DIR__ . '/../lang'`
+ * against: `src/Lang.php` resolves its catalog through `__DIR__ . '/../lang'`
  * (STEP-03, findings -001/-003/-004), so `lang/` MUST stay in INCLUDE_ROOTS —
  * without it sugar-core's lookup chain (exact → base → en → raw key) silently
  * emits dotted keys across all 17 shipped locales with zero error. The `..`

@@ -54,7 +54,7 @@ final class LocaleParityTest extends TestCase
         // in code (flappy-05): the ui./notty./size. families below are the
         // complete visible surface of src/Renderer.php, and the bin. family
         // (candy-flappy-STEP-17) is the complete printed surface of
-        // bin/candy-flappy (flappy-012/-013) — only the pre-catalogue
+        // bin/candy-flappy (flappy-012/-013) — only the pre-catalog
         // autoload bail stays literal.
         foreach (
             [

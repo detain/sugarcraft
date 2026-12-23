@@ -8,14 +8,14 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * candy-flappy-STEP-17 (findings -012/-013): every line the bin itself
- * prints rides the `bin.*` catalogue — usage, the refusals, the keys-file
+ * prints rides the `bin.*` catalog — usage, the refusals, the keys-file
  * warning, and the post-exit new-best ack. These pins drive the real
  * `bin/candy-flappy` under a REPLACED environment (PATH + LANG only, so an
  * ambient LC_ALL cannot out-vote the test's locale) and assert both
- * polarities: the German render proves the catalogue is consulted, the
+ * polarities: the German render proves the catalog is consulted, the
  * English control proves the bytes the old literals carried are preserved
  * exactly, and the source-pin proves the autoload bail stays the ONE
- * fixed-English line — printed before any catalogue can load.
+ * fixed-English line — printed before any catalog can load.
  */
 final class BinI18nTest extends TestCase
 {
@@ -66,7 +66,7 @@ final class BinI18nTest extends TestCase
 
     public function testEnglishLocalePrintsTheHistoricUsageBytesExactly(): void
     {
-        // The migration to the catalogue must not move a single byte of the
+        // The migration to the catalog must not move a single byte of the
         // English surface: this is the historic literal, verbatim.
         [$code, $out] = self::drive(['--help'], 'en');
         self::assertSame(0, $code);
@@ -96,8 +96,8 @@ final class BinI18nTest extends TestCase
     public function testTheAutoloadBailStaysTheSingleFixedEnglishLine(): void
     {
         // Exemption law (README 'localization'): the autoload refusal is the
-        // one line the catalogue cannot serve — it prints before vendor/
-        // autoload.php (and with it the catalogue) exists. If a future edit
+        // one line the catalog cannot serve — it prints before vendor/
+        // autoload.php (and with it the catalog) exists. If a future edit
         // localizes it, or moves setLocale() above it, this pin reddens.
         $src = (string) file_get_contents(self::BIN);
         self::assertStringContainsString('cannot find composer autoload.php', $src);
