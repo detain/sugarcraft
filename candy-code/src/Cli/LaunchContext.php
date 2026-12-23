@@ -1714,7 +1714,7 @@ final class LaunchContext
         }
 
         // Again, for the Task just added.
-        return Bootstrap::withoutCodeTools($tools);
+        return RestrictedTools::of($tools);
     }
 
     /**

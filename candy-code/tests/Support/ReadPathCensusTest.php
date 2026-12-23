@@ -507,11 +507,6 @@ final class ReadPathCensusTest extends TestCase
                 . 'from the typed argument; the bytes are parsed as data (never required), so a '
                 . 'hostile path costs at most a read the person at the terminal could have done anyway',
         ],
-        'Host/Commands/WorkflowDaemonControl.php|file_get_contents' => [
-            'SELF_LOCATED — resume(): the stored plan of a Workflow-tool run the engine wrote under '
-                . 'its own `.running/<runId>.plan` (run id shape-checked); the YAML is parsed as data '
-                . 'to decide whether the run may resume in the daemon',
-        ],
         'Host/Runs/SessionWorkflows.php|file_get_contents' => [
             'SELF_LOCATED — report(): the start of the report the engine left beside run record '
                 . '`.running/<runId>` (run id shape-checked), bounded and scrubbed before a client gets it',

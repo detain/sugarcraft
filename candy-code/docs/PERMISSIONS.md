@@ -1693,7 +1693,7 @@ the session:
 
 `--restricted` removes the code-running tools — `Bash`, `PtyRun`, `Task`,
 `Workflow`, `Script`, `ShellStop` and `mcp_call` — from every set an agent is
-given (`Bootstrap::withoutCodeTools()`), after the config's allow/deny lists have
+given (`RestrictedTools::of()`), after the config's allow/deny lists have
 had their say: the session's own, those of its sub-agents and of the agents of a
 workflow's stages, `-p`, and all of them in a background session. An agent
 preset that names one of them works without it; a workflow stage that names one

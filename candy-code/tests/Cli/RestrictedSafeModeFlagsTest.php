@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tests\Cli;
 
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
 use SugarCraft\Code\Cli\ArgvParser;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Cli\LaunchContext;
 use SugarCraft\Code\Cli\LaunchNotices;
+use SugarCraft\Code\Cli\RestrictedTools;
 use SugarCraft\Code\Config\LayeredSettings;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Permissions\PermissionGate;
@@ -41,6 +43,7 @@ use SugarCraft\Code\Workflows\WorkflowStatus;
  * which is itself the design (a mid-session widening must not take effect),
  * so the honest way to see both verdicts is two launches, as a real user does.
  */
+#[CoversClass(RestrictedTools::class)]
 final class RestrictedSafeModeFlagsTest extends TestCase
 {
     use HomeSandboxTrait;

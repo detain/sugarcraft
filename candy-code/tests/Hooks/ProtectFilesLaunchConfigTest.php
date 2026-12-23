@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tests\Hooks;
 
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Cli\LaunchContext;
 use SugarCraft\Code\Hooks\BuiltIn\ProtectFilesHook;
 use SugarCraft\Code\Hooks\HookContext;
 use SugarCraft\Code\Hooks\HookResult;
+use SugarCraft\Code\Permissions\LaunchConfigFile;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 
@@ -17,6 +19,7 @@ use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
  * The file `--config` names decides what the session may do, as
  * `~/.candy-code/config.json` does without it, and is protected as that one.
  */
+#[CoversClass(LaunchConfigFile::class)]
 final class ProtectFilesLaunchConfigTest extends TestCase
 {
     use HomeSandboxTrait;
