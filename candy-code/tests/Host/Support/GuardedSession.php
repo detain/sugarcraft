@@ -173,6 +173,12 @@ final class GuardedSession
         return $this->call($this->host->sendTurn($this->id, $text, $delivery, null, [], [], $approval, $as));
     }
 
+    /** @return array<string, mixed>|RpcError {@see send()} with a file called $file */
+    public function sendFile(string $text, string $file, ?string $as): array|RpcError
+    {
+        return $this->call($this->host->sendTurn($this->id, $text, 'queue', null, [], [['name' => $file, 'mime' => 'application/pdf', 'data' => base64_encode("%PDF-1.4\n%%EOF")]], 'none', $as));
+    }
+
     /** @return array<string, mixed>|RpcError */
     public function exec(string $name, string $args, ?string $as, string $approval = 'none'): array|RpcError
     {
@@ -302,7 +308,7 @@ final class GuardedSession
         foreach ($request->messages as $message) {
             if ($message instanceof UserMessage && !TurnContextBlock::isTurnContext($message)) {
                 $prompt = $message->content();
-                $read[] = $prompt;
+                $read[] = $message->textOnly();
                 $made = 0;
             } elseif ($message instanceof AssistantMessage && ($message->toolCalls() ?? []) !== []) {
                 $made++;

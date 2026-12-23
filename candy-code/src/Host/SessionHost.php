@@ -877,6 +877,10 @@ final class SessionHost
             return null;
         }
         unset($this->pendingAsks[$askId]);
+        if ($note !== null && $this->access->isGuarded()) {
+            // The model reads it with what became of the call.
+            $note = SenderLine::harmless($note);
+        }
 
         $policyScope = $ask->isPolicyAsk() ? ($scope ?? '') : '';
         if ($reply !== PermissionReply::Always) {

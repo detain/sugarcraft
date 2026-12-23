@@ -134,7 +134,7 @@ trait SessionPeople
 
         return $row
             ->withContent($row->role === Role::User ? $this->said($row->content, $authorizationId) : SenderLine::harmless($row->content))
-            ->withAttachments(ChatRow::attachments($row->attachments, ChatApproval::None));
+            ->withAttachments(ChatRow::named($row->attachments, SenderLine::name(...)));
     }
 
     /** Why nothing may be done for $authorizationId, in words for whoever asked, or null. */

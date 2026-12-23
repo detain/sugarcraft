@@ -78,9 +78,20 @@ final class SenderLine
         return preg_replace(self::LINE, '', $content) ?? $content;
     }
 
-    /** Nothing in a name closes the brackets it stands in, passes for the account behind it, or opens a tag the host speaks in. */
+    /**
+     * {@see harmless()} for a name that somebody chose, of a file or of
+     * themselves: it is put into a line of the host's, and starts none.
+     */
+    public static function name(string $name): string
+    {
+        $name = trim(self::harmless((string) preg_replace('/[\p{Cc}\p{Zl}\p{Zp}]+/u', ' ', mb_scrub($name, 'UTF-8'))));
+
+        return $name === '' ? '?' : $name;
+    }
+
+    /** {@see name()} for the line itself: nothing in it closes the brackets it stands in, or passes for the account behind it. */
     public static function plain(string $name): string
     {
-        return PromptFence::escape(trim((string) preg_replace('/[\s\p{C}()\[\]［］【】〔〕⟦⟧（）]+/u', ' ', mb_scrub($name, 'UTF-8'))) ?: '?');
+        return self::name((string) preg_replace('/[\s\p{C}()\[\]［］【】〔〕⟦⟧（）]+/u', ' ', mb_scrub($name, 'UTF-8')));
     }
 }
