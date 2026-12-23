@@ -28,6 +28,10 @@ final class ForkCommand implements HostCommand
             return CommandResult::errorReply($text, BackgroundCommand::notConfigured());
         }
 
+        if ($context->permissionGate?->channelScope() !== null) {
+            return CommandResult::errorReply($text, Lang::t('host.bg.limited'));
+        }
+
         $prompt = CommandText::argument($text);
         if ($prompt === '') {
             return CommandResult::reply($text, Lang::t('host.fork.usage'));

@@ -1788,6 +1788,16 @@ the right-hand column. `mcp__git__*` in it also lists an `mcp_call` to that
 server. Where only the name `mcp_call` is known, as in a workflow stage's
 `tools:`, a limit on some servers refuses it.
 
+The limits live on the session's own gate, so a limited session keeps its work:
+`Task` and `Workflow` with `background: true` (or in the background by preset or
+setting), `Schedule`, and a `SendMessage` to another session are refused, and
+the model is told to run the work in the foreground
+(`src/Permissions/DetachedWork.php`). `/bg`, `/fork`, `/schedules` beyond
+`list`, and `bg.spawn` from such a session are refused too, and `/workflow run`
+and `resume` run in the server's process. The `claude-code` and `codex`
+providers run tools of their own, which the limits do not reach, so a limited
+session does not start a turn on them.
+
 ## Sandbox
 
 The gate decides *whether* a `Bash` call runs; it cannot bound what the shell

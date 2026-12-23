@@ -476,6 +476,13 @@ final class AgentsMethods
         if (!$backend instanceof EngineBackend) {
             throw RpcError::of(ErrorCode::UnsupportedInServer, 'continuing a run needs the engine backend', 'resume_unavailable');
         }
+        // The workspace's gate knows nothing of this session's chat channel,
+        // whose tool limits bind a continued run as they bound the run.
+        $limits = $host->permissionGate()?->channelScope();
+        $gate = $backend->permissionGate();
+        if ($limits !== null && $gate !== null) {
+            $backend = $backend->withPermissionGate($gate->withChannelScope($limits));
+        }
         $resume = AgentResume::new($backend->withSessionId($host->sessionId()));
         if (!$resume->available()) {
             throw RpcError::of(ErrorCode::UnsupportedInServer, 'this session has no Task tool to continue the run with', 'resume_unavailable');

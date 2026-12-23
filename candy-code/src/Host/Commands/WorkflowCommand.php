@@ -1260,7 +1260,7 @@ final class WorkflowCommand implements HostCommand
 
         return $gate === null || !$engine instanceof WorkflowEngine || $engine->judgeBy($gate)
             ? null
-            : "another workflow is running in this process under a looser permission mode than {$gate->mode()->value}; start this one when it has ended, or without --wait.";
+            : "another workflow is running in this process under looser permissions than this session's ({$gate->mode()->value}); start this one when it has ended, or without --wait.";
     }
 
     /**

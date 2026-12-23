@@ -704,6 +704,7 @@ candy-code/tests/Sessions/ScheduleRegistryAsyncFireTest.php	1.003	7
 candy-code/tests/Tools/ToolSecurityTest.php	1.002	82
 candy-code/tests/Server/Push/VapidKeysTest.php	1.000	16
 candy-code/tests/Server/PinnedViewerTest.php	1.000	5
+candy-code/tests/Permissions/DetachedWorkTest.php	1.000	18
 candy-code/tests/Automation/OutboundWebhookWiringTest.php	0.995	11
 candy-code/tests/Backend/EngineBackendLengthStopTest.php	0.990	34
 candy-code/tests/MCP/StdioMcpUserTierCwdTest.php	0.980	6
@@ -847,6 +848,7 @@ candy-code/tests/Session/CheckpointPackerTest.php	0.600	4
 candy-code/tests/Host/SessionRunsTest.php	0.600	9
 candy-code/tests/Workflows/ClosingReserveTest.php	0.600	13
 candy-code/tests/Workflows/OptionalFailureIsSeenLiveTest.php	0.600	5
+candy-code/tests/Server/AgentFollowUpLimitsTest.php	0.600	2
 candy-code/tests/Chat/FastCommandTest.php	0.598	18
 candy-code/tests/Background/ScheduleFactoryTest.php	0.593	14
 candy-code/tests/Chat/RenameInlineTest.php	0.587	23

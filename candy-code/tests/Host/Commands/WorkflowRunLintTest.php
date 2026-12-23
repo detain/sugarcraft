@@ -153,7 +153,7 @@ final class WorkflowRunLintTest extends TestCase
         ), "/workflow run --wait {$name}");
 
         self::assertSame([], $result->effects);
-        self::assertStringContainsString('under a looser permission mode than default', $result->rows[1]->content);
+        self::assertStringContainsString('under looser permissions than this session\'s (default)', $result->rows[1]->content);
         self::assertTrue($engine->permissionGate()?->mode()->isBypass(), 'the live run keeps its gate');
     }
 

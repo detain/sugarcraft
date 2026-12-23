@@ -418,6 +418,11 @@ final readonly class SendMessageTool implements Tool, BuildsFromCatalog, Delegat
             'description' => $description === '' ? 'follow-up' : $description,
         ];
         $gate = $engine->permissionGate();
+        if ($gate?->channelScope() !== null) {
+            // This tool has no `background` to correct, and a limited session
+            // may only continue a run in the foreground.
+            $args['background'] = false;
+        }
         if ($gate !== null) {
             $decision = $gate->evaluate(new \SugarCraft\Code\ToolCall(TaskTool::NAME, $args, $callId));
             if ($decision !== PermissionDecision::Allow) {

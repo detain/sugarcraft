@@ -69,6 +69,10 @@ final class BackgroundCommand implements HostCommand
             ));
         }
 
+        if ($context->permissionGate?->channelScope() !== null) {
+            return CommandResult::errorReply($text, Lang::t('host.bg.limited'));
+        }
+
         return CommandResult::echo($text)->withEffect(
             self::spawnEffect($context, '/bg', self::sessionName($task), $task, null),
         );

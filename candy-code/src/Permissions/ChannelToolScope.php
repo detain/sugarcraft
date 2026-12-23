@@ -45,6 +45,10 @@ use SugarCraft\Code\Tools\McpToolBridge;
  * the `mcp_call` that dispatches to that server. {@see SHELL_RIDERS} adds the
  * two tools that reach a shell without being one.
  *
+ * A LIMITED SESSION KEEPS ITS WORK. Whatever the lists say, a call that would
+ * hand work to a background process or another session is refused
+ * ({@see DetachedWork}), because the limits would not go with it.
+ *
  * A MALFORMED policy resolves to {@see refusingAll()} — fail CLOSED. Broken
  * configuration must never silently UNRESTRICT a channel, which is the same
  * law that makes an empty allowlist block everything rather than allow it.
@@ -130,6 +134,11 @@ final class ChannelToolScope
                 || ($call->name === McpCallTool::NAME && $dispatched === null && self::mayNameMcpTool($pattern))) {
                 return "denied by the {$this->label} tool policy";
             }
+        }
+
+        $detached = DetachedWork::refusal($call);
+        if ($detached !== null) {
+            return $detached;
         }
 
         // An empty allow list is no allowlist at all: a deny-only scope has no

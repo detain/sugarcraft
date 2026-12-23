@@ -55,7 +55,7 @@ final class ProtocolFixture
 
     public readonly Dispatcher $dispatcher;
 
-    private function __construct(?ServerConfig $config, int $retain, ?BackgroundSupervisor $supervisor, ?WorkflowEngineInterface $workflows, ?MemoryStore $memoryStore, ?\Closure $log, ?AgentManager $agentManager, ?PermissionGate $permissionGate, ?\Closure $clock, ?ViewerTokens $viewerTokens = null, ?\React\EventLoop\LoopInterface $loop = null, string $database = 'session.db', ?ScheduleRegistry $schedules = null)
+    private function __construct(?ServerConfig $config, int $retain, ?BackgroundSupervisor $supervisor, ?WorkflowEngineInterface $workflows, ?MemoryStore $memoryStore, ?\Closure $log, ?AgentManager $agentManager, ?PermissionGate $permissionGate, ?\Closure $clock, ?ViewerTokens $viewerTokens = null, ?\React\EventLoop\LoopInterface $loop = null, string $database = 'session.db', ?ScheduleRegistry $schedules = null, ?\Closure $arrange = null)
     {
         $this->dir = \sys_get_temp_dir() . '/crush-protocol-' . \bin2hex(\random_bytes(6));
         $this->root = $this->dir . '/project';
@@ -91,6 +91,8 @@ final class ProtocolFixture
 
         $workspace = $schedules === null ? $workspace : $workspace->withService(ScheduleRegistry::class, $schedules);
 
+        $workspace = $arrange === null ? $workspace : $arrange($workspace, $this->root);
+
         $config ??= ServerConfig::new($this->dir);
         $this->hub = SessionHub::new($workspace, $config->maxOpenSessions);
         $this->context = ServerContext::new($this->hub, $config->withRoot($this->root), 'test', $loop ?? Loop::get(), clock: $clock, log: $log);
@@ -122,10 +124,12 @@ final class ProtocolFixture
      *        holds it as `.candy-code/session.db` shares it, as every process of one user does
      * @param ScheduleRegistry|null $schedules the workspace's schedules; none by default,
      *        which leaves `schedules.list` an empty list
+     * @param (\Closure(WorkspaceContext, string): WorkspaceContext)|null $arrange the last word on
+     *        the workspace, given it and its root, for what the parameters above do not cover
      */
-    public static function new(?ServerConfig $config = null, int $retain = EventLog::DEFAULT_RETAIN, ?BackgroundSupervisor $supervisor = null, ?WorkflowEngineInterface $workflows = null, ?MemoryStore $memoryStore = null, ?\Closure $log = null, ?AgentManager $agentManager = null, ?PermissionGate $permissionGate = null, ?\Closure $clock = null, ?ViewerTokens $viewerTokens = null, ?\React\EventLoop\LoopInterface $loop = null, string $database = 'session.db', ?ScheduleRegistry $schedules = null): self
+    public static function new(?ServerConfig $config = null, int $retain = EventLog::DEFAULT_RETAIN, ?BackgroundSupervisor $supervisor = null, ?WorkflowEngineInterface $workflows = null, ?MemoryStore $memoryStore = null, ?\Closure $log = null, ?AgentManager $agentManager = null, ?PermissionGate $permissionGate = null, ?\Closure $clock = null, ?ViewerTokens $viewerTokens = null, ?\React\EventLoop\LoopInterface $loop = null, string $database = 'session.db', ?ScheduleRegistry $schedules = null, ?\Closure $arrange = null): self
     {
-        return new self($config, $retain, $supervisor, $workflows, $memoryStore, $log, $agentManager, $permissionGate, $clock, $viewerTokens, $loop, $database, $schedules);
+        return new self($config, $retain, $supervisor, $workflows, $memoryStore, $log, $agentManager, $permissionGate, $clock, $viewerTokens, $loop, $database, $schedules, $arrange);
     }
 
     /** A client that has said hello. */

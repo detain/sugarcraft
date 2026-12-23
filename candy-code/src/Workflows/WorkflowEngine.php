@@ -1782,7 +1782,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
     public function judgeBy(PermissionGate $gate): bool
     {
         if ($this->liveRuns !== []) {
-            return !$gate->mode()->isStricterThan($this->permissionGate?->mode() ?? PermissionMode::BypassPermissions);
+            return !$gate->mode()->isStricterThan($this->permissionGate?->mode() ?? PermissionMode::BypassPermissions)
+                && ($gate->channelScope() === null || $gate->channelScope() == $this->permissionGate?->channelScope());
         }
         $this->permissionGate = $gate;
 

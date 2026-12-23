@@ -462,6 +462,12 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
         return ($this->agentManager?->get($agentName)->background ?? false) || $this->backgroundDefault;
     }
 
+    /** Whether the session's chat channel limits its tools, which a background session would not be held to. */
+    private function isLimited(): bool
+    {
+        return $this->engine?->permissionGate()?->channelScope() !== null;
+    }
+
     /** What a background run is spawned through, or null when none is bound. */
     public function backgroundSupervisor(): ?\SugarCraft\Code\Background\BackgroundSupervisor
     {
@@ -1375,6 +1381,9 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
     {
         $description = is_string($args['description'] ?? null) ? trim($args['description']) : '';
         $model = is_string($args['model'] ?? null) ? trim($args['model']) : '';
+        if ($this->isLimited()) {
+            return $this->refusal($toolCallId, \SugarCraft\Code\Permissions\DetachedWork::backgroundRefusal(), self::elapsedMs($startedAt));
+        }
 
         try {
             $session = $this->spawnDelegation($agentName, $prompt, $description, $model, $resumeId, null, $callMaxTurns, $callTimeout);
@@ -2583,8 +2592,9 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
         // background session — only for a run the main conversation
         // delegated, on a launch that can start one; any other run is told
         // so on its line and goes on here.
-        $canBackground = $this->backgroundSupervisor !== null && $this->engine !== null && $this->delegationDepth === 0;
-        $promoteIfAsked = static function () use (&$control, $canBackground, $record, $log): void {
+        $limited = $this->isLimited();
+        $canBackground = $this->backgroundSupervisor !== null && $this->engine !== null && $this->delegationDepth === 0 && !$limited;
+        $promoteIfAsked = static function () use (&$control, $canBackground, $limited, $record, $log): void {
             if (!$control['background']) {
                 return;
             }
@@ -2595,7 +2605,9 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
                 throw new \SugarCraft\Code\Support\RunPromotedToBackground();
             }
             $control['background'] = false;
-            $why = 'cannot move to the background: only a run the main conversation delegated can, on a launch that starts background sessions';
+            $why = $limited
+                ? 'cannot move to the background: the conversation has the tool limits of a chat channel, and a background session would not keep them'
+                : 'cannot move to the background: only a run the main conversation delegated can, on a launch that starts background sessions';
             $record('⧗ ' . $why, ActivityItem::text('⧗ ' . $why));
             $log?->append(SubAgentTranscriptLog::T_STATUS, ['status' => 'inbox', 'outcome' => 'stayed in the foreground', 'error' => $why]);
         };

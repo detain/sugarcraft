@@ -71,6 +71,9 @@ final class SchedulesCommand implements HostCommand
 
         $words = CommandText::tokens($text);
         $verb = strtolower($words[1] ?? 'list');
+        if (!self::isReadOnlyVerb($verb) && $context->permissionGate?->channelScope() !== null) {
+            return CommandResult::errorReply($text, Lang::t('host.bg.limited'));
+        }
 
         return match ($verb) {
             'list' => CommandResult::reply($text, self::listing($registry)),

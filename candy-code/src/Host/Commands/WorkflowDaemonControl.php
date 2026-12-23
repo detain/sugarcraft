@@ -102,6 +102,10 @@ final class WorkflowDaemonControl
             return null;
         }
 
+        if (self::isLimited($context)) {
+            return Lang::t('host.workflow.here_limited');
+        }
+
         $launch = new WorkflowBackgroundLaunch($supervisor, $context->root ?? '');
         $refusal = $launch->acceptResume($recordDirectory, $runId);
         if ($refusal !== null) {
@@ -153,6 +157,9 @@ final class WorkflowDaemonControl
         if ($supervisor === null || !$backend instanceof EngineBackend || !self::wantsBackground()) {
             return null;
         }
+        if (self::isLimited($context)) {
+            return Lang::t('host.workflow.here_limited');
+        }
         try {
             if ($registry->loadsPhp($name)) {
                 return Lang::t('host.workflow.here_php');
@@ -190,6 +197,12 @@ final class WorkflowDaemonControl
     private static function inConversation(EngineBackend $backend, CommandContext $context): EngineBackend
     {
         return $backend->sessionId() === null ? $backend->withSessionId($context->sessionId) : $backend;
+    }
+
+    /** Whether a chat channel limits the session's tools, which the daemon would not be held to. */
+    private static function isLimited(CommandContext $context): bool
+    {
+        return $context->permissionGate?->channelScope() !== null;
     }
 
     /** The `workflow.background` setting; on when it is unset, as for the `Workflow` tool. */

@@ -646,7 +646,8 @@ trait SessionCommands
     }
 
     /**
-     * The workspace's gate in the mode this session runs in. A command that
+     * The workspace's gate in the mode this session runs in, with the tool
+     * limits of its chat channel if it has any. A command that
      * read the workspace's own would report that mode as current, and call
      * the way back to it "unchanged". {@see PermissionGate::withMode()} keeps
      * the launch mode, which decides whether `dont-ask` may be picked.
@@ -655,9 +656,9 @@ trait SessionCommands
     {
         $gate = $this->workspace->permissionGate;
 
-        return $gate === null || $this->permissionMode === null || $gate->mode() === $this->permissionMode
+        return $this->channelScoped($gate === null || $this->permissionMode === null || $gate->mode() === $this->permissionMode
             ? $gate
-            : $gate->withMode($this->permissionMode, 'session');
+            : $gate->withMode($this->permissionMode, 'session'));
     }
 
     /** The session as a host command reads it ({@see CommandContext}). */
