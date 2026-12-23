@@ -10,6 +10,7 @@ use React\EventLoop\StreamSelectLoop;
 use SugarCraft\Core\Util\Proc\BoundedShutdown;
 use SugarCraft\Pty\Posix\PosixChild;
 use SugarCraft\Pty\TerminationPolicy;
+use SugarCraft\Pty\Tests\Support\FileReadRecorder;
 
 /**
  * P1-8a: the teardown policy as a value object, and its apply path against
@@ -246,6 +247,42 @@ final class TerminationPolicyTest extends TestCase
         $this->assertGreaterThanOrEqual(self::GRACE, $result['elapsed'], 'an exited leader must not end the ladder while its group lives');
         $this->assertFalse(self::liveNonZombie((int) $result['grandchild']), 'the SIGKILL rung must reach the group without ext-posix');
         $this->assertTrue($result['gone'], 'apply() must report the killed group as gone without ext-posix');
+    }
+
+    /**
+     * The walk of the libc arm was noted with the time it began, so one longer
+     * than the cadence was out of date as soon as it ended and every 5 ms tick
+     * walked /proc again.
+     */
+    public function testWithoutExtPosixTheWalkCadenceCountsFromTheEndOfTheWalk(): void
+    {
+        if (!\function_exists('posix_getpgrp') || (\glob('/proc/[0-9]*/stat') ?: []) === []) {
+            $this->markTestSkipped('ext-posix and /proc are required.');
+        }
+        // This process's own group: it has a live member for as long as the test runs.
+        $group = \posix_getpgrp();
+        $scannedAt = new \ReflectionProperty(TerminationPolicy::class, 'groupScannedAt');
+        $probe = new \ReflectionMethod(TerminationPolicy::class, 'noLiveMemberScannedThrottled');
+
+        try {
+            // Loads everything the probe needs before file reads are recorded.
+            $this->assertFalse($probe->invoke(null, $group));
+            $scannedAt->setValue(null, []);
+
+            $reads = FileReadRecorder::during(static function () use ($probe, $group): void {
+                $probe->invoke(null, $group);
+            });
+            $this->assertNotSame([], $reads, 'the probe did not walk /proc');
+            $this->assertGreaterThanOrEqual(\end($reads), $scannedAt->getValue()[$group]);
+
+            $scannedAt->setValue(null, [$group => \hrtime(true) / 1_000_000_000 + 3600.0]);
+            $reads = FileReadRecorder::during(static function () use ($probe, $group): void {
+                $probe->invoke(null, $group);
+            });
+            $this->assertSame([], $reads, 'a probe inside the cadence must not walk /proc');
+        } finally {
+            $scannedAt->setValue(null, []);
+        }
     }
 
     /**

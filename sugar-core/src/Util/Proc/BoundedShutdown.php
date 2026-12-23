@@ -798,8 +798,7 @@ final class BoundedShutdown
             return false;
         }
 
-        $now = self::now();
-        if (isset(self::$groupScannedAt[$groupPid]) && $now - self::$groupScannedAt[$groupPid] < self::REAP_POLL_SECONDS) {
+        if (isset(self::$groupScannedAt[$groupPid]) && self::now() - self::$groupScannedAt[$groupPid] < self::REAP_POLL_SECONDS) {
             return false;
         }
 
@@ -809,7 +808,10 @@ final class BoundedShutdown
             return true;
         }
 
-        self::$groupScannedAt[$groupPid] = $now;
+        // Stamped after the walk. Stamped before it, a walk longer than the
+        // cadence would be out of date at once, and every tick would walk again
+        // on just the host that is too busy for it.
+        self::$groupScannedAt[$groupPid] = self::now();
 
         return false;
     }

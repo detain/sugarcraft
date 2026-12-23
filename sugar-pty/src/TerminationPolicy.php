@@ -283,9 +283,8 @@ final class TerminationPolicy
      */
     private static function noLiveMemberScannedThrottled(int $groupPid): bool
     {
-        $now = \hrtime(true) / 1_000_000_000;
         if (isset(self::$groupScannedAt[$groupPid])
-            && $now - self::$groupScannedAt[$groupPid] < BoundedShutdown::REAP_POLL_SECONDS
+            && \hrtime(true) / 1_000_000_000 - self::$groupScannedAt[$groupPid] < BoundedShutdown::REAP_POLL_SECONDS
         ) {
             return false;
         }
@@ -295,7 +294,9 @@ final class TerminationPolicy
 
             return true;
         }
-        self::$groupScannedAt[$groupPid] = $now;
+        // After the walk, as core does: a walk longer than the cadence must not
+        // be out of date the moment it ends.
+        self::$groupScannedAt[$groupPid] = \hrtime(true) / 1_000_000_000;
 
         return false;
     }

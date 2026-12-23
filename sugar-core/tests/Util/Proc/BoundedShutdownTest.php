@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use React\EventLoop\LoopInterface;
 use React\EventLoop\StreamSelectLoop;
 use React\EventLoop\TimerInterface;
+use SugarCraft\Core\Tests\Support\FileReadRecorder;
 use SugarCraft\Core\Util\Proc\BoundedShutdown;
 
 /**
@@ -1051,26 +1052,76 @@ final class BoundedShutdownTest extends TestCase
     /**
      * Regression: the group probe walked every /proc entry on each poll tick of
      * the async ladders, a ~40 ms loop stall per tick on a busy host. Inside one
-     * REAP_POLL_SECONDS cadence a live group must cost one walk, not one per tick.
+     * REAP_POLL_SECONDS cadence a live group must cost no second walk.
+     *
+     * The group is this process's own, which has a live member for as long as
+     * the test runs, and the cadence is held open by moving the note of the last
+     * walk, so a stalled host changes nothing here.
      */
     public function testGroupEmptyReusesALiveGroupScanInsideThePollCadence(): void
     {
-        [$wrapped, $wrappedPid, $grandchild] = $this->spawnGroupWithTermIgnoringGrandchild($this->setsidOrSkip());
+        [$group, $scannedAt] = $this->ownGroupNeverScanned();
 
         try {
-            $started = \hrtime(true);
-            for ($i = 0; $i < 200; $i++) {
-                self::assertFalse(BoundedShutdown::groupEmpty($wrappedPid), 'a live group is never reported empty');
-            }
-            $elapsed = (\hrtime(true) - $started) / 1_000_000_000;
+            self::assertFalse(BoundedShutdown::groupEmpty($group), 'a live group is never reported empty');
+            self::assertArrayHasKey($group, $scannedAt->getValue(), 'the walk was not noted');
 
-            self::assertLessThan(2.0, $elapsed, '200 probes inside one cadence must cost one /proc walk, not 200');
+            $scannedAt->setValue(null, [$group => \hrtime(true) / 1_000_000_000 + 3600.0]);
+            $empty = 0;
+            $reads = FileReadRecorder::during(static function () use ($group, &$empty): void {
+                for ($i = 0; $i < 200; $i++) {
+                    $empty += (int) BoundedShutdown::groupEmpty($group);
+                }
+            });
+            self::assertSame(0, $empty, 'a live group is never reported empty');
+            self::assertSame([], $reads, 'a probe inside the cadence must not walk /proc');
+
+            $scannedAt->setValue(null, [$group => \hrtime(true) / 1_000_000_000 - BoundedShutdown::REAP_POLL_SECONDS]);
+            $reads = FileReadRecorder::during(static function () use ($group, &$empty): void {
+                $empty += (int) BoundedShutdown::groupEmpty($group);
+            });
+            self::assertSame(0, $empty, 'a live group is never reported empty');
+            self::assertNotSame([], $reads, 'once the cadence has passed the probe must look again');
         } finally {
-            @\posix_kill(-$wrappedPid, 9);
-            if (\is_resource($wrapped)) {
-                \proc_close($wrapped);
-            }
+            $scannedAt->setValue(null, []);
         }
+    }
+
+    /**
+     * Regression: the walk was noted with the time it began. A walk longer than
+     * the cadence was then out of date as soon as it ended, so a host slow enough
+     * to need the cache walked /proc on every single tick.
+     */
+    public function testTheCadenceCountsFromTheEndOfTheWalk(): void
+    {
+        [$group, $scannedAt] = $this->ownGroupNeverScanned();
+
+        try {
+            // Loads everything the probe needs before file reads are recorded.
+            BoundedShutdown::groupEmpty($group);
+            $scannedAt->setValue(null, []);
+
+            $reads = FileReadRecorder::during(static function () use ($group): void {
+                BoundedShutdown::groupEmpty($group);
+            });
+
+            self::assertNotSame([], $reads, 'the probe did not walk /proc');
+            self::assertGreaterThanOrEqual(\end($reads), $scannedAt->getValue()[$group]);
+        } finally {
+            $scannedAt->setValue(null, []);
+        }
+    }
+
+    /** @return array{int, \ReflectionProperty} this process's group and the notes of when each group was walked */
+    private function ownGroupNeverScanned(): array
+    {
+        if (!\function_exists('posix_getpgrp') || (\glob('/proc/[0-9]*/stat') ?: []) === []) {
+            self::markTestSkipped('ext-posix and /proc are required.');
+        }
+        $scannedAt = new \ReflectionProperty(BoundedShutdown::class, 'groupScannedAt');
+        $scannedAt->setValue(null, []);
+
+        return [\posix_getpgrp(), $scannedAt];
     }
 
     /**
