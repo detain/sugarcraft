@@ -106,7 +106,11 @@ final class StateDir
         return $this->path . '/' . self::LOG_FILE;
     }
 
-    /** Elsewhere under a short name when the path of this directory is too long for a socket. */
+    /**
+     * Elsewhere under a short name when the path of this directory is too long for a socket.
+     *
+     * @throws \RuntimeException when there is no such place either
+     */
     public function controlSocketPath(): string
     {
         return UnixSocketPath::for($this->path . '/' . self::CONTROL_SOCKET);
@@ -114,17 +118,34 @@ final class StateDir
 
     /**
      * Where the running server may listen: as {@see controlSocketPath()} says,
-     * or, for one of an earlier candy-code, under what PHP left of a too long
-     * path. None that another user could have put there.
+     * or, for one of an earlier candy-code, under the path as it is spelled or
+     * what PHP left of that. None that another user could have put there, and
+     * perhaps none at all.
      *
      * @return list<string>
      */
     public function controlSocketPaths(): array
     {
-        return \array_values(\array_filter(
-            [$this->controlSocketPath(), UnixSocketPath::cut($this->path . '/' . self::CONTROL_SOCKET)],
-            static fn (?string $path): bool => $path !== null && UnixSocketPath::isTrusted($path),
-        ));
+        $spelled = $this->path . '/' . self::CONTROL_SOCKET;
+        try {
+            $paths = [$this->controlSocketPath()];
+        } catch (\RuntimeException) {
+            // No server of this version can listen here then; an earlier one can.
+            $paths = [];
+        }
+        $paths[] = UnixSocketPath::cut($spelled) ?? $spelled;
+
+        return \array_values(\array_filter(\array_unique($paths), UnixSocketPath::isTrusted(...)));
+    }
+
+    /** What a server that ended without cleaning up left behind. */
+    public function removeControlSocket(): void
+    {
+        try {
+            @\unlink($this->controlSocketPath());
+        } catch (\RuntimeException) {
+            // It had no path to listen on.
+        }
     }
 
     /**

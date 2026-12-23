@@ -247,6 +247,34 @@ final class ServeStatusStopTest extends TestCase
         }
     }
 
+    /** Regression: each of them ended in a fatal error, because no path for the socket could be named. */
+    public function testWithoutExtPosixTheVerbsSayWhyALongStateDirectoryHasNoSocket(): void
+    {
+        $this->stateDir = $this->base . '/' . \str_repeat('d', \max(1, 110 - \strlen($this->base)));
+        $short = (string) UnixSocketPath::shortDir();
+        $before = \is_dir($short);
+        $without = ['CANDY_CODE_NO_OPCACHE' => '1', 'PHP_INI_SCAN_DIR' => \PHP_CONFIG_FILE_SCAN_DIR . \PATH_SEPARATOR . $this->base . '/ini'];
+        \mkdir($this->base . '/ini');
+        \file_put_contents($this->base . '/ini/zz.ini', "disable_functions=posix_geteuid,posix_getuid\n");
+        try {
+            self::assertSame(0, $this->bin(['serve', '--detach', '--port', '0', '--no-web'])['status']);
+
+            $url = $this->bin(['serve', 'url'], $without);
+            self::assertSame(1, $url['status'], $url['stderr']);
+            self::assertStringContainsString('install the PHP extension posix', $url['stdout'] . $url['stderr']);
+            $rotated = $this->bin(['serve', 'token', '--rotate'], $without);
+            self::assertSame(0, $rotated['status'], $rotated['stderr']);
+            self::assertStringContainsString('could not be told', $rotated['stderr']);
+            $stop = $this->bin(['serve', 'stop'], $without);
+            self::assertSame(0, $stop['status'], $stop['stderr']);
+            self::assertStringNotContainsString('Fatal', $url['stderr'] . $rotated['stderr'] . $stop['stderr']);
+        } finally {
+            if (!$before) {
+                @\rmdir($short);
+            }
+        }
+    }
+
     public function testStopForceAndAStaleRecord(): void
     {
         $started = $this->bin(['serve', '--detach', '--port', '0', '--no-web']);

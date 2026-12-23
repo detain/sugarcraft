@@ -413,13 +413,8 @@ final readonly class Bubblewrap implements SandboxBackend
      */
     private static function holdSocketDir(string $writableRoot, array $writableBinds): void
     {
-        $sockets = self::exposedSocketDir($writableRoot, $writableBinds);
-        if ($sockets !== null) {
-            try {
-                PrivateDir::ensure($sockets, 'socket');
-            } catch (\RuntimeException) {
-                // Not this user's own: no socket in it is trusted, so none is lost.
-            }
+        if (self::exposedSocketDir($writableRoot, $writableBinds) !== null) {
+            UnixSocketPath::hold();
         }
     }
 

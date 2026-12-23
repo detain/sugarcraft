@@ -145,6 +145,55 @@ final class UnixSocketPathTest extends TestCase
         self::assertSame($this->root . '/link/s', UnixSocketPath::for($this->root . '/link/s'), 'one that fits stays as it is');
     }
 
+    /** Regression: the next launch did not know the path of its session's socket, and deleted the record. */
+    public function testWhatIsShortOnlyWithoutItsLinkIsKnownAgain(): void
+    {
+        $link = $this->root . '/' . str_repeat('l', 100 - \strlen($this->root));
+        symlink($this->root, $link);
+        $path = UnixSocketPath::for($link . '/control.sock');
+
+        self::assertSame($this->root . '/control.sock', $path);
+        self::assertTrue(UnixSocketPath::isFor($path, $link . '/control.sock'));
+        self::assertFalse(UnixSocketPath::isFor($this->root . '/other.sock', $link . '/control.sock'));
+    }
+
+    /** An earlier `serve` listens at the path as it was given to it, when that fits. */
+    public function testAServerOfAnEarlierVersionIsFoundThroughAShortLink(): void
+    {
+        $deep = $this->root . '/' . str_repeat('d', 100 - \strlen($this->root));
+        mkdir($deep . '/state', 0o700, true);
+        symlink($deep, $this->root . '/link');
+        $state = StateDir::open($this->root . '/link/state');
+        self::assertSame($this->short, \dirname($state->controlSocketPath()));
+
+        self::assertSame([$this->root . '/link/state/control.sock'], $state->controlSocketPaths());
+        UnixSocketPath::hold();
+        self::assertSame([$state->controlSocketPath(), $this->root . '/link/state/control.sock'], $state->controlSocketPaths());
+    }
+
+    public function testTheShortDirectoryIsHeldOnlyWhenItIsOurOwn(): void
+    {
+        self::assertSame($this->short, UnixSocketPath::hold());
+        self::assertSame(0o700, fileperms($this->short) & 0o777);
+        chmod($this->short, 0o755);
+        self::assertSame($this->short, UnixSocketPath::hold());
+        clearstatcache();
+        self::assertSame(0o700, fileperms($this->short) & 0o777, 'a loose mode is put right');
+
+        rmdir($this->short);
+        mkdir($this->root . '/elsewhere');
+        chmod($this->root . '/elsewhere', 0o755);
+        symlink($this->root . '/elsewhere', $this->short);
+        self::assertNull(UnixSocketPath::hold());
+        clearstatcache();
+        self::assertSame(0o755, fileperms($this->root . '/elsewhere') & 0o777, 'a link is not followed');
+        self::assertTrue(is_link($this->short));
+        self::assertRefused($this->short . '/0123456789ab.sock');
+
+        UnixSocketPath::pinShortRootForTesting(null);
+        self::assertSame('/tmp/candy-code-' . posix_geteuid(), UnixSocketPath::shortDir());
+    }
+
     public function testARefusedConnectionIsKnownWithoutExtSockets(): void
     {
         self::assertSame([111, 61, 61], array_map(UnixSocketPath::connectionRefused(...), ['Linux', 'Darwin', 'BSD']));

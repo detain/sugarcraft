@@ -1068,7 +1068,8 @@ completion can legitimately run for tens of minutes.
 
 A Unix socket whose directory has too long a path for one (a background session's,
 `serve`'s, a workspace host's, the egress proxy's) is in the owner-only
-`/tmp/candy-code-<uid>/` instead, which `Support\UnixSocketPath` makes only then.
+`/tmp/candy-code-<uid>/` instead, which `Support\UnixSocketPath` makes only then, or
+before a sandboxed command that could write to `/tmp` starts.
 
 **The session schema has no version number; it is an idempotent sweep.**
 `SessionStore::initSchema()` runs on every open: `CREATE TABLE IF NOT EXISTS`,

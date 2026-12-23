@@ -242,7 +242,10 @@ final class BashSandboxTest extends TestCase
                 self::assertGreaterThan(max(array_keys($argv, '--bind', true)), $readOnly, 'the last one wins');
                 self::assertSame(0o700, fileperms($directory) & 0o777, 'there, or the jail could make it');
             }
-            self::assertStringContainsString("'--ro-bind-try' '{$directory}'", $jail->wrap('true', $shared, false, ''));
+            chmod($directory, 0o755);
+            self::assertStringContainsString("'--ro-bind-try' '{$directory}'", $jail->wrap('true', $shared, false, ''), 'our own with a loose mode as well');
+            clearstatcache();
+            self::assertSame(0o700, fileperms($directory) & 0o777);
         } finally {
             UnixSocketPath::pinShortRootForTesting(null);
             @rmdir($shared . '/candy-code-' . posix_geteuid());

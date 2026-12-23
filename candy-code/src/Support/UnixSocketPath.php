@@ -37,6 +37,8 @@ final class UnixSocketPath
 
     private const TYPE_SOCKET = 0o140000;
 
+    private const TYPE_DIRECTORY = 0o040000;
+
     private const WHAT_TO_DO = 'set TMPDIR (for `candy-code serve`: CANDY_CODE_SERVER_DIR) to a directory with a shorter path';
 
     /** {@see pinShortRootForTesting()} */
@@ -119,16 +121,52 @@ final class UnixSocketPath
         return $path;
     }
 
-    /** Whether nobody but this user can have put the socket at $path: what is outside the short directory has a private one of its own. */
+    /**
+     * The short directory, made, or with its mode put right if it is this
+     * user's own, or null when it can hold no socket of ours. A link is neither
+     * followed nor replaced. A sandbox calls this before it lets a command write
+     * to `/tmp`: only what is there can be kept from it.
+     */
+    public static function hold(): ?string
+    {
+        $directory = self::shortDir();
+        if ($directory === null) {
+            return null;
+        }
+        $stat = @\lstat($directory);
+        if ($stat !== false && ($stat['mode'] & self::TYPE_MASK) === self::TYPE_DIRECTORY && $stat['uid'] === self::uid()) {
+            @\chmod($directory, PrivateDir::MODE);
+        }
+        try {
+            return PrivateDir::ensure($directory, 'socket', self::uid());
+        } catch (\RuntimeException) {
+            return null;
+        }
+    }
+
+    /**
+     * Whether nobody but this user can have put the socket at $path: what is
+     * outside the short directory has a private one of its own. A socket of
+     * another user may be left from when the directory was open to all.
+     */
     public static function isTrusted(string $path): bool
     {
-        return !self::isInShortDir($path) || (self::uid() !== null && PrivateDir::isPrivate(\dirname($path), self::uid()));
+        if (!self::isInShortDir($path)) {
+            return true;
+        }
+        if (self::uid() === null || !PrivateDir::isPrivate(\dirname($path), self::uid())) {
+            return false;
+        }
+        $stat = @\lstat($path);
+
+        return $stat === false || $stat['uid'] === self::uid();
     }
 
     /** Whether $path is what {@see for()} makes of $wanted, under whatever limit. */
     public static function isFor(string $path, string $wanted): bool
     {
         return $path === $wanted
+            || $path === self::canonical($wanted)
             || (\basename($path) === self::shortName($wanted) && \in_array(\dirname($path), [\dirname($wanted), \dirname(self::canonical($wanted)), self::shortDir()], true));
     }
 

@@ -452,7 +452,7 @@ trait ServeStartup
             // Backstop until the loop owns the signals (see ServeResidueGuard).
             ServeResidueGuard::arm(static function () use ($state): void {
                 @\unlink($state->discoveryPath());
-                @\unlink($state->controlSocketPath());
+                $state->removeControlSocket();
                 $state->releaseLock();
             });
             $record = DiscoveryFile::forThisProcess(
@@ -525,7 +525,7 @@ trait ServeStartup
                 $loop->cancelTimer($rotation);
             }
             $control?->close();
-            @\unlink($state->controlSocketPath());
+            $state->removeControlSocket();
             $protocol->stop($reason);
             $server->stop();
             if ($channelRegistry instanceof ChannelRegistry) {
@@ -715,15 +715,14 @@ trait ServeStartup
      */
     private static function openControlSocket(StateDir $state, Server $server, TokenStore $tokens, \Closure $log): ?Listener
     {
-        $path = $state->controlSocketPath();
-        // This process holds the singleton lock, so whatever is at the path
-        // was left by a server that died without cleaning up.
-        $stat = @\lstat($path);
-        if ($stat !== false && ((int) $stat['mode'] & 0o170000) === 0o140000) {
-            @\unlink($path);
-        }
-
         try {
+            $path = $state->controlSocketPath();
+            // This process holds the singleton lock, so whatever is at the path
+            // was left by a server that died without cleaning up.
+            $stat = @\lstat($path);
+            if ($stat !== false && ((int) $stat['mode'] & 0o170000) === 0o140000) {
+                @\unlink($path);
+            }
             $listener = Listener::bind('unix://' . UnixSocketPath::prepare($path), Loop::get());
         } catch (\RuntimeException $e) {
             $log('control socket unavailable (serve url will not reach this server): ' . $e->getMessage());

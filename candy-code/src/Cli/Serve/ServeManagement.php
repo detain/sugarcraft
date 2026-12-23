@@ -165,7 +165,7 @@ trait ServeManagement
         if ($state !== null) {
             $record->removeFrom($state);
             if (!$state->lockHeldElsewhere()) {
-                @\unlink($state->controlSocketPath());
+                $state->removeControlSocket();
             }
         }
 
@@ -245,9 +245,14 @@ trait ServeManagement
         }
         $answer = $token === null ? null : self::controlRequest($state, self::CONTROL_LOGIN_URL . ' ' . \trim($token));
         if (!\is_array($answer) || ($answer['ok'] ?? false) !== true || !\is_string($answer['loginUrl'] ?? null)) {
-            $why = \is_array($answer) && ($answer['error'] ?? null) === 'unauthorized'
-                ? Lang::t('cli.serve.url.token_refused')
-                : Lang::t('cli.serve.url.no_answer', ['path' => $state->controlSocketPath()]);
+            try {
+                $why = \is_array($answer) && ($answer['error'] ?? null) === 'unauthorized'
+                    ? Lang::t('cli.serve.url.token_refused')
+                    : Lang::t('cli.serve.url.no_answer', ['path' => $state->controlSocketPath()]);
+            } catch (\RuntimeException $e) {
+                // There is no path it could listen on.
+                $why = $e->getMessage();
+            }
 
             return self::answer($args, ['loginUrl' => null, 'reason' => $why], Lang::t('cli.serve.url.failed', ['reason' => $why]), NonInteractive::EXIT_FAILURE);
         }

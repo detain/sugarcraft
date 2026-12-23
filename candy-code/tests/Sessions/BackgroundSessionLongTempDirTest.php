@@ -93,6 +93,26 @@ final class BackgroundSessionLongTempDirTest extends TestCase
         self::assertFileDoesNotExist($sockets[$ids[1]]);
     }
 
+    /** Regression: the next launch deleted the record of a session whose socket fits only without the link, and it ran on unseen. */
+    public function testASessionBelowALongLinkToAShortDirectoryIsFoundAgainAndStopped(): void
+    {
+        mkdir($this->base . '/s', 0o700);
+        $link = $this->base . '/' . str_repeat('l', 60 - \strlen($this->base) - 1);
+        symlink($this->base . '/s', $link);
+        $first = new BackgroundSupervisor(tempRoot: $link);
+        $id = $this->start($first);
+        $socket = self::ipc($first, $id)['socketPath'];
+        self::assertSame($this->base . '/s', \dirname($socket, 2));
+        self::assertSame($id . '.sock', basename($socket));
+        $this->orphan($link, $id);
+
+        $second = new BackgroundSupervisor(tempRoot: $link);
+        self::assertSame([$id], array_keys($second->reconnect($this->base)));
+        self::assertFileExists($link . '/candy_code_bg_' . posix_getuid() . '_index/' . $id . '.json');
+        self::assertSame(BackgroundStopOutcome::StoppedViaIpc, $second->stopSession($id));
+        self::assertFileDoesNotExist($socket);
+    }
+
     public function testARecordThatNamesAnotherSocketIsRefused(): void
     {
         $root = $this->temporaryDirectory(60);

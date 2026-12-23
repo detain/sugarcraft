@@ -164,6 +164,9 @@ final readonly class Seatbelt implements SandboxBackend
             );
         }
 
+        // While it is missing the command could make it under a name in another
+        // case, which is the same one on most volumes and perhaps not to the deny.
+        UnixSocketPath::hold();
         [$profile, $params] = $this->profile($root, $tmpDir, $readOnlyBinds, $writableBinds);
 
         $argv = [$this->resolvedBinary(), '-p', $profile];

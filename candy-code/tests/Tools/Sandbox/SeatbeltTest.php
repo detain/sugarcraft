@@ -46,12 +46,15 @@ final class SeatbeltTest extends TestCase
         mkdir($this->root, 0o700, true);
         mkdir($home . '/.candy-code', 0o700, true);
         $this->root = (string) realpath($this->root);
+        // argv() makes the short directory for sockets: not the user's own here.
+        UnixSocketPath::pinShortRootForTesting($this->tmpDir);
 
         $this->useHomeSandbox($home);
     }
 
     protected function tearDown(): void
     {
+        UnixSocketPath::pinShortRootForTesting(null);
         Bootstrap::useConfigPath(null);
         Bootstrap::useProjectRootForSettings(null);
         $this->restoreHomeSandbox();
@@ -278,7 +281,8 @@ final class SeatbeltTest extends TestCase
         $lastAllow = max(array_keys(preg_grep('/^\(allow file-write/', $lines) ?: []));
         $directory = (string) UnixSocketPath::shortDir();
 
-        self::assertMatchesRegularExpression('~^/tmp/candy-code-\d+$~D', $directory);
+        self::assertSame($this->tmpDir, \dirname($directory));
+        self::assertDirectoryExists($directory, 'made first, so that no name in another case can be');
         foreach ([$directory, '/private' . $directory] as $i => $path) {
             self::assertContains('SOCKETS_' . $i . '=' . $path, $argv);
             $at = array_search('(deny file-write* (subpath (param "SOCKETS_' . $i . '")))', $lines, true);
@@ -298,7 +302,9 @@ final class SeatbeltTest extends TestCase
         file_put_contents($directory . '/a.sock', 'ours');
         try {
             $content = (new Bash($this->root, sandbox: Seatbelt::new()))->execute([
-                'command' => 'cd ' . $shared . ' || exit 1; touch allowed; d=' . basename($directory) . '; echo theirs > $d/a.sock; touch $d/new; mv $d/a.sock $d/b.sock; mv $d gone; rm -f $d/a.sock; echo ran',
+                'command' => 'cd ' . $shared . ' || exit 1; touch allowed; d=' . basename($directory) . '; echo theirs > $d/a.sock; touch $d/new; mv $d/a.sock $d/b.sock; mv $d gone; rm -f $d/a.sock; '
+                    // The same directory on a volume that does not tell the cases apart.
+                    . 'o=' . ucwords(basename($directory), '-') . '; mkdir $o; echo theirs > $o/c.sock; mv $o gone; echo ran',
                 'description' => 'probe',
             ])->content();
             $entries = array_values(array_diff(scandir($directory) ?: [], ['.', '..']));
@@ -307,8 +313,7 @@ final class SeatbeltTest extends TestCase
             self::assertSame('ours', file_get_contents($directory . '/a.sock'));
             self::assertSame(\PHP_OS_FAMILY === 'Darwin', file_exists($shared . '/allowed'), 'the rest of /tmp stays writable: ' . $content);
         } finally {
-            UnixSocketPath::pinShortRootForTesting(null);
-            foreach ([$directory, $shared . '/gone', $shared] as $made) {
+            foreach ([$directory, $shared . '/gone', $shared . '/' . ucwords(basename($directory), '-'), $shared] as $made) {
                 array_map(unlink(...), array_filter(glob($made . '/*') ?: [], is_file(...)));
                 if (is_dir($made)) {
                     rmdir($made);
