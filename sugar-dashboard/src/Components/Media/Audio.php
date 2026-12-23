@@ -330,9 +330,6 @@ final class Audio implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     /**
      * Set the waveform style.
      */
-    /**
-     * Set the waveform style.
-     */
     public function withWaveformStyle(WaveformStyle $style): self
     {
         $clone = clone $this;
