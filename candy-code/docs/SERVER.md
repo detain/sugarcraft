@@ -864,7 +864,8 @@ the way Esc Esc does; `mode: "soft"` at the next step boundary, letting the
 tool in flight finish, and of a workflow run that holds the session before its
 next stage, item, round or agent. Every client then hears `turn.stopping`, and until the
 turn or run ends its snapshot has `stopping: true`. `clearQueue: true` also drops the
-queue. A workflow with `always: true` stages to come keeps the turn until these
+queue. In a guarded session the prompts of the person who stops are dropped in any case
+(`cleared` counts them), those of the others stay and go out next. A workflow with `always: true` stages to come keeps the turn until these
 are done, five minutes at most; a second hard cancel ends them too.
 `session.status` follows the session: `idle`, `busy`, `waiting_permission`.
 
