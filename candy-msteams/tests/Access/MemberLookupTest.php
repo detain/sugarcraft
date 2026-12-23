@@ -198,7 +198,7 @@ final class MemberLookupTest extends TestCase
         $this->api->holdMembers = true;
         $first = $this->lookup->identify($this->sender());
         $second = $this->lookup->identify($this->sender());
-        self::assertTrue(Settle::await($this->loop, 5000, fn (): bool => $this->memberCalls() > 0));
+        self::assertTrue(Settle::await($this->loop, 5000, fn (): bool => $this->api->heldMembers() > 0));
         $this->api->answerMembers();
 
         self::assertInstanceOf(PersonIdentity::class, $this->outcome($first));
@@ -218,7 +218,7 @@ final class MemberLookupTest extends TestCase
         }
         $other = $this->lookup->identify($this->sender(changes: $changes));
         if ($isRunning) {
-            self::assertTrue(Settle::await($this->loop, 5000, fn (): bool => $this->memberCalls() > 0));
+            self::assertTrue(Settle::await($this->loop, 5000, fn (): bool => $this->api->heldMembers() > 0));
             $this->api->holdMembers = false;
             $this->api->answerMembers();
         }
