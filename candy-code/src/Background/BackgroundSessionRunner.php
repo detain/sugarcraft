@@ -1285,6 +1285,8 @@ final class BackgroundSessionRunner
         $root = $this->workingDirectory !== '' ? $this->workingDirectory : null;
 
         if ($this->model !== '' && $this->model !== 'unknown') {
+            // Over the `--model` of the launch, which would win over the variable.
+            \SugarCraft\Code\Cli\LaunchContext::useModel(null);
             \putenv('CANDY_CODE_MODEL=' . $this->model);
         }
 

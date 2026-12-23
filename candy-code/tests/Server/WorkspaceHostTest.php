@@ -73,6 +73,9 @@ final class WorkspaceHostTest extends TestCase
         LaunchContext::useConfigPath(null);
         LaunchContext::usePermissionMode(null);
         LaunchContext::useRestricted(false);
+        LaunchContext::useModel(null);
+        LaunchContext::useMaxCost(null);
+        LaunchContext::useMaxTurns(null);
         $this->fixture->tearDown();
     }
 
@@ -378,8 +381,11 @@ final class WorkspaceHostTest extends TestCase
         LaunchContext::useConfigPath($config);
         LaunchContext::usePermissionMode('accept-edits');
         LaunchContext::useRestricted(true);
+        LaunchContext::useModel('typed-model');
+        LaunchContext::useMaxCost('2.50');
+        LaunchContext::useMaxTurns('7');
         $settings = WorkspaceHostProcess::settingsFor(ServerConfig::new('/state'), '/r', '/s.sock', 'tok', 'v1');
-        self::assertSame(['config' => $config, 'restricted' => true, 'permissionMode' => 'accept-edits'], $settings['launch']);
+        self::assertSame(['config' => $config, 'restricted' => true, 'model' => 'typed-model', 'maxCost' => '2.50', 'maxTurns' => '7', 'permissionMode' => 'accept-edits'], $settings['launch']);
 
         $client = $this->client();
         $sessionId = (string) $this->call($client, 'session.create', ['root' => $this->other])['id'];

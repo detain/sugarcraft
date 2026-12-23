@@ -63,6 +63,9 @@ final class InheritedLaunchTest extends TestCase
         LaunchContext::useRestricted(false);
         LaunchContext::useSafeMode(false);
         LaunchContext::useIncognito(false);
+        LaunchContext::useModel(null);
+        LaunchContext::useMaxCost(null);
+        LaunchContext::useMaxTurns(null);
         if ($this->fixtureHome !== '') {
             $this->tearDownDaemonFixture();
         }
@@ -191,6 +194,32 @@ final class InheritedLaunchTest extends TestCase
 
         self::assertNotContains('Bash', $names());
         self::assertTrue(LaunchContext::safeMode());
+    }
+
+    public function testTheModelAndTheLimitsOfTheLaunchHoldInTheDaemonAndNoneIsMadeUp(): void
+    {
+        $this->configure([], [], null);
+        self::assertSame(['config' => $this->config], InheritedLaunch::pack());
+        LaunchContext::useModel('typed-model');
+        LaunchContext::useMaxCost('$2.50');
+        LaunchContext::useMaxTurns('7');
+        $packed = InheritedLaunch::pack();
+        $daemon = function (string $model) use (&$packed): array {
+            LaunchContext::useModel(null);
+            LaunchContext::useMaxCost(null);
+            LaunchContext::useMaxTurns(null);
+            InheritedLaunch::adopt($packed);
+            $backend = BackgroundSessionRunner::fromConfig(['workingDirectory' => $this->project, 'provider' => 'stub', 'model' => $model, 'bufferPath' => $this->fixtureHome . '/buffer'])->backend();
+            self::assertInstanceOf(EngineBackend::class, $backend);
+
+            return [$backend->model(), Bootstrap::maxCostUsd(), Bootstrap::maxTurns()];
+        };
+
+        self::assertSame(['typed-model', 2.5, 7], $daemon(''));
+        self::assertSame(['its-own', 2.5, 7], $daemon('its-own'), 'the model the session was started for');
+        putenv('CANDY_CODE_MODEL');
+        $packed = ['config' => $this->config];
+        self::assertSame(['stub-model', null, null], $daemon(''));
     }
 
     /** What `--incognito` promises holds for the sub-agents, in the session and in its daemon. */

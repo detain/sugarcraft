@@ -160,6 +160,7 @@ final class SessionHub
             ephemeralName: $name,
         );
         $this->hosts[$sessionId] = $host;
+        $this->workspace->agentManager?->keepNothingOf($sessionId);
         $this->evictIdle($sessionId);
 
         return $host;

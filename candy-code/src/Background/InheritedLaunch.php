@@ -9,8 +9,11 @@ use SugarCraft\Code\Cli\LaunchContext;
 /**
  * What a background session takes over from the command line of the launch
  * that starts it: the file `--config` names, with the permission mode and
- * rules in it, the two locks `--restricted` and `--safe-mode`, and
- * `--incognito`, under which no session is stored.
+ * rules in it, the two locks `--restricted` and `--safe-mode`,
+ * `--incognito`, under which no session is stored, and `--model`,
+ * `--max-cost` and `--max-turns`. None of the last three has a value here
+ * that the user did not give, and the model a session was started for goes
+ * before the one of the launch ({@see BackgroundSessionRunner::backend()}).
  *
  * A daemon inherits the environment and reads the settings files by itself,
  * but not the flags. Without these it judged by `~/.candy-code/config.json`
@@ -30,7 +33,7 @@ final class InheritedLaunch
     {
     }
 
-    /** @return array{config?: string, restricted?: true, safeMode?: true, incognito?: true} this launch's, for the daemon's start */
+    /** @return array{config?: string, restricted?: true, safeMode?: true, incognito?: true, model?: string, maxCost?: string, maxTurns?: string} this launch's, for the daemon's start */
     public static function pack(): array
     {
         $config = LaunchContext::configPathOverride();
@@ -43,6 +46,11 @@ final class InheritedLaunch
             ...(LaunchContext::restricted() ? ['restricted' => true] : []),
             ...(LaunchContext::safeMode() ? ['safeMode' => true] : []),
             ...(LaunchContext::incognito() ? ['incognito' => true] : []),
+            ...array_filter([
+                'model' => LaunchContext::modelOverride(),
+                'maxCost' => LaunchContext::maxCostOverride(),
+                'maxTurns' => LaunchContext::maxTurnsOverride(),
+            ], static fn (?string $value): bool => $value !== null),
         ];
     }
 
@@ -63,6 +71,15 @@ final class InheritedLaunch
         }
         if (($launch['incognito'] ?? null) === true) {
             LaunchContext::useIncognito(true);
+        }
+        if (\is_string($launch['model'] ?? null)) {
+            LaunchContext::useModel($launch['model']);
+        }
+        if (\is_string($launch['maxCost'] ?? null)) {
+            LaunchContext::useMaxCost($launch['maxCost']);
+        }
+        if (\is_string($launch['maxTurns'] ?? null)) {
+            LaunchContext::useMaxTurns($launch['maxTurns']);
         }
     }
 

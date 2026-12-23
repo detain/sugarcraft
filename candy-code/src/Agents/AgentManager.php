@@ -163,6 +163,9 @@ final class AgentManager
      */
     private ?\Closure $childSessionStore = null;
 
+    /** @var array<string, true> by session id: the incognito sessions of a server ({@see keepNothingOf()}) */
+    private array $unkept = [];
+
     /** The directory a run's transcript log must live under to be read back. */
     private ?string $transcriptRoot = null;
 
@@ -668,6 +671,16 @@ final class AgentManager
         $this->transcriptRoot = $transcriptRoot;
     }
 
+    /**
+     * Session $sessionId is an incognito one: its runs are not stored, and
+     * that this is so is no failure to tell of. An incognito launch binds no
+     * store at all; a server has sessions of both kinds.
+     */
+    public function keepNothingOf(string $sessionId): void
+    {
+        $this->unkept[$sessionId] = true;
+    }
+
     /** The child session run $subAgentId was stored as, or null. */
     public function childSessionIdOf(string $subAgentId): ?string
     {
@@ -700,7 +713,7 @@ final class AgentManager
     {
         $log = $finished->transcriptLog;
         $parent = $finished->parentSessionId;
-        if ($this->childSessionStore === null || $log === null || $parent === null
+        if ($this->childSessionStore === null || $log === null || $parent === null || isset($this->unkept[$parent])
             || !\SugarCraft\Code\Agents\Live\SubAgentTranscriptLog::isLogPath($log, $this->transcriptRoot)) {
             return null;
         }

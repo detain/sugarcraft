@@ -9,12 +9,18 @@ use React\Promise\Deferred;
 use React\Promise\PromiseInterface;
 use SugarCraft\Code\Backend;
 use SugarCraft\Async\CancellationSource;
+use SugarCraft\Code\Agents\AgentManager;
+use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
+use SugarCraft\Code\Diagnostics\RuntimeNoticeSink;
+use SugarCraft\Code\Events\SubAgentActivity;
 use SugarCraft\Code\Host\SessionHost;
 use SugarCraft\Code\Host\SessionHub;
 use SugarCraft\Code\Host\TranscriptStore;
 use SugarCraft\Code\Host\WorkspaceContext;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Session\EnhancedSessionStore;
+use SugarCraft\Code\Skills\SkillRegistry;
+use SugarCraft\Code\Tests\Support\ScriptedProvider;
 
 /**
  * Roadmap O-2g / Appendix O §4.3–§4.5: {@see SessionHub} opens a session over
@@ -94,6 +100,35 @@ final class SessionHubTest extends TestCase
         self::assertTrue($hub->close($host->sessionId()));
         self::assertFalse($hub->isOpen($host->sessionId()));
         self::assertNull($this->store->session($host->sessionId()), 'and close leaves nothing behind either');
+    }
+
+    /** Nor of its sub-agents, whose runs a session with a row has beside it; and that is no failure. */
+    public function testARunOfAnEphemeralSessionIsNotStoredAndNotReportedAsLost(): void
+    {
+        $logs = \sys_get_temp_dir() . '/cc_hub_logs_' . \bin2hex(\random_bytes(4));
+        $manager = new AgentManager(new ScriptedProvider([]), new SkillRegistry());
+        $manager->recordChildSessionsIn(fn (): EnhancedSessionStore => $this->store, $logs);
+        $hub = SessionHub::new(WorkspaceContext::new(sessionStore: $this->store, agentManager: $manager));
+        $ran = static function (string $session, string $run) use ($logs, $manager): ?string {
+            $log = SubAgentTranscriptLog::forRun($session, $run, $logs);
+            $log->user('look');
+            $manager->projectRemoteSubAgent(new SubAgentActivity('finished', $run, 'coder', '', 1, 'seen', outcome: 'complete', transcriptLog: $log->path(), parentSessionId: $session));
+            \unlink($log->path());
+            \rmdir(\dirname($log->path()));
+
+            return $manager->childSessionIdOf($run);
+        };
+        RuntimeNoticeSink::reset();
+        RuntimeNoticeSink::arm(crossFork: false);
+        try {
+            self::assertNull($ran($hub->create(ephemeral: true)->sessionId(), 'run_a'));
+            self::assertSame([], RuntimeNoticeSink::drain());
+            self::assertNotNull($ran($hub->create()->sessionId(), 'run_b'));
+        } finally {
+            $hub->closeAll();
+            RuntimeNoticeSink::reset();
+            \rmdir($logs);
+        }
     }
 
     /**
