@@ -877,7 +877,7 @@ final class PermissionGate
             return sprintf('"%s" is a name pattern, and a tool it names may ask', $name);
         }
 
-        if ($this->channelScope !== null && $this->channelScope->verdict($name) !== null) {
+        if ($this->channelScope !== null && $this->channelScope->refusesEveryCallTo($name)) {
             return null;
         }
         if (self::declarationCoveredBy($this->turnDenyRules, $name, $scope)) {
@@ -1044,7 +1044,7 @@ final class PermissionGate
         // scope allows falls through to the chain below, where a configured
         // Deny still speaks. The reason is written only on a real call, never
         // on a declaration, exactly like the auto reason.
-        if ($this->channelScope !== null && ($channelWhy = $this->channelScope->verdict($call->name)) !== null) {
+        if ($this->channelScope !== null && ($channelWhy = $this->channelScope->verdictForCall($call)) !== null) {
             if ($commitAutoStrikes) {
                 $this->lastChannelReason = $channelWhy;
             }

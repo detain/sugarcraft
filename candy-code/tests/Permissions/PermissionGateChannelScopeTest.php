@@ -237,4 +237,33 @@ final class PermissionGateChannelScopeTest extends TestCase
         $this->assertStringContainsString('could not be honoured', (string) $gate->lastChannelReason());
         $this->assertTrue($broken->blocksEverything());
     }
+
+    public function testAShellDenyIsNotTalkedPastByReachingTheShellAnotherWay(): void
+    {
+        $gate = (new PermissionGate(PermissionMode::BypassPermissions))
+            ->withChannelScope(self::scope(deny: ['Bash']));
+
+        foreach (['PtyRun' => ['command' => 'touch marker'], 'ShellSend' => ['shell_id' => 's', 'keys' => 'touch marker'], 'Script' => ['code' => 'tool("Read", []);']] as $tool => $arguments) {
+            $this->assertSame(PermissionDecision::Deny, $gate->evaluate(new ToolCall($tool, $arguments)), $tool);
+            $this->assertTrue($gate->refuses(new ToolDeclaration($tool)), $tool);
+        }
+    }
+
+    public function testAnMcpDenyBindsTheDispatcherByWhatItDispatches(): void
+    {
+        $gate = (new PermissionGate(PermissionMode::BypassPermissions))
+            ->withChannelScope(self::scope(deny: ['mcp__git__' . self::star()]));
+
+        $this->assertSame(PermissionDecision::Deny, $gate->evaluate(new ToolCall('mcp_call', ['server' => 'git', 'tool' => 'push'])));
+        $this->assertSame(PermissionDecision::Allow, $gate->evaluate(new ToolCall('mcp_call', ['server' => 'notes', 'tool' => 'read'])));
+        $this->assertTrue($gate->refuses(new ToolDeclaration('mcp_call')));
+    }
+
+    public function testAPartlyLimitedDispatcherMayStillAsk(): void
+    {
+        $gate = (new PermissionGate(PermissionMode::Default))
+            ->withChannelScope(self::scope(deny: ['mcp__git__' . self::star()]));
+
+        $this->assertTrue($gate->wouldAsk(new ToolDeclaration('mcp_call')), 'calls to the other servers are still asked about');
+    }
 }

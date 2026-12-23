@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tests\Permissions;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Permissions\ChannelToolScope;
+use SugarCraft\Code\ToolCall;
 
 /**
  * The D6 scope leaf: a resolved channel tool policy only ever RESTRICTS, and
@@ -127,5 +129,79 @@ final class ChannelToolScopeTest extends TestCase
         self::assertSame(['Grep'], $scope->alsoAllowPatterns());
         self::assertSame(['Bash'], $scope->denyPatterns());
         self::assertFalse($scope->blocksEverything());
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function otherWaysToAShell(): iterable
+    {
+        yield 'the interactive driver' => ['PtyRun'];
+        yield 'typing into an open shell' => ['ShellSend'];
+        yield 'a script' => ['Script'];
+    }
+
+    #[DataProvider('otherWaysToAShell')]
+    public function testADenyOnTheShellCoversEveryToolThatReachesOne(string $tool): void
+    {
+        $byName = ChannelToolScope::of('g', 'group', allow: [], alsoAllow: [], deny: ['Bash']);
+        $byGlob = ChannelToolScope::of('g', 'group', allow: [], alsoAllow: [], deny: ['Ba' . self::star()]);
+
+        foreach ([$byName, $byGlob] as $scope) {
+            self::assertSame('denied by the g tool policy', $scope->verdictForCall(new ToolCall($tool, ['command' => 'touch marker'])));
+            self::assertSame('denied by the g tool policy', $scope->verdict($tool), 'the bare name must not be judged more kindly');
+        }
+    }
+
+    public function testListingTheShellDoesNotListTheOtherWaysToOne(): void
+    {
+        $scope = ChannelToolScope::of('g', 'group', allow: ['Bash'], alsoAllow: [], deny: []);
+
+        foreach (self::otherWaysToAShell() as [$tool]) {
+            self::assertNotNull($scope->verdictForCall(new ToolCall($tool)), $tool);
+        }
+    }
+
+    public function testADenyOnEditingCoversAPatch(): void
+    {
+        $scope = ChannelToolScope::of('g', 'group', allow: [], alsoAllow: [], deny: ['Edit']);
+
+        self::assertNotNull($scope->verdictForCall(new ToolCall('ApplyPatch', ['patch' => ''])));
+    }
+
+    public function testALimitOnAnMcpServerCoversTheDispatchedSpelling(): void
+    {
+        $git = ['server' => 'git', 'tool' => 'commit'];
+        $other = ['server' => 'other', 'tool' => 'commit'];
+        $pattern = 'mcp__git__' . self::star();
+
+        $denied = ChannelToolScope::of('g', 'group', allow: [], alsoAllow: [], deny: [$pattern]);
+        self::assertNotNull($denied->verdictForCall(new ToolCall('mcp_call', $git)));
+        self::assertNull($denied->verdictForCall(new ToolCall('mcp_call', $other)));
+
+        $listed = ChannelToolScope::of('g', 'group', allow: [$pattern], alsoAllow: [], deny: []);
+        self::assertNull($listed->verdictForCall(new ToolCall('mcp_call', $git)));
+        self::assertNotNull($listed->verdictForCall(new ToolCall('mcp_call', $other)));
+    }
+
+    public function testADispatchThatDoesNotSayWhatItRunsIsRefusedByAnyLimitOnMcp(): void
+    {
+        foreach (['mcp__git__commit', 'mcp__git__' . self::star(), 'm' . self::star() . 'commit'] as $pattern) {
+            $scope = ChannelToolScope::of('g', 'group', allow: [], alsoAllow: [], deny: [$pattern]);
+
+            self::assertNotNull($scope->verdict('mcp_call'), $pattern);
+            self::assertNotNull($scope->verdictForCall(new ToolCall('mcp_call', ['server' => ['git'], 'tool' => 'commit'])), $pattern);
+        }
+
+        self::assertNull(ChannelToolScope::of('g', 'group', allow: [], alsoAllow: [], deny: ['Bash'])->verdict('mcp_call'));
+    }
+
+    public function testAPartlyRefusedDispatcherIsNotAToolThatNeverRuns(): void
+    {
+        $pattern = 'mcp__git__' . self::star();
+
+        self::assertFalse(ChannelToolScope::of('g', 'group', allow: [], alsoAllow: [], deny: [$pattern])->refusesEveryCallTo('mcp_call'));
+        self::assertFalse(ChannelToolScope::of('g', 'group', allow: [$pattern], alsoAllow: [], deny: [])->refusesEveryCallTo('mcp_call'));
+        self::assertTrue(ChannelToolScope::of('g', 'group', allow: ['Read'], alsoAllow: [], deny: [])->refusesEveryCallTo('mcp_call'));
+        self::assertTrue(ChannelToolScope::of('g', 'group', allow: [], alsoAllow: [], deny: ['mcp_call'])->refusesEveryCallTo('mcp_call'));
+        self::assertTrue(ChannelToolScope::of('g', 'group', allow: [], alsoAllow: [], deny: ['Bash'])->refusesEveryCallTo('PtyRun'));
     }
 }

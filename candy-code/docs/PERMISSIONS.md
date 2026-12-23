@@ -1765,6 +1765,29 @@ their `=false` forms, so a wrapper can outvote an alias and the restart
 re-judges exactly what was typed. A background session started from such a
 launch is held to them as well.
 
+## Limits set for a chat channel
+
+A session that belongs to a chat channel can carry the tool limits stored for
+that channel, group or sender: `tools: {allow, alsoAllow, deny}`. They are
+judged right after the circuit breaker and before any rule or mode, so neither
+an `Allow` rule nor `bypass-permissions` gets past them, and they never grant
+anything (`src/Permissions/ChannelToolScope.php`). A stored limit that cannot
+be read refuses every tool.
+
+An entry is a tool name or a name glob, without arguments. What it covers is
+what the tool can do, not only the name:
+
+| A `deny` of | also refuses |
+|---|---|
+| `Bash` or `PtyRun` | the other one, `ShellSend` and `Script` |
+| `Edit` or `Write` | `ApplyPatch` |
+| `mcp__git__*` | an `mcp_call` to the server `git` |
+
+A live `allow` list refuses everything it does not name, including the tools in
+the right-hand column. `mcp__git__*` in it also lists an `mcp_call` to that
+server. Where only the name `mcp_call` is known, as in a workflow stage's
+`tools:`, a limit on some servers refuses it.
+
 ## Sandbox
 
 The gate decides *whether* a `Bash` call runs; it cannot bound what the shell

@@ -4,6 +4,12 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Permissions;
 
+use SugarCraft\Code\ToolCall;
+use SugarCraft\Code\Tools\BuiltIn\McpCallTool;
+use SugarCraft\Code\Tools\BuiltIn\ScriptTool;
+use SugarCraft\Code\Tools\BuiltIn\ShellSend;
+use SugarCraft\Code\Tools\McpToolBridge;
+
 /**
  * A resolved per-channel tool policy for ONE session — the D6 scope dimension.
  *
@@ -27,10 +33,17 @@ namespace SugarCraft\Code\Permissions;
  * still locked down (an operator channel policy is not a question the session
  * mode gets to re-answer).
  *
- * MATCHING IS BY TOOL NAME, not by `Name(arguments)` spelling: the openclaw
- * group lists carry names, and argument-scoped policy already lives in the
+ * ENTRIES ARE TOOL NAMES, not `Name(arguments)` spellings: the openclaw group
+ * lists carry names, and argument-scoped policy already lives in the
  * configured rule chain beneath this arm. A scope entry with parentheses is
  * the store's problem to reject — see {@see \SugarCraft\Code\Channels\ChannelToolPolicyService}.
+ *
+ * WHAT AN ENTRY COVERS IS THE CAPABILITY, so a call is judged whole
+ * ({@see verdictForCall()}). A deny is read by {@see PermissionRule::matches()},
+ * the same matcher a configured `Deny` goes through: one on `Bash` also binds
+ * `PtyRun`, one on `Edit` binds `ApplyPatch`, and one on `mcp__git__*` binds
+ * the `mcp_call` that dispatches to that server. {@see SHELL_RIDERS} adds the
+ * two tools that reach a shell without being one.
  *
  * A MALFORMED policy resolves to {@see refusingAll()} — fail CLOSED. Broken
  * configuration must never silently UNRESTRICT a channel, which is the same
@@ -38,6 +51,16 @@ namespace SugarCraft\Code\Permissions;
  */
 final class ChannelToolScope
 {
+    /**
+     * Tools a deny on the shell also refuses. `ShellSend` types into a shell
+     * that is already open, and a `Script` is a program whose effects are the
+     * tool calls it makes; a channel without a shell has no use for either
+     * that is not a way around the limit.
+     *
+     * @var list<string>
+     */
+    private const SHELL_RIDERS = [ShellSend::NAME, ScriptTool::NAME];
+
     /**
      * @param list<string> $allow       name patterns; empty = NO allowlist (deny-only scope)
      * @param list<string> $alsoAllow   additions consulted only when $allow is live
@@ -89,17 +112,22 @@ final class ChannelToolScope
     }
 
     /**
-     * The scope's verdict for a tool name, or null when the scope has no
-     * objection — which is NOT an allow: the caller keeps evaluating.
+     * The scope's verdict for a call, or null when the scope has no objection
+     * — which is NOT an allow: the caller keeps evaluating.
      */
-    public function verdict(string $toolName): ?string
+    public function verdictForCall(ToolCall $call): ?string
     {
         if ($this->blocksAll) {
             return "the stored {$this->scopeKind} policy could not be honoured ({$this->brokenWhy}), and a broken policy refuses every tool";
         }
 
+        // Null for every other tool, and for a dispatch that does not say what
+        // it would run.
+        $dispatched = $call->name === McpCallTool::NAME ? McpToolBridge::dispatchedWireName($call->arguments) : null;
+
         foreach ($this->deny as $pattern) {
-            if (PermissionRule::matchesToolName($pattern, $toolName)) {
+            if (self::denies($pattern, $call)
+                || ($call->name === McpCallTool::NAME && $dispatched === null && self::mayNameMcpTool($pattern))) {
                 return "denied by the {$this->label} tool policy";
             }
         }
@@ -112,12 +140,74 @@ final class ChannelToolScope
         }
 
         foreach ([...$this->allow, ...$this->alsoAllow] as $pattern) {
-            if (PermissionRule::matchesToolName($pattern, $toolName)) {
+            // A dispatch is the tool it dispatches to, so listing a server
+            // lists it under both spellings. Unlike a configured `Allow` this
+            // may read a glob, because being listed here grants nothing.
+            if (PermissionRule::matchesToolName($pattern, $call->name)
+                || ($dispatched !== null && PermissionRule::matchesToolName($pattern, $dispatched))) {
                 return null;
             }
         }
 
         return "not in the {$this->label} tool allowlist";
+    }
+
+    /**
+     * The verdict where only a tool's NAME is known — a declaration. It is
+     * never more permissive than {@see verdictForCall()}: a bare `mcp_call`
+     * may reach any server, so a policy that denies one of them, or lists only
+     * some, refuses the bare name.
+     */
+    public function verdict(string $toolName): ?string
+    {
+        return $this->verdictForCall(new ToolCall($toolName));
+    }
+
+    /**
+     * Is EVERY call to $toolName refused, whatever its arguments? Narrower
+     * than {@see verdict()}, for a caller that concludes something from the
+     * tool never running: some `mcp_call`s may run under a policy whose
+     * bare-name verdict is a refusal.
+     */
+    public function refusesEveryCallTo(string $toolName): bool
+    {
+        if ($toolName !== McpCallTool::NAME || $this->blocksAll) {
+            return $this->verdict($toolName) !== null;
+        }
+
+        foreach ($this->deny as $pattern) {
+            if (self::denies($pattern, new ToolCall($toolName))) {
+                return true;
+            }
+        }
+
+        foreach ([...$this->allow, ...$this->alsoAllow] as $pattern) {
+            if (PermissionRule::matchesToolName($pattern, $toolName) || self::mayNameMcpTool($pattern)) {
+                return false;
+            }
+        }
+
+        return $this->allow !== [];
+    }
+
+    private static function denies(string $pattern, ToolCall $call): bool
+    {
+        $rule = new PermissionRule($pattern, PermissionAction::Deny);
+
+        return $rule->matches($call)
+            || (\in_array($call->name, self::SHELL_RIDERS, true) && $rule->matches(new ToolCall('Bash')));
+    }
+
+    /**
+     * Could $pattern name a bridged MCP tool? Judged by its text before the
+     * first wildcard, which errs towards yes.
+     */
+    private static function mayNameMcpTool(string $pattern): bool
+    {
+        $fixed = substr($pattern, 0, strcspn($pattern, '*?[\\'));
+
+        return str_starts_with($fixed, McpToolBridge::NAME_PREFIX)
+            || ($fixed !== $pattern && str_starts_with(McpToolBridge::NAME_PREFIX, $fixed));
     }
 
     /** Human-naming of the level this scope resolved to, for refusal text. */
