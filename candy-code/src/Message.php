@@ -1001,6 +1001,12 @@ final class Message implements \JsonSerializable
         return $this->mutate(['content' => $content]);
     }
 
+    /** @param list<Attachment> $attachments in the place of those it has */
+    public function withAttachments(array $attachments): self
+    {
+        return $this->mutate(['attachments' => $attachments]);
+    }
+
     /**
      * Fold a settled engine reply's {@see $turnTranscript} into the history
      * the turn ran over (roadmap 1.B-2), so the next request replays the turn

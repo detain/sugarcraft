@@ -257,10 +257,11 @@ final class SessionHostSurfaceCensusTest extends TestCase
 
     /** @var list<non-empty-string> */
     private const SESSION_HOST_CENSUS = [
-            "CONSTANTS 2\n",
+            "CONSTANTS 3\n",
             "  private CONTEXT_CHANGING_COMMANDS = [\"rules\",\"memory\",\"init\"]\n",
+            "  private REPEATED_COMMANDS = [\"btw\",\"compact\",\"goal\",\"grind\",\"handoff\"]\n",
             "  private RESOLUTIONS_KEPT = 64\n",
-            "METHODS 148\n",
+            "METHODS 149\n",
             "  private __construct(string \$sessionId, SugarCraft\\Code\\Host\\WorkspaceContext \$workspace, SugarCraft\\Code\\Host\\TranscriptStore \$transcripts, ?SugarCraft\\Code\\Session\\SessionLock \$lease, array \$history, ?SugarCraft\\Code\\Context\\CompactorConfig \$compactorConfig, ?array \$customCommands, ?Closure \$mcpProvider, bool \$ephemeral = false, ?string \$ephemeralName = null) hidden\n",
             "  public access(): SugarCraft\\Code\\Host\\SessionAccess public\n",
             "  public activeBackend(): ?SugarCraft\\Code\\Backend public\n",
@@ -307,6 +308,7 @@ final class SessionHostSurfaceCensusTest extends TestCase
             "  private dispatchCommand(string \$text, ?SugarCraft\\Code\\Host\\ChatApproval \$approval = null, ?string \$authorizationId = null): ?SugarCraft\\Code\\Host\\Commands\\CommandResult hidden\n",
             "  private drainSessionMail(): array hidden\n",
             "  private endGoal(SugarCraft\\Code\\Goal\\GoalState \$goal, string \$status, string \$notice): void hidden\n",
+            "  private endTurn(): bool hidden\n",
             "  public ephemeralName(): ?string public\n",
             "  private estimate(array \$history): int hidden\n",
             "  public events(): ?SugarCraft\\Code\\Host\\EventLog public\n",
@@ -376,7 +378,7 @@ final class SessionHostSurfaceCensusTest extends TestCase
             "  public resolution(string \$askId): ?SugarCraft\\Code\\Events\\PermissionResolved public\n",
             "  public resolveClientCall(string \$callId, string \$registrationId, string \$content, bool \$isError): bool public\n",
             "  private root(): string hidden\n",
-            "  private runAsync(SugarCraft\\Code\\Host\\Commands\\CommandEffect \$effect, array \$facts = []): void hidden\n",
+            "  private runAsync(SugarCraft\\Code\\Host\\Commands\\CommandEffect \$effect, array \$facts = [], ?string \$authorizationId = null): void hidden\n",
             "  private runBang(string \$bang, SugarCraft\\Code\\Host\\SubmitOptions \$options): SugarCraft\\Code\\Host\\TurnTicket hidden\n",
             "  public runCommand(string \$name, string \$args = \"\", ?SugarCraft\\Code\\Host\\ChatApproval \$approval = null, ?string \$authorizationId = null): SugarCraft\\Code\\Host\\Commands\\CommandResult public\n",
             "  private runSettleWork(bool \$carriedOn, bool \$goalActive): void hidden\n",

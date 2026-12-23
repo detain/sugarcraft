@@ -255,6 +255,14 @@ final class GuardedSession
         return $this->fixture->root . '/' . $file;
     }
 
+    /** @return list<string> every text in a user's place that a model has read in this session, once each */
+    public function read(): array
+    {
+        $requests = array_map(static fn (string $line): array => (array) json_decode($line, true, flags: \JSON_THROW_ON_ERROR), file($this->dir . '/turn.read', \FILE_IGNORE_NEW_LINES) ?: []);
+
+        return array_values(array_unique(array_merge(...$requests)));
+    }
+
     public function has(string $file): bool
     {
         clearstatcache();
@@ -284,14 +292,17 @@ final class GuardedSession
     {
         $prompt = '';
         $made = 0;
+        $read = [];
         foreach ($request->messages as $message) {
             if ($message instanceof UserMessage && !TurnContextBlock::isTurnContext($message)) {
                 $prompt = $message->content();
+                $read[] = $prompt;
                 $made = 0;
             } elseif ($message instanceof AssistantMessage && ($message->toolCalls() ?? []) !== []) {
                 $made++;
             }
         }
+        file_put_contents($lock . '.read', json_encode($read, \JSON_THROW_ON_ERROR) . "\n", \FILE_APPEND | \LOCK_EX);
         if (str_contains($prompt, 'WAIT')) {
             $held = fopen($lock, 'c');
             if ($held === false || !flock($held, \LOCK_SH)) {

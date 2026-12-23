@@ -10,8 +10,6 @@ use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Backend\PendingAsk;
 use SugarCraft\Code\Background\Schedule;
 use SugarCraft\Code\Background\ScheduleRegistry;
-use SugarCraft\Code\Commands\BangShell;
-use SugarCraft\Code\Context\HarnessRow;
 use SugarCraft\Code\Host\AccessRefusal;
 use SugarCraft\Code\Host\ChatApproval;
 use SugarCraft\Code\Host\ChatRow;
@@ -86,7 +84,7 @@ trait SessionPeople
         $this->access->hold($turn, $authorizationId);
     }
 
-    /** $text as it is put before the model: under the name of the person $authorizationId stands for, where people have names. */
+    /** $text as it is put before the model: under the name of the person $authorizationId stands for, and harmless ({@see SenderLine}), where people have names. */
     private function said(string $text, ?string $authorizationId): string
     {
         $person = $this->access->person($authorizationId);
@@ -104,12 +102,21 @@ trait SessionPeople
         return $this->saidRow(ChatRow::kept($row, $approval ?? ($this->access->isGuarded() ? ChatApproval::None : null)), $authorizationId);
     }
 
-    /** {@see said()} for a row, unless it is not a person's or the model never reads it. */
+    /**
+     * {@see said()} for a row, unless the model never reads it. In a guarded
+     * session everything happens because a person asked for it, so a row the
+     * host words itself, such as the next round of a goal, is that person's as
+     * well: it repeats what they said.
+     */
     private function saidRow(Message $row, ?string $authorizationId): Message
     {
-        $own = $row->role === Role::User && !$row->uiOnly && (BangShell::isRow($row->content) || !HarnessRow::is($row));
+        if ($row->uiOnly || !$this->access->isGuarded()) {
+            return $row;
+        }
 
-        return $own && $this->access->isGuarded() ? $row->withContent($this->said($row->content, $authorizationId)) : $row;
+        return $row
+            ->withContent($row->role === Role::User ? $this->said($row->content, $authorizationId) : SenderLine::harmless($row->content))
+            ->withAttachments(ChatRow::attachments($row->attachments, ChatApproval::None));
     }
 
     /** Why nothing may be done for $authorizationId, in words for whoever asked, or null. */

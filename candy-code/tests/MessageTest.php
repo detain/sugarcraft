@@ -320,4 +320,15 @@ final class MessageTest extends TestCase
         self::assertStringContainsString('more characters', $huge, 'an absurd value is middle-elided, never head-cut');
     }
 
+
+    public function testOtherAttachmentsTakeThePlaceOfItsOwn(): void
+    {
+        $row = Message::user('look')->attachFile('a', 'x');
+        $other = [new \SugarCraft\Code\Attachment('b', \SugarCraft\Code\AttachmentType::File, 'y')];
+
+        $changed = $row->withAttachments($other);
+
+        self::assertSame([$other, 'look'], [$changed->attachments, $changed->content]);
+        self::assertSame('a', $row->attachments[0]->path);
+    }
 }

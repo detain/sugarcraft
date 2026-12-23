@@ -423,6 +423,9 @@ final class SessionHost
      */
     private const CONTEXT_CHANGING_COMMANDS = ['rules', 'memory', 'init'];
 
+    /** The commands whose words the host puts into a prompt of its own, now or later. */
+    private const REPEATED_COMMANDS = ['btw', 'compact', 'goal', 'grind', 'handoff'];
+
     /**
      * @param list<Message> $history
      * @param array<string, CommandSpec>|null $customCommands
