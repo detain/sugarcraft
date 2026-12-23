@@ -278,7 +278,8 @@ final class SessionIdPresetTest extends TestCase
             ]]]) . "\n\n" . "data: [DONE]\n\n";
 
             for ($seen = 0; $seen < 40; $seen++) {
-                $conn = @stream_socket_accept($server, 20);
+                // On a busy host the program can take over 20 s to start.
+                $conn = @stream_socket_accept($server, 90);
                 if ($conn === false) {
                     break;
                 }
