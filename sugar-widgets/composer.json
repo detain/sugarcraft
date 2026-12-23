@@ -1,6 +1,6 @@
 {
     "name": "sugarcraft/sugar-widgets",
-    "description": "First-party terminal widgets for SugarCraft — Tabs, Menu, Tree, Progress, Paginator, Help, Key bindings, Timer, Stopwatch, Button, Rule, Confirm, CollapsibleList, plus TextEdit/OptionRow/Window helpers.",
+    "description": "First-party terminal widgets for SugarCraft — Tabs, Menu, Tree, Progress, Paginator, Help, Key bindings, Timer, Stopwatch, Button, Rule, Confirm, Disclosure, CollapsibleList, plus TextEdit/OptionRow/Window helpers.",
     "type": "library",
     "license": "MIT",
     "keywords": [
