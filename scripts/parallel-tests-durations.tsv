@@ -297,6 +297,7 @@ candy-code/tests/Backend/EngineBackendFrameCorruptionTest.php	3.750	7
 candy-code/tests/Server/HandoffRemotePushTest.php	3.720	21
 candy-code/tests/Hooks/HookRegistryTest.php	3.710	74
 candy-code/tests/Tools/TaskToolPresetModelTest.php	3.707	14
+candy-code/tests/Workflows/WorkflowRunGateTest.php	3.700	6
 candy-code/tests/Support/ProcessTreeKillTest.php	3.692	8
 candy-code/tests/Host/CompactionFallbackParityTest.php	3.627	8
 candy-code/tests/Tools/TaskToolExecuteMergeTest.php	3.622	14
