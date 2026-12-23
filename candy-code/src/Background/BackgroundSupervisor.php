@@ -343,6 +343,12 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
      */
     private array $pendingSpawns = [];
 
+    /** Seconds an {@see expectTag()} holds for a spawn that never comes. */
+    private const EXPECTED_TAG_SECONDS = 10.0;
+
+    /** @var array<string, float> tag => when it was announced, by {@see expectTag()} */
+    private array $expectedTags = [];
+
     /**
      * Launchers this supervisor is reaping without waiting on them: a failed
      * spawn's launcher being terminated, or a settled spawn's launcher still
@@ -1110,6 +1116,8 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
         ?string $permissionMode = null,
         ?float $permissionAskTimeout = null,
     ): PromiseInterface {
+        // From here on the spawn itself tells, or its failure.
+        $this->expectedTags = array_diff_key($this->expectedTags, array_flip($tags ?? []));
         $permissionMode ??= $this->spawnPermissionMode;
         if ($delegation !== null && $delegation !== []) {
             // Work the session hands on starts in the mode the session has now.
@@ -1330,6 +1338,24 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
         }
 
         return null;
+    }
+
+    /**
+     * Say that a session with the tag $tag is about to be launched: the effect
+     * that launches it runs after the command that asked for it has answered,
+     * and a second one may be asked for in between.
+     */
+    public function expectTag(string $tag): void
+    {
+        $this->expectedTags[$tag] = hrtime(true) / 1e9;
+    }
+
+    /** Whether {@see expectTag()} announced $tag and its session has not been launched yet. */
+    public function expectsTag(string $tag): bool
+    {
+        $since = $this->expectedTags[$tag] ?? null;
+
+        return $since !== null && hrtime(true) / 1e9 - $since < self::EXPECTED_TAG_SECONDS;
     }
 
     /**

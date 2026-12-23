@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Host\Commands;
 use React\Promise\PromiseInterface;
 use SugarCraft\Code\App\BackgroundSessionSpawnedMsg;
 use SugarCraft\Code\App\BackgroundSessionStoppedMsg;
+use SugarCraft\Code\Agents\Live\WorkflowRunProjection;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Background\BackgroundSession;
 use SugarCraft\Code\Background\BackgroundStopOutcome;
@@ -124,6 +125,9 @@ final class WorkflowDaemonControl
             // The resume in this process meets the same trouble and words it.
             return null;
         }
+
+        // Asked for again before the effect below has run, it is on its way.
+        $supervisor->expectTag(WorkflowRunProjection::RUN_TAG_PREFIX . $runId);
 
         // The daemon resumes the record this engine keeps, so it is handed the
         // directory that record lives under.

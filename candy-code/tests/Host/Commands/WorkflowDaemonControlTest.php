@@ -132,6 +132,7 @@ final class WorkflowDaemonControlTest extends TestCase
 
         $edited = "name: ship\nstages:\n  - name: a\n    prompt: go on\n";
         file_put_contents($this->workflows . '/ship.yaml', $edited);
+        $context = $this->context(new BackgroundSupervisor(tempRoot: $this->dir));
         $result = (new WorkflowCommand())->run($context, '/workflow resume ship');
 
         self::assertSame(Lang::t('host.workflow.resume_background', ['id' => $runId]) . ' ' . Lang::t('host.workflow.resume_edited', ['name' => 'ship']), self::lastRow($result));
@@ -139,6 +140,7 @@ final class WorkflowDaemonControlTest extends TestCase
         self::assertSame(['plan' => $edited, 'saved' => 'ship', 'context' => null], WorkflowResumeRequest::take($directory, $runId, $token), 'what the daemon is handed');
 
         unlink($this->workflows . '/ship.yaml');
+        $context = $this->context(new BackgroundSupervisor(tempRoot: $this->dir));
         $result = (new WorkflowCommand())->run($context, '/workflow resume ship');
         self::assertStringContainsString('its workflow\'s file was called "ship", and no workflow has that name here any more', self::lastRow($result));
         self::assertSame([], $result->effects);
@@ -166,6 +168,25 @@ final class WorkflowDaemonControlTest extends TestCase
         self::assertInstanceOf(BackgroundSessionSpawnedMsg::class, $settled);
         $third = (new WorkflowCommand())->run($context, '/workflow resume ' . $runId);
         self::assertSame(CommandEffectKind::Async, $third->effects[0]->kind ?? null, 'one that did not start is in nobody\'s way');
+    }
+
+    /** Two clients of a server ask in one instant: the daemon is launched after both were answered. */
+    public function testOnlyOneOfTheResumesOfOneInstantGoesAhead(): void
+    {
+        $runId = $this->claim();
+        $supervisor = new BackgroundSupervisor(tempRoot: $this->dir);
+        $answers = array_map(
+            fn (): CommandResult => (new WorkflowCommand())->run($this->context($supervisor), '/workflow resume ' . $runId),
+            [1, 2, 3],
+        );
+
+        self::assertSame(Lang::t('host.workflow.resume_background', ['id' => $runId]), self::lastRow($answers[0]));
+        self::assertCount(1, $answers[0]->effects);
+        foreach ([$answers[1], $answers[2]] as $answer) {
+            self::assertStringContainsString("Workflow '{$runId}' is being resumed in the background already", self::lastRow($answer));
+            self::assertSame([], $answer->effects);
+        }
+        self::assertSame(CommandEffectKind::Async, (new WorkflowCommand())->run($this->context($supervisor), '/workflow resume ' . $this->claim())->effects[0]->kind ?? null, 'another run is not in question');
     }
 
     /** What the user has to put right first is said where the resume is offered. */
