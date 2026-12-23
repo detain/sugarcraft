@@ -168,6 +168,19 @@ final class WorkflowDaemonControlTest extends TestCase
         self::assertSame(CommandEffectKind::Async, $third->effects[0]->kind ?? null, 'one that did not start is in nobody\'s way');
     }
 
+    /** What the user has to put right first is said where the resume is offered. */
+    public function testTheStatusSaysWhenTheFileOfTheWorkflowIsGone(): void
+    {
+        $engine = $this->engine();
+        $runId = $engine->claimPlanRun("name: ship\nstages:\n  - name: a\n    prompt: go\n", saved: 'ship');
+        file_put_contents($engine->runRecordDirectory() . '/' . $runId . '.json', json_encode(['workflowId' => $runId, 'planRun' => true, 'savedAs' => 'ship', 'status' => 'failed']));
+        $status = fn (): string => self::lastRow((new WorkflowCommand())->run($this->context(new BackgroundSupervisor(tempRoot: $this->dir)), '/workflow status ship'));
+        self::assertStringEndsWith("\nWorkflow run {$runId} cannot go on: its workflow's file was called \"ship\", and no workflow has that name here any more. The run is kept: put the file back, or give it that name again, and resume then", $status());
+
+        file_put_contents($this->workflows . '/ship.yaml', "name: ship\nstages:\n  - name: a\n    prompt: go\n");
+        self::assertStringEndsWith("\n" . Lang::t('host.workflow.report.continue', ['id' => $runId]), $status());
+    }
+
     public function testResumeIsRefusedWhileTheDaemonStillRunsTheRun(): void
     {
         $runId = $this->claim();

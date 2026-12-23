@@ -2424,7 +2424,7 @@ four `as:` shapes:
 /workflow list
 /workflow run [--wait] <name> [key=val | key:=json | key:=@file.json ...]
 /workflow pause <id>
-/workflow resume <id>
+/workflow resume <runId|name>
 /workflow status <id>
 /workflow view <id>
 /workflow lint <name|file>
@@ -2796,7 +2796,8 @@ under the [longest-unchanged-prefix rule](#model-authored-plans-the-workflow-too
 - **Nothing left to do is said, not run.** A run that completed is not resumed:
   `Workflow run three-1a2b3c4d completed, so there is nothing left to do`. One
   that completed without an `optional: true` stage kept that failure: the stages
-  after it worked without it, so it is tried again only when you edit the stage.
+  after it worked without it, so it is tried again only when you edit the stage,
+  which its report says too.
 - **One `resume` at a time.** Like `run`, it runs as a turn that does not block
   the TUI, and it can be paused itself. A second one while the first works is
   refused, from any process. Its result covers the whole run: the stage list,
@@ -2962,8 +2963,10 @@ whether `workflow resume <run_id>` can go on with it, `optional: true` on the ro
 stage that failed and `closing: true` on one that ran because the run was ending, `result` when the
 run has [one](#result-is-what-a-run-answers-with), plus `lint` when the pre-run lint
 found anything (above). For `status` the `result` is `{workflow, status,
-resumable, progress, session_id}`, where `resumable` is the ID of the run a
-resume would go on with, or null. `session_id` is honestly `null`: this verb mints no
+resume_id, progress, session_id}`, where `resume_id` is the ID of the run a
+resume would go on with, or null. It is null too while something has to be put
+right first, and `obstacle` then says what: the workflow's file is gone or has
+another name, or the run was started in another directory. `session_id` is honestly `null`: this verb mints no
 chat session.
 
 ### What the verb deliberately does not add

@@ -7615,7 +7615,7 @@ final class Subcommands
 
         $engine->setSignalPauseHandler(
             static fn (\SugarCraft\Code\Workflows\WorkflowResult $partial, ?string $pausePath): int
-                => self::workflowSignalPause($asJson, 'run', $partial, $pausePath),
+                => self::workflowSignalPause($asJson, 'run', $name, $partial, $pausePath),
         );
 
         try {
@@ -7773,12 +7773,13 @@ final class Subcommands
         }
 
         $resumable = $engine->resumableAs($name);
+        $obstacle = $resumable === null ? null : $engine->resumeObstacle($resumable);
         if ($asJson) {
             self::emitDocument([
                 'verb'   => 'workflow',
                 'action' => 'status',
-                // `resumable` is the ID of the run that a resume would go on with, or null.
-                'result' => ['workflow' => $name, 'status' => $status->value, 'resumable' => $resumable, 'progress' => self::workflowProgressDoc($engine, $name), 'session_id' => null],
+                // `resume_id` is the ID of the run that a resume would go on with, or null.
+                'result' => ['workflow' => self::workflowNameOf($engine, $name), 'status' => $status->value, 'resume_id' => $obstacle === null ? $resumable : null, 'progress' => self::workflowProgressDoc($engine, $name), 'session_id' => null] + ($obstacle === null ? [] : ['obstacle' => $obstacle]),
             ]);
 
             return NonInteractive::EXIT_OK;
@@ -7787,10 +7788,20 @@ final class Subcommands
         echo Lang::t('cli.workflow.status_heading', ['name' => $name, 'status' => $status->value]),
             \SugarCraft\Code\Host\Commands\WorkflowCommand::progressLine($engine, $name), \PHP_EOL;
         if ($resumable !== null) {
-            echo Lang::t('cli.workflow.resume_with', ['id' => $resumable]), \PHP_EOL;
+            echo $obstacle ?? Lang::t('cli.workflow.resume_with', ['id' => $resumable]), \PHP_EOL;
         }
 
         return NonInteractive::EXIT_OK;
+    }
+
+    /** The name of the workflow that $identifier, a run ID or that name itself, is of, as far as the run says. */
+    private static function workflowNameOf(\SugarCraft\Code\Workflows\WorkflowEngine $engine, string $identifier): string
+    {
+        $name = \SugarCraft\Code\Workflows\WorkflowRunId::isRun($identifier)
+            ? \SugarCraft\Code\Workflows\WorkflowRunCatalog::in($engine->runRecordDirectory())->run($identifier)->name
+            : '';
+
+        return $name === '' ? $identifier : $name;
     }
 
     /**
@@ -7832,16 +7843,16 @@ final class Subcommands
         $engine = self::workflowVerbEngine($root);
         $engine->setSignalPauseHandler(
             static fn (\SugarCraft\Code\Workflows\WorkflowResult $partial, ?string $pausePath): int
-                => self::workflowSignalPause($asJson, 'resume', $partial, $pausePath),
+                => self::workflowSignalPause($asJson, 'resume', self::workflowNameOf($engine, $partial->workflowId), $partial, $pausePath),
         );
 
         try {
             $result = \SugarCraft\Code\Workflows\WorkflowFeedAttachment::around($engine, static fn (): \SugarCraft\Code\Workflows\WorkflowResult => $engine->resume($id), self::workflowStarted($asJson, 'resume'));
         } catch (\Throwable $e) {
-            return self::workflowRefused($asJson, 'resume', $id, $e->getMessage(), $e instanceof \SugarCraft\Code\Workflows\WorkflowNotFoundException);
+            return self::workflowRefused($asJson, 'resume', self::workflowNameOf($engine, $id), $e->getMessage(), $e instanceof \SugarCraft\Code\Workflows\WorkflowNotFoundException);
         }
 
-        return self::workflowReport($asJson, 'resume', $id, $result, $engine->resumableAs($result->workflowId) !== null);
+        return self::workflowReport($asJson, 'resume', self::workflowNameOf($engine, $result->workflowId), $result, $engine->resumableAs($result->workflowId) !== null);
     }
 
     /**
@@ -7853,11 +7864,12 @@ final class Subcommands
     private static function workflowSignalPause(
         bool $asJson,
         string $action,
+        string $name,
         \SugarCraft\Code\Workflows\WorkflowResult $partial,
         ?string $pausePath,
     ): int {
         if ($asJson) {
-            $doc = self::workflowResultDoc($partial->workflowId, $partial, $pausePath !== null);
+            $doc = self::workflowResultDoc($name, $partial, $pausePath !== null);
             $doc['status'] = 'paused';
             $doc['pause_file'] = $pausePath;
             self::emitDocument(['verb' => 'workflow', 'action' => $action, 'result' => $doc]);
@@ -7926,6 +7938,9 @@ final class Subcommands
         }
         if ($result->result !== null) {
             echo \PHP_EOL, $result->result->text(), \PHP_EOL;
+        }
+        if ($result->isSuccess() && $result->optionalFailed() > 0) {
+            echo Lang::t('cli.workflow.optional_again', ['id' => $result->workflowId]), \PHP_EOL;
         }
         if ($resumable) {
             echo Lang::t('cli.workflow.resume_with', ['id' => $result->workflowId]), \PHP_EOL;

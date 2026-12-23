@@ -627,6 +627,9 @@ final class WorkflowCommand implements HostCommand
         foreach ($result->tolerated() as $stage) {
             $response .= "\n\n" . Lang::t('host.workflow.report.optional', ['stage' => $stage->stageName, 'error' => (string) $stage->error]);
         }
+        if ($result->isSuccess() && $result->optionalFailed() > 0) {
+            $response .= "\n\n" . Lang::t('host.workflow.report.optional_again', ['id' => $result->workflowId]);
+        }
         $closing = array_map(static fn (StageResult $stage): string => $stage->stageName, array_filter($result->stageResults, static fn (StageResult $stage): bool => $stage->closing));
         if ($closing !== []) {
             $response .= "\n\n" . Lang::t('host.workflow.report.closing', ['stages' => implode(', ', $closing)]);
@@ -929,7 +932,7 @@ final class WorkflowCommand implements HostCommand
                 . self::progressLine($engine, $workflowId);
             $resumable = $engine instanceof WorkflowEngine ? $engine->resumableAs($workflowId) : null;
             if ($resumable !== null) {
-                $text .= "\n" . Lang::t('host.workflow.report.continue', ['id' => $resumable]);
+                $text .= "\n" . ($engine->resumeObstacle($resumable) ?? Lang::t('host.workflow.report.continue', ['id' => $resumable]));
             }
 
             // C14: a PAUSED run's own ledger file carries the per-stage plan

@@ -3588,7 +3588,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         try {
             $workflow = $this->registry->load($workflowPath);
         } catch (WorkflowNotFoundException $e) {
-            throw new WorkflowNotFoundException(rtrim($e->getMessage(), '.') . '. ' . self::withoutFile($workflowId, $workflowPath), previous: $e);
+            throw new WorkflowNotFoundException(rtrim($e->getMessage(), '.') . '. ' . self::withoutFile($workflowId, $workflowPath));
         }
         [$stagesCompleted, $prior, $context] = $this->savedCredit($workflowId, $data, $workflow);
         $this->handBackClaims($data, $prior, fn (): array => $this->stagesAsRun($workflow));

@@ -53,6 +53,10 @@ final class OptionalFailureIsToldTest extends TestCase
         self::assertStringStartsWith("Workflow 'plan' {$told}: ", $message);
         self::assertStringStartsWith("**Workflow 'plan' {$told}**", $reply);
         self::assertStringContainsString("Status: {$told}\n", $reply);
+        foreach ($failed === 0 ? [] : [$message, $reply] as $report) {
+            self::assertStringContainsString("edit that stage and resume the run: ", $report);
+            self::assertStringContainsString("/workflow resume {$result->workflowId}", $report);
+        }
     }
 
     /** What a program reads of the same reports: the word alone, and the number beside it. */

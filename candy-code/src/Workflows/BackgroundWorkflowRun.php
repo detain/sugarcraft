@@ -193,6 +193,10 @@ final class BackgroundWorkflowRun
         $lines[] = $reportPath === null
             ? 'Full report: not written; the stage captures are under ' . $recordDirectory
             : 'Full report (every stage row; each stage\'s whole output is in its capture file): ' . $reportPath;
+        if ($result->isSuccess() && $result->optionalFailed() > 0) {
+            $lines[] = 'What failed was optional and is not tried again by itself. To have it done after all, edit that stage and resume the run: '
+                . 'resumeFrom ' . $result->workflowId . ' in the Workflow tool, or /workflow resume ' . $result->workflowId . ' for a saved workflow.';
+        }
         if (!$result->isSuccess()) {
             $lines[] = 'Resume it with the Workflow tool: resumeFrom ' . $result->workflowId
                 . ($result->status === WorkflowStatus::Paused ? ' (with a larger budget when a budget stopped it).' : '.');

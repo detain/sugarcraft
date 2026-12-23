@@ -100,7 +100,7 @@ final class WorkflowResumeVerbTest extends TestCase
             }
         }
         $status = $this->document($this->finish($this->start(['status', $byName ? 'review' : $runId, '--format', 'json']))[1]);
-        self::assertSame($runId, $status['resumable']);
+        self::assertSame(['review', $runId], [$status['workflow'], $status['resume_id']]);
 
         touch($this->home . '/' . $mends);
         [$code, $out, $err] = $this->finish($this->start(['resume', $byName ? 'review' : $runId, ...$format]));
@@ -110,8 +110,9 @@ final class WorkflowResumeVerbTest extends TestCase
         self::assertSame([['look around'], ['tell of it']], [$this->asked('look around'), $this->asked('tell of it')], 'a finished stage is not run again');
         if ($byName) {
             $doc = $this->document($out);
-            self::assertSame([$runId, 'completed', false], [$doc['run_id'], $doc['status'], $doc['resumable']]);
+            self::assertSame(['review', $runId, 'completed', false], [$doc['workflow'], $doc['run_id'], $doc['status'], $doc['resumable']]);
         } else {
+            self::assertStringContainsString("candy-code workflow resume: review — completed (3 stages, {$runId})", $out);
             self::assertStringNotContainsString('Go on with this run', $out);
         }
 
@@ -137,6 +138,33 @@ final class WorkflowResumeVerbTest extends TestCase
         self::assertStringContainsString("'review' was not resumed: the last run of it here, {$later}, completed. Name the run to go on with by its ID:\n- {$failed}, started ", $err);
         self::assertStringContainsString('failed after 1 of 3 stages', $err);
         self::assertSame(0, $this->finish($this->start(['resume', $failed]))[0]);
+    }
+
+    public function testTheStatusOfARunSaysWhatHasToBePutRightFirst(): void
+    {
+        $this->workflow('type: command, command: [test, -f, mended]');
+        $failed = $this->document($this->finish($this->start(['run', 'review', '--format', 'json']))[1])['run_id'];
+        $file = $this->home . '/.candy-code/workflows/review.yaml';
+        rename($file, $file . '.old');
+
+        $told = "Workflow run {$failed} cannot go on: its workflow's file was called \"review\", and no workflow has that name here any more.";
+        self::assertStringContainsString("\n{$told}", $this->finish($this->start(['status', $failed]))[1]);
+        $status = $this->document($this->finish($this->start(['status', $failed, '--format', 'json']))[1]);
+        self::assertNull($status['resume_id']);
+        self::assertStringStartsWith($told, $status['obstacle']);
+        [$code, $out, $err] = $this->finish($this->start(['resume', $failed]));
+        self::assertSame([1, ''], [$code, $out]);
+        self::assertStringContainsString($told, $err);
+    }
+
+    public function testACompletedRunSaysHowAnOptionalStageIsTriedAgain(): void
+    {
+        $this->workflow('optional: true, type: command, command: [test, -f, mended]');
+
+        [$code, $out] = $this->finish($this->start(['run', 'review']));
+
+        self::assertSame(0, $code, $out);
+        self::assertMatchesRegularExpression('/^What failed was optional .* edit that stage and resume the run: candy-code workflow resume review-[0-9a-f]{8}$/m', $out);
     }
 
     public function testOfTwoResumesAtOnceOneGoesOnAndTheOtherSaysSo(): void
