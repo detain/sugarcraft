@@ -40,6 +40,12 @@ use SugarCraft\Dashboard\Components\System\Terminal;
  * allocation, every rendered line is valid UTF-8 (no lone-byte slice), and a
  * row that must fit a tight slot actually does. Revert any clamp to
  * mb_substr/strlen and the matching row goes red.
+ *
+ * The round-1 fix adds a fourth invariant, liveness: the over-long-token cut
+ * in System Log/Console must terminate when the slot is narrower than one
+ * grapheme cluster. Those rows render in a child process under a wall
+ * deadline, because an in-process hang stalls the runner instead of failing
+ * the row.
  */
 final class WidthCanonTest extends TestCase
 {
@@ -222,5 +228,180 @@ final class WidthCanonTest extends TestCase
         $picture = self::fit(Picture::fromUrl('http://x/y.png', self::CJK), 12, 5);
         $out = Ansi::strip($picture->render());
         $this->assertTrue(mb_check_encoding($out, 'UTF-8'), 'picture initials sliced a lone byte');
+    }
+
+    /**
+     * CRITICAL-1 (review round 1 of STEP-57): the over-long-word branch cut
+     * with Width::truncate, which returns '' when the FIRST cluster is wider
+     * than the slot — the remainder never advanced and render() spun forever.
+     * The `$messageWidth > 0` guard admits width 1, so a 2-cell CJK glyph in
+     * a 1-cell message slot is the live edge: 890ce938af hung there on both
+     * Log and Console where the parent 6baddc110c printed and exited 0. The
+     * cut now runs through Width::wrapWords, whose cutAtWidth always takes
+     * the first cluster, so every iteration makes progress.
+     */
+    public function testLogWideClusterInOneCellSlotTerminatesWithinDeadline(): void
+    {
+        // messageWidth = 28 - 19 (timestamp) - 5 (level) - 3 (separators) = 1.
+        $rows = explode("\n", $this->renderChildWithinDeadline('log', '日', 28, 5));
+        $this->assertCount(1, $rows, 'a single unbreakable cluster must not be cut further');
+        $this->assertStringContainsString('日', $rows[0], 'the wide cluster vanished from the row');
+        foreach ($rows as $i => $row) {
+            $this->assertLessThanOrEqual(
+                28,
+                Width::string(Ansi::strip($row)),
+                "log: row {$i} is over the 28-cell allocation",
+            );
+        }
+    }
+
+    public function testLogWideClusterRunMakesProgressInOneCellSlot(): void
+    {
+        // Two 2-cell clusters in a 1-cell slot: each is forced whole onto
+        // its own row. A row may exceed the slot by exactly one unbreakable
+        // cluster (the wider continuation is the 27-cell indent + 2 = 29
+        // cells), never by the whole token — leaving the run uncut is the
+        // parent's overflow, not a cure.
+        $out = $this->renderChildWithinDeadline('log', '日本', 28, 5);
+        $rows = explode("\n", $out);
+        $this->assertCount(2, $rows, 'each forced cluster must land on its own row');
+        foreach ($rows as $i => $row) {
+            $this->assertLessThanOrEqual(
+                29,
+                Width::string(Ansi::strip($row)),
+                "log: row {$i} carries more than one forced cluster",
+            );
+        }
+        $this->assertStringNotContainsString('日本', $out, 'the over-long token was left whole');
+    }
+
+    public function testConsoleWideClusterInOneCellSlotTerminatesWithinDeadline(): void
+    {
+        // messageWidth = 11 - 0 (no timestamps) - 8 (prefix pad) - 2 (separators) = 1.
+        $rows = explode("\n", $this->renderChildWithinDeadline('console', '日', 11, 5));
+        $this->assertCount(1, $rows, 'a single unbreakable cluster must not be cut further');
+        $this->assertStringContainsString('日', $rows[0], 'the wide cluster vanished from the row');
+        foreach ($rows as $i => $row) {
+            $this->assertLessThanOrEqual(
+                11,
+                Width::string(Ansi::strip($row)),
+                "console: row {$i} is over the 11-cell allocation",
+            );
+        }
+    }
+
+    public function testConsoleWideClusterRunMakesProgressInOneCellSlot(): void
+    {
+        $out = $this->renderChildWithinDeadline('console', '日本', 11, 5);
+        $rows = explode("\n", $out);
+        $this->assertCount(2, $rows, 'each forced cluster must land on its own row');
+        foreach ($rows as $i => $row) {
+            // Console re-emits the entry prefix on every wrapped row, so
+            // even the forced 2-cell cluster stays inside the allocation.
+            $this->assertLessThanOrEqual(
+                11,
+                Width::string(Ansi::strip($row)),
+                "console: row {$i} is over the 11-cell allocation",
+            );
+        }
+        $this->assertStringNotContainsString('日本', $out, 'the over-long token was left whole');
+    }
+
+    /**
+     * Render one Log/Console fixture in a child process and return its
+     * stdout, failing — not hanging — when the child outlives the deadline.
+     * The hang this guards is a pure-PHP loop: it would stall the PHPUnit
+     * runner rather than turn it red, and a stalled suite proves nothing.
+     */
+    private function renderChildWithinDeadline(
+        string $surface,
+        string $message,
+        int $width,
+        int $height,
+        int $deadlineSeconds = 10
+    ): string {
+        $autoload = realpath(__DIR__ . '/../../vendor/autoload.php');
+        $this->assertNotFalse($autoload, 'the hang probe needs the lib autoloader built');
+
+        $child = <<<'PHP'
+            <?php
+            require $argv[5];
+
+            use SugarCraft\Dashboard\Components\System\Console;
+            use SugarCraft\Dashboard\Components\System\ConsoleEntry;
+            use SugarCraft\Dashboard\Components\System\Log;
+            use SugarCraft\Dashboard\Components\System\LogEntry;
+
+            $component = $argv[1] === 'log'
+                ? Log::new()->withEntries([LogEntry::new($argv[2])])
+                : Console::new()->withEntries([ConsoleEntry::info($argv[2])]);
+
+            echo $component->setSize((int) $argv[3], (int) $argv[4])->render();
+            PHP;
+
+        // The pid suffix keeps concurrent runs (finding sugar-dashboard-154)
+        // from clobbering each other's probe file.
+        $tmpFile = sys_get_temp_dir() . '/dashbo57_hang_' . $surface . '_' . getmypid() . '.php';
+        file_put_contents($tmpFile, $child);
+
+        $spec = [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']];
+        $proc = proc_open([PHP_BINARY, $tmpFile, $surface, $message, (string) $width, (string) $height, $autoload], $spec, $pipes);
+        try {
+            $this->assertNotFalse($proc, 'the hang probe could not start its child');
+            fclose($pipes[0]);
+            stream_set_blocking($pipes[1], false);
+            stream_set_blocking($pipes[2], false);
+
+            $out = '';
+            $err = '';
+            $deadline = microtime(true) + $deadlineSeconds;
+            while (true) {
+                $remaining = $deadline - microtime(true);
+                if ($remaining <= 0) {
+                    // SIGKILL by number: pcntl may not be loaded, and a
+                    // catchable signal would not stop a loop in userland.
+                    proc_terminate($proc, 9);
+                    $this->fail(sprintf(
+                        '%s::render() did not return within %ds — the over-long-word cut hung (stderr: %s)',
+                        $surface,
+                        $deadlineSeconds,
+                        trim($err),
+                    ));
+                }
+                $read = [$pipes[1], $pipes[2]];
+                $write = null;
+                $except = null;
+                if (stream_select($read, $write, $except, (int) $remaining, (int) (($remaining - (int) $remaining) * 1_000_000)) === false) {
+                    continue;
+                }
+                foreach ($read as $stream) {
+                    $data = fread($stream, 8192);
+                    if ($data === false || $data === '') {
+                        continue;
+                    }
+                    if ($stream === $pipes[1]) {
+                        $out .= $data;
+                    } else {
+                        $err .= $data;
+                    }
+                }
+                if (feof($pipes[1]) && feof($pipes[2])) {
+                    break;
+                }
+            }
+        } finally {
+            @unlink($tmpFile);
+            if (is_resource($pipes[1])) {
+                fclose($pipes[1]);
+            }
+            if (is_resource($pipes[2])) {
+                fclose($pipes[2]);
+            }
+            $rc = proc_close($proc);
+        }
+
+        $this->assertSame(0, $rc, "the hang-probe child died (rc={$rc}): {$err}");
+
+        return $out;
     }
 }

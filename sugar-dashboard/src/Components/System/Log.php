@@ -264,14 +264,21 @@ final class Log implements \SugarCraft\Charts\Plot\Foundation\SizedItem
                     $currentLine = '';
                     $currentWidth = 0;
                 }
-                $rest = $word;
-                while (Width::string($rest) > $width) {
-                    $chunk = Width::truncate($rest, $width);
+                // Width::wrapWords owns the cut, as in Accordion::wrapText.
+                // Width::truncate answers '' when the first cluster is wider
+                // than the slot, so the hand-rolled loop never advanced and
+                // render() spun forever on a 1-cell slot holding a CJK or
+                // emoji glyph (STEP-57 review round 1, CRITICAL-1). The
+                // cutAtWidth inside wrapWords always takes the first cluster,
+                // so every cut makes progress, and it walks the token once by
+                // byte offset instead of re-measuring the whole remainder
+                // after every cut.
+                $pieces = Width::wrapWords($word, $width) ?: [''];
+                $currentLine = (string) array_pop($pieces);
+                foreach ($pieces as $chunk) {
                     $result[] = $chunk;
-                    $rest = mb_substr($rest, mb_strlen($chunk, 'UTF-8'), null, 'UTF-8');
                 }
-                $currentLine = $rest;
-                $currentWidth = Width::string($rest);
+                $currentWidth = Width::string($currentLine);
                 continue;
             }
 
