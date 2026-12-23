@@ -91,7 +91,7 @@ final class LiteralLinesTest extends TestCase
         $this->build();
         $this->event('permission.resolved', ['askId' => 'a1', 'reply' => 'once', 'note' => "[Jane](https://example.com)\u{202E}\n# x"]);
 
-        self::assertSame([['askId' => 'a1', 'line' => "approve.resolved_once (\\[Jane\\]\\(https://example.com\\) \n# x)"]], $this->face->retired);
+        self::assertSame([['askId' => 'a1', 'line' => "approve.resolved_once (\\[Jane\\]\\(https://example.com\\)  # x)"]], $this->face->retired);
     }
 
     /** Cut between an escape and its character, the character would come alive in the next message. */

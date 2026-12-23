@@ -253,7 +253,7 @@ final class Bridge
                     $this->forgetToldNotYours($askId);
                     $verdict = (string) ($data['reply'] ?? 'resolved');
                     foreach ($this->channels as $candidate) {
-                        $candidate->retireApproval($askId, self::resolvedLine($verdict, $data));
+                        $candidate->retireApproval($askId, self::resolvedLine($candidate, $verdict, $data));
                     }
                 }
                 break;
@@ -263,7 +263,7 @@ final class Bridge
             case 'turn.completed':
                 $stop = (string) ($data['stopReason'] ?? '');
                 if ($stop === 'error') {
-                    $this->deliver($channel, $conversation['ref'], '⚠ The turn ended in an error: ' . (string) ($data['error'] ?? 'unknown'));
+                    $this->sayLiterally($channel, $conversation['ref'], '⚠ The turn ended in an error: ' . (string) ($data['error'] ?? 'unknown'));
                 }
                 break;
             case 'spend_cap.breached':
@@ -310,9 +310,10 @@ final class Bridge
         $this->serve->unfollow($sessionId);
     }
 
-    private static function resolvedLine(string $verdict, array $data): string
+    private static function resolvedLine(ChannelInterface $channel, string $verdict, array $data): string
     {
-        $who = isset($data['note']) && \is_string($data['note']) && $data['note'] !== '' ? " ({$data['note']})" : '';
+        // The note is a name its owner chose.
+        $who = isset($data['note']) && \is_string($data['note']) && $data['note'] !== '' ? ' (' . $channel->literal([], self::oneLine($data['note']))[1] . ')' : '';
 
         return match ($verdict) {
             'once' => '✅ Approved once' . $who,
@@ -587,14 +588,32 @@ final class Bridge
     private function failWith(ChannelInterface $channel, array $ref, string $message): void
     {
         $this->log->error('bridge_failure', ['channel' => $channel->name(), 'error' => $message]);
-        // A refusal quotes what somebody typed, and in the bot's voice their link would be the bot's.
-        // It is always one message: split, an escape could end up in the message before its character.
-        $text = $this->safety->outbound(\trim((string) \preg_replace('/(?:[^\P{C}\n]|\p{Zl}|\p{Zp})+/u', ' ', \mb_scrub($message, 'UTF-8'))));
+        $this->sayLiterally($channel, $ref, $message);
+    }
+
+    /**
+     * Say $message with nothing in it live. A refusal or an error quotes what somebody typed, and
+     * in the bot's voice their link would be the bot's.
+     *
+     * It is always one message. Split, the escape of a character could end up in the message
+     * before the character.
+     *
+     * @param array<string,mixed> $ref
+     */
+    private function sayLiterally(ChannelInterface $channel, array $ref, string $message): void
+    {
+        $text = $this->safety->outbound(self::oneLine($message));
         $keep = \min(1000, \mb_strlen($text));
         do {
             [$to, $literal] = $channel->literal($ref, \mb_strlen($text) > $keep ? \mb_substr($text, 0, $keep) . '…' : $text);
             $keep = \intdiv($keep * 3, 4);
         } while ($keep > 0 && \count(OutboundChunker::split($literal, $channel->textChunkLimit(), $channel->maxLinesPerMessage())) > 1);
         $this->deliver($channel, $to, $literal);
+    }
+
+    /** What somebody typed, without line breaks, control characters and direction marks. */
+    private static function oneLine(string $text): string
+    {
+        return \trim((string) \preg_replace('/[\p{C}\p{Zl}\p{Zp}]+/u', ' ', \mb_scrub($text, 'UTF-8')));
     }
 }

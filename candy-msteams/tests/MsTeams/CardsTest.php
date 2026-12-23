@@ -46,7 +46,7 @@ final class CardsTest extends TestCase
 
         self::assertSame('message', $activity['type']);
         self::assertSame('application/vnd.microsoft.card.adaptive', $activity['attachments'][0]['contentType']);
-        self::assertSame('done', $activity['attachments'][0]['content']['body'][0]['text']);
+        self::assertSame('done', $activity['attachments'][0]['content']['body'][0]['inlines'][0]['text']);
     }
 
     public function testTheRetiredCardLeavesNoClickableAction(): void
@@ -55,7 +55,7 @@ final class CardsTest extends TestCase
 
         self::assertSame('AdaptiveCard', $card['type']);
         self::assertArrayNotHasKey('actions', $card, 'a retired card must not collect a second answer');
-        self::assertStringContainsString('Approved', $card['body'][0]['text']);
+        self::assertSame([['type' => 'RichTextBlock', 'inlines' => [['type' => 'TextRun', 'isSubtle' => true, 'text' => '✅ Approved once by boss']]]], $card['body'], 'a text run reads no markdown out of a name');
     }
 
     public function testTheTextFallbackParsesBothFormsAndMapsTheVerdict(): void

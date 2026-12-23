@@ -540,7 +540,7 @@ abstract class ConversationRouterCore
     private function resolvedLine(string $verdict, array $data): string
     {
         // The note is a name its owner chose.
-        $who = isset($data['note']) && \is_string($data['note']) && $data['note'] !== '' ? ' (' . $this->asLiteral([], HostRefusal::plain($data['note']))[1] . ')' : '';
+        $who = isset($data['note']) && \is_string($data['note']) && $data['note'] !== '' ? ' (' . $this->asLiteral([], \str_replace("\n", ' ', HostRefusal::plain($data['note'])))[1] . ')' : '';
 
         return match ($verdict) {
             'once' => $this->t('approve.resolved_once', ['who' => $who]),

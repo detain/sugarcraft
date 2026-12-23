@@ -6,6 +6,7 @@ namespace CandyCode\Bundles\Discord\Discord;
 
 use CandyCode\Bundles\Discord\Lang;
 use SugarCraft\Plugins\Host\AskExpiry;
+use SugarCraft\Plugins\Host\HostRefusal;
 use CandyCode\Bundles\Discord\Bridge\ConversationRouter;
 use CandyCode\Bundles\Discord\Bridge\PlatformFace;
 use CandyCode\Bundles\Discord\Support\BotsMode;
@@ -703,8 +704,9 @@ final class DiscordAccount implements PlatformFace
         $notice = Lang::t('channels.discord.attachments.skipped', ['count' => (string) \count($notes), 'notes' => \implode('; ', $notes)]);
         // @redaction-choke: inbound attachment names could echo a registered
         // secret, so even the fixed-template notice rides the choke. They are the sender's words
-        // in the bot's voice, so they go out literally.
-        $this->rest->send($channelId, LiteralText::of($this->safety->outbound($notice)), ['allowed_mentions' => ['parse' => []]])
+        // in the bot's voice, so they go out literally; cut, since Discord refuses a longer message
+        // and the notice would be lost.
+        $this->rest->send($channelId, LiteralText::of(HostRefusal::plain($this->safety->outbound($notice), 900)), ['allowed_mentions' => ['parse' => []]])
             ->then(null, fn (\Throwable $e) => $this->log->debug('drop_notice_failed', ['error' => $e->getMessage()]));
     }
 

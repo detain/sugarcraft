@@ -460,6 +460,23 @@ final class DiscordAccountTest extends TestCase
         self::assertCount(1, $answers, 'the replayed /stop must not answer twice');
     }
 
+    /** The names are what the sender typed, and Discord refuses a message over 2000 characters. */
+    public function testTheNoticeAboutSkippedFilesIsLiteralAndFits(): void
+    {
+        $this->buildFace([]);
+        $finish = new \ReflectionMethod(DiscordAccount::class, 'finishMedia');
+        $finish->invoke($this->face, 'discord:default:dm:u1', ['channelId' => 'c1'], 'look', false, 'm1', [], [], ['[a](https://example.com)', \str_repeat('*', 3000)], ['userId' => 'u1', 'name' => 'U']);
+        $this->settled(1500, fn(): bool => $this->api->callsTo('/messages') >= 1);
+
+        $notices = \array_values(\array_filter(
+            \array_map(static fn (array $call): string => (string) ($call['body']['content'] ?? ''), $this->api->calls),
+            static fn (string $content): bool => \str_contains($content, 'Skipped 2'),
+        ));
+        self::assertCount(1, $notices);
+        self::assertStringContainsString(LiteralText::of('[a](https://example.com)'), $notices[0]);
+        self::assertLessThanOrEqual(2000, \mb_strlen($notices[0]));
+    }
+
     public function testAnOversizedAttachmentIsDisclosedByNameNeverFetched(): void
     {
         $this->store->writeDiscordPairing('default', [], ['u1']);

@@ -822,6 +822,22 @@ final class ChannelBridgeWitnessTest extends TestCase
         self::assertCount(4, $channel->delivered);
     }
 
+    /** The error of a turn and the name on an answered ask are other people's words too. */
+    public function testATurnErrorAndTheNameOfAnApproverAreShownLiterally(): void
+    {
+        [$bridge, $channel] = $this->witnessApproverBridge();
+        $map = new SessionMap($this->tmpDir . '/map.sqlite');
+        $map->rememberConversation('s-1', 'witness:default:c-1', ['channelId' => 'c-1']);
+        (new \ReflectionProperty(Bridge::class, 'map'))->setValue($bridge, $map);
+
+        foreach ([['turn.completed', ['stopReason' => 'error', 'error' => '[a](b)']], ['permission.resolved', ['askId' => 'ask-1', 'reply' => 'once', 'note' => "[Jane](b)\nx"]]] as [$type, $data]) {
+            (new \ReflectionMethod(Bridge::class, 'handleEvent'))->invoke($bridge, ['sessionId' => 's-1', 'type' => $type, 'durable' => true, 'data' => $data]);
+        }
+
+        self::assertSame([[['channelId' => 'c-1'], '⚠ The turn ended in an error: \\[a\\]\\(b\\)']], $channel->delivered);
+        self::assertSame([['ask-1', '✅ Approved once (\\[Jane\\]\\(b\\) x)']], $channel->retired);
+    }
+
     /** A refusal quotes what somebody typed, and the bridge says it in the bot's voice. */
     public function testAFailureIsShownWithNothingInItLive(): void
     {

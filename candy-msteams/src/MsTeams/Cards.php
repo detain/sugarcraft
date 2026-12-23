@@ -149,7 +149,9 @@ final class Cards
 
     /**
      * The retired one-line card replacing a resolved ask; no actions remain,
-     * so the answered card cannot collect a second click.
+     * so the answered card cannot collect a second click. The line names the
+     * person who answered, and a text run, unlike a text block, reads no
+     * markdown out of a name.
      */
     public static function retiredCard(string $line): array
     {
@@ -157,7 +159,7 @@ final class Cards
             '$schema' => self::CARD_SCHEMA,
             'type' => 'AdaptiveCard',
             'version' => '1.4',
-            'body' => [['type' => 'TextBlock', 'wrap' => true, 'isSubtle' => true, 'text' => $line]],
+            'body' => [['type' => 'RichTextBlock', 'inlines' => [['type' => 'TextRun', 'isSubtle' => true, 'text' => $line]]]],
         ];
     }
 }
