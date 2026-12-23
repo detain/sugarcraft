@@ -10,6 +10,35 @@ message is checked against your own user directory first:
 A person who isn't found, isn't allowed or matches no profile is refused. So is everybody while the
 authorizer doesn't answer.
 
+## Installing the programs
+
+`authorizer-check` shows what the bot would let somebody do, and `authorizer-sql` looks people up in a database. Both
+come with this package. They aren't in `candy-code.phar`, so there you install them beside it.
+
+**Beside a phar**, with [Composer](https://getcomposer.org) in a directory of its own:
+
+```sh
+mkdir -p /srv/bot && cd /srv/bot
+printf '{"minimum-stability": "dev", "prefer-stable": true}\n' > composer.json
+composer require sugarcraft/sugar-plugins
+```
+
+The first line of `composer.json` is needed: the package has only development releases, and Composer refuses them
+otherwise. The programs are then `/srv/bot/vendor/bin/authorizer-check` and `/srv/bot/vendor/bin/authorizer-sql`.
+`composer update` in that directory brings them up to date; do that whenever you update candy-code.
+
+**In a checkout of the monorepo**, the programs are `sugar-plugins/bin/authorizer-check` and
+`sugar-plugins/bin/authorizer-sql`. They need the package's dependencies once:
+
+```sh
+cd sugar-plugins && composer install --no-dev
+```
+
+`authorizer-sql` also needs PHP's PDO driver for your database, such as `pdo_mysql`. To try out an authorizer of type
+`http` with `authorizer-check`, add `composer require react/http`.
+
+Whoever can write that directory decides who may do what, so nobody but its owner should be able to.
+
 ## Settings
 
 In the bot's own settings file, `~/.candy-code/config.json`:

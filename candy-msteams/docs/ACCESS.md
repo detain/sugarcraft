@@ -31,13 +31,20 @@ The company has a table of people and a table of roles:
 
 Staff may read, support may also work on tickets, and administrators may use a shell.
 
-### 1. Connect the directory
+### 1. Install the two programs
+
+`authorizer-sql` looks people up in a database, and `authorizer-check` shows what the bot would let somebody do.
+How to install them beside a `candy-code.phar`, or use them from a checkout, is described under
+[Installing the programs](https://github.com/detain/sugarcraft/blob/master/sugar-plugins/docs/AUTHORIZATION.md#installing-the-programs).
+This guide has them in `/srv/bot/vendor/bin`.
+
+### 2. Connect the directory
 
 Create `~/.candy-code/authorization/directory.json` as shown under
 [A database](https://github.com/detain/sugarcraft/blob/master/sugar-plugins/docs/AUTHORIZATION.md#a-database-authorizer-sql), or use a program or a web service
 of your own.
 
-### 2. Write the settings, still switched off
+### 3. Write the settings, still switched off
 
 In `~/.candy-code/config.json` of the user the bot runs as:
 
@@ -84,13 +91,13 @@ A person gets every profile that one of their grants matches. Jane has two.
 You find the id of a room in the channel log: mention the bot there, and look for `msteams_group_not_enabled`.
 With access control on, the bot doesn't say it in the room.
 
-### 3. Try it with `authorizer-check`
+### 4. Try it with `authorizer-check`
 
-The program is in `vendor/bin`. It asks your directory as the bot would, and shows the result. Nobody has to write
+The program asks your directory as the bot would, and shows the result. Nobody has to write
 to the bot for it. You find a person's object id in the Entra admin center.
 
 ```console
-$ authorizer-check --channel=msteams --email=jane@example.com --user-id=0a1b2c3d-0000-4000-8000-000000000017
+$ /srv/bot/vendor/bin/authorizer-check --channel=msteams --email=jane@example.com --user-id=0a1b2c3d-0000-4000-8000-000000000017
 Access control is switched off for this channel. This is what it would do.
 Account: 17 (Jane Doe)
 Grants: role:staff, role:support
@@ -114,7 +121,7 @@ In a room:
 
 Result: allowed
 
-$ authorizer-check --channel=msteams --email=kim@example.com --user-id=0a1b2c3d-0000-4000-8000-000000000031
+$ /srv/bot/vendor/bin/authorizer-check --channel=msteams --email=kim@example.com --user-id=0a1b2c3d-0000-4000-8000-000000000031
 Access control is switched off for this channel. This is what it would do.
 The directory does not know this person or does not allow them.
 Result: refused
@@ -123,7 +130,7 @@ Result: refused
 Try at least one person of each level, somebody who left, somebody who was never there, and a guest (`--guest`).
 The exit status is 0 for allowed, 1 for refused and 2 if the directory gave no answer.
 
-### 4. Switch it on
+### 5. Switch it on
 
 Set `authorization.enabled` to `true` and restart `candy-code serve`. If something in the settings is wrong, the
 channel doesn't start and the log says what. It never starts without the check instead.
@@ -131,7 +138,7 @@ channel doesn't start and the log says what. It never starts without the check i
 Then write `/whoami` to the bot in a direct message. It answers with your account and what you may do there. In a
 room, where others read along, it names only your profiles.
 
-### 5. Try it in Teams
+### 6. Try it in Teams
 
 Do this with people you know before you open it to everybody:
 
@@ -189,7 +196,7 @@ log after a try: `msteams_access_refused` and `msteams_access_unavailable` give 
 | What you see | Reason |
 |---|---|
 | The channel doesn't start, `the access control settings are wrong` | A key, type or profile name is wrong. The message names the place. |
-| `access control is on and cannot work` | The authorizer's program or file is missing, or others can write the file with the ties. |
+| `access control is on and cannot work` | The authorizer's program or file is missing, or others can write the file with the ties. If it is the program, see step 1. |
 | `cannot hold a session to the permissions of each person` | candy-code is older than the plugin. Update it. |
 | The channel doesn't start, `is not read` | The settings are in the wrong place or under a misspelled name. They belong in `"channels.msteams"`, directly under `"authorization"`. |
 | Somebody gets "Teams does not confirm who you are here" | Teams answered the question about them with 403 or 404. `msteams_rest_error` in the log has its answer; `why` has the status. Often the bot isn't installed in that team or chat, or the person isn't a member any more. |

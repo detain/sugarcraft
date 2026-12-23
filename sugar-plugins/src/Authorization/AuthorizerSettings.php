@@ -93,7 +93,7 @@ final class AuthorizerSettings
     {
         \clearstatcache();
         if (!\is_file($argv[0]) || (\DIRECTORY_SEPARATOR !== '\\' && !\is_executable($argv[0]))) {
-            throw new InvalidShapeException("{$at}[0]", 'must name a program that exists and may be run');
+            throw new InvalidShapeException("{$at}[0]", 'must name a program that exists and may be run; for authorizer-sql see "Installing the programs" in sugar-plugins/docs/AUTHORIZATION.md');
         }
         // The arguments of somebody else's program are not ours to judge.
         if (\DIRECTORY_SEPARATOR === '\\' || !self::isOwnSqlProgram($argv[0])) {

@@ -52,6 +52,13 @@ final class AuthorizerSettingsTest extends TestCase
         $file = Scratch::put($this->dir . '/lookup', "#!/bin/sh\n");
 
         $this->assertRefused('authorizer.argv[0]', $this->dir . '/missing');
+        try {
+            self::build($this->dir . '/missing');
+            self::fail('started without its program');
+        } catch (InvalidShapeException $e) {
+            self::assertSame(1, \preg_match('/see "([^"]+)" in sugar-plugins\/(\S+\.md)/', $e->getMessage(), $named));
+            self::assertStringContainsString("\n## {$named[1]}\n", (string) \file_get_contents(\dirname(__DIR__, 2) . '/' . $named[2]));
+        }
         $this->assertRefused('authorizer.argv[0]', $this->dir);
         $this->assertRefused('authorizer.argv[0]', $file);
         \chmod($file, 0700);
