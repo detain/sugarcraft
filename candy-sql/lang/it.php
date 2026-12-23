@@ -257,7 +257,7 @@ return [
     'history.err_chmod' => 'Impossibile proteggere il file della cronologia: {path} (modalità {mode})',
     'history.err_unusable' => 'L’archivio della cronologia non è utilizzabile: {error} — elimina il file o correggine i permessi per recuperarlo.',
     'query.cancelled' => 'Query asincrona annullata',
-    'tx.unknown' => 'Comando sconosciuto — :tx avvia, conferma o annulla una transazione',
+    'tx.unknown' => 'Comando sconosciuto {command} — :tx avvia, conferma o annulla una transazione',
     'tx.async_refusal' => ':tx è bloccato a una connessione asincrona; un\'istruzione con segnaposto non può percorrerla. Conferma o annulla prima la transazione, oppure esegui l\'istruzione con parametri quando nessun :tx asincrono è aperto.',
     'tx.already_open' => 'Una transazione è già aperta — :tx commit o :tx rollback',
     'tx.no_tx' => 'Nessuna transazione aperta — :tx ne avvia una',

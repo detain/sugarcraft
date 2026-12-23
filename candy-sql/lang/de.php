@@ -257,7 +257,7 @@ return [
     'history.err_chmod' => 'Verlaufsdatei kann nicht abgesichert werden: {path} (Modus {mode})',
     'history.err_unusable' => 'Verlaufsspeicher ist unbrauchbar: {error} — Verlaufsdatei löschen oder Berechtigungen korrigieren.',
     'query.cancelled' => 'Asynchrone Abfrage abgebrochen',
-    'tx.unknown' => 'Unbekannter Befehl — :tx startet, bestätigt oder verwirft eine Transaktion',
+    'tx.unknown' => 'Unbekannter Befehl {command} — :tx startet, bestätigt oder verwirft eine Transaktion',
     'tx.async_refusal' => ':tx ist an eine asynchrone Verbindung gebunden; eine Anweisung mit Platzhaltern kann nicht auf ihr mitlaufen. Schließen Sie die Transaktion zuerst ab oder rollen Sie sie zurück, oder führen Sie die gebundene Anweisung ohne offenen asynchronen :tx aus.',
     'tx.already_open' => 'Es ist bereits eine Transaktion offen — :tx commit oder :tx rollback',
     'tx.no_tx' => 'Keine Transaktion offen — :tx startet eine',

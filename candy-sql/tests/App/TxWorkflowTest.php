@@ -241,11 +241,35 @@ final class TxWorkflowTest extends TestCase
         $db = new FakeDatabase();
         [$next,] = $this->pressRun($this->app(':nope -- please', $db));
         $this->assertInstanceOf(App::class, $next);
-        $this->assertSame(Lang::t('tx.unknown'), $next->ui->status);
+        $this->assertSame(Lang::t('tx.unknown', ['command' => ':nope']), $next->ui->status);
         $this->assertSame('', trim($next->editor()->value()), 'the line is consumed');
         $this->assertSame([], $next->query->history);
         $this->assertSame(0, $db->queryCount(':nope -- please'));
         $this->assertSame([], $db->execLog());
+    }
+
+    /**
+     * STEP-03 seat pins: the refusal status names the typed token for
+     * ':hepl', ':txx' and ':help' — the operator's own typo is echoed, not
+     * swallowed by a generic hint — and none of the three dials the server,
+     * touches history or changes state.
+     */
+    public function testRefusalStatusNamesTheTypedToken(): void
+    {
+        foreach ([':hepl', ':txx', ':help'] as $typed) {
+            $db = new FakeDatabase();
+            [$next, $cmd] = $this->pressRun($this->app($typed, $db));
+            $this->assertInstanceOf(App::class, $next);
+            $this->assertNull($cmd, "{$typed} never dispatches");
+            $this->assertSame(Lang::t('tx.unknown', ['command' => $typed]), $next->ui->status, $typed);
+            $this->assertStringContainsString($typed, $next->ui->status, 'the status names the token');
+            $this->assertSame('', trim($next->editor()->value()), 'the line is consumed');
+            $this->assertSame([], $next->query->history);
+            $this->assertFalse($next->ui->txOpen);
+            $this->assertNull($next->ui->armedDestructive);
+            $this->assertSame(0, $db->queryCount($typed));
+            $this->assertSame([], $db->execLog());
+        }
     }
 
     public function testPlainRunWhileRollbackIsArmedDisarmsAndTheTransactionSurvives(): void

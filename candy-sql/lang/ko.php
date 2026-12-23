@@ -257,7 +257,7 @@ return [
     'history.err_chmod' => '기록 저장소 파일을 보호할 수 없습니다: {path} (모드 {mode})',
     'history.err_unusable' => '기록 저장소를 사용할 수 없습니다: {error} — 기록 파일을 삭제하거나 권한을 수정해 복구하세요.',
     'query.cancelled' => '비동기 쿼리가 취소되었습니다',
-    'tx.unknown' => '알 수 없는 명령 — :tx 는 트랜잭션을 시작, 커밋 또는 롤백합니다',
+    'tx.unknown' => '알 수 없는 명령 {command} — :tx 는 트랜잭션을 시작, 커밋 또는 롤백합니다',
     'tx.async_refusal' => ':tx는 비동기 연결에 고정되어 있습니다 — 자리 첨부자가 포함된 문장은 그 연결을 사용할 수 없습니다. 먼저 트랜잭션을 커밇하거나 롤백하거나, 비동기 :tx가 열려 있지 않은 상태에서 바인딩된 문장을 실행하세요.',
     'tx.already_open' => '트랜잭션이 이미 열려 있습니다 — :tx commit 또는 :tx rollback',
     'tx.no_tx' => '열린 트랜잭션이 없습니다 — :tx 로 시작하세요',

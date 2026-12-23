@@ -257,7 +257,7 @@ return [
     'history.err_chmod' => 'Nie można zabezpieczyć pliku historii: {path} (tryb {mode})',
     'history.err_unusable' => 'Magazyn historii jest bezużyteczny: {error} — usuń plik historii lub popraw jego uprawnienia.',
     'query.cancelled' => 'Zapytanie asynchroniczne anulowane',
-    'tx.unknown' => 'Nieznane polecenie — :tx rozpoczyna, zatwierdza lub wycofuje transakcję',
+    'tx.unknown' => 'Nieznane polecenie {command} — :tx rozpoczyna, zatwierdza lub wycofuje transakcję',
     'tx.async_refusal' => ':tx jest przypięty do połączenia asynchronicznego; instrukcja z symbolami zastępczymi nie może na nim jechać. Najpierw zatwierdź lub cofnij transakcję albo wykonaj instrukcję wiázaną przy otwartym asynchronicznym :tx.',
     'tx.already_open' => 'Transakcja jest już otwarta — :tx commit albo :tx rollback',
     'tx.no_tx' => 'Brak otwartej transakcji — :tx ją otworzy',

@@ -257,7 +257,7 @@ return [
     'history.err_chmod' => 'Geçmiş deposu dosyası korunamıyor: {path} (mod {mode})',
     'history.err_unusable' => 'Geçmiş deposu kullanılamıyor: {error} — kurtarmak için geçmiş dosyasını silin veya izinlerini düzeltin.',
     'query.cancelled' => 'Eşzamansız sorgu iptal edildi',
-    'tx.unknown' => 'Bilinmeyen komut — :tx bir işlemi başlatır, onaylar veya geri alır',
+    'tx.unknown' => 'Bilinmeyen komut {command} — :tx bir işlemi başlatır, onaylar veya geri alır',
     'tx.async_refusal' => ':tx eş zamanlı bir bağlantıya sabitlenmiştir; yer tutuculu bir deyim onunla çalıştırılamaz. Önce işlemi onaylayın ya da geri alın, ya da bağlı deyim açık bir eş zamanlı :tx olmadan çalıştırın.',
     'tx.already_open' => 'Zaten açık bir işlem var — :tx commit veya :tx rollback',
     'tx.no_tx' => 'Açık işlem yok — :tx bir tane başlatır',

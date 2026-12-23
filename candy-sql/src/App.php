@@ -1795,8 +1795,12 @@ final class App implements Model
      */
     private function handleColonCommand(string $trimmed): array
     {
+        // STEP-03 seat law: the refusal names the typed token — the
+        // statement's first whitespace-delimited word — so the operator's
+        // own typo is echoed back instead of a generic hint.
+        $token = preg_split('/\s+/', $trimmed, 2)[0];
         if (preg_match('/^:tx(?:\s+(begin|commit|rollback))?$/i', $trimmed, $m) !== 1) {
-            return [$this->consumeColonCommand(Lang::t('tx.unknown')), null];
+            return [$this->consumeColonCommand(Lang::t('tx.unknown', ['command' => $token])), null];
         }
 
         $command = strtolower($m[1] ?? 'begin');
@@ -1821,7 +1825,7 @@ final class App implements Model
         }
         // Unreachable by construction — the regex above enumerates exactly
         // these arms; kept as the guard-clause shape for any future grammar.
-        return [$this->consumeColonCommand(Lang::t('tx.unknown')), null];
+        return [$this->consumeColonCommand(Lang::t('tx.unknown', ['command' => $token])), null];
     }
 
     /**

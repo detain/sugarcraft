@@ -257,7 +257,7 @@ return [
     'history.err_chmod' => 'Não foi possível proteger o ficheiro do histórico: {path} (modo {mode})',
     'history.err_unusable' => 'O armazenamento do histórico está inutilizável: {error} — elimine o ficheiro do histórico ou corrija as suas permissões para recuperar.',
     'query.cancelled' => 'Consulta assíncrona cancelada',
-    'tx.unknown' => 'Comando desconhecido — :tx inicia, confirma ou anula uma transação',
+    'tx.unknown' => 'Comando desconhecido {command} — :tx inicia, confirma ou anula uma transação',
     'tx.async_refusal' => ':tx está vinculado a uma conexão assíncrona; uma instrução com marcadores de posição não pode segui-la. Confirme ou reverta a transação primeiro, ou execute a instrução vinculada sem um :tx assíncrono aberto.',
     'tx.already_open' => 'Já existe uma transação aberta — :tx commit ou :tx rollback',
     'tx.no_tx' => 'Nenhuma transação aberta — :tx inicia uma',

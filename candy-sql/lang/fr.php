@@ -257,7 +257,7 @@ return [
     'history.err_chmod' => 'Impossible de sécuriser le fichier d’historique : {path} (mode {mode})',
     'history.err_unusable' => 'Le stockage de l’historique est inutilisable : {error} — supprimez le fichier d’historique ou corrigez ses permissions.',
     'query.cancelled' => 'Requête asynchrone annulée',
-    'tx.unknown' => 'Commande inconnue — :tx démarre, valide ou annule une transaction',
+    'tx.unknown' => 'Commande inconnue {command} — :tx démarre, valide ou annule une transaction',
     'tx.async_refusal' => ':tx est épinglé à une connexion asynchrone ; une instruction avec des espaces réservés ne peut pas l\'emprunter. Validez ou annulez d\'abord la transaction, ou exécutez l\'instruction liée sans :tx asynchrone ouvert.',
     'tx.already_open' => 'Une transaction est déjà ouverte — :tx commit ou :tx rollback',
     'tx.no_tx' => 'Aucune transaction ouverte — :tx en démarre une',
