@@ -100,7 +100,7 @@ final class MatchResult
      * A copy carrying a different haystack — the candidate text the indices
      * are offsets into (finding sugar-fuzzy-025: consumers rebuilt the whole
      * result positionally to swap one field; Renderer.php:7215 also read the
-     * @deprecated property while doing it — the collapse route is
+     * deprecated property while doing it — the collapse route is
      * {@see self::indices()}).
      */
     public function withHaystack(string $haystack): self
