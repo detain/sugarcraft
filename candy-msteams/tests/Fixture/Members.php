@@ -57,6 +57,7 @@ final class Members
         return $changes + [
             'type' => 'message',
             'id' => 'act-' . \bin2hex(\random_bytes(6)),
+            'channelId' => 'msteams',
             'serviceUrl' => $serviceUrl,
             'from' => ['id' => self::teamsId($objectId), 'aadObjectId' => $objectId, 'name' => 'Somebody'],
             'conversation' => ['id' => 'a:dm-' . \substr($objectId, -2), 'conversationType' => 'personal', 'tenantId' => self::TENANT],

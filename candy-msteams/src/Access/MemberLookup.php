@@ -32,10 +32,10 @@ final class MemberLookup
     /** People remembered at once; the least recently asked about goes first. */
     private const MAX_PEOPLE = 1000;
 
-    /** @var array<string, array{person: PersonIdentity, until: float}> object id → the last good answer */
+    /** @var array<string, array{person: PersonIdentity, asked: string, until: float}> object id → the last good answer, and what was asked for it */
     private array $people = [];
 
-    /** @var array<string, PromiseInterface<PersonIdentity>> object id → the lookup that is running */
+    /** @var array<string, PromiseInterface<PersonIdentity>> what is asked → the lookup that is running */
     private array $running = [];
 
     /** @var \Closure(): float */
@@ -60,38 +60,41 @@ final class MemberLookup
     public function identify(Sender $sender): PromiseInterface
     {
         $id = $sender->objectId;
+        // What Teams confirmed is that this Teams user, at this service, has the object id. An
+        // object id alone is only what the activity says, so another user or service is asked about.
+        $asked = $id . "\0" . $sender->teamsId . "\0" . $sender->serviceUrl;
         $known = $this->people[$id] ?? null;
-        if ($known !== null && ($this->clock)() < $known['until']) {
+        if ($known !== null && $known['asked'] === $asked && ($this->clock)() < $known['until']) {
             return resolve($known['person']);
         }
-        if (isset($this->running[$id])) {
-            return $this->running[$id];
+        if (isset($this->running[$asked])) {
+            return $this->running[$asked];
         }
 
         $started = ($this->clock)();
         $deferred = new Deferred();
-        $promise = $this->running[$id] = $deferred->promise();
+        $promise = $this->running[$asked] = $deferred->promise();
         try {
-            $asked = AsyncOps::withDeadline(
+            $answered = AsyncOps::withDeadline(
                 $this->rest->conversationMember($sender->serviceUrl, $sender->memberOf, $sender->teamsId),
                 $this->deadlineSeconds,
                 $this->loop,
             );
         } catch (\Throwable $e) {
-            $asked = reject($e);
+            $answered = reject($e);
         }
-        $asked->then(function (array $answer) use ($sender, $started): PersonIdentity {
+        $answered->then(function (array $answer) use ($sender, $asked, $started): PersonIdentity {
             $person = TeamsMember::identify($answer, $sender, $this->tenantId);
-            $this->remember($person, $started + \min(self::REUSE_SECONDS, $this->cacheSeconds));
+            $this->remember($person, $asked, $started + \min(self::REUSE_SECONDS, $this->cacheSeconds));
 
             return $person;
         })->then(
-            function (PersonIdentity $person) use ($id, $deferred): void {
-                unset($this->running[$id]);
+            function (PersonIdentity $person) use ($asked, $deferred): void {
+                unset($this->running[$asked]);
                 $deferred->resolve($person);
             },
-            function (\Throwable $e) use ($id, $deferred): void {
-                unset($this->running[$id]);
+            function (\Throwable $e) use ($id, $asked, $deferred): void {
+                unset($this->running[$asked]);
                 if (!$e instanceof MemberException) {
                     $e = MemberException::unavailable('Teams could not be asked', $e);
                 } elseif (!$e->unavailable) {
@@ -120,10 +123,10 @@ final class MemberLookup
         return new PersonIdentity(TeamsMember::PLATFORM, $this->tenantId, $sender->objectId, null);
     }
 
-    private function remember(PersonIdentity $person, float $until): void
+    private function remember(PersonIdentity $person, string $asked, float $until): void
     {
         unset($this->people[$person->userId]);
-        $this->people[$person->userId] = ['person' => $person, 'until' => $until];
+        $this->people[$person->userId] = ['person' => $person, 'asked' => $asked, 'until' => $until];
         if (\count($this->people) > self::MAX_PEOPLE) {
             unset($this->people[\array_key_first($this->people)]);
         }

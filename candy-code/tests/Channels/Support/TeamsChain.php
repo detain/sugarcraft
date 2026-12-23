@@ -244,6 +244,7 @@ final class TeamsChain extends ChatChain
             ['Authorization' => 'Bearer ' . $this->token()],
             json_encode($activity + [
                 'id' => 'act-in-' . $number,
+                'channelId' => 'msteams',
                 'serviceUrl' => 'http://127.0.0.1:' . $this->api->port,
                 'from' => ['id' => '29:' . $who, 'aadObjectId' => $this->objectIds[$who] ?? 'u-' . $who, 'name' => $name ?? ucfirst($who)],
                 'conversation' => ['id' => $where, 'conversationType' => $where === self::ROOM ? 'channel' : 'personal', 'tenantId' => self::TENANT],
@@ -257,7 +258,7 @@ final class TeamsChain extends ChatChain
     private function token(): string
     {
         $signed = self::base64url(json_encode(['alg' => 'RS256', 'typ' => 'JWT', 'kid' => 'kid-chain'], JSON_THROW_ON_ERROR)) . '.'
-            . self::base64url(json_encode(['aud' => self::APP, 'iss' => 'https://api.botframework.com', 'nbf' => time() - 5, 'exp' => time() + 600], JSON_THROW_ON_ERROR));
+            . self::base64url(json_encode(['aud' => self::APP, 'iss' => 'https://api.botframework.com', 'nbf' => time() - 5, 'exp' => time() + 600, 'serviceurl' => 'http://127.0.0.1:' . $this->api->port], JSON_THROW_ON_ERROR));
         Assert::assertTrue(openssl_sign($signed, $signature, $this->key, OPENSSL_ALGO_SHA256));
 
         return $signed . '.' . self::base64url($signature);

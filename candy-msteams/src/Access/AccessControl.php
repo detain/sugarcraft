@@ -87,6 +87,19 @@ final class AccessControl
         return new self($config, new PeopleServeClient($host, $gate, $log, $loop, $config->cacheSeconds, $refuse), $gate, $loop, $log);
     }
 
+    /**
+     * Whether the token of an activity was made for the address in it, as Microsoft's own SDK
+     * checks: who somebody is gets asked there. A token that names none was not.
+     *
+     * @param array<mixed> $claims of the verified token
+     */
+    public static function isSignedFor(array $claims, string $serviceUrl): bool
+    {
+        $signed = \array_change_key_case($claims)['serviceurl'] ?? null;
+
+        return \is_string($signed) && $serviceUrl !== '' && \rtrim($signed, '/') === \rtrim($serviceUrl, '/');
+    }
+
     /** The channel stops. Ends what runs for anybody, before the gate forgets who they are. */
     public function close(): void
     {

@@ -149,6 +149,33 @@ final class AccessEntryTest extends TestCase
         self::assertSame([], \array_values(\array_diff($this->said(), $about)));
     }
 
+    /** @param array<string, mixed> $changes */
+    #[DataProvider('notFromTeams')]
+    public function testWhatTeamsDidNotSendIsNotEvenLookedAt(array $changes, string $logged): void
+    {
+        $this->boot();
+        $this->take($this->dm(Members::ALICE, 'hello'));
+        $before = [$this->done(), $this->said(), $this->memberLookups()];
+        $this->take(
+            $this->dm(Members::ALICE, '!touch forged', $changes),
+            $this->dm(Members::ALICE, '', ['type' => 'conversationUpdate', 'membersAdded' => [['id' => '28:' . self::APP_ID]]] + $changes),
+        );
+
+        self::assertSame($before, [$this->done(), $this->said(), $this->memberLookups()]);
+        self::assertSame(2, \substr_count($this->logged, $logged));
+    }
+
+    /** @return iterable<string, array{array<string, mixed>, string}> */
+    public static function notFromTeams(): iterable
+    {
+        yield 'a web chat of the same bot' => [['channelId' => 'directline'], 'msteams_channel_refused'];
+        yield 'no channel' => [['channelId' => null], 'msteams_channel_refused'];
+        yield 'a conversation without a type' => [
+            ['conversation' => ['id' => self::ROOM, 'isGroup' => true, 'tenantId' => Members::TENANT]],
+            'msteams_conversation_type_missing',
+        ];
+    }
+
     public function testWithoutAnObjectIdNobodyIsLookedUp(): void
     {
         $this->boot();

@@ -181,6 +181,36 @@ final class MemberLookupTest extends TestCase
         self::assertSame(1, $this->memberCalls());
     }
 
+    /** @param array<string, mixed> $changes to the activity that names Alice */
+    #[DataProvider('otherSenders')]
+    public function testAnAnswerCountsOnlyForTheTeamsUserItWasAskedAbout(array $changes, bool $isRunning): void
+    {
+        $this->api->setMember(Members::teamsId(Members::ALICE), Members::answer());
+        $this->api->holdMembers = $isRunning;
+        $first = $this->lookup->identify($this->sender());
+        if (!$isRunning) {
+            $this->outcome($first);
+        }
+        $other = $this->lookup->identify($this->sender(changes: $changes));
+        if ($isRunning) {
+            self::assertTrue(Settle::await($this->loop, 5000, fn (): bool => $this->memberCalls() > 0));
+            $this->api->holdMembers = false;
+            $this->api->answerMembers();
+        }
+
+        self::assertInstanceOf(PersonIdentity::class, $this->outcome($first));
+        self::assertInstanceOf(MemberException::class, $this->outcome($other));
+    }
+
+    /** @return iterable<string, array{array<string, mixed>, bool}> */
+    public static function otherSenders(): iterable
+    {
+        foreach (['kept' => false, 'running' => true] as $name => $isRunning) {
+            yield "another user, {$name}" => [['from' => ['id' => 'web-visitor-7', 'aadObjectId' => Members::ALICE]], $isRunning];
+            yield "another service, {$name}" => [['serviceUrl' => 'https://elsewhere.example'], $isRunning];
+        }
+    }
+
     public function testALookupThatNeverEndsHasFailed(): void
     {
         $this->lookup = $this->lookup(300, 0.05);

@@ -8,6 +8,7 @@ use CandyCode\Bundles\MsTeams\Tests\Support\FileCredentialWriter;
 use SugarCraft\Plugins\PluginContext;
 use CandyCode\Bundles\MsTeams\MsTeams\Jwk;
 use CandyCode\Bundles\MsTeams\MsTeamsChannel;
+use CandyCode\Bundles\MsTeams\Tests\Fixture\FakeGuardedHost;
 use CandyCode\Bundles\MsTeams\Tests\Fixture\FakeServe;
 use CandyCode\Bundles\MsTeams\Support\CredentialStore;
 use CandyCode\Bundles\MsTeams\Support\KnownSettings;
@@ -16,6 +17,7 @@ use CandyCode\Bundles\MsTeams\Support\TextSafety;
 use GuzzleHttp\Psr7\ServerRequest;
 use GuzzleHttp\Psr7\Utils;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use React\EventLoop\Loop;
 use React\EventLoop\LoopInterface;
@@ -1145,6 +1147,35 @@ final class MsTeamsChannelTest extends TestCase
         }
     }
 
+    /**
+     * Who somebody is gets asked at the activity's address, so with access control on its token has to vouch for it.
+     *
+     * @param array<string, mixed> $claims
+     */
+    #[TestWith([['serviceurl' => 'https://example.test'], true, 200])]
+    #[TestWith([['serviceUrl' => 'https://example.test/'], true, 200])]
+    #[TestWith([['serviceurl' => 'https://elsewhere.test'], true, 401])]
+    #[TestWith([[], true, 401])]
+    #[TestWith([['serviceurl' => 'https://elsewhere.test'], false, 200])]
+    public function testTheTokenHasToNameTheAddressOfTheActivity(array $claims, bool $hasAccessControl, int $status): void
+    {
+        $keysFile = self::rosterFixturePath();
+        $channel = $this->bootServedChannel($keysFile, $hasAccessControl ? ['authorization' => [
+            'enabled' => true,
+            'authorizer' => ['type' => 'static', 'people' => []],
+            'profiles' => ['reader' => ['tools' => ['Read']]],
+            'defaultProfile' => 'reader',
+        ]] : [], new FakeGuardedHost());
+        try {
+            $bearer = 'Bearer ' . self::signedToken(self::$fixturePem, 'app-p4b', $claims);
+
+            self::assertSame($status, $channel->handleRequest(self::webhook(self::INVOKE_BODY, $bearer))->getStatusCode());
+        } finally {
+            $channel->dispose();
+            @unlink($keysFile);
+        }
+    }
+
     /** Well-formed invoke Activity — fast-ack law answers 200 inside the request. */
     private const INVOKE_BODY = '{"type":"invoke","id":"p4b-1","name":"adaptiveCard.action","from":{"id":"u-p4b"},"conversation":{"id":"c-p4b","conversationType":"personal"},"serviceUrl":"https://example.test","value":{}}';
 
@@ -1179,8 +1210,12 @@ final class MsTeamsChannelTest extends TestCase
         );
     }
 
-    /** RS256 token for $appId, signed by the fixture key, in a valid window. */
-    private static function signedToken(string $privatePem, string $appId): string
+    /**
+     * RS256 token for $appId, signed by the fixture key, in a valid window.
+     *
+     * @param array<string, mixed> $more claims
+     */
+    private static function signedToken(string $privatePem, string $appId, array $more = []): string
     {
         $encode = static fn (string $bytes): string => rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
         $header = $encode((string) json_encode(['alg' => 'RS256', 'typ' => 'JWT', 'kid' => 'kid-p4b']));
@@ -1190,7 +1225,7 @@ final class MsTeamsChannelTest extends TestCase
             'sub' => 'p4b-sub',
             'nbf' => time() - 5,
             'exp' => time() + 600,
-        ]));
+        ] + $more));
         self::assertTrue(
             openssl_sign($header . '.' . $claims, $signature, $privatePem, OPENSSL_ALGO_SHA256),
         );
@@ -1209,14 +1244,16 @@ final class MsTeamsChannelTest extends TestCase
      * Boot the channel with one store triple AND a local JWKS roster, so
      * the crypto door opens only for {@see signedToken()} tokens; returns
      * the started channel (caller disposes and unlinks $keysFile).
+     *
+     * @param array<string, mixed> $settings of the channel, beside those here
      */
-    private function bootServedChannel(string $keysFile): MsTeamsChannel
+    private function bootServedChannel(string $keysFile, array $settings = [], ?HostServices $host = null): MsTeamsChannel
     {
         self::writeRosterFixture($keysFile);
         $this->writeUserConfig(['channels.msteams' => [
             'enabled' => true,
             'transport' => ['jwksUrl' => 'file://' . $keysFile],
-        ]]);
+        ] + $settings]);
         $store = new CredentialStore($this->channelsPath(), new FileCredentialWriter($this->channelsPath()));
         $store->writeMsteamsPairing('default', [], [], [
             'appId' => 'app-p4b', 'appPassword' => 'p4b-secret', 'tenantId' => '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d',
@@ -1224,7 +1261,7 @@ final class MsTeamsChannelTest extends TestCase
 
         $channel = new MsTeamsChannel();
         $channel->start($this->context(static function (string $line): void {
-        }));
+        }, $host));
         self::assertSame(['default'], $channel->faceNames(), 'the store triple booted one face');
 
         return $channel;

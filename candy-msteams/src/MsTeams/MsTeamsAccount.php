@@ -359,7 +359,7 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
         if ($type !== 'message' && $type !== 'invoke' && $type !== 'conversationUpdate') {
             return; // typing from humans, messageReaction… — not input
         }
-        if (!$this->tenantAccepted($activity)) {
+        if (!$this->tenantAccepted($activity) || !$this->isWhatTeamsSends($activity)) {
             return;
         }
         // Teams retries a slow POST: every activity id (commands and card
@@ -834,6 +834,35 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
         $this->log->warn('msteams_tenant_refused', ['tenantPresent' => $tid !== '']);
 
         return false;
+    }
+
+    /**
+     * With access control on, only Teams itself says who somebody is. The same bot can be
+     * reached through other channels of its registration, such as a web chat, where the
+     * client may name anybody. And a conversation without a type is not taken for a direct
+     * message, in which people may do more. Without access control everything passes.
+     *
+     * @param array<string,mixed> $activity
+     */
+    private function isWhatTeamsSends(array $activity): bool
+    {
+        if ($this->door === null) {
+            return true;
+        }
+        $channel = \is_string($activity['channelId'] ?? null) ? $activity['channelId'] : '';
+        if ($channel !== 'msteams') {
+            $this->log->warn('msteams_channel_refused', ['channel' => \substr($channel, 0, 64)]);
+
+            return false;
+        }
+        $type = $activity['conversation']['conversationType'] ?? $activity['conversationType'] ?? null;
+        if (!\is_string($type) || $type === '') {
+            $this->log->warn('msteams_conversation_type_missing', ['conversationId' => (string) ($activity['conversation']['id'] ?? '')]);
+
+            return false;
+        }
+
+        return true;
     }
 
     /**

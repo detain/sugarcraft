@@ -593,6 +593,12 @@ final class MsTeamsChannel implements ChannelInterface, AcceptsHttpRequests, Wri
         // The serviceUrl the face will dial rides ACTIVITY data — pin it to
         // the same https floor Rest enforces, before the pipeline starts.
         $activity['serviceUrl'] = trim((string) ($activity['serviceUrl'] ?? ''));
+        if ($this->access !== null && !AccessControl::isSignedFor($matched['claims'], $activity['serviceUrl'])) {
+            // Teams would be asked who the sender is at an address that nobody vouches for.
+            $this->log->warn('channels.msteams.service_url_refused', ['signed' => isset(array_change_key_case($matched['claims'])['serviceurl'])]);
+
+            return self::json(401, ['error' => 'unauthorized']);
+        }
         try {
             $face->handleActivity($activity);
         } catch (\Throwable $e) {
