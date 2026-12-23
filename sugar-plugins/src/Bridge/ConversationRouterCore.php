@@ -32,9 +32,10 @@ use SugarCraft\Plugins\Host\ApprovalRight;
  * `enabled: false` falls back to the same-chat `/approve` text, `target`
  * restricts buttons to dm/channel conversations, `sessionFilter`/`agentFilter`
  * are regex doors, and `approvers` is the answer roster enforced by
- * {@see answerApproval()}. Behind the roster rides the C-1 answer gate: every
- * answer must prove conversation binding, and unbound answers are refused
- * fail-closed before they reach the permission response.
+ * {@see answerApproval()}. An answer from outside the roster is ignored: the
+ * host never hears of it and the ask stays open. Behind the roster rides the
+ * C-1 answer gate: every answer must prove conversation binding, and unbound
+ * answers are refused fail-closed before they reach the permission response.
  *
  * EXTENSION. A bundle extends this class and supplies its platform code
  * through the protected hooks: {@see failureReason()} for error text,
@@ -59,6 +60,9 @@ abstract class ConversationRouterCore
 
     /** The host's tool that puts a question of the agent's to the user. */
     private const QUESTION_TOOL = 'AskUser';
+
+    /** How many (ask, person) pairs {@see ignoresNonApprover()} remembers, against made-up ask ids. */
+    private const TOLD_NOT_YOURS_MAX = 256;
 
     /** @var array<string, PlatformFace> "<platform>:<account>" (plus a bare "<platform>" fallback alias) → face */
     protected array $channels = [];
@@ -86,6 +90,9 @@ abstract class ConversationRouterCore
 
     /** @var array<string, array<string,mixed>> askId → presentation ref (where refusal lines are delivered) */
     protected array $askRef = [];
+
+    /** @var array<string, string> "<askId>\0<userId>" → askId, for everybody told that the ask is not theirs, oldest first */
+    private array $toldNotYours = [];
 
     protected ?QueueGate $queueGate = null;
 
@@ -358,7 +365,7 @@ abstract class ConversationRouterCore
 
                     return;
                 }
-                $this->answerApproval($sessionId, $askId, $verdict, $ref['__actor'] ?? ['userId' => 'text-fallback'], '', $key, 'text');
+                $this->answerApproval($sessionId, $askId, $verdict, $ref['__actor'] ?? ['userId' => 'text-fallback'], '', $key, 'text', $ref);
                 break;
             case 'model':
                 $sessionId = $this->map->sessionIdFor($key);
@@ -459,6 +466,7 @@ abstract class ConversationRouterCore
                 $askId = (string) ($data['askId'] ?? '');
                 if ($askId !== '') {
                     unset($this->presentedAsks[$askId], $this->askSession[$askId], $this->askIsQuestion[$askId], $this->askNonce[$askId], $this->askConversation[$askId], $this->askRef[$askId]);
+                    $this->toldNotYours = \array_filter($this->toldNotYours, static fn (string $told): bool => $told !== $askId);
                     $verdict = (string) ($data['reply'] ?? 'resolved');
                     foreach ($this->channelFaces() as $candidate) {
                         $candidate->retireApproval($askId, $this->resolvedLine($verdict, $data));
@@ -559,15 +567,14 @@ abstract class ConversationRouterCore
     /**
      * A human answered (button press, card submit, or the text fallback).
      *
-     * Two walls, in order (C-1): the configured approver roster rejects
-     * non-approvers ON the permission wire (the ask resolves denied — the
-     * pre-existing shape, unchanged); then the BINDING wall refuses
-     * fail-closed, BEFORE anything reaches respondPermission, any answer
-     * that cannot prove it belongs to this ask: the button/card face must
-     * carry the nonce minted at presentation and answer inside the ask's
-     * conversation; the text face must answer inside the ask's
-     * conversation. A refused answer leaves the ask pending for a
-     * legitimate approver and is surfaced as a deny line.
+     * Two walls, in order (C-1), both BEFORE anything reaches
+     * respondPermission: an answer from outside the configured approver
+     * roster is ignored ({@see ignoresNonApprover()}); then the BINDING wall
+     * refuses fail-closed any answer that cannot prove it belongs to this
+     * ask: the button/card face must carry the nonce minted at presentation
+     * and answer inside the ask's conversation; the text face must answer
+     * inside the ask's conversation. Either way the ask stays pending for a
+     * legitimate approver, and the chat gets a line that says so.
      *
      * A question the agent put to the user (`AskUser`) takes words for an
      * answer, and an approval carries none: passed on, it reached the agent
@@ -579,20 +586,15 @@ abstract class ConversationRouterCore
      * @param string              $nonce           custom_id / card-data nonce ('' = text face)
      * @param string|null         $conversationKey the conversation the ANSWER arrived on
      * @param string              $face            'button' | 'card' | 'text'
+     * @param array<string,mixed> $answerRef       where the answer arrived, to tell its author something; [] = where the ask was presented
      */
-    public function answerApproval(string $sessionId, string $askId, string $verdict, array $actor, string $nonce = '', ?string $conversationKey = null, string $face = 'text'): void
+    public function answerApproval(string $sessionId, string $askId, string $verdict, array $actor, string $nonce = '', ?string $conversationKey = null, string $face = 'text', array $answerRef = []): void
     {
-        $approvers = $this->approvers();
-        $userId = (string) ($actor['userId'] ?? '');
-        if ($approvers !== [] && !\in_array($userId, $approvers, true)) {
-            $this->log->warn('approval_by_non_approver', ['ask' => $askId]);
-            $this->refuseNonApprover($askId);
-            $this->serve->respondPermission($sessionId, $askId, 'reject', "refused: {$userId} is not an approver")
-                ->then(null, fn (\Throwable $e) => $this->log->warn('approval_refuse_failed', ['error' => $e->getMessage()]));
-
+        if ($this->ignoresNonApprover($askId, $actor, $conversationKey, $answerRef)) {
             return;
         }
-        if ($approvers === [] && $verdict === 'always') {
+        $userId = (string) ($actor['userId'] ?? '');
+        if ($this->approvers() === [] && $verdict === 'always') {
             // A persistent grant needs a named approver; an open roster may
             // still answer once or deny, and the ask stays open otherwise.
             $this->log->warn('approval_always_without_approver', ['ask' => $askId, 'actor' => $userId]);
@@ -608,14 +610,14 @@ abstract class ConversationRouterCore
         if ($verdict !== 'reject' && !isset($this->askIsQuestion[$askId])) {
             // Never presented here (`/approve` after a restart): what it is
             // comes first, and an ask the host does not know is not approved.
-            $this->pendingAsk($askId)->then(function (?array $ask) use ($sessionId, $askId, $verdict, $actor, $nonce, $conversationKey, $face): void {
+            $this->pendingAsk($askId)->then(function (?array $ask) use ($sessionId, $askId, $verdict, $actor, $nonce, $conversationKey, $face, $answerRef): void {
                 if ($ask === null) {
                     $this->log->warn('answer_for_unknown_ask', ['ask' => $askId]);
                     $this->sayWhereAsked($askId, 'approval.refused');
 
                     return;
                 }
-                $this->answerApproval($sessionId, $askId, $verdict, $actor, $nonce, $conversationKey, $face);
+                $this->answerApproval($sessionId, $askId, $verdict, $actor, $nonce, $conversationKey, $face, $answerRef);
             });
 
             return;
@@ -658,16 +660,20 @@ abstract class ConversationRouterCore
      * @param string              $nonce           button/card face: the per-ask secret from the payload
      * @param string|null         $conversationKey the conversation the answer arrived on
      * @param string              $face            'button' | 'card' | 'text'
+     * @param array<string,mixed> $answerRef       as in {@see answerApproval()}
      */
-    public function answerByAskId(string $askId, string $verdict, array $actor, string $nonce = '', ?string $conversationKey = null, string $face = 'text'): void
+    public function answerByAskId(string $askId, string $verdict, array $actor, string $nonce = '', ?string $conversationKey = null, string $face = 'text', array $answerRef = []): void
     {
+        if ($this->ignoresNonApprover($askId, $actor, $conversationKey, $answerRef)) {
+            return;
+        }
         $sessionId = $this->askSession[$askId] ?? null;
         if ($sessionId !== null) {
-            $this->answerApproval($sessionId, $askId, $verdict, $actor, $nonce, $conversationKey, $face);
+            $this->answerApproval($sessionId, $askId, $verdict, $actor, $nonce, $conversationKey, $face, $answerRef);
 
             return;
         }
-        $this->pendingAsk($askId)->then(function (?array $ask) use ($askId, $verdict, $actor, $nonce, $conversationKey, $face): void {
+        $this->pendingAsk($askId)->then(function (?array $ask) use ($askId, $verdict, $actor, $nonce, $conversationKey, $face, $answerRef): void {
             $sid = (string) ($ask['sessionId'] ?? '');
             if ($sid === '') {
                 $this->log->warn('answer_for_unknown_ask', ['ask' => $askId]);
@@ -675,8 +681,43 @@ abstract class ConversationRouterCore
                 return;
             }
             $this->askSession[$askId] = $sid;
-            $this->answerApproval($sid, $askId, $verdict, $actor, $nonce, $conversationKey, $face);
+            $this->answerApproval($sid, $askId, $verdict, $actor, $nonce, $conversationKey, $face, $answerRef);
         });
+    }
+
+    /**
+     * Whether this answer comes from outside the configured approver roster and is dropped.
+     *
+     * It must not reach the host as a refusal: that would let anybody in the chat end the turn an
+     * approver is about to allow. The person is told once per ask, where they answered.
+     *
+     * @param array<string,mixed> $actor
+     * @param array<string,mixed> $answerRef
+     */
+    private function ignoresNonApprover(string $askId, array $actor, ?string $conversationKey, array $answerRef): bool
+    {
+        $approvers = $this->approvers();
+        $userId = (string) ($actor['userId'] ?? '');
+        if ($approvers === [] || \in_array($userId, $approvers, true)) {
+            return false;
+        }
+        $this->log->warn('approval_by_non_approver', ['ask' => $askId]);
+        $told = $askId . "\0" . $userId;
+        if (isset($this->toldNotYours[$told])) {
+            return true;
+        }
+        $this->toldNotYours[$told] = $askId;
+        if (\count($this->toldNotYours) > self::TOLD_NOT_YOURS_MAX) {
+            unset($this->toldNotYours[\array_key_first($this->toldNotYours)]);
+        }
+        $channel = $answerRef === [] || $conversationKey === null ? null : $this->channelFor($conversationKey);
+        if ($channel === null) {
+            $this->sayWhereAsked($askId, 'approval.not_yours');
+        } else {
+            $this->deliver($channel, $answerRef, $this->t('approval.not_yours'));
+        }
+
+        return true;
     }
 
     /**
@@ -1024,22 +1065,6 @@ abstract class ConversationRouterCore
     protected function confirmsInboundFirst(): bool
     {
         return false;
-    }
-
-    /**
-     * Refusal text shown in the ask's own conversation when an answer comes
-     * from outside the approver roster. The bundle decides whether to say so.
-     */
-    protected function refuseNonApprover(string $askId): void
-    {
-        $askKey = $this->askConversation[$askId] ?? null;
-        $askRef = $this->askRef[$askId] ?? null;
-        if ($askKey !== null && \is_array($askRef)) {
-            $channel = $this->channelFor($askKey);
-            if ($channel !== null) {
-                $this->deliver($channel, $askRef, $this->t('approval.not_yours'));
-            }
-        }
     }
 
     /**

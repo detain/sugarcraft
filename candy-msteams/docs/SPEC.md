@@ -92,6 +92,10 @@ to dm or channel conversations; `sessionFilter`/`agentFilter` are regex
 doors; `approvers` is the answer roster re-checked on EVERY answer, never
 only in the card.
 
+An answer by someone who is not on that roster is ignored, whatever its
+verdict: the host never hears of it, the ask stays open for an approver, and
+the person is told once per ask, where they answered.
+
 ## §7.11 — Multi-account
 
 One face per account under the same platform: conversation keys carry the

@@ -28,9 +28,7 @@ use SugarCraft\Plugins\Host\ApprovalRight;
  * the `/help`, `/status` and `/cost` commands, the proactive conversation
  * memory the notify door reads, and the Teams session grammar with its
  * colon-encoded conversation ids. Approvals keep the core's roster and
- * binding walls; an answer from outside the roster is refused on the
- * permission wire without a chat line, which is why {@see refuseNonApprover()}
- * is empty here.
+ * binding walls.
  *
  * MUTABLE ON PURPOSE: it mirrors live session state.
  */
@@ -67,14 +65,6 @@ final class ConversationRouter extends ConversationRouterCore
     protected function confirmsInboundFirst(): bool
     {
         return true;
-    }
-
-    /**
-     * An answer from outside the roster gets no chat line on Teams: the ask
-     * stays visible to its real approvers and the permission wire carries the refusal.
-     */
-    protected function refuseNonApprover(string $askId): void
-    {
     }
 
     /**

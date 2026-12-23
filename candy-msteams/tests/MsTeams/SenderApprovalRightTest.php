@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace CandyCode\Bundles\MsTeams\Tests\MsTeams;
 
 use CandyCode\Bundles\MsTeams\Bridge\ConversationRouter;
+use CandyCode\Bundles\MsTeams\MsTeams\Cards;
 use CandyCode\Bundles\MsTeams\MsTeams\MsTeamsAccount;
 use CandyCode\Bundles\MsTeams\MsTeams\Rest;
 use CandyCode\Bundles\MsTeams\MsTeams\TokenBroker;
@@ -110,6 +111,22 @@ final class SenderApprovalRightTest extends TestCase
             $this->face->cancelAllTimers();
             @\unlink($this->tempDir . '/sessions.db');
         }
+    }
+
+    /** The card may have been forwarded, so the line goes to the conversation it was pressed in. */
+    public function testAPersonOutsideTheRosterIsToldWhereTheyPressedTheCard(): void
+    {
+        $this->face(self::GROUP);
+        $submit = $this->activity('u2', '', 'groupChat', type: 'invoke');
+        $submit['value'] = [Cards::DATA_KEY => 'ask_9', 'verdict' => 'once', 'nonce' => 'cafebabe01'];
+        $this->face->handleActivity($submit);
+        for ($tick = 0; $tick < 200 && $this->sentTexts() === []; $tick++) {
+            $this->settle(10);
+        }
+
+        self::assertSame(0, $this->served->respondSeen);
+        self::assertStringContainsString('not yours to answer', $this->sentTexts()[0] ?? '');
+        self::assertStringContainsString('/conversations/conv-1/', $this->callsTo('POST', '/activities')[0]['path']);
     }
 
     /** @param array<string,mixed> $cfg */

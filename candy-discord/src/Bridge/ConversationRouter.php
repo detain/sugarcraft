@@ -111,7 +111,7 @@ final class ConversationRouter extends ConversationRouterCore
      * the ask resolves by the host's own default when its ttl lapses. With
      * a roster or the explicit open opt-in the core walls run unchanged.
      */
-    public function answerApproval(string $sessionId, string $askId, string $verdict, array $actor, string $nonce = '', ?string $conversationKey = null, string $face = 'text'): void
+    public function answerApproval(string $sessionId, string $askId, string $verdict, array $actor, string $nonce = '', ?string $conversationKey = null, string $face = 'text', array $answerRef = []): void
     {
         if ($this->approvalsFailClosed) {
             $this->log->warn('approval_answer_closed', ['ask' => $askId, 'actor' => (string) ($actor['userId'] ?? ''), 'verdict' => $verdict]);
@@ -127,7 +127,7 @@ final class ConversationRouter extends ConversationRouterCore
             return;
         }
 
-        parent::answerApproval($sessionId, $askId, $verdict, $actor, $nonce, $conversationKey, $face);
+        parent::answerApproval($sessionId, $askId, $verdict, $actor, $nonce, $conversationKey, $face, $answerRef);
     }
 
     /** In the fail-closed posture nobody answers, so nobody's message carries a right to. */

@@ -240,8 +240,9 @@ permission prompts and to approve pairing codes.
   wide answer: any user in the conversation where the ask was presented may
   then answer `once` or `deny`; `always` is still refused ("needs a
   configured approver"). This too announces itself once at boot.
-- **Configured roster**: only the listed users can answer. Anyone else is
-  refused on the wire with `is not an approver`.
+- **Configured roster**: only the listed users can answer. An answer by anyone
+  else is ignored: the request stays open for an approver, and the person is
+  told once that it is not theirs to answer.
 
 Every answer, from a button or from a text command, must carry the per-ask
 nonce minted at presentation and must arrive in the conversation the ask was

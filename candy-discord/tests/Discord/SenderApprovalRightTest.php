@@ -93,6 +93,24 @@ final class SenderApprovalRightTest extends TestCase
         self::assertSame(['named'], \array_column($this->serve->sends, 'approval'));
     }
 
+    /** The message may be an old or a forged one, so the line goes to the channel it was pressed in. */
+    public function testAPersonOutsideTheRosterIsToldWhereTheyPressedTheButton(): void
+    {
+        $this->build(['approvers' => ['u1']]);
+        (new \ReflectionMethod(DiscordAccount::class, 'onInteraction'))->invoke($this->face, [
+            'id' => 'i-1',
+            'token' => 'tk-1',
+            'type' => 3,
+            'channel_id' => 'c7',
+            'user' => ['id' => 'u2', 'username' => 'U'],
+            'data' => ['custom_id' => 'ap:ask_9:once:cafebabe01'],
+        ]);
+        Settle::await($this->loop, 2000, fn (): bool => $this->api->lastCallFor('/channels/c7/messages') !== null);
+
+        self::assertSame(0, $this->serve->respondSeen);
+        self::assertStringContainsString('not yours to answer', (string) ($this->api->lastCallFor('/channels/c7/messages')['body']['content'] ?? ''));
+    }
+
     /** @param array<string,mixed> $approvals */
     private function build(array $approvals): void
     {

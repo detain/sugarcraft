@@ -8,8 +8,8 @@
  * prove the gate: a button/card answer must carry the per-ask nonce
  * minted at presentation AND arrive in the ask's own conversation; a
  * text /approve must arrive in that conversation (its sender passed the
- * account's dmPolicy/guild floor upstream); a configured roster still
- * rejects first on the wire; retirement clears the nonce so a stale card
+ * account's dmPolicy/guild floor upstream); an answer from outside a
+ * configured roster is ignored first; retirement clears the nonce so a stale card
  * cannot double-answer; and the documented post-restart /approve
  * recovery still binds through the session's own conversation.
  *
@@ -241,20 +241,26 @@ final class ApprovalGateTest extends TestCase
         self::assertContainsRefusal();
     }
 
-    public function testAConfiguredRosterStillRejectsFirstOnTheWire(): void
+    public function testAnAnswerFromOutsideTheRosterIsIgnoredAndTheApproverCanStillAnswer(): void
     {
         $nonce = $this->presentAsk(['approvals' => ['approvers' => ['boss']]]);
 
-        $this->router->answerByAskId('ask_9', 'once', ['userId' => 'rando', 'name' => 'R'], $nonce, self::DM_KEY, 'button');
+        foreach (['once', 'reject'] as $verdict) {
+            $this->router->answerByAskId('ask_9', $verdict, ['userId' => 'rando', 'name' => 'R'], $nonce, self::DM_KEY, 'button');
+        }
         self::runFor($this->loop, 300);
 
-        self::assertSame(1, $this->serve->respondSeen, 'the pre-existing roster wall keeps its ask-resolving reject shape');
-        self::assertSame('reject', $this->serve->lastReply);
-        self::assertStringContainsString('is not an approver', (string) $this->serve->lastNote);
-        self::assertNotEmpty(
+        self::assertSame(0, $this->serve->respondSeen, 'the host never hears of it, so the ask stays open');
+        self::assertCount(
+            1,
             \array_filter($this->face->delivered, static fn (string $d): bool => \str_contains($d, 'This approval is not yours to answer.')),
-            'the roster wall must answer visibly (candy-discord-045): same ephemeral posture as the binding wall',
+            'the person is told, and once',
         );
+
+        $this->router->answerByAskId('ask_9', 'once', ['userId' => 'boss', 'name' => 'B'], $nonce, self::DM_KEY, 'button');
+        self::runFor($this->loop, 300);
+        self::assertSame(1, $this->serve->respondSeen);
+        self::assertSame('once', $this->serve->lastReply);
     }
 
     public function testARosteredInsiderStillNeedsNonceAndBinding(): void

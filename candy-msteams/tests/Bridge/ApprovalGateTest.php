@@ -10,7 +10,7 @@
  * Cards header law). These pins prove the gate: the card face must carry
  * the per-ask nonce minted at presentation AND answer inside the ask's
  * own conversation; the text /approve must answer inside that
- * conversation; a configured roster still rejects first on the wire;
+ * conversation; an answer from outside a configured roster is ignored first;
  * retirement clears the nonce; and the documented post-restart /approve
  * recovery still binds through the session's own conversation.
  */
@@ -211,16 +211,26 @@ final class ApprovalGateTest extends TestCase
         self::assertContainsRefusal();
     }
 
-    public function testAConfiguredRosterStillRejectsFirstOnTheWire(): void
+    public function testAnAnswerFromOutsideTheRosterIsIgnoredAndTheApproverCanStillAnswer(): void
     {
         $nonce = $this->presentAsk(['approvals' => ['approvers' => ['boss']]]);
 
-        $this->router->answerByAskId('ask_9', 'once', ['userId' => 'rando', 'name' => 'R'], $nonce, self::DM_KEY, 'card');
+        foreach (['once', 'reject'] as $verdict) {
+            $this->router->answerByAskId('ask_9', $verdict, ['userId' => 'rando', 'name' => 'R'], $nonce, self::DM_KEY, 'card');
+        }
         self::runFor($this->loop, 300);
 
-        self::assertSame(1, $this->serve->respondSeen, 'the pre-existing roster wall keeps its ask-resolving reject shape');
-        self::assertSame('reject', $this->serve->lastReply);
-        self::assertStringContainsString('is not an approver', (string) $this->serve->lastNote);
+        self::assertSame(0, $this->serve->respondSeen, 'the host never hears of it, so the ask stays open');
+        self::assertCount(
+            1,
+            \array_filter($this->face->delivered, static fn (string $d): bool => \str_contains($d, 'This approval is not yours to answer.')),
+            'the person is told, and once',
+        );
+
+        $this->router->answerByAskId('ask_9', 'once', ['userId' => 'boss', 'name' => 'B'], $nonce, self::DM_KEY, 'card');
+        self::runFor($this->loop, 300);
+        self::assertSame(1, $this->serve->respondSeen);
+        self::assertSame('once', $this->serve->lastReply);
     }
 
     public function testARosteredInsiderStillNeedsNonceAndBinding(): void

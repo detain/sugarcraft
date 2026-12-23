@@ -406,18 +406,73 @@ final class ConversationRouterCoreTest extends TestCase
         $this->assertSame([], $this->serve->permissionAnswers);
     }
 
-    public function testAnAnswerFromOutsideTheRosterIsRejectedOnTheWire(): void
+    /**
+     * Sent to the host as a refusal, it would let anybody in the chat end what an approver is
+     * about to allow.
+     */
+    public function testAnAnswerFromOutsideTheRosterIsIgnoredAndTheAskStaysOpen(): void
     {
         $this->build(1000, ['approvals' => ['approvers' => ['u1']]]);
         $this->bindWithPrompt();
         $this->emitDurable('permission.requested', 2, ['askId' => 'a1']);
         $nonce = $this->face->approvals[0]['nonce'];
 
-        $this->router->answerApproval('s1', 'a1', 'once', ['userId' => 'u2'], $nonce, self::KEY, 'button');
+        foreach (['once', 'always', 'reject'] as $verdict) {
+            $this->router->answerByAskId('a1', $verdict, ['userId' => 'u2'], $nonce, self::KEY, 'button', self::REF);
+            $this->router->answerApproval('s1', 'a1', $verdict, ['userId' => 'u2'], $nonce, self::KEY, 'button', self::REF);
+        }
 
-        $this->assertSame('reject', $this->serve->permissionAnswers[0]['reply']);
-        $this->assertSame('refused: u2 is not an approver', $this->serve->permissionAnswers[0]['note']);
-        $this->assertContains('[approval.not_yours]', $this->face->delivered);
+        $this->assertSame([], $this->serve->permissionAnswers, 'the host hears of none of it');
+        $this->assertSame([], $this->face->retired);
+        $this->assertSame(1, $this->timesTold(), 'the person is told once, not once per click');
+
+        $this->router->answerByAskId('a1', 'once', ['userId' => 'u1'], $nonce, self::KEY, 'button');
+        $this->assertSame(['once'], \array_column($this->serve->permissionAnswers, 'reply'), 'the approver can still answer');
+    }
+
+    public function testEachPersonIsToldOncePerAsk(): void
+    {
+        $this->build(1000, ['approvals' => ['approvers' => ['u1']]]);
+        $this->bindWithPrompt();
+        foreach (['a1', 'a2'] as $seq => $askId) {
+            $this->emitDurable('permission.requested', $seq + 2, ['askId' => $askId]);
+            foreach (['u2', 'u3', 'u2'] as $user) {
+                $this->router->answerByAskId($askId, 'once', ['userId' => $user], '', self::KEY, 'button', self::REF);
+            }
+        }
+
+        $this->assertSame(4, $this->timesTold());
+    }
+
+    /** They may have answered from another conversation than the one the ask was shown in. */
+    public function testThePersonIsToldWhereTheyAnswered(): void
+    {
+        $this->build(1000, ['approvals' => ['approvers' => ['u1']]]);
+        $other = new FakeFace('fake', 1000);
+        $this->router->addChannel($other, 'acc2');
+        $this->bindWithPrompt();
+        $this->emitDurable('permission.requested', 2, ['askId' => 'a1']);
+
+        $this->router->runCommand('fake', 'fake:acc2:group-2', ['conversationId' => 'c2', '__actor' => ['userId' => 'u2']], ['name' => 'approve', 'args' => ['a1', 'deny']]);
+
+        $this->assertSame([], $this->serve->permissionAnswers);
+        $this->assertSame(['[approval.not_yours]'], $other->delivered);
+        $this->assertSame(0, $this->timesTold());
+    }
+
+    /** An ask this process never showed is not looked up for them either. */
+    public function testAnUnknownAskIsNotLookedUpForAPersonOutsideTheRoster(): void
+    {
+        $this->build(1000, ['approvals' => ['approvers' => ['u1']]]);
+        $this->router->answerByAskId('a9', 'once', ['userId' => 'u2'], '', self::KEY, 'text', self::REF);
+
+        $this->assertNotContains('permission.pending', \array_column($this->serve->calls, 'method'));
+        $this->assertSame(1, $this->timesTold());
+    }
+
+    private function timesTold(): int
+    {
+        return \count(\array_keys($this->face->delivered, '[approval.not_yours]', true));
     }
 
     /** The agent reads the note as the reason of the refusal, so a bare name says too little. */

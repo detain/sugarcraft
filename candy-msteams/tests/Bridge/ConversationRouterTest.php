@@ -303,9 +303,7 @@ final class ConversationRouterTest extends TestCase
         $this->router->answerApproval('sess_fixture_1', 'ask_9', 'once', ['userId' => 'rando', 'name' => 'R']);
         self::runFor($this->loop, 300);
 
-        self::assertSame(1, $this->serve->respondSeen);
-        self::assertSame('reject', $this->serve->lastReply);
-        self::assertStringContainsString('is not an approver', (string) $this->serve->lastNote);
+        self::assertSame(0, $this->serve->respondSeen, 'the ask stays open for an approver');
     }
 
     public function testAlwaysNeedsANamedApproverWhenTheRosterIsEmpty(): void

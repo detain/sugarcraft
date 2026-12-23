@@ -300,6 +300,10 @@ An **approver** pairs them, in a direct message with the bot:
 `/pair` answers only approvers, and an empty `approvals.approvers` roster answers
 nobody. In a group, `/pair` names no code and tells you to use a direct message.
 
+With a roster, only the people on it can answer a tool approval. An answer by
+anyone else, from the card or with `/approve`, is ignored: the request stays
+open for an approver, and the person is told once that it is not theirs.
+
 ## Commands
 
 Typed as messages (a leading `@bot` mention is stripped first).

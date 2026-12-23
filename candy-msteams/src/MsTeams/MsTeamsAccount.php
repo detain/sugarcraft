@@ -610,7 +610,7 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
         $this->router->answerByAskId($answer['askId'], $answer['verdict'], [
             'userId' => $authorId,
             'name' => (string) ($from['name'] ?? ''),
-        ], $answer['nonce'], $key, 'card');
+        ], $answer['nonce'], $key, 'card', ['serviceUrl' => $serviceUrl, 'conversationId' => $conversationId]);
     }
 
     /**

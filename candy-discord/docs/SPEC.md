@@ -107,7 +107,10 @@ an empty roster and no `approvals.open: true` opt-in, approvals fail closed:
 every answer — bound click or text, once or deny — is refused with a notice to
 the asker, and the posture is announced once at boot (owner ruling D-1(b)).
 With the explicit `approvals.open: true` opt-in any paired user in the asking
-conversation may answer once/deny and `always` is refused. The text fallback
+conversation may answer once/deny and `always` is refused. With a roster, an
+answer by someone who is not on it is ignored, whatever its verdict: the host
+never hears of it, the ask stays open for an approver, and the person is told
+once per ask, where they answered. The text fallback
 line is never a silent bypass. The card's answer window self-clamps to the core expiry ceiling
 (§11.6).
 
@@ -154,7 +157,8 @@ own — the pairing confirmation does not echo the code.
 ## §9.6 — Approval binding
 
 The clicker's identity comes from the authenticated interaction itself and is
-filtered against the configured approver roster before anything is answered.
+filtered against the configured approver roster before anything is answered;
+a click by anybody else leaves the ask open.
 
 ## §11 — Ship form
 
