@@ -3,9 +3,8 @@
 
 declare(strict_types=1);
 
-// PHP's own messages quote values.
-ini_set('display_errors', '0');
-ini_set('log_errors', '0');
+require_once __DIR__ . '/../src/Authorization/Cli/FatalReport.php';
+SugarCraft\Plugins\Authorization\Cli\FatalReport::install('authorizer-check', 2);
 
 (static function (): void {
     // Composer's launcher in vendor/bin names its autoloader. Otherwise this is a
@@ -18,7 +17,7 @@ ini_set('log_errors', '0');
         }
     }
     fwrite(STDERR, "authorizer-check: cannot find Composer's autoload.php\n");
-    exit(1);
+    exit(2);
 })();
 
 SugarCraft\Core\I18n\T::setLocale(SugarCraft\Core\I18n\T::detect());

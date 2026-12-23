@@ -67,7 +67,7 @@ final class AuthorizerCheckProgram
             return 2;
         } catch (\Throwable $e) {
             // Unforeseen, so nothing is known about what its message contains.
-            \fwrite($this->err, 'authorizer-check: ' . Lang::t('check.internal_error', ['type' => $e::class]) . "\n");
+            \fwrite($this->err, 'authorizer-check: ' . Lang::t('check.internal_error', ['type' => FatalReport::describe($e)]) . "\n");
 
             return 2;
         }
@@ -109,19 +109,25 @@ final class AuthorizerCheckProgram
         $this->line(Lang::t('check.account', ['id' => $answer->account, 'label' => $answer->label]));
         $this->line(Lang::t('check.grants', ['grants' => self::names($answer->grants)]));
 
-        $owner = $pins?->userOf($channel, $person->tenantId, $answer->account);
-        $pinFits = \in_array($pinned, [null, $answer->account], true) && \in_array($owner, [null, $person->userId], true);
-        $this->line(match (true) {
-            $pinFits => Lang::t($pinned === null ? 'check.pin.none' : 'check.pin.fits'),
-            $pinned !== null && $pinned !== $answer->account => Lang::t('check.pin.other_account', ['id' => $pinned]),
-            default => Lang::t('check.pin.other_user', ['user' => (string) $owner]),
-        });
-
         $access = AuthorizationGate::accessFor(
             $config->profiles,
             new Principal($channel, $person->userId, $answer->account, $answer->label),
             $answer->grants,
         );
+
+        $owner = $pins?->userOf($channel, $person->tenantId, $answer->account);
+        $pinFits = \in_array($pinned, [null, $answer->account], true) && \in_array($owner, [null, $person->userId], true);
+        if (!$pinFits) {
+            $this->line($pinned !== null && $pinned !== $answer->account
+                ? Lang::t('check.pin.other_account', ['id' => $pinned])
+                : Lang::t('check.pin.other_user', ['user' => (string) $owner]));
+        } elseif ($pinned !== null) {
+            $this->line(Lang::t('check.pin.fits'));
+        } elseif ($access->isAllowedAnywhere()) {
+            // Somebody who is let in nowhere is not tied to an account either.
+            $this->line(Lang::t('check.pin.none'));
+        }
+
         foreach (Place::cases() as $place) {
             $this->place($place, $access->in($place));
         }
@@ -284,7 +290,8 @@ final class AuthorizerCheckProgram
     /** @return array{0: AuthorizationConfig, 1: bool} the configuration as if it were on, and whether it is */
     private static function configuration(string $file, string $channel): array
     {
-        $json = @\file_get_contents($file, false, null, 0, PrivateFile::MAX_BYTES);
+        // Reading a pipe would wait for a writer that may never come.
+        $json = \is_file($file) ? @\file_get_contents($file, false, null, 0, PrivateFile::MAX_BYTES) : false;
         if ($json === false) {
             throw new AuthorizerCheckException(Lang::t('check.settings_unreadable'));
         }
@@ -293,7 +300,7 @@ final class AuthorizerCheckProgram
         }
 
         try {
-            $section = StrictReader::decode($json, '')["channels.{$channel}"]['authorization'] ?? null;
+            $section = StrictReader::decode($json, '', ["channels.{$channel}", 'authorization'])["channels.{$channel}"]['authorization'] ?? null;
             if ($section === null) {
                 throw new AuthorizerCheckException(Lang::t('check.no_section', ['section' => "\"channels.{$channel}\" → \"authorization\""]));
             }

@@ -32,10 +32,8 @@ final class AuthorizerSqlProgram
      */
     public static function run(array $arguments, $in, $out, $err): int
     {
-        $path = \count($arguments) === 1 && \str_starts_with($arguments[0], '--config=')
-            ? \substr($arguments[0], \strlen('--config='))
-            : '';
-        if ($path === '') {
+        $path = self::configPath($arguments);
+        if ($path === null) {
             \fwrite($err, "usage: authorizer-sql --config=<file> < request.json\n");
 
             return 2;
@@ -54,12 +52,26 @@ final class AuthorizerSqlProgram
             return 1;
         } catch (\Throwable $e) {
             // Unforeseen, so nothing is known about what its message contains.
-            \fwrite($err, 'authorizer-sql: internal error (' . $e::class . ")\n");
+            \fwrite($err, 'authorizer-sql: internal error (' . FatalReport::describe($e) . ")\n");
 
             return 1;
         }
 
         return \fwrite($out, $answer) === \strlen($answer) ? 0 : 1;
+    }
+
+    /**
+     * The file the arguments name, or null when they are not exactly `--config=<file>`.
+     *
+     * @param list<string> $arguments
+     */
+    public static function configPath(array $arguments): ?string
+    {
+        $path = \count($arguments) === 1 && \str_starts_with($arguments[0], '--config=')
+            ? \substr($arguments[0], \strlen('--config='))
+            : '';
+
+        return $path === '' ? null : $path;
     }
 
     private static function config(string $path): SqlDirectoryConfig

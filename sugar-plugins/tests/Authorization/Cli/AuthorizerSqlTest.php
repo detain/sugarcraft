@@ -185,6 +185,19 @@ final class AuthorizerSqlTest extends TestCase
         self::assertFileDoesNotExist($this->dir . '/other.db');
     }
 
+    public function testAPipeInPlaceOfTheDatabaseIsNotWaitedFor(): void
+    {
+        if (!\function_exists('posix_mkfifo')) {
+            self::markTestSkipped('needs ext-posix');
+        }
+        \posix_mkfifo($this->dir . '/pipe', 0600);
+        try {
+            $this->assertFails('not a regular file', ['dsn' => 'sqlite:' . $this->dir . '/pipe']);
+        } finally {
+            \unlink($this->dir . '/pipe');
+        }
+    }
+
     public function testFilesOthersCanReadAndLinksAreRefused(): void
     {
         if (\DIRECTORY_SEPARATOR === '\\') {
@@ -222,6 +235,9 @@ final class AuthorizerSqlTest extends TestCase
         // vendor/sugarcraft/sugar-plugins/bin next to vendor/autoload.php
         $package = $this->dir . '/vendor/sugarcraft/sugar-plugins/bin';
         \mkdir($package, 0755, true);
+        \mkdir($this->dir . '/vendor/sugarcraft/sugar-plugins/src/Authorization/Cli', 0755, true);
+        $report = 'src/Authorization/Cli/FatalReport.php';
+        \copy(\dirname(__DIR__, 3) . '/' . $report, \dirname($package) . '/' . $report);
         \copy(\dirname(__DIR__, 3) . '/bin/authorizer-sql', $package . '/authorizer-sql');
         $autoload = \var_export(\dirname(__DIR__, 3) . '/vendor/autoload.php', true);
         Scratch::put($this->dir . '/vendor/autoload.php', "<?php return require {$autoload};");

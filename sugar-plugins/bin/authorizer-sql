@@ -3,9 +3,8 @@
 
 declare(strict_types=1);
 
-// PHP's own messages quote values, and one on stdout would spoil the answer.
-ini_set('display_errors', '0');
-ini_set('log_errors', '0');
+require_once __DIR__ . '/../src/Authorization/Cli/FatalReport.php';
+SugarCraft\Plugins\Authorization\Cli\FatalReport::install('authorizer-sql', 1);
 
 (static function (): void {
     // Composer's launcher in vendor/bin names its autoloader. Otherwise this is a

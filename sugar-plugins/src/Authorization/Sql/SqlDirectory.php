@@ -42,6 +42,11 @@ final class SqlDirectory
             \PDO::ATTR_CASE => \PDO::CASE_NATURAL,
             \PDO::ATTR_ORACLE_NULLS => \PDO::NULL_NATURAL,
         ];
+        $file = \substr($config->dsn, \strlen('sqlite:'));
+        if ($config->driver === 'sqlite' && @\file_exists($file) && !\is_file($file)) {
+            // Opening a pipe would wait for a writer that may never come.
+            throw new SqlDirectoryException('cannot connect to the database: it is not a regular file');
+        }
         if ($config->driver === 'sqlite' && \defined('PDO::SQLITE_ATTR_OPEN_FLAGS')) {
             // Without this a wrong path would create an empty database.
             $options[\PDO::SQLITE_ATTR_OPEN_FLAGS] = \PDO::SQLITE_OPEN_READONLY;
