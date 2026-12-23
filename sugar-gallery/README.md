@@ -566,8 +566,9 @@ in the first PosterGrid example above) — and assume a truecolour terminal.
 `Lang::t()` resolves through `src/Lang.php` (namespace `gallery`) over the 16-locale
 family in `lang/` — ar · cs · de · en · es · fr · it · ja · ko · nl · pl · pt · pt-br ·
 ru · tr · zh-cn — with `en.php` as the source of truth (`lang/pt-br.php` is the
-partial Brazilian variant: its `grid.empty` reads `(sem pôsteres)` where European
-`lang/pt.php` keeps `(sem cartazes)`, while the other two keys still match pt).
+partial Brazilian variant: its `grid.empty` and `rail.empty` both read
+`(sem pôsteres)` where European `lang/pt.php` keeps `(sem cartazes)`, while
+`card.failed` still matches pt).
 Three keys live there: `rail.empty` (the Rail heading's empty
 state), `card.failed` (the notice on a `withFailed()` card), and `grid.empty`
 (surfaced by `PosterGrid::emptyMessage()`). They resolve **live at render time**
@@ -636,7 +637,7 @@ canonical state reads — the public readonly props are the same numbers and sta
 rows, title, plus a progress-bar row when ANY loaded card carries progress. A bar
 on an off-window card reserves a line the paint omits, so the bound can
 overcount, never undercount. An empty rail answers 2 — head line plus the
-localised no-items note, whatever the
+localised empty-state note, whatever the
 declared poster height, answered before a `CardSize` argument is even unwrapped). `Rail::new($title, $cards, $cursor, $scroll, $geometry)` takes the restore
 pair as its third and fourth arguments and that same layout tuple as its optional
 fifth. `Rail::render()` takes `focused:` as a
