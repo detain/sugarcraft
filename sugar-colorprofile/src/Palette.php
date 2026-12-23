@@ -209,9 +209,11 @@ final class Palette
     /**
      * Full descriptive sentence about the terminal's color capabilities.
      *
-     * Translated (CP-25): the sentence frame is user-facing prose; the
-     * {label}/{description} payloads it interpolates are the display
-     * identifiers below, which stay English by design.
+     * Translated (CP-25; framing corrected 2026-12-23, STEP-05 amendment
+     * (b)): the sentence frame is user-facing prose, while the payloads it
+     * interpolates stay English — {@see ColorProfile::label()} is a display
+     * identifier and {@see ColorProfile::description()} is a sentence held
+     * English-only by policy, per its own CALIBER exemption.
      */
     public function describe(): string
     {
