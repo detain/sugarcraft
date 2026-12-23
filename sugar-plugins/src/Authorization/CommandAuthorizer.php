@@ -29,6 +29,9 @@ final class CommandAuthorizer implements AuthorizerInterface
     /** People waiting for their turn. Beyond this the answer is "try again". */
     public const MAX_WAITING = 64;
 
+    /** How long a program may take to die at its deadline. */
+    private const GRACE_SECONDS = 1.0;
+
     private readonly Semaphore $slots;
 
     /** @param list<string> $argv with an absolute path as its first entry */
@@ -38,6 +41,12 @@ final class CommandAuthorizer implements AuthorizerInterface
         private readonly LoopInterface $loop,
     ) {
         $this->slots = Semaphore::new(self::MAX_RUNNING, $loop, self::MAX_WAITING);
+    }
+
+    /** The longest a person can wait for an answer: until everybody before them had their turn, and their own. */
+    public static function longestSeconds(float $timeoutSeconds): float
+    {
+        return (\intdiv(self::MAX_WAITING, self::MAX_RUNNING) + 1) * ($timeoutSeconds + self::GRACE_SECONDS);
     }
 
     public function authorize(PersonIdentity $person, ?string $pinnedAccount): PromiseInterface
@@ -61,7 +70,7 @@ final class CommandAuthorizer implements AuthorizerInterface
 
         return ChildRun::new($argv)
             ->withTimeout($this->timeoutSeconds)
-            ->withKillGrace(0.5, 0.5)
+            ->withKillGrace(self::GRACE_SECONDS / 2, self::GRACE_SECONDS / 2)
             ->withMaxBytes(AuthorizerAnswer::MAX_BYTES)
             ->withStdin($request)
             ->withEnv(self::environment())

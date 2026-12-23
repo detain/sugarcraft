@@ -156,8 +156,13 @@ final class AuthorizerCheckTest extends TestCase
         $this->settings(['authorizer' => ['type' => 'command', 'argv' => [$this->dir . '/hunter2']]]);
         [$status, $out, $err] = $this->check(...$person);
         self::assertSame([2, ''], [$status, $out]);
-        self::assertStringContainsString('No answer', $err);
+        self::assertStringContainsString('authorization.authorizer.argv[0]', $err);
         self::assertStringNotContainsString('hunter2', $err);
+
+        if (\is_executable('/bin/false')) {
+            $this->settings(['authorizer' => ['type' => 'command', 'argv' => ['/bin/false']]]);
+            self::assertStringContainsString('No answer', $this->check(...$person)[2]);
+        }
 
         $this->settings(['surprise' => 'hunter2']);
         $err = $this->check(...$person)[2];
@@ -175,6 +180,53 @@ final class AuthorizerCheckTest extends TestCase
             \chmod($this->dir . '/config.json', 0666);
             self::assertStringContainsString('can be changed by other users', $this->check(...$person)[2]);
         }
+    }
+
+    public function testAKeyThatIsWrittenTwiceInTheSectionIsAMistake(): void
+    {
+        $person = ['--email=jane@example.com', '--user-id=u-1'];
+        $file = $this->dir . '/config.json';
+        $good = (string) \file_get_contents($file);
+        $cases = [
+            'channels.msteams.authorization.profiles.shell.dmOnly' => ['"dmOnly":true', '"dmOnly":true,"dmOnly":false'],
+            'channels.msteams.authorization.assign[1].grant' => ['"grant":"perm:shell"', '"grant":"role:hunter2","grant":"perm:shell"'],
+            'channels.msteams.authorization is' => ['"authorization":{', '"authorization":{"enabled":false},"authorization":{'],
+            'channels.msteams is' => ['"channels.msteams":{', '"channels.msteams":{},"channels.msteams":{'],
+        ];
+        foreach ($cases as $path => [$search, $replace]) {
+            \file_put_contents($file, \str_replace($search, $replace, $good));
+            [$status, $out, $err] = $this->check(...$person);
+            self::assertSame([2, ''], [$status, $out], $path);
+            self::assertStringContainsString($path, $err);
+            self::assertStringNotContainsString('hunter2', $err);
+        }
+
+        // The rest of the file is the host's business, however deep it goes.
+        $deep = \str_repeat('[', 40) . \str_repeat(']', 40);
+        \file_put_contents($file, \str_replace('"theme":"dark"', '"theme":"dark","theme":"light","deep":' . $deep, $good));
+        self::assertSame(0, $this->check(...$person)[0]);
+    }
+
+    public function testAPipeInPlaceOfTheSettingsIsNotWaitedFor(): void
+    {
+        if (!\function_exists('posix_mkfifo')) {
+            self::markTestSkipped('needs ext-posix');
+        }
+        \unlink($this->dir . '/config.json');
+        \posix_mkfifo($this->dir . '/config.json', 0600);
+        try {
+            [$status, , $err] = $this->check('--email=jane@example.com', '--user-id=u-1');
+        } finally {
+            \unlink($this->dir . '/config.json');
+        }
+        self::assertSame(2, $status);
+        self::assertStringContainsString('cannot be read', $err);
+    }
+
+    public function testSomebodyWithoutAProfileIsNotToldThatTheyWillBeTied(): void
+    {
+        self::assertStringContainsString('Pin: none yet', $this->check('--email=jane@example.com', '--user-id=u-1')[1]);
+        self::assertStringNotContainsString('Pin:', $this->check('--email=joe@example.com', '--user-id=u-1')[1]);
     }
 
     public function testTheProgramReadsTheBotsOwnSettingsByDefaultAndSpeaksTheUsersLanguage(): void

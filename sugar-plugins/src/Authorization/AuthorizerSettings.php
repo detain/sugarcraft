@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Plugins\Authorization;
 
 use React\EventLoop\LoopInterface;
+use SugarCraft\Plugins\Authorization\Cli\AuthorizerSqlProgram;
 
 /**
  * The `authorizer` part of the configuration: which kind, and its options.
@@ -18,9 +19,13 @@ final class AuthorizerSettings
     public const DEFAULT_TIMEOUT_SECONDS = 5.0;
     public const MAX_TIMEOUT_SECONDS = 60.0;
 
-    /** @param \Closure(LoopInterface): AuthorizerInterface $build */
+    /**
+     * @param float $longestSeconds the longest that a lookup of this kind takes on its own terms
+     * @param \Closure(LoopInterface): AuthorizerInterface $build
+     */
     private function __construct(
         public readonly string $type,
+        public readonly float $longestSeconds,
         private readonly \Closure $build,
     ) {
     }
@@ -42,7 +47,8 @@ final class AuthorizerSettings
     }
 
     /**
-     * @throws \LogicException      when a package this kind needs is not installed
+     * @throws \LogicException      when it cannot work here: the program is not there, or a
+     *                              package is not installed
      * @throws PrivateFileException when a file it needs is missing or not private
      */
     public function build(LoopInterface $loop): AuthorizerInterface
@@ -68,7 +74,48 @@ final class AuthorizerSettings
         }
         $timeout = self::timeout($in);
 
-        return new self('command', static fn (LoopInterface $loop): AuthorizerInterface => new CommandAuthorizer($argv, $timeout, $loop));
+        $at = $in->at('argv');
+
+        return new self('command', CommandAuthorizer::longestSeconds($timeout), static function (LoopInterface $loop) use ($argv, $timeout, $at): AuthorizerInterface {
+            self::requireProgram($argv, $at);
+
+            return new CommandAuthorizer($argv, $timeout, $loop);
+        });
+    }
+
+    /**
+     * Finds a wrong path at start. Later it would look like a directory that is down,
+     * to everybody who writes.
+     *
+     * @param non-empty-list<string> $argv
+     */
+    private static function requireProgram(array $argv, string $at): void
+    {
+        \clearstatcache();
+        if (!\is_file($argv[0]) || (\DIRECTORY_SEPARATOR !== '\\' && !\is_executable($argv[0]))) {
+            throw new InvalidShapeException("{$at}[0]", 'must name a program that exists and may be run');
+        }
+        // The arguments of somebody else's program are not ours to judge.
+        if (\DIRECTORY_SEPARATOR === '\\' || !self::isOwnSqlProgram($argv[0])) {
+            return;
+        }
+        $config = AuthorizerSqlProgram::configPath(\array_slice($argv, 1));
+        if ($config === null) {
+            throw new InvalidShapeException($at, 'must be authorizer-sql and one argument, --config=<file>');
+        }
+        // The program runs in the root directory and refuses the same files.
+        PrivateFile::read($config[0] === '/' ? $config : "/{$config}", 'the configuration file of authorizer-sql');
+    }
+
+    /** Whether this is this very package's authorizer-sql, directly or through Composer's launcher. */
+    private static function isOwnSqlProgram(string $program): bool
+    {
+        $own = \realpath(__DIR__ . '/../../bin/authorizer-sql');
+
+        return $own !== false && \basename($program) === 'authorizer-sql' && \in_array($own, [
+            \realpath($program),
+            \realpath(\dirname($program) . '/../sugarcraft/sugar-plugins/bin/authorizer-sql'),
+        ], true);
     }
 
     private static function http(StrictReader $in): self
@@ -84,7 +131,7 @@ final class AuthorizerSettings
         }
         $timeout = self::timeout($in);
 
-        return new self('http', static function (LoopInterface $loop) use ($url, $timeout, $tokenFile): AuthorizerInterface {
+        return new self('http', $timeout, static function (LoopInterface $loop) use ($url, $timeout, $tokenFile): AuthorizerInterface {
             if ($tokenFile !== null) {
                 // Find a bad token file at start, not at the first message.
                 PrivateFile::secret($tokenFile, 'the token file');
@@ -98,7 +145,7 @@ final class AuthorizerSettings
     {
         $authorizer = StaticAuthorizer::fromList($in->list('people'), $in->at('people'));
 
-        return new self('static', static fn (LoopInterface $loop): AuthorizerInterface => $authorizer);
+        return new self('static', self::DEFAULT_TIMEOUT_SECONDS, static fn (LoopInterface $loop): AuthorizerInterface => $authorizer);
     }
 
     private static function timeout(StrictReader $in): float
