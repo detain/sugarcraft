@@ -982,8 +982,8 @@ final class Table implements Model
      * Set the footer display type.
      *
      * Controls whether the table footer shows "Page N of M", "Showing X to Y of Z rows",
-     * or both combined. The footer is only visible when pagination is active
-     * (pageSize > 0) and showFooter is true.
+     * or both combined. The footer is visible when showFooter is true and
+     * pagination is active (pageSize > 0) or a static footer is set.
      *
      * @param FooterType $type The footer type: Page (default), Rows, or Both
      * @see FooterType::Page  For page-only footer

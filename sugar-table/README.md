@@ -687,7 +687,7 @@ echo $t->view();  // Footer: "Page 2 of 4  |  Showing 26 to 50 of 100 rows"
 
 The footer row renders whenever pagination is active — with `withPageSize(n)`,
 `n > 0`, there is a footer. It is on by default; call `withShowFooter(false)` to
-silence it. With pagination off, no footer renders regardless of `showFooter`.
+silence it. With pagination off, no footer renders unless a static footer is set.
 
 The row count footer uses the `showing_rows` i18n key and updates automatically based on the current page and any active filters/searches.
 
@@ -1275,7 +1275,7 @@ Column::new('code', 'Code', 5)->withWrapMode(WrapMode::Character);
 ## Row Expansion
 
 Expand a row to render it as one full-width detail line spanning the table.
-The joined line is clipped to the span, with a trailing `…` signalling the cut
+The joined line is clipped to the span, with a trailing `…` signaling the cut
 — and only when the joined text cannot fit it; ordinary cells keep truncating
 at their own column widths:
 
