@@ -44,6 +44,7 @@ use React\EventLoop\Loop;
 use SugarCraft\Code\Server\Auth\TokenStore;
 use SugarCraft\Code\Server\DiscoveryFile;
 use SugarCraft\Code\Server\StateDir;
+use SugarCraft\Plugins\Bridge\ApprovalPrompt;
 
 require __DIR__ . '/src/autoload.php';
 
@@ -485,7 +486,9 @@ check('human never ignored', Keys::ignoreAuthor(false, false, false) === false);
 
 // Buttons: payload shape + custom_id + text fallback.
 $ask = ['askId' => 'a1', 'tool' => 'Bash', 'reason' => 'run tests', 'arguments' => ['cmd' => 'ls']];
-$payload = Buttons::approvalPayload($ask, 'summary text');
+$words = static fn (string $key, array $params = []): string => $key . ' ' . implode(' ', $params);
+$prompt = ApprovalPrompt::of($ask + ['options' => ['once', 'always', 'reject'], 'alwaysScope' => ['pattern' => 'ls *']], static fn (string $text): string => $text, $words);
+$payload = Buttons::approvalPayload('a1', $prompt);
 check('approval payload carries the v2 flag', $payload['flags'] === Buttons::FLAG_COMPONENTS_V2);
 $container = $payload['components'][0] ?? [];
 $buttonsFound = [];
@@ -497,6 +500,9 @@ foreach ((array) ($container['components'] ?? []) as $child) {
     }
 }
 check('three single-use approval buttons', count($buttonsFound) === 3 && in_array('ap:a1:once', $buttonsFound, true) && in_array('ap:a1:always', $buttonsFound, true) && in_array('ap:a1:deny', $buttonsFound, true), implode(',', $buttonsFound));
+check('discord takes no content beside components', !isset($payload['content']) && Buttons::COMPONENT_ACTION_ROW === 1 && Buttons::BUTTON_STYLE_SUCCESS === 3);
+$long = ApprovalPrompt::of(['arguments' => ['command' => str_repeat('a', 90000)]] + $ask, static fn (string $text): string => $text, $words);
+check('a call with no room offers only deny', $long->fitting(Buttons::approvalFits(...))->words() === ['deny'] && $long->fitting(ConnectorApi::approvalFits(...))->words() === ['deny']);
 $parsed = Buttons::parseButton(['type' => Buttons::INTERACTION_TYPE_BUTTON, 'data' => ['custom_id' => 'ap:a1:once']]);
 check('button custom_id parses to ask+verdict', $parsed === ['askId' => 'a1', 'verdict' => 'once'], json_encode($parsed));
 check('non-button interactions parse to null', Buttons::parseButton(['type' => 2, 'data' => []]) === null);
@@ -516,7 +522,7 @@ check('unknown slash word refused', Commands::parseText('/nonsense') === null);
 check('interaction options flatten to args', Commands::parseInteraction(['type' => 2, 'data' => ['name' => 'approve', 'options' => [['value' => 'a1'], ['value' => 'once']]]]) === ['name' => 'approve', 'args' => ['a1', 'once']]);
 
 // Teams approval card shape.
-$card = ConnectorApi::approvalCard($ask, 'run tests');
+$card = ConnectorApi::approvalCard('a1', $prompt);
 $actions = $card['attachments'][0]['content']['actions'] ?? [];
 check('adaptive card asks with three submit actions', count($actions) === 3 && ($actions[0]['data']['askId'] ?? '') === 'a1' && ($actions[1]['data']['verdict'] ?? '') === 'always' && ($actions[2]['style'] ?? '') === 'destructive', json_encode(array_column((array) $actions, 'title')));
 

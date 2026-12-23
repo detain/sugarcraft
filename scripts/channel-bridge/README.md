@@ -124,6 +124,15 @@ output can never ping humans. Approval buttons/cards resolve through
 `permission.respond` — first valid answer wins, so double presses are
 harmless, and answered asks are retired in-channel.
 
+An approval message shows the whole call, one line per argument, with
+nothing in it live. If the call does not fit one message, or can't be shown
+as it is (a redacted secret, for example), the message says so and offers
+only *Deny*: allow it in the session itself. `/approve <askId> once|always`
+follows the same rule. "Always" is on offer only when the server offers it,
+together with what it covers. If the platform refuses the card, the same
+text comes as a plain message with the `/approve` line. An ask the channel
+has not seen since the bridge started is shown first; answer it again then.
+
 ## Sessions and recovery
 
 The state sidecar (`~/.channel-bridge/bridge.sqlite` by default) maps

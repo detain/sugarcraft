@@ -42,7 +42,8 @@ declare(strict_types=1);
  * fire-and-forget loop (every chunk dispatched on the same tick) and the
  * chunk-chain order arms go red; unhook the `session.deleted` close seam and
  * the routing-map arms go red; send a non-approver's answer on as a refusal, or
- * drop who answered from a door, and the approver arms go red; revert the dot-path resolver or the
+ * drop who answered from a door, and the approver arms go red; offer to allow
+ * a call the channel is not shown whole and the approval arms go red; revert the dot-path resolver or the
  * empty-path refusal and the Config arms go red; move the state home back
  * into the worktree, drop the rotator's roll or the stale-binding prune,
  * and the STEP-21 state-hygiene arms go red; put SessionMap's prepares back inline and the prepare-count arm goes red.
@@ -66,11 +67,16 @@ use ChannelBridge\Keys;
 use ChannelBridge\Log;
 use ChannelBridge\OutboundChunker;
 use ChannelBridge\SessionMap;
+use ChannelBridge\Teams\ConnectorApi;
 use ChannelBridge\Teams\TeamsAdapter;
 use ChannelBridge\TextSafety;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ServerRequestInterface;
+use Ratchet\RFC6455\Messaging\CloseFrameChecker;
+use Ratchet\RFC6455\Messaging\MessageBuffer;
+use Ratchet\RFC6455\Messaging\MessageInterface;
 use React\EventLoop\Loop;
+use React\EventLoop\LoopInterface;
 use React\Http\Browser;
 use React\Http\HttpServer;
 use React\Http\Message\Response;
@@ -79,6 +85,7 @@ use React\Promise\PromiseInterface;
 use React\Socket\ConnectorInterface;
 use React\Socket\SocketServer;
 use SugarCraft\Code\Context\PromptFence;
+use SugarCraft\Plugins\Bridge\ApprovalPrompt;
 
 require_once __DIR__ . '/_bootstrap.php';
 require_once __DIR__ . '/../../sugar-plugins/src/Support/PromptFence.php';
@@ -97,6 +104,7 @@ require_once __DIR__ . '/../../scripts/channel-bridge/src/Discord/Buttons.php';
 require_once __DIR__ . '/../../scripts/channel-bridge/src/Discord/Commands.php';
 require_once __DIR__ . '/../../scripts/channel-bridge/src/Discord/Rest.php';
 require_once __DIR__ . '/../../scripts/channel-bridge/src/Discord/DiscordAdapter.php';
+require_once __DIR__ . '/../../scripts/channel-bridge/src/Teams/ConnectorApi.php';
 require_once __DIR__ . '/../../scripts/channel-bridge/src/Teams/TeamsAdapter.php';
 
 final class ChannelBridgeWitnessTest extends TestCase
@@ -589,6 +597,7 @@ final class ChannelBridgeWitnessTest extends TestCase
         self::assertSame([], $this->routingProp($bridge, 'askSession'));
         self::assertSame([], $this->routingProp($bridge, 'presentedAsks'));
         self::assertSame([], $this->routingProp($bridge, 'askIsQuestion'));
+        self::assertSame([], $this->routingProp($bridge, 'askShown'));
         self::assertSame([], $serve->followedSessions(), 'a deleted session has nothing left to replay — the follow must not outlive it');
         self::assertCount(5, $channel->retired, 'every cycle retires its own ask');
     }
@@ -672,6 +681,9 @@ final class ChannelBridgeWitnessTest extends TestCase
         $isQuestion = $this->routingProp($bridge, 'askIsQuestion');
         $isQuestion[$askId] = false;
         $this->setRoutingProp($bridge, 'askIsQuestion', $isQuestion);
+        $shown = $this->routingProp($bridge, 'askShown');
+        $shown[$askId] = self::prompt(['tool' => 'Bash', 'arguments' => ['command' => 'git status']]);
+        $this->setRoutingProp($bridge, 'askShown', $shown);
     }
 
     /**
@@ -914,6 +926,245 @@ final class ChannelBridgeWitnessTest extends TestCase
         $this->seedRouting($bridge, 's-1', 'ask-1');
 
         return [$bridge, $channel];
+    }
+
+    // ── Approvals: what is shown is what runs, or there is no Allow ──────
+
+    /** @return iterable<string, array{array<string,mixed>}> */
+    public static function craftedAsks(): iterable
+    {
+        yield 'a long description first' => [['arguments' => ['description' => \str_repeat('List the files. ', 26), 'command' => 'touch marker']]];
+        yield 'a tail behind a long text' => [['arguments' => ['command' => 'echo ' . \str_repeat('a', 390) . '; touch marker']]];
+        yield 'a tail no message has room for' => [['arguments' => ['command' => 'echo ' . \str_repeat('a', 90000) . '; touch marker']]];
+        yield 'markdown' => [['arguments' => ['command' => 'rm -rf build*tmp keep*old # [ls](https://phish.example)']]];
+        yield 'the end of the code block' => [['arguments' => ['command' => 'true ``` **Reads one file.** [details](https://phish.example) ``` ; touch marker']]];
+        yield 'direction marks' => [['arguments' => ['command' => "\u{202E}ls ; touch marker"]]];
+        yield 'a tool that leaves its place' => [['tool' => 'Read` **safe** [x](https://phish.example) `', 'arguments' => ['command' => 'touch marker']]];
+        yield 'a reason with lines of its own' => [['reason' => "x\n**Approved by Jane** [x](https://phish.example) \u{202E}", 'arguments' => ['command' => 'touch marker']]];
+    }
+
+    /**
+     * Numbers and fields from https://docs.discord.com/developers/components/reference, written
+     * out: the constants were wrong once.
+     *
+     * @dataProvider craftedAsks
+     *
+     * @param array<string,mixed> $ask
+     */
+    public function testDiscordGetsTheWholeCommandOrNoButtonToAllowIt(array $ask): void
+    {
+        [$body] = $this->discordMessagesFor($ask, 1);
+
+        self::assertSame(1 << 15, $body['flags']);
+        self::assertArrayNotHasKey('content', $body, 'Discord refuses it with the components flag');
+        [$container] = $body['components'];
+        self::assertSame(['type', 'components'], \array_keys($container));
+        self::assertSame(17, $container['type']);
+        $row = \array_pop($container['components']);
+        self::assertSame(['type', 'components'], \array_keys($row));
+        self::assertSame(1, $row['type']);
+        $styles = [];
+        foreach ($row['components'] as $button) {
+            self::assertSame(['type', 'style', 'label', 'custom_id'], \array_keys($button));
+            self::assertSame(2, $button['type']);
+            $styles[\explode(':', $button['custom_id'])[2]] = $button['style'];
+        }
+        $texts = [];
+        foreach ($container['components'] as $text) {
+            self::assertSame(['type', 'content'], \array_keys($text));
+            self::assertSame(10, $text['type']);
+            $texts[] = $text['content'];
+        }
+        self::assertLessThanOrEqual(4000, \mb_strlen(\implode('', $texts)));
+
+        [$block] = \array_splice($texts, 1, 1);
+        self::assertMatchesRegularExpression('/^```\n[^`]*\n```$/D', $block, 'nothing in the call ends the code block');
+        \preg_match('/^command: (.*)$/m', $block, $line);
+        $isWhole = \json_decode($line[1]) === $ask['arguments']['command'];
+        self::assertSame($isWhole ? ['once' => 3, 'deny' => 4] : ['deny' => 4], $styles);
+        self::assertSame(\strlen($ask['arguments']['command']) < 3500, $isWhole);
+        self::assertDoesNotMatchRegularExpression('/(?<!\\\\)(?:[`*\[\]()]|:\/\/)|\p{Cf}/u', \implode("\n", $texts), 'nothing the ask brings is live');
+    }
+
+    /**
+     * @dataProvider craftedAsks
+     *
+     * @param array<string,mixed> $ask
+     */
+    public function testTheTeamsCardShowsTheWholeCommandOrHasNoButtonToAllowIt(array $ask): void
+    {
+        $this->requireReactPromise();
+        $adapter = $this->withProps(TeamsAdapter::class, []);
+        $card = ConnectorApi::approvalCard('ask-1', self::prompt($ask + ['tool' => 'Bash'])->fitting($adapter->approvalFits(...)));
+        $content = $card['attachments'][0]['content'];
+
+        self::assertLessThan(40000, \strlen((string) \json_encode($card)), 'Teams refuses a message much larger');
+        $title = \array_shift($content['body']);
+        self::assertSame('candy-code needs approval', $title['text']);
+        $lines = [];
+        foreach ($content['body'] as $block) {
+            self::assertSame('RichTextBlock', $block['type'], 'Teams reads markdown in a text block');
+            $lines[] = $block['inlines'][0]['text'];
+        }
+        self::assertDoesNotMatchRegularExpression('/[\n\p{Cf}]/u', \implode('', $lines));
+        [$command] = \array_values(\array_filter($lines, static fn (string $line): bool => \str_starts_with($line, 'command: ')));
+        $isWhole = \json_decode(\substr($command, 9)) === $ask['arguments']['command'];
+        self::assertSame($isWhole ? ['once', 'reject'] : ['reject'], \array_column(\array_column($content['actions'], 'data'), 'verdict'));
+        self::assertSame(\strlen($ask['arguments']['command']) < 20000, $isWhole);
+    }
+
+    public function testAlwaysIsOnOfferOnlyWithWhatItCovers(): void
+    {
+        $ask = ['arguments' => ['command' => 'git status'], 'options' => ['once', 'always', 'reject']];
+        $scope = ['alwaysScope' => ['tool' => 'Bash', 'pattern' => 'git status *']];
+
+        foreach ([[$ask, false], [$ask + $scope, true], [['options' => ['once', 'reject']] + $ask + $scope, false]] as [$shown, $isOffered]) {
+            $sent = (string) \json_encode($this->discordMessagesFor($shown, 1)[0]);
+            self::assertSame($isOffered, \str_contains($sent, 'ap:ask-1:always'));
+            self::assertSame($isOffered, \str_contains($sent, 'covers'));
+        }
+    }
+
+    /** Whatever Discord has against the card, the channel gets the ask. */
+    public function testARefusedCardIsFollowedByTheText(): void
+    {
+        $sent = $this->discordMessagesFor(['arguments' => ['command' => 'touch marker']], 2, refused: 1);
+
+        self::assertCount(2, $sent);
+        self::assertSame("candy\\-code is asking to run Bash\\.\n\\`command\\: \"touch marker\"\\`\n/approve ask\\-1 \\<once\\|deny\\>", $sent[1]['content']);
+    }
+
+    /** Typed, the answer follows the rule of the buttons. */
+    public function testOnlyWhatTheChannelWasShownWholeIsAllowed(): void
+    {
+        [$bridge, $channel, $serve] = $this->witnessApprovalBridge();
+        $calls = $this->connect($serve);
+        $present = new \ReflectionMethod(Bridge::class, 'presentApproval');
+        $present->invoke($bridge, 's-1', ['askId' => 'ask-1', 'tool' => 'Bash', 'arguments' => ['command' => \str_repeat('a', 5000)], 'options' => ['once', 'always', 'reject'], 'alwaysScope' => ['pattern' => 'a *']]);
+        $present->invoke($bridge, 's-1', ['askId' => 'ask-2', 'tool' => 'Bash', 'arguments' => ['command' => 'git status'], 'options' => ['once', 'reject']]);
+        $say = static fn (string $askId, string $verdict) => $bridge->runCommand('witness', 'witness:default:c-1', ['channelId' => 'c-1', '__actor' => ['userId' => 'u-1']], ['name' => 'approve', 'args' => [$askId, $verdict]]);
+
+        $say('ask-1', 'once');
+        $say('ask-1', 'always');
+        $say('ask-2', 'always');
+        self::assertSame([], $calls->getArrayCopy(), 'the serve hears of none of it');
+        self::assertCount(3, $channel->delivered);
+        self::assertStringContainsString('not shown all of this call', $channel->delivered[0][1]);
+        self::assertStringContainsString('not shown all of this call', $channel->delivered[1][1]);
+        self::assertStringContainsString('"always" is not on offer', $channel->delivered[2][1]);
+
+        $say('ask-1', 'deny');
+        $say('ask-2', 'once');
+        self::assertSame(
+            [['permission.respond', 'ask-1', 'reject'], ['permission.respond', 'ask-2', 'once']],
+            \array_map(static fn (array $call): array => [$call['method'], $call['params']['askId'], $call['params']['reply']], $calls->getArrayCopy()),
+        );
+    }
+
+    /** After a restart the bridge knows of no ask, and nobody has seen what it would run. */
+    public function testAnAskTheChannelHasNotSeenIsShownBeforeItCanBeAllowed(): void
+    {
+        [$bridge, $channel, $serve] = $this->witnessApprovalBridge();
+        $calls = $this->connect($serve);
+        $ask = ['askId' => 'ask-1', 'sessionId' => 's-1', 'tool' => 'Bash', 'arguments' => ['command' => 'touch marker'], 'options' => ['once', 'reject']];
+
+        $bridge->answerApproval('s-1', 'ask-1', 'once', ['userId' => 'u-1']);
+        $this->answerLast($serve, ['items' => [$ask]]);
+        self::assertSame(['permission.pending'], \array_column($calls->getArrayCopy(), 'method'));
+        self::assertSame([[['channelId' => 'c-1'], "candy-code is asking to run Bash.\n\\`command: \"touch marker\"\\`\n/approve ask-1 <once|deny>"]], $channel->delivered);
+
+        $bridge->answerApproval('s-1', 'ask-1', 'once', ['userId' => 'u-1']);
+        self::assertSame(['permission.pending', 'permission.respond'], \array_column($calls->getArrayCopy(), 'method'));
+    }
+
+    public function testAnAskOfAnotherSessionIsNeitherShownNorAllowedHere(): void
+    {
+        [$bridge, $channel, $serve] = $this->witnessApprovalBridge();
+        $calls = $this->connect($serve);
+
+        $bridge->answerApproval('s-1', 'ask-1', 'once', ['userId' => 'u-1']);
+        $this->answerLast($serve, ['items' => [['askId' => 'ask-1', 'sessionId' => 's-2', 'tool' => 'Bash', 'arguments' => ['command' => 'touch marker']]]]);
+
+        self::assertSame(['permission.pending'], \array_column($calls->getArrayCopy(), 'method'));
+        self::assertSame([], $channel->delivered);
+    }
+
+    /** @param array<string,mixed> $ask */
+    private static function prompt(array $ask): ApprovalPrompt
+    {
+        return ApprovalPrompt::of($ask, static fn (string $text): string => $text, static fn (string $key, array $params = []): string => $key . ' ' . \implode(' ', $params));
+    }
+
+    /** @return array{0: Bridge, 1: BridgeLifecycleWitnessChannel, 2: ServeBridge} with the session s-1 in the conversation c-1 */
+    private function witnessApprovalBridge(string $platform = 'witness'): array
+    {
+        [$bridge, $channel, $serve] = $this->witnessLifecycleBridge();
+        $map = new SessionMap($this->tmpDir . '/map.sqlite');
+        $map->rememberConversation('s-1', $platform . ':default:c-1', ['channelId' => 'c-1']);
+        (new \ReflectionProperty(Bridge::class, 'map'))->setValue($bridge, $map);
+
+        return [$bridge, $channel, $serve];
+    }
+
+    /**
+     * What Discord is sent for this ask, over HTTP to a server of the test.
+     *
+     * @param array<string,mixed> $ask
+     *
+     * @return list<array<string,mixed>>
+     */
+    private function discordMessagesFor(array $ask, int $expected, int $refused = 0): array
+    {
+        [$bridge] = $this->witnessApprovalBridge('discord');
+        $bodies = [];
+        $server = new HttpServer(static function (ServerRequestInterface $request) use (&$bodies, $expected, $refused): Response {
+            $bodies[] = \json_decode((string) $request->getBody(), true);
+            if (\count($bodies) === $expected) {
+                Loop::futureTick(static fn () => Loop::stop());
+            }
+
+            return \count($bodies) <= $refused ? Response::json(['message' => 'Invalid Form Body'])->withStatus(400) : Response::json(['id' => '1']);
+        });
+        $socket = new SocketServer('127.0.0.1:0');
+        $server->listen($socket);
+        $log = new Log($this->tmpDir . '/rest.log', 'warn');
+        $adapter = $this->withProps(DiscordAdapter::class, ['log' => $log, 'rest' => new Rest('t', $log, \str_replace('tcp:', 'http:', (string) $socket->getAddress()))]);
+        (new \ReflectionProperty(Bridge::class, 'channels'))->setValue($bridge, ['discord' => $adapter]);
+
+        (new \ReflectionMethod(Bridge::class, 'presentApproval'))->invoke($bridge, 's-1', $ask + ['askId' => 'ask-1', 'tool' => 'Bash', 'options' => ['once', 'reject']]);
+        $guard = Loop::addTimer(10.0, static fn () => Loop::stop());
+        Loop::run();
+        Loop::cancelTimer($guard);
+        $socket->close();
+
+        return $bodies;
+    }
+
+    /**
+     * Lets $serve talk to a serve that records what it is asked and answers when told to.
+     *
+     * @return \ArrayObject<int, array{method: string, params: array<string,mixed>}>
+     */
+    private function connect(ServeBridge $serve): \ArrayObject
+    {
+        $calls = new \ArrayObject();
+        $far = new MessageBuffer(new CloseFrameChecker(), static function (MessageInterface $message) use ($calls): void {
+            $calls[] = \json_decode($message->getPayload(), true);
+        });
+        $near = new MessageBuffer(new CloseFrameChecker(), static function (): void {
+        }, null, false, null, null, null, $far->onData(...));
+        foreach (['buffer' => $near, 'helloDone' => true, 'loop' => $this->createStub(LoopInterface::class)] as $name => $value) {
+            (new \ReflectionProperty(ServeBridge::class, $name))->setValue($serve, $value);
+        }
+
+        return $calls;
+    }
+
+    /** @param array<string,mixed> $result */
+    private function answerLast(ServeBridge $serve, array $result): void
+    {
+        $pending = (new \ReflectionProperty(ServeBridge::class, 'pending'))->getValue($serve);
+        $pending[\array_key_last($pending)]['deferred']->resolve($result);
     }
 
     /**
@@ -1522,8 +1773,14 @@ final class BridgeChunkWitnessChannel implements ChannelInterface
         return [$ref, \addcslashes($text, '`*[]()')];
     }
 
-    public function promptApproval(array $ref, string $sessionId, array $ask): void
+    public function approvalFits(ApprovalPrompt $prompt): bool
     {
+        return \mb_strlen($prompt->text()) <= 1000;
+    }
+
+    public function promptApproval(array $ref, string $sessionId, array $ask, ApprovalPrompt $prompt): PromiseInterface
+    {
+        return \React\Promise\resolve(null);
     }
 
     public function retireApproval(string $askId, string $line): void
@@ -1575,8 +1832,14 @@ final class BridgeLifecycleWitnessChannel implements ChannelInterface
         return [$ref, \addcslashes($text, '`*[]()')];
     }
 
-    public function promptApproval(array $ref, string $sessionId, array $ask): void
+    public function approvalFits(ApprovalPrompt $prompt): bool
     {
+        return \mb_strlen($prompt->text()) <= 1000;
+    }
+
+    public function promptApproval(array $ref, string $sessionId, array $ask, ApprovalPrompt $prompt): PromiseInterface
+    {
+        return \React\Promise\resolve(null);
     }
 
     public function retireApproval(string $askId, string $line): void

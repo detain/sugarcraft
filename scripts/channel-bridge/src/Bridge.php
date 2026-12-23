@@ -8,6 +8,7 @@ use ChannelBridge\Candy\ServeBridge;
 use ChannelBridge\Discord\Buttons;
 use React\EventLoop\LoopInterface;
 use React\Promise\PromiseInterface;
+use SugarCraft\Plugins\Bridge\ApprovalPrompt;
 
 /**
  * The bridge's middle: channel inbounds become session prompts, serve
@@ -48,6 +49,9 @@ final class Bridge
 
     /** @var array<string, bool> askId → whether it is a question of the agent's, which an approval does not answer */
     private array $askIsQuestion = [];
+
+    /** @var array<string, ApprovalPrompt> askId → what the channel was shown of it, and so may allow */
+    private array $askShown = [];
 
     /** @var array<string, string> askId and person → askId, for who has been told the ask is not theirs */
     private array $toldNotYours = [];
@@ -249,7 +253,7 @@ final class Bridge
             case 'permission.resolved':
                 $askId = (string) ($data['askId'] ?? '');
                 if ($askId !== '') {
-                    unset($this->presentedAsks[$askId], $this->askSession[$askId], $this->askIsQuestion[$askId]);
+                    unset($this->presentedAsks[$askId], $this->askSession[$askId], $this->askIsQuestion[$askId], $this->askShown[$askId]);
                     $this->forgetToldNotYours($askId);
                     $verdict = (string) ($data['reply'] ?? 'resolved');
                     foreach ($this->channels as $candidate) {
@@ -297,7 +301,7 @@ final class Bridge
             }
         }
         foreach ($orphaned as $askId) {
-            unset($this->askSession[$askId], $this->presentedAsks[$askId], $this->askIsQuestion[$askId]);
+            unset($this->askSession[$askId], $this->presentedAsks[$askId], $this->askIsQuestion[$askId], $this->askShown[$askId]);
             $this->forgetToldNotYours($askId);
         }
         foreach ($this->channels as $channel) {
@@ -341,11 +345,68 @@ final class Bridge
         $this->presentedAsks[$askId] = true;
         $this->askSession[$askId] = $sessionId;
         $this->askIsQuestion[$askId] = self::isQuestion($ask);
-        $channel->promptApproval($conversation['ref'], $sessionId, $ask);
+        $prompt = $this->approvalPrompt($ask)->fitting($channel->approvalFits(...));
+        $this->askShown[$askId] = $prompt;
+        $channel->promptApproval($conversation['ref'], $sessionId, $ask, $prompt)->then(null, function (\Throwable $e) use ($channel, $conversation, $askId, $ask): void {
+            $this->log->warn('approval_prompt_failed', ['error' => $e->getMessage()]);
+            if (isset($this->askShown[$askId])) {
+                $this->sayApproval($channel, $conversation['ref'], $askId, $ask);
+            }
+        });
+    }
+
+    /** @param array<string,mixed> $ask */
+    private function approvalPrompt(array $ask): ApprovalPrompt
+    {
+        return ApprovalPrompt::of($ask, $this->safety->outbound(...), self::approvalText(...));
+    }
+
+    /**
+     * Show the ask as one literal message, with the line that answers it. The text a channel takes
+     * is not what a card takes, so what may be allowed is found out again.
+     *
+     * @param array<string,mixed> $ref
+     * @param array<string,mixed> $ask
+     */
+    private function sayApproval(ChannelInterface $channel, array $ref, string $askId, array $ask): void
+    {
+        $literal = static fn (ApprovalPrompt $prompt): array => $channel->literal($ref, $prompt->text() . "\n/approve {$askId} <" . \implode('|', $prompt->words()) . '>');
+        $prompt = $this->approvalPrompt($ask)->fitting(static fn (ApprovalPrompt $prompt): bool => \count(OutboundChunker::split($literal($prompt)[1], $channel->textChunkLimit(), $channel->maxLinesPerMessage())) <= 1);
+        $this->askShown[$askId] = $prompt;
+        $this->deliver($channel, ...$literal($prompt));
+    }
+
+    /** @param array<string,string> $params */
+    private static function approvalText(string $key, array $params = []): string
+    {
+        $text = match ($key) {
+            'approval.asks' => 'candy-code is asking to run {tool}.',
+            'approval.reason' => 'Reason: {reason}',
+            'approval.own_words' => "the agent's own words",
+            'approval.scope' => '"always" covers: {pattern}',
+            'approval.cut' => 'Only {shown} of {total} characters are shown here, so this can only be allowed in the session itself.',
+            'approval.inexact' => "Part of this call can't be shown here as it is, so it can only be allowed in the session itself.",
+        };
+
+        return \strtr($text, \array_combine(\array_map(static fn (string $name): string => '{' . $name . '}', \array_keys($params)), $params));
+    }
+
+    /** Say $line in the conversation the session last spoke in. */
+    private function sayToSession(string $sessionId, string $line): void
+    {
+        $conversation = $this->map->lastConversation($sessionId);
+        $channel = $conversation === null ? null : $this->channel(Keys::parse($conversation['key'])['platform']);
+        if ($conversation !== null && $channel !== null) {
+            $this->deliver($channel, $conversation['ref'], $line);
+        }
     }
 
     /**
      * A human answered (button press, card submit, or the text fallback).
+     *
+     * Nobody allows what the channel was not shown: an ask it was not shown
+     * yet is shown now and waits for the next answer, and what did not fit, or
+     * was not on offer, is refused with a line that says so.
      *
      * @param array<string,mixed> $actor
      * @param string $platform where they answered, with $answerRef as the address there
@@ -360,29 +421,39 @@ final class Bridge
         // A question the agent put to the user takes words for an answer, and
         // an approval carries none: passed on, it would reach the agent as the
         // approver's name in the user's mouth. It stays open.
-        if ($verdict !== 'reject' && !isset($this->askIsQuestion[$askId])) {
-            $this->pendingAsk($askId)->then(function (?array $ask) use ($sessionId, $askId, $verdict, $actor, $platform, $answerRef): void {
-                if ($ask === null) {
+        if ($verdict !== 'reject' && !isset($this->askShown[$askId])) {
+            $this->pendingAsk($askId)->then(function (?array $ask) use ($sessionId, $askId, $userId): void {
+                if ($ask === null || (string) ($ask['sessionId'] ?? $sessionId) !== $sessionId) {
+                    // An ask of another conversation is none of this one's, nor is what it would run.
                     $this->log->warn('answer_for_unknown_ask', ['ask' => $askId]);
 
                     return;
                 }
-                $this->answerApproval($sessionId, $askId, $verdict, $actor, $platform, $answerRef);
+                if ($this->askIsQuestion[$askId]) {
+                    $this->refuseQuestion($sessionId, $askId, $userId);
+
+                    return;
+                }
+                $conversation = $this->map->lastConversation($sessionId);
+                $channel = $conversation === null ? null : $this->channel(Keys::parse($conversation['key'])['platform']);
+                if ($conversation !== null && $channel !== null) {
+                    $this->log->info('approval_shown_before_answer', ['ask' => $askId]);
+                    $this->sayApproval($channel, $conversation['ref'], $askId, $ask);
+                }
             });
 
             return;
         }
         if ($verdict !== 'reject' && $this->askIsQuestion[$askId]) {
-            $this->log->warn('approval_of_a_question', ['ask' => $askId, 'actor' => $userId]);
-            $conversation = $this->map->lastConversation($sessionId);
-            $channel = $conversation === null ? null : $this->channel(Keys::parse($conversation['key'])['platform']);
-            if ($conversation !== null && $channel !== null) {
-                $this->deliver(
-                    $channel,
-                    $conversation['ref'],
-                    '⛔ This is a question from the agent, so approving it answers nothing. It is still open: answer it in candy-code, or deny it to decline.',
-                );
-            }
+            $this->refuseQuestion($sessionId, $askId, $userId);
+
+            return;
+        }
+        if ($verdict !== 'reject' && !$this->askShown[$askId]->allows($verdict)) {
+            $this->log->warn('approval_not_on_offer', ['ask' => $askId, 'actor' => $userId, 'verdict' => $verdict]);
+            $this->sayToSession($sessionId, $this->askShown[$askId]->allows('once')
+                ? '⛔ "always" is not on offer here. Answer once or deny.'
+                : "⛔ The channel was not shown all of this call, so it can't be allowed from here. Allow it in the session itself, or deny it.");
 
             return;
         }
@@ -403,11 +474,17 @@ final class Bridge
             );
     }
 
+    private function refuseQuestion(string $sessionId, string $askId, string $userId): void
+    {
+        $this->log->warn('approval_of_a_question', ['ask' => $askId, 'actor' => $userId]);
+        $this->sayToSession($sessionId, '⛔ This is a question from the agent, so approving it answers nothing. It is still open: answer it in candy-code, or deny it to decline.');
+    }
+
     /**
      * The ask-first spelling an adapter reaches with only an askId: the
      * session is whatever the ask was presented on. Unknown asks (answered
      * after a restart, before the re-follow landed) resolve through
-     * `permission.pending` so a stale button still answers correctly.
+     * `permission.pending`, so a stale button still finds its ask.
      *
      * @param array<string,mixed> $actor
      * @param array<string,mixed> $answerRef

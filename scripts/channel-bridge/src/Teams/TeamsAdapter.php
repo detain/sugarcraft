@@ -17,6 +17,7 @@ use React\Http\Middleware\RequestBodyBufferMiddleware;
 use React\Http\Middleware\StreamingRequestMiddleware;
 use React\Promise\PromiseInterface;
 use React\Socket\SocketServer;
+use SugarCraft\Plugins\Bridge\ApprovalPrompt;
 
 /**
  * Teams side (§8): the inbound webhook receiver AND the ChannelInterface
@@ -134,10 +135,14 @@ final class TeamsAdapter implements ChannelInterface
         ];
     }
 
-    public function promptApproval(array $ref, string $sessionId, array $ask): void
+    public function approvalFits(ApprovalPrompt $prompt): bool
     {
-        $this->connector->sendActivity($ref, ConnectorApi::approvalCard($ask, self::approvalSummary($ask)))
-            ->then(null, fn (\Throwable $e) => $this->log->warn('teams_approval_prompt_failed', ['error' => $e->getMessage()]));
+        return ConnectorApi::approvalFits($prompt);
+    }
+
+    public function promptApproval(array $ref, string $sessionId, array $ask, ApprovalPrompt $prompt): PromiseInterface
+    {
+        return $this->connector->sendActivity($ref, ConnectorApi::approvalCard((string) ($ask['askId'] ?? ''), $prompt));
     }
 
     public function retireApproval(string $askId, string $line): void
@@ -328,19 +333,5 @@ final class TeamsAdapter implements ChannelInterface
         $allow = \array_map('strval', (array) ($this->cfg['allowGroups'] ?? []));
 
         return $allow !== [] && \in_array($conversationId, $allow, true);
-    }
-
-    /** @param array<string,mixed> $ask */
-    private static function approvalSummary(array $ask): string
-    {
-        $tool = (string) ($ask['tool'] ?? 'a tool');
-        $reason = (string) ($ask['reason'] ?? '');
-        $args = $ask['arguments'] ?? [];
-        $rendered = \is_array($args) ? (string) \json_encode($args, \JSON_UNESCAPED_SLASHES | \JSON_INVALID_UTF8_SUBSTITUTE) : (string) $args;
-        if (\strlen($rendered) > 360) {
-            $rendered = \substr($rendered, 0, 360) . '...';
-        }
-
-        return \trim($tool . ' - ' . $reason . "\n" . $rendered);
     }
 }

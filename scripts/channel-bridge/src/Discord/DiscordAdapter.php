@@ -9,6 +9,7 @@ use ChannelBridge\ChannelInterface;
 use ChannelBridge\Keys;
 use ChannelBridge\Log;
 use React\Promise\PromiseInterface;
+use SugarCraft\Plugins\Bridge\ApprovalPrompt;
 
 use function React\Promise\resolve;
 
@@ -131,31 +132,30 @@ final class DiscordAdapter implements ChannelInterface
         return $this->rest->send($channelId, $chunk, $extra + ['allowed_mentions' => ['parse' => []]]);
     }
 
-    /** A backslash takes the meaning from the character behind it and is not shown. */
     public function literal(array $ref, string $text): array
     {
-        return [$ref, (string) \preg_replace('/[\\\\`*_~|<>#@\[\]():.+-]/', '\\\\$0', $text)];
+        return [$ref, Buttons::literal($text)];
     }
 
-    public function promptApproval(array $ref, string $sessionId, array $ask): void
+    public function approvalFits(ApprovalPrompt $prompt): bool
+    {
+        return Buttons::approvalFits($prompt);
+    }
+
+    public function promptApproval(array $ref, string $sessionId, array $ask, ApprovalPrompt $prompt): PromiseInterface
     {
         $channelId = (string) ($ref['channelId'] ?? '');
         if ($channelId === '') {
-            return;
+            return \React\Promise\reject(new \RuntimeException('discord approval without a channelId ref'));
         }
-        $payload = Buttons::approvalPayload($ask, self::approvalSummary($ask));
-        $this->rest->send($channelId, (string) $payload['content'], [
-            'components' => $payload['components'],
-            'flags' => Buttons::FLAG_COMPONENTS_V2,
-            'allowed_mentions' => ['parse' => []],
-        ])->then(
+
+        return $this->rest->post("/channels/{$channelId}/messages", Buttons::approvalPayload((string) ($ask['askId'] ?? ''), $prompt))->then(
             function (array $sent) use ($channelId, $ask): void {
                 $askId = (string) ($ask['askId'] ?? '');
                 if ($askId !== '') {
                     $this->approvalMessages[$askId] = ['channel' => $channelId, 'message' => (string) ($sent['id'] ?? '')];
                 }
             },
-            fn (\Throwable $e) => $this->log->warn('approval_prompt_failed', ['error' => $e->getMessage()]),
         );
     }
 
@@ -166,11 +166,7 @@ final class DiscordAdapter implements ChannelInterface
             return;
         }
         unset($this->approvalMessages[$askId]);
-        $this->rest->patch("/channels/{$where['channel']}/messages/{$where['message']}", [
-            'content' => $line,
-            'components' => [],
-            'flags' => Buttons::FLAG_COMPONENTS_V2,
-        ])->then(null, fn (\Throwable $e) => $this->log->warn('approval_retire_failed', ['error' => $e->getMessage()]));
+        $this->rest->patch("/channels/{$where['channel']}/messages/{$where['message']}", Buttons::retiredPayload($line))->then(null, fn (\Throwable $e) => $this->log->warn('approval_retire_failed', ['error' => $e->getMessage()]));
     }
 
     public function typing(array $ref): void
@@ -383,19 +379,5 @@ final class DiscordAdapter implements ChannelInterface
             fn () => $this->log->info('discord_slash_deployed', ['scope' => 'global']),
             fn (\Throwable $e) => $this->log->warn('discord_slash_deploy_failed', ['error' => $e->getMessage()]),
         );
-    }
-
-    /** @param array<string,mixed> $ask */
-    private static function approvalSummary(array $ask): string
-    {
-        $tool = (string) ($ask['tool'] ?? 'a tool');
-        $reason = (string) ($ask['reason'] ?? '');
-        $args = $ask['arguments'] ?? [];
-        $rendered = \is_array($args) ? (string) \json_encode($args, \JSON_UNESCAPED_SLASHES | \JSON_INVALID_UTF8_SUBSTITUTE) : (string) $args;
-        if (\strlen($rendered) > 400) {
-            $rendered = \substr($rendered, 0, 400) . '…';
-        }
-
-        return \trim("candy-code is asking to run **{$tool}**.\n{$reason}\n```\n{$rendered}\n```");
     }
 }

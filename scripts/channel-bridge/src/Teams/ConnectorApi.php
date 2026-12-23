@@ -8,6 +8,7 @@ use ChannelBridge\Log;
 use Psr\Http\Message\ResponseInterface;
 use React\Http\Browser;
 use React\Promise\PromiseInterface;
+use SugarCraft\Plugins\Bridge\ApprovalPrompt;
 
 /**
  * The Bot Connector REST reply path (§8.2): replies are NOT HTTP responses
@@ -129,22 +130,43 @@ final class ConnectorApi
         return \array_filter($body, static fn (mixed $v): bool => $v !== null);
     }
 
+    /** The largest approval message, in bytes. Teams takes about 80 KB, and a card far less long is already a page. */
+    private const APPROVAL_BYTES = 25000;
+
     /**
      * An adaptive card asking a permission question (§8.3). The Submit
      * actions carry `data` that comes back inside an invoke activity, so
      * the answer is bound to the card that showed it.
      *
-     * @param array<string,mixed> $ask
+     * What comes from the ask is in text runs: Teams reads markdown in a
+     * text block.
      */
-    public static function approvalCard(array $ask, string $summary): array
+    public static function approvalCard(string $askId, ApprovalPrompt $prompt): array
     {
-        $askId = (string) ($ask['askId'] ?? '');
-        $button = static fn (string $verdict, string $label, string $color): array => [
-            'type' => 'Action.Submit',
-            'title' => $label,
-            'data' => ['askId' => $askId, 'verdict' => $verdict],
-            'style' => $color,
+        $body = [['type' => 'TextBlock', 'size' => 'Medium', 'weight' => 'Bolder', 'text' => 'candy-code needs approval']];
+        $lines = [
+            [$prompt->headline, []],
+            [$prompt->reason, []],
+            ...\array_map(static fn (string $line): array => [$line, ['fontType' => 'Monospace']], \explode("\n", $prompt->call)),
+            [$prompt->scope, []],
+            [$prompt->note, ['weight' => 'Bolder']],
         ];
+        foreach ($lines as [$line, $style]) {
+            if ($line !== '') {
+                $body[] = ['type' => 'RichTextBlock', 'inlines' => [['type' => 'TextRun', 'text' => $line] + $style]];
+            }
+        }
+        $actions = [];
+        foreach (['once' => ['Approve once', 'positive'], 'always' => ['Always allow', 'default'], 'reject' => ['Deny', 'destructive']] as $verdict => [$label, $style]) {
+            if ($prompt->allows($verdict)) {
+                $actions[] = [
+                    'type' => 'Action.Submit',
+                    'title' => $label,
+                    'data' => ['askId' => $askId, 'verdict' => $verdict],
+                    'style' => $style,
+                ];
+            }
+        }
 
         return [
             'type' => 'message',
@@ -154,18 +176,17 @@ final class ConnectorApi
                     '$schema' => 'http://adaptivecards.io/schemas/adaptive-card.json',
                     'type' => 'AdaptiveCard',
                     'version' => '1.5',
-                    'body' => [
-                        ['type' => 'TextBlock', 'size' => 'Medium', 'weight' => 'Bolder', 'text' => 'candy-code needs approval'],
-                        ['type' => 'TextBlock', 'wrap' => true, 'text' => $summary],
-                    ],
-                    'actions' => [
-                        $button('once', 'Approve once', 'good'),
-                        $button('always', 'Always allow', 'default'),
-                        $button('reject', 'Deny', 'destructive'),
-                    ],
+                    'body' => $body,
+                    'actions' => $actions,
                 ],
             ]],
         ];
+    }
+
+    /** Whether the card shows all of $prompt and Teams takes it. */
+    public static function approvalFits(ApprovalPrompt $prompt): bool
+    {
+        return \strlen((string) \json_encode(self::approvalCard('', $prompt))) <= self::APPROVAL_BYTES;
     }
 
     /** @param array<string,mixed> $body */
