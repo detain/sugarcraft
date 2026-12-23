@@ -326,13 +326,16 @@ final class ProgressList implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withShowProgressBars(bool $show): self
     {
-        return new self(
+        $next = new self(
             items: $this->items,
             showProgressBars: $show,
             showPercentages: $this->showPercentages,
             progressBarWidth: $this->progressBarWidth,
             labelAlign: $this->labelAlign,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -340,13 +343,16 @@ final class ProgressList implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withShowPercentages(bool $show): self
     {
-        return new self(
+        $next = new self(
             items: $this->items,
             showProgressBars: $this->showProgressBars,
             showPercentages: $show,
             progressBarWidth: $this->progressBarWidth,
             labelAlign: $this->labelAlign,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -354,13 +360,16 @@ final class ProgressList implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withProgressBarWidth(int $width): self
     {
-        return new self(
+        $next = new self(
             items: $this->items,
             showProgressBars: $this->showProgressBars,
             showPercentages: $this->showPercentages,
             progressBarWidth: max(1, $width),
             labelAlign: $this->labelAlign,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -368,12 +377,15 @@ final class ProgressList implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withLabelAlign(HAlign $align): self
     {
-        return new self(
+        $next = new self(
             items: $this->items,
             showProgressBars: $this->showProgressBars,
             showPercentages: $this->showPercentages,
             progressBarWidth: $this->progressBarWidth,
             labelAlign: $align,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

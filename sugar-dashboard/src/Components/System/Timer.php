@@ -142,7 +142,7 @@ final class Timer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withElapsedSeconds(int $seconds): self
     {
-        return new self(
+        $next = new self(
             totalSeconds: $this->totalSeconds,
             elapsedSeconds: max(0, $seconds),
             isRunning: $this->isRunning,
@@ -150,6 +150,9 @@ final class Timer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             warningColor: $this->warningColor,
             warningThreshold: $this->warningThreshold,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
     }
 
     /**
@@ -157,7 +160,7 @@ final class Timer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withRunning(bool $isRunning): self
     {
-        return new self(
+        $next = new self(
             totalSeconds: $this->totalSeconds,
             elapsedSeconds: $this->elapsedSeconds,
             isRunning: $isRunning,
@@ -165,6 +168,9 @@ final class Timer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             warningColor: $this->warningColor,
             warningThreshold: $this->warningThreshold,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
     }
 
     /**
@@ -172,7 +178,7 @@ final class Timer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             totalSeconds: $this->totalSeconds,
             elapsedSeconds: $this->elapsedSeconds,
             isRunning: $this->isRunning,
@@ -180,6 +186,9 @@ final class Timer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             warningColor: $this->warningColor,
             warningThreshold: $this->warningThreshold,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
     }
 
     /**
@@ -187,7 +196,7 @@ final class Timer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withWarningColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             totalSeconds: $this->totalSeconds,
             elapsedSeconds: $this->elapsedSeconds,
             isRunning: $this->isRunning,
@@ -195,6 +204,9 @@ final class Timer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             warningColor: $color,
             warningThreshold: $this->warningThreshold,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
     }
 
     /**
@@ -202,7 +214,7 @@ final class Timer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withWarningThreshold(int $seconds): self
     {
-        return new self(
+        $next = new self(
             totalSeconds: $this->totalSeconds,
             elapsedSeconds: $this->elapsedSeconds,
             isRunning: $this->isRunning,
@@ -210,5 +222,8 @@ final class Timer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             warningColor: $this->warningColor,
             warningThreshold: max(0, $seconds),
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
     }
 }

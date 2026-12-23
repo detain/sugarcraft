@@ -131,12 +131,15 @@ final class Stopwatch implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withElapsedMillis(int $milliseconds): self
     {
-        return new self(
+        $next = new self(
             elapsedMilliseconds: max(0, $milliseconds),
             showMilliseconds: $this->showMilliseconds,
             isRunning: $this->isRunning,
             color: $this->color,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
     }
 
     /**
@@ -144,12 +147,15 @@ final class Stopwatch implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withRunning(bool $isRunning): self
     {
-        return new self(
+        $next = new self(
             elapsedMilliseconds: $this->elapsedMilliseconds,
             showMilliseconds: $this->showMilliseconds,
             isRunning: $isRunning,
             color: $this->color,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
     }
 
     /**
@@ -157,12 +163,15 @@ final class Stopwatch implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withMilliseconds(bool $show): self
     {
-        return new self(
+        $next = new self(
             elapsedMilliseconds: $this->elapsedMilliseconds,
             showMilliseconds: $show,
             isRunning: $this->isRunning,
             color: $this->color,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
     }
 
     /**
@@ -170,11 +179,14 @@ final class Stopwatch implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             elapsedMilliseconds: $this->elapsedMilliseconds,
             showMilliseconds: $this->showMilliseconds,
             isRunning: $this->isRunning,
             color: $color,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
     }
 }

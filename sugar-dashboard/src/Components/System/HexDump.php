@@ -212,7 +212,7 @@ final class HexDump implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         if ($bytesPerLine !== self::BYTES_PER_LINE_8 && $bytesPerLine !== self::BYTES_PER_LINE_16) {
             $bytesPerLine = self::BYTES_PER_LINE_16;
         }
-        return new self(
+        $next = new self(
             data: $this->data,
             bytesPerLine: $bytesPerLine,
             offsetColor: $this->offsetColor,
@@ -221,6 +221,9 @@ final class HexDump implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             nonPrintableColor: $this->nonPrintableColor,
             uppercase: $this->uppercase,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -228,7 +231,7 @@ final class HexDump implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withOffsetColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             data: $this->data,
             bytesPerLine: $this->bytesPerLine,
             offsetColor: $color,
@@ -237,6 +240,9 @@ final class HexDump implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             nonPrintableColor: $this->nonPrintableColor,
             uppercase: $this->uppercase,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -244,7 +250,7 @@ final class HexDump implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withHexColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             data: $this->data,
             bytesPerLine: $this->bytesPerLine,
             offsetColor: $this->offsetColor,
@@ -253,6 +259,9 @@ final class HexDump implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             nonPrintableColor: $this->nonPrintableColor,
             uppercase: $this->uppercase,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -260,7 +269,7 @@ final class HexDump implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withAsciiColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             data: $this->data,
             bytesPerLine: $this->bytesPerLine,
             offsetColor: $this->offsetColor,
@@ -269,6 +278,9 @@ final class HexDump implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             nonPrintableColor: $this->nonPrintableColor,
             uppercase: $this->uppercase,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -276,7 +288,7 @@ final class HexDump implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withNonPrintableColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             data: $this->data,
             bytesPerLine: $this->bytesPerLine,
             offsetColor: $this->offsetColor,
@@ -285,6 +297,9 @@ final class HexDump implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             nonPrintableColor: $color,
             uppercase: $this->uppercase,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -292,7 +307,7 @@ final class HexDump implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withUppercase(bool $uppercase): self
     {
-        return new self(
+        $next = new self(
             data: $this->data,
             bytesPerLine: $this->bytesPerLine,
             offsetColor: $this->offsetColor,
@@ -301,6 +316,9 @@ final class HexDump implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             nonPrintableColor: $this->nonPrintableColor,
             uppercase: $uppercase,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -308,7 +326,7 @@ final class HexDump implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withData(string $data): self
     {
-        return new self(
+        $next = new self(
             data: $data,
             bytesPerLine: $this->bytesPerLine,
             offsetColor: $this->offsetColor,
@@ -317,5 +335,8 @@ final class HexDump implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             nonPrintableColor: $this->nonPrintableColor,
             uppercase: $this->uppercase,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

@@ -349,7 +349,7 @@ final class Log implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         // Route through the constructor so the retention cap trims STATE;
         // a raw swap used to let an unbounded history back in behind a
         // display-only cap (finding sugar-dashboard-065).
-        return new self(
+        $next = new self(
             entries: $entries,
             maxEntries: $this->maxEntries,
             minLevel: $this->minLevel,
@@ -358,6 +358,9 @@ final class Log implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             timestampWidth: $this->timestampWidth,
             timestampColor: $this->timestampColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -396,7 +399,7 @@ final class Log implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withMaxEntries(?int $max): self
     {
-        return new self(
+        $next = new self(
             entries: $this->originalEntries,
             maxEntries: $max,
             minLevel: $this->minLevel,
@@ -405,6 +408,9 @@ final class Log implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             timestampWidth: $this->timestampWidth,
             timestampColor: $this->timestampColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -412,7 +418,7 @@ final class Log implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withMinLevel(?LogLevel $level): self
     {
-        return new self(
+        $next = new self(
             entries: $this->originalEntries,
             maxEntries: $this->maxEntries,
             minLevel: $level,
@@ -421,6 +427,9 @@ final class Log implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             timestampWidth: $this->timestampWidth,
             timestampColor: $this->timestampColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -428,7 +437,7 @@ final class Log implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTimestamps(bool $show): self
     {
-        return new self(
+        $next = new self(
             entries: $this->originalEntries,
             maxEntries: $this->maxEntries,
             minLevel: $this->minLevel,
@@ -437,6 +446,9 @@ final class Log implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             timestampWidth: $this->timestampWidth,
             timestampColor: $this->timestampColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -444,7 +456,7 @@ final class Log implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withWordWrap(bool $wordWrap): self
     {
-        return new self(
+        $next = new self(
             entries: $this->originalEntries,
             maxEntries: $this->maxEntries,
             minLevel: $this->minLevel,
@@ -453,6 +465,9 @@ final class Log implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             timestampWidth: $this->timestampWidth,
             timestampColor: $this->timestampColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -460,7 +475,7 @@ final class Log implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTimestampWidth(?int $width): self
     {
-        return new self(
+        $next = new self(
             entries: $this->originalEntries,
             maxEntries: $this->maxEntries,
             minLevel: $this->minLevel,
@@ -469,6 +484,9 @@ final class Log implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             timestampWidth: $width,
             timestampColor: $this->timestampColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -476,7 +494,7 @@ final class Log implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTimestampColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             entries: $this->originalEntries,
             maxEntries: $this->maxEntries,
             minLevel: $this->minLevel,
@@ -485,5 +503,8 @@ final class Log implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             timestampWidth: $this->timestampWidth,
             timestampColor: $color,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

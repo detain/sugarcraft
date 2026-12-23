@@ -317,13 +317,16 @@ final class LogViewer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withEntries(array $entries): self
     {
-        return new self(
+        $next = new self(
             entries: $entries,
             showTimestamps: $this->showTimestamps,
             showSeverityPrefix: $this->showSeverityPrefix,
             scrollToBottom: $this->scrollToBottom,
             visibleLines: $this->visibleLines,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -331,13 +334,16 @@ final class LogViewer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withEntry(array $entry): self
     {
-        return new self(
+        $next = new self(
             entries: array_merge($this->entries, [$entry]),
             showTimestamps: $this->showTimestamps,
             showSeverityPrefix: $this->showSeverityPrefix,
             scrollToBottom: $this->scrollToBottom,
             visibleLines: $this->visibleLines,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -345,13 +351,16 @@ final class LogViewer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withShowTimestamps(bool $show): self
     {
-        return new self(
+        $next = new self(
             entries: $this->entries,
             showTimestamps: $show,
             showSeverityPrefix: $this->showSeverityPrefix,
             scrollToBottom: $this->scrollToBottom,
             visibleLines: $this->visibleLines,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -359,13 +368,16 @@ final class LogViewer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withShowSeverityPrefix(bool $show): self
     {
-        return new self(
+        $next = new self(
             entries: $this->entries,
             showTimestamps: $this->showTimestamps,
             showSeverityPrefix: $show,
             scrollToBottom: $this->scrollToBottom,
             visibleLines: $this->visibleLines,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -373,13 +385,16 @@ final class LogViewer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withScrollToBottom(bool $bottom): self
     {
-        return new self(
+        $next = new self(
             entries: $this->entries,
             showTimestamps: $this->showTimestamps,
             showSeverityPrefix: $this->showSeverityPrefix,
             scrollToBottom: $bottom,
             visibleLines: $this->visibleLines,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -387,12 +402,15 @@ final class LogViewer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withVisibleLines(int $lines): self
     {
-        return new self(
+        $next = new self(
             entries: $this->entries,
             showTimestamps: $this->showTimestamps,
             showSeverityPrefix: $this->showSeverityPrefix,
             scrollToBottom: $this->scrollToBottom,
             visibleLines: max(1, $lines),
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

@@ -168,12 +168,15 @@ final class Clock implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withSeconds(bool $show): self
     {
-        return new self(
+        $next = new self(
             use24Hour: $this->use24Hour,
             showSeconds: $show,
             showDate: $this->showDate,
             color: $this->color,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
     }
 
     /**
@@ -181,12 +184,15 @@ final class Clock implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withDate(bool $show): self
     {
-        return new self(
+        $next = new self(
             use24Hour: $this->use24Hour,
             showSeconds: $this->showSeconds,
             showDate: $show,
             color: $this->color,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
     }
 
     /**
@@ -194,11 +200,14 @@ final class Clock implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             use24Hour: $this->use24Hour,
             showSeconds: $this->showSeconds,
             showDate: $this->showDate,
             color: $color,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
     }
 }

@@ -198,12 +198,15 @@ final class NProgress implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withRatio(float $ratio): self
     {
-        return new self(
+        $next = new self(
             ratio: max(0.0, min(1.0, $ratio)),
             color: $this->color,
             trackColor: $this->trackColor,
             showPercentage: $this->showPercentage,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -211,12 +214,15 @@ final class NProgress implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             ratio: $this->ratio,
             color: $color,
             trackColor: $this->trackColor,
             showPercentage: $this->showPercentage,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -224,12 +230,15 @@ final class NProgress implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTrackColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             ratio: $this->ratio,
             color: $this->color,
             trackColor: $color,
             showPercentage: $this->showPercentage,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -237,12 +246,15 @@ final class NProgress implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withShowPercentage(bool $show): self
     {
-        return new self(
+        $next = new self(
             ratio: $this->ratio,
             color: $this->color,
             trackColor: $this->trackColor,
             showPercentage: $show,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -251,11 +263,14 @@ final class NProgress implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTheme(Theme $theme): self
     {
-        return new self(
+        $next = new self(
             ratio: $this->ratio,
             color: $theme->primary(),
             trackColor: $theme->background(),
             showPercentage: $this->showPercentage,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }
