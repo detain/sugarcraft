@@ -37,6 +37,7 @@ use PHPUnit\Framework\TestCase;
 use React\EventLoop\LoopInterface;
 use React\EventLoop\StreamSelectLoop;
 use React\Promise\PromiseInterface;
+use SugarCraft\Plugins\Bridge\ApprovalPrompt;
 
 use function React\Promise\resolve;
 
@@ -77,12 +78,19 @@ final class GatedRouterFace implements PlatformFace
         return resolve(null);
     }
 
-    public function promptApproval(array $ref, string $sessionId, array $ask, string $nonce = ''): void
+    public function approvalFits(ApprovalPrompt $prompt): bool
+    {
+        return true;
+    }
+
+    public function promptApproval(array $ref, string $sessionId, array $ask, string $nonce, ApprovalPrompt $prompt): PromiseInterface
     {
         $this->prompted[] = $ask;
         $askId = (string) ($ask['askId'] ?? '');
         $this->promptNonces[$askId] = $nonce;
         $this->promptRefs[$askId] = (string) ($ref['channelId'] ?? '');
+
+        return resolve(null);
     }
 
     public function retireApproval(string $askId, string $line): void
@@ -138,8 +146,12 @@ final class ApprovalGateTest extends TestCase
 
     public function testThePayloadCarriesTheNonceInEveryCustomId(): void
     {
-        $payload = Buttons::approvalPayload(['askId' => 'ask_9', 'tool' => 'Bash'], 'summary', [], 'cafebabe01');
-        $buttons = $payload['components'][0]['components'][1]['components'];
+        $payload = Buttons::approvalPayload('ask_9', ApprovalPrompt::of(
+            ['tool' => 'Bash', 'arguments' => ['command' => 'ls'], 'options' => ['once', 'always', 'reject'], 'alwaysScope' => ['tool' => 'Bash', 'pattern' => 'ls *']],
+            static fn (string $text): string => $text,
+            static fn (string $key, array $params = []): string => $key,
+        ), 'cafebabe01');
+        $buttons = \array_slice($payload['components'][0]['components'], -1)[0]['components'];
         self::assertCount(3, $buttons);
         foreach ($buttons as $button) {
             self::assertSame(1, \preg_match('#^ap:ask_9:(once|always|deny):cafebabe01$#', (string) $button['custom_id']), 'every button carries the per-ask nonce: ' . (string) $button['custom_id']);
@@ -282,7 +294,12 @@ final class ApprovalGateTest extends TestCase
         // recovery admits only in the explicitly opted-in open posture.
         $this->bootRouter(['approvals' => ['open' => true]]);
         $this->inboundDm('bind me', false, 'm-1');
-        $this->serve->pendingItems = [['askId' => 'ask_restart', 'sessionId' => 'sess_fixture_1', 'tool' => 'Bash', 'source' => 'gate']];
+        $this->serve->pendingItems = [['askId' => 'ask_restart', 'sessionId' => 'sess_fixture_1', 'tool' => 'Bash', 'arguments' => ['command' => 'touch marker'], 'source' => 'gate']];
+
+        $this->router->answerApproval('sess_fixture_1', 'ask_restart', 'once', ['userId' => 'peer-1', 'name' => 'P'], '', self::DM_KEY, 'text');
+        self::runFor($this->loop, 300);
+        self::assertSame(0, $this->serve->respondSeen, 'the first answer only shows what it would run');
+        self::assertStringContainsString('touch marker', \implode('', $this->face->delivered));
 
         $this->router->answerApproval('sess_fixture_1', 'ask_restart', 'once', ['userId' => 'peer-1', 'name' => 'P'], '', self::DM_KEY, 'text');
         self::runFor($this->loop, 300);
@@ -515,7 +532,7 @@ final class ApprovalGateTest extends TestCase
             }
             $lines = \file($file->getPathname());
             foreach ($lines as $index => $line) {
-                if (\strpos((string) $line, '->rest->send(') === false) {
+                if (\preg_match('~->rest->(?:send\(|post\(.*/messages")~', (string) $line) !== 1) {
                     continue;
                 }
                 $window = \implode("\n", \array_slice($lines, \max(0, $index - 5), 6));

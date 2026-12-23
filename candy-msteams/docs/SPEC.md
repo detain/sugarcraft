@@ -111,6 +111,17 @@ never silently dropped.
 
 ## §7.9 — Approval presentation posture
 
+What an approver is shown is what runs, or the chat offers no way to allow it.
+The prompt (`SugarCraft\Plugins\Bridge\ApprovalPrompt`) gives every argument of the
+call a line of its own, what runs first and the agent's own description last,
+with each value as JSON. If the call does not fit one message, or a secret was
+taken out of it, or it is not valid text, the prompt says so and offers only
+Deny; the session itself (terminal, web) can still allow it. "Always" is on
+offer only when the host offers it and says what it covers, which is shown.
+`/approve <askId> once|always` follows the same rule as the buttons: an ask the
+chat has not been shown yet is shown first and allowed by a second answer. If
+Teams refuses the card, the same prompt goes out as text with the `/approve` line.
+
 `approvals.enabled: false` falls back to the same-chat `/approve` text (the
 ask stays answerable, only the buttons go away); `target` restricts buttons
 to dm or channel conversations; `sessionFilter`/`agentFilter` are regex
@@ -174,8 +185,10 @@ mention-only even under `open`.
 
 ## §8.4 — The adaptive-card approval dialect
 
-An approval becomes an adaptive card carrying the ask, the summary and the
-button row; retiring a card REPLACES it with a plain one-line card (Teams
+An approval becomes an adaptive card carrying the prompt of §7.9 and the
+button row. Teams reads markdown in a text block, so everything from the ask is
+in text runs of rich text blocks, which it shows as they are; a card stays under
+25,000 bytes. Retiring a card REPLACES it with a plain one-line card (Teams
 cannot delete). Cards are pure payload builders so the shape law is testable
 offline.
 

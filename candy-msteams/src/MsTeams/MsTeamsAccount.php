@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace CandyCode\Bundles\MsTeams\MsTeams;
 
 use CandyCode\Bundles\MsTeams\Bridge\ConversationRouter;
+use SugarCraft\Plugins\Bridge\ApprovalPrompt;
 use SugarCraft\Plugins\Host\AskExpiry;
 use CandyCode\Bundles\MsTeams\Bridge\PlatformFace;
 use CandyCode\Bundles\MsTeams\Bridge\StreamingFace;
@@ -200,6 +201,11 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
         return $this->rest->sendActivity($serviceUrl, $conversationId, $activity);
     }
 
+    public function approvalFits(ApprovalPrompt $prompt): bool
+    {
+        return Cards::approvalFits($prompt);
+    }
+
     /**
      * docs/SPEC.md §9.6: the adaptive card carries the ask, the summary, (display only)
      * the approver roster, and the C-1 per-ask nonce in every action data —
@@ -213,16 +219,17 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
      * at all. The universal same-chat `/approve` fallback needs no card —
      * it is parsed by the pipeline before the model, always.
      */
-    public function promptApproval(array $ref, string $sessionId, array $ask, string $nonce = ''): void
+    public function promptApproval(array $ref, string $sessionId, array $ask, string $nonce, ApprovalPrompt $prompt): PromiseInterface
     {
         $conversationId = (string) ($ref['conversationId'] ?? '');
         $serviceUrl = (string) ($ref['serviceUrl'] ?? '');
         if ($conversationId === '' || $serviceUrl === '') {
-            return;
+            return \React\Promise\reject(new \RuntimeException('msteams approval without a conversationReference ref'));
         }
         $roster = \array_map('strval', $this->listCfg('approvalRoster'));
-        $activity = Cards::cardActivity($this->appId, Cards::approvalCard($ask, self::approvalSummary($ask), $roster, $nonce));
-        $this->rest->sendActivity($serviceUrl, $conversationId, $activity)->then(
+        $activity = Cards::cardActivity($this->appId, Cards::approvalCard((string) ($ask['askId'] ?? ''), $prompt, $roster, $nonce));
+
+        return $this->rest->sendActivity($serviceUrl, $conversationId, $activity)->then(
             function (array $sent) use ($ask, $serviceUrl, $conversationId): void {
                 $askId = (string) ($ask['askId'] ?? '');
                 if ($askId === '') {
@@ -241,7 +248,6 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
                     },
                 );
             },
-            fn (\Throwable $e) => $this->log->warn('approval_prompt_failed', ['error' => $e->getMessage()]),
         );
     }
 
@@ -1608,21 +1614,4 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
 
     /** @var list<string> mention ids from the activity currently being walked */
     private array $pendingEntityPeers = [];
-
-    /** @param array<string,mixed> $ask */
-    private static function approvalSummary(array $ask): string
-    {
-        $tool = (string) ($ask['tool'] ?? '');
-        if ($tool === '') {
-            $tool = Lang::t('channels.msteams.approval.tool_fallback');
-        }
-        $reason = (string) ($ask['reason'] ?? '');
-        $args = $ask['arguments'] ?? [];
-        $rendered = \is_array($args) ? (string) \json_encode($args, \JSON_UNESCAPED_SLASHES | \JSON_INVALID_UTF8_SUBSTITUTE) : (string) $args;
-        if (\strlen($rendered) > 400) {
-            $rendered = \substr($rendered, 0, 400) . '…';
-        }
-
-        return \trim(Lang::t('channels.msteams.approval.ask', ['tool' => $tool, 'reason' => $reason, 'rendered' => $rendered]));
-    }
 }

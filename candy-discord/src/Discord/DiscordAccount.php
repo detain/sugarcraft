@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace CandyCode\Bundles\Discord\Discord;
 
 use CandyCode\Bundles\Discord\Lang;
+use SugarCraft\Plugins\Bridge\ApprovalPrompt;
 use SugarCraft\Plugins\Host\AskExpiry;
 use SugarCraft\Plugins\Host\HostRefusal;
 use CandyCode\Bundles\Discord\Bridge\ConversationRouter;
@@ -180,38 +181,29 @@ final class DiscordAccount implements PlatformFace
         return $this->rest->send($channelId, $chunk, $extra + ['allowed_mentions' => ['parse' => []]]);
     }
 
+    public function approvalFits(ApprovalPrompt $prompt): bool
+    {
+        return Buttons::approvalFits($prompt);
+    }
+
     /**
-     * docs/SPEC.md §7.9: render-once (the Bridge's presentedAsks gate is upstream), with
-     * the approver roster stamped per button (`allowed_users` is the
-     * platform-side courtesy filter; the roster check in the Bridge's
-     * answerApproval is one wall, the C-1 nonce + conversation binding
-     * carried from here is the other), and an expiry timer that RETIRES
+     * docs/SPEC.md §7.9: render-once (the Bridge's presentedAsks gate is upstream). Who may
+     * answer is the Bridge's answerApproval() to say: the roster check is one wall, the C-1
+     * nonce + conversation binding carried from here is the other. An expiry timer RETIRES
      * the prompt when nobody answers — the same disable-on-resolve PATCH,
      * clock-triggered. The window self-clamps to the core expiry ceiling
      * (see approvalTtlSeconds(), co-TTL docs/SPEC.md §11.6) so the card can
      * never advertise an answer window the core will not honor.
      */
-    public function promptApproval(array $ref, string $sessionId, array $ask, string $nonce = ''): void
+    public function promptApproval(array $ref, string $sessionId, array $ask, string $nonce, ApprovalPrompt $prompt): PromiseInterface
     {
         $channelId = (string) ($ref['channelId'] ?? '');
         if ($channelId === '') {
-            return;
+            return \React\Promise\reject(new \RuntimeException('discord approval without a channelId ref'));
         }
-        $roster = \array_map('strval', $this->listCfg('approvalRoster'));
-        // @redaction-choke: the card is server-derived text like every other
-        // outbound leg — headline tool and reason ride the choke here, the
-        // arguments inside approvalSummary. The 400-clip bounds size, never
-        // secrecy, so redaction runs BEFORE the clip.
-        $safe = $ask;
-        $safe['tool'] = $this->safety->outbound((string) ($ask['tool'] ?? 'tool'));
-        $safe['reason'] = $this->safety->outbound((string) ($ask['reason'] ?? ''));
-        $payload = Buttons::approvalPayload($safe, $this->approvalSummary($safe), $roster, $nonce);
-        // @redaction-choke: every display field of $payload was swept above.
-        $this->rest->send($channelId, (string) $payload['content'], [
-            'components' => $payload['components'],
-            'flags' => Buttons::FLAG_COMPONENTS_V2,
-            'allowed_mentions' => ['parse' => []],
-        ])->then(
+
+        // @redaction-choke: $prompt arrives swept, like every chunk of deliver().
+        return $this->rest->post("/channels/{$channelId}/messages", Buttons::approvalPayload((string) ($ask['askId'] ?? ''), $prompt, $nonce))->then(
             function (array $sent) use ($channelId, $ask): void {
                 $askId = (string) ($ask['askId'] ?? '');
                 if ($askId === '') {
@@ -226,7 +218,6 @@ final class DiscordAccount implements PlatformFace
                     },
                 );
             },
-            fn (\Throwable $e) => $this->log->warn('approval_prompt_failed', ['error' => $e->getMessage()]),
         );
     }
 
@@ -285,11 +276,7 @@ final class DiscordAccount implements PlatformFace
             return;
         }
         unset($this->approvalMessages[$askId]);
-        $this->rest->patch("/channels/{$where['channel']}/messages/{$where['message']}", [
-            'content' => $line,
-            'components' => [],
-            'flags' => Buttons::FLAG_COMPONENTS_V2,
-        ])->then(null, fn (\Throwable $e) => $this->log->warn('approval_retire_failed', ['error' => $e->getMessage()]));
+        $this->rest->patch("/channels/{$where['channel']}/messages/{$where['message']}", Buttons::retiredPayload($line))->then(null, fn (\Throwable $e) => $this->log->warn('approval_retire_failed', ['error' => $e->getMessage()]));
     }
 
     public function typing(array $ref): void
@@ -1081,22 +1068,5 @@ final class DiscordAccount implements PlatformFace
                 $this->log->debug('discord_thread_probe_failed', ['channel' => $channelId, 'error' => $e->getMessage()]);
             },
         );
-    }
-
-    /** @param array<string,mixed> $ask */
-    private function approvalSummary(array $ask): string
-    {
-        $tool = (string) ($ask['tool'] ?? Lang::t('channels.discord.approval.unknown_tool'));
-        $reason = (string) ($ask['reason'] ?? '');
-        $args = $ask['arguments'] ?? [];
-        $rendered = \is_array($args) ? (string) \json_encode($args, \JSON_UNESCAPED_SLASHES | \JSON_INVALID_UTF8_SUBSTITUTE) : (string) $args;
-        // The arguments blob is model-authored: it rides the choke before
-        // the size clip, so a clipped tail can never expose half a secret.
-        $rendered = $this->safety->outbound($rendered);
-        if (\strlen($rendered) > 400) {
-            $rendered = \substr($rendered, 0, 400) . '…';
-        }
-
-        return \trim(Lang::t('channels.discord.approval.summary', ['tool' => $tool, 'reason' => $reason, 'args' => $rendered]));
     }
 }

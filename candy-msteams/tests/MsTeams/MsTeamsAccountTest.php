@@ -6,6 +6,8 @@ namespace CandyCode\Bundles\MsTeams\Tests\MsTeams;
 
 use CandyCode\Bundles\MsTeams\Tests\Support\FileCredentialWriter;
 use CandyCode\Bundles\MsTeams\Bridge\ConversationRouter;
+use CandyCode\Bundles\MsTeams\Lang;
+use SugarCraft\Plugins\Bridge\ApprovalPrompt;
 use SugarCraft\Plugins\Host\AskExpiry;
 use CandyCode\Bundles\MsTeams\MsTeams\Cards;
 use CandyCode\Bundles\MsTeams\MsTeams\MsTeamsAccount;
@@ -253,8 +255,7 @@ final class MsTeamsAccountTest extends TestCase
     public function testTheApprovalCardCarriesSubmitDataAndRetiresByReplace(): void
     {
         $this->buildFace(['approvalRoster' => ['boss'], 'approvals' => ['ttlMinutes' => 30]]);
-        $this->face->promptApproval(['serviceUrl' => $this->serviceUrl(), 'conversationId' => 'conv-1'], 'sess_1',
-            ['askId' => 'ask_1', 'tool' => 'Bash', 'arguments' => ['cmd' => 'ls']]);
+        $this->presentApproval(['askId' => 'ask_1', 'tool' => 'Bash', 'arguments' => ['cmd' => 'ls'], 'options' => ['once', 'always', 'reject'], 'alwaysScope' => ['pattern' => 'ls *']]);
         $this->settle();
         $call = $this->api->lastCallFor('/activities', 'POST');
         self::assertIsArray($call);
@@ -280,8 +281,7 @@ final class MsTeamsAccountTest extends TestCase
         $this->buildFace(['approvals' => ['ttlMinutes' => 120]], new Log(static function (string $line) use (&$lines): void {
             $lines[] = $line;
         }));
-        $this->face->promptApproval(['serviceUrl' => $this->serviceUrl(), 'conversationId' => 'conv-1'], 'sess_1',
-            ['askId' => 'ask_clamp', 'tool' => 'Bash', 'arguments' => []]);
+        $this->presentApproval(['askId' => 'ask_clamp', 'tool' => 'Bash', 'arguments' => []]);
         $this->settle();
         // The card can only keep the ask alive as long as the core honors it:
         // a 120-minute posture must arm the 1800-second ceiling, not 7200.
@@ -302,8 +302,7 @@ final class MsTeamsAccountTest extends TestCase
         $this->buildFace([], new Log(static function (string $line) use (&$lines): void {
             $lines[] = $line;
         }));
-        $this->face->promptApproval(['serviceUrl' => $this->serviceUrl(), 'conversationId' => 'conv-1'], 'sess_1',
-            ['askId' => 'ask_default', 'tool' => 'Bash', 'arguments' => []]);
+        $this->presentApproval(['askId' => 'ask_default', 'tool' => 'Bash', 'arguments' => []]);
         $this->settle();
         self::assertSame((float) AskExpiry::ASK_EXPIRY_SECONDS, $this->armedApprovalInterval('ask_default'));
         self::assertSame([], \array_filter($lines, static fn (string $line): bool =>
@@ -316,8 +315,7 @@ final class MsTeamsAccountTest extends TestCase
         $this->buildFace(['approvals' => ['ttlMinutes' => 1]], new Log(static function (string $line) use (&$lines): void {
             $lines[] = $line;
         }));
-        $this->face->promptApproval(['serviceUrl' => $this->serviceUrl(), 'conversationId' => 'conv-1'], 'sess_1',
-            ['askId' => 'ask_floor', 'tool' => 'Bash', 'arguments' => []]);
+        $this->presentApproval(['askId' => 'ask_floor', 'tool' => 'Bash', 'arguments' => []]);
         $this->settle();
         self::assertSame(60.0, $this->armedApprovalInterval('ask_floor'));
         self::assertSame([], \array_filter($lines, static fn (string $line): bool =>
@@ -341,8 +339,7 @@ final class MsTeamsAccountTest extends TestCase
     public function testTheClockRetiresAnUnansweredCard(): void
     {
         $this->buildFace(['approvals' => ['ttlMinutes' => 1]]);
-        $this->face->promptApproval(['serviceUrl' => $this->serviceUrl(), 'conversationId' => 'conv-1'], 'sess_1',
-            ['askId' => 'ask_t', 'tool' => 'Bash', 'arguments' => []]);
+        $this->presentApproval(['askId' => 'ask_t', 'tool' => 'Bash', 'arguments' => []]);
         $this->settle();
         // Fire the expiry timer without waiting a minute: advance by hand —
         // the timer law itself is max(60, minutes*60); reflect it out and
@@ -857,6 +854,13 @@ final class MsTeamsAccountTest extends TestCase
         }
 
         return $texts;
+    }
+
+    /** @param array<string,mixed> $ask */
+    private function presentApproval(array $ask): void
+    {
+        $prompt = ApprovalPrompt::of($ask, $this->safety->outbound(...), static fn (string $key, array $params = []): string => Lang::t('channels.msteams.' . $key, $params));
+        $this->face->promptApproval(['serviceUrl' => $this->serviceUrl(), 'conversationId' => 'conv-1'], 'sess_1', $ask, '', $prompt);
     }
 
     private function serviceUrl(): string

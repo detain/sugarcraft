@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace CandyCode\Bundles\Discord\Discord;
 
 use CandyCode\Bundles\Discord\Lang;
+use CandyCode\Bundles\Discord\Support\LiteralText;
+use SugarCraft\Plugins\Bridge\ApprovalPrompt;
 
 /**
  * Approval UI (docs/SPEC.md §7.5). A `permission.requested` becomes a message whose
@@ -30,18 +32,20 @@ use CandyCode\Bundles\Discord\Lang;
  */
 final class Buttons
 {
-    // Component-type numbers from the components-v2 roster. These are the
-    // one family of constants the bridge cannot exercise in this sandbox
-    // (no Discord creds here): the P4 live-verification step checks them
-    // against a real interaction and the self-check pins only OUR shapes.
-    public const COMPONENT_CONTAINER = 17;
-    public const COMPONENT_TEXT_DISPLAY = 10;
-    public const COMPONENT_ACTION_ROW = 19;
+    // Numbers, fields and limits as documented at
+    // https://docs.discord.com/developers/components/reference
+    // One wrong number or unknown field and Discord refuses the whole message.
+    public const COMPONENT_ACTION_ROW = 1;
     public const COMPONENT_BUTTON = 2;
+    public const COMPONENT_TEXT_DISPLAY = 10;
+    public const COMPONENT_CONTAINER = 17;
 
     public const BUTTON_STYLE_PRIMARY = 1;
-    public const BUTTON_STYLE_SUCCESS = 5;
+    public const BUTTON_STYLE_SUCCESS = 3;
     public const BUTTON_STYLE_DANGER = 4;
+
+    /** What all text displays of one message may hold together. */
+    public const TEXT_CHARS = 4000;
 
     public const INTERACTION_TYPE_BUTTON = 3;
     public const INTERACTION_TYPE_SLASH = 2;
@@ -75,76 +79,79 @@ final class Buttons
     ];
 
     /**
-     * The message payload that asks for an approval.
+     * The message that asks for an approval. With the components-v2 flag Discord takes no
+     * `content`; all text is in text displays, which are markdown, so what comes from the ask is
+     * escaped there and the call is in a code block it cannot close.
      *
-     * docs/SPEC.md §7.9 posture: when an approver roster is configured, each button
-     * carries a components-v2 `allowed_users` list so Discord itself
-     * greys the buttons for everyone else (the bridge-side answer gate in
-     * {@see ConversationRouter::answerApproval()} — configured roster,
-     * per-ask nonce, conversation binding — is the wall; the platform
-     * filter is a courtesy, not the wall).
-     * The per-button field spelling joins the offline-unverifiable family
-     * disclosed at the top of this class; P4 live-check covers it.
+     * A button cannot be limited to some users; who may answer is checked when an answer comes
+     * ({@see ConversationRouter::answerApproval()}).
      *
-     * @param array<string,mixed> $ask        a `permission.requested` data object
-     * @param list<string>        $allowedUsers Discord user ids, empty = everyone
-     * @param string              $nonce      per-ask secret from the router's
-     *                                        presentApproval; the button face
-     *                                        of the answer gate requires it
-     *                                        (C-1) — a copied or guessed
-     *                                        custom_id without it is refused
+     * @param string $nonce per-ask secret from the router's presentApproval;
+     *                      the button face of the answer gate requires it
+     *                      (C-1) — a copied or guessed custom_id without it
+     *                      is refused
      *
      * @return array<string,mixed>
      */
-    public static function approvalPayload(array $ask, string $summary, array $allowedUsers = [], string $nonce = ''): array
+    public static function approvalPayload(string $askId, ApprovalPrompt $prompt, string $nonce = ''): array
     {
-        $askId = (string) ($ask['askId'] ?? '');
-        $tool = (string) ($ask['tool'] ?? 'tool');
-
         $buttons = [];
-        foreach (['once' => ['channels.discord.button.approve_once', self::BUTTON_STYLE_SUCCESS], 'always' => ['channels.discord.button.always_allow', self::BUTTON_STYLE_PRIMARY], 'deny' => ['channels.discord.button.deny', self::BUTTON_STYLE_DANGER]] as $verdict => $spec) {
-            [$labelKey, $style] = $spec;
-            $button = [
+        foreach (['once' => ['channels.discord.button.approve_once', self::BUTTON_STYLE_SUCCESS], 'always' => ['channels.discord.button.always_allow', self::BUTTON_STYLE_PRIMARY], 'deny' => ['channels.discord.button.deny', self::BUTTON_STYLE_DANGER]] as $verdict => [$labelKey, $style]) {
+            if (!$prompt->allows(self::VERDICTS[$verdict])) {
+                continue;
+            }
+            $buttons[] = [
                 'type' => self::COMPONENT_BUTTON,
                 'style' => $style,
                 'label' => Lang::t($labelKey),
                 'custom_id' => self::PREFIX . ':' . $askId . ':' . $verdict . ($nonce === '' ? '' : ':' . $nonce),
             ];
-            if ($allowedUsers !== []) {
-                $button['allowed_users'] = \array_map(
-                    static fn (string $id): array => ['type' => 1, 'id' => $id],
-                    \array_values($allowedUsers),
-                );
-            }
-            $buttons[] = $button;
         }
-
-        $container = [
-            'type' => self::COMPONENT_CONTAINER,
-            'components' => [
-                ['type' => self::COMPONENT_TEXT_DISPLAY, 'content' => $summary],
-                ['type' => self::COMPONENT_ACTION_ROW, 'components' => $buttons],
-            ],
-            'layout_metadata' => ['type' => 0, 'direction' => 0, 'sizing' => ['type' => 0], 'spacing' => 8],
-            'spoiler' => false,
-        ];
+        $texts = \array_map(self::text(...), self::approvalTexts($prompt));
 
         return [
-            'content' => Lang::t('channels.discord.approval.asked', ['tool' => $tool]),
-            'components' => [$container],
+            'components' => [[
+                'type' => self::COMPONENT_CONTAINER,
+                'components' => [...$texts, ['type' => self::COMPONENT_ACTION_ROW, 'components' => $buttons]],
+            ]],
             'flags' => self::FLAG_COMPONENTS_V2,
             'allowed_mentions' => ['parse' => []],
         ];
     }
 
-    /** The edit that retires an answered (or expired) approval message. */
+    /** Whether Discord takes all of $prompt in one message. */
+    public static function approvalFits(ApprovalPrompt $prompt): bool
+    {
+        // Counted like a message text, in UTF-16 units.
+        return \strlen((string) \mb_convert_encoding(\implode('', self::approvalTexts($prompt)), 'UTF-16LE', 'UTF-8')) / 2 <= self::TEXT_CHARS;
+    }
+
+    /** The edit that retires an answered (or expired) approval message, whose components-v2 flag stays for good. */
     public static function retiredPayload(string $line): array
     {
         return [
-            'content' => $line,
-            'components' => [],
+            'components' => [self::text($line)],
             'flags' => self::FLAG_COMPONENTS_V2,
+            'allowed_mentions' => ['parse' => []],
         ];
+    }
+
+    /** @return list<string> */
+    private static function approvalTexts(ApprovalPrompt $prompt): array
+    {
+        $literal = static fn (string ...$lines): string => LiteralText::of(\implode("\n", \array_filter($lines, static fn (string $line): bool => $line !== '')));
+
+        return \array_values(\array_filter([
+            $literal($prompt->headline, $prompt->reason),
+            "```\n" . $prompt->call . "\n```",
+            $literal($prompt->scope, $prompt->note),
+        ], static fn (string $text): bool => $text !== ''));
+    }
+
+    /** @return array{type: int, content: string} */
+    private static function text(string $content): array
+    {
+        return ['type' => self::COMPONENT_TEXT_DISPLAY, 'content' => $content];
     }
 
     /**

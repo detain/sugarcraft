@@ -7,6 +7,8 @@ namespace CandyCode\Bundles\Discord\Tests\Discord;
 use CandyCode\Bundles\Discord\Tests\Fixture\FakeServe;
 use CandyCode\Bundles\Discord\Tests\Support\FileCredentialWriter;
 use CandyCode\Bundles\Discord\Bridge\ConversationRouter;
+use CandyCode\Bundles\Discord\Lang;
+use SugarCraft\Plugins\Bridge\ApprovalPrompt;
 use SugarCraft\Plugins\Host\AskExpiry;
 use CandyCode\Bundles\Discord\Discord\Buttons;
 use CandyCode\Bundles\Discord\Discord\DiscordAccount;
@@ -205,11 +207,10 @@ final class DiscordAccountTest extends TestCase
         self::assertArrayNotHasKey('message_reference', $second['body']);
     }
 
-    public function testTheApprovalPayloadIsComponentsV2WithVerdictIdsAndAnApproverRoster(): void
+    public function testTheApprovalPayloadIsComponentsV2WithVerdictIds(): void
     {
         $this->buildFace(['approvalRoster' => ['boss'], 'approvals' => ['ttlMinutes' => 30]]);
-        $this->face->promptApproval(['channelId' => 'c1', 'messageId' => 'm1'], 'sess_1',
-            ['askId' => 'ask_1', 'tool' => 'Bash', 'arguments' => ['cmd' => 'ls']]);
+        $this->presentApproval(['askId' => 'ask_1', 'tool' => 'Bash', 'arguments' => ['cmd' => 'ls'], 'options' => ['once', 'always', 'reject'], 'alwaysScope' => ['pattern' => 'ls *']]);
         $this->settled(1000, fn(): bool => $this->api->callsTo('/messages') >= 1);
         $call = $this->api->lastCallFor('/messages');
         self::assertNotNull($call);
@@ -219,7 +220,6 @@ final class DiscordAccountTest extends TestCase
         foreach ($call['body']['components'][0]['components'] as $inner) {
             foreach (($inner['components'] ?? []) as $button) {
                 $ids[] = $button['custom_id'];
-                self::assertSame([['type' => 1, 'id' => 'boss']], $button['allowed_users']);
             }
         }
         self::assertSame(['ap:ask_1:once', 'ap:ask_1:always', 'ap:ask_1:deny'], $ids);
@@ -228,15 +228,15 @@ final class DiscordAccountTest extends TestCase
         $patch = $this->api->lastCallFor('/channels/c1/messages/msg_out');
         self::assertNotNull($patch);
         self::assertSame('PATCH', $patch['method']);
-        self::assertSame('Resolved.', $patch['body']['content']);
-        self::assertSame([], $patch['body']['components']);
+        self::assertSame([['type' => 10, 'content' => 'Resolved.']], $patch['body']['components']);
+        self::assertArrayNotHasKey('content', $patch['body'], 'a message with the components flag has none');
     }
 
     public function testTheApprovalCardRidesTheRedactionChoke(): void
     {
         $this->buildFace(['approvalRoster' => ['boss']]);
         $this->faceSafety->addSecret('s3cr3t-token');
-        $this->face->promptApproval(['channelId' => 'c1', 'messageId' => 'm1'], 'sess_1', [
+        $this->presentApproval([
             'askId' => 'ask_r',
             'tool' => 'Bash s3cr3t-token',
             'reason' => 'reading with s3cr3t-token',
@@ -258,8 +258,7 @@ final class DiscordAccountTest extends TestCase
                 $lines[] = $line;
             },
         ));
-        $this->face->promptApproval(['channelId' => 'c1', 'messageId' => 'm1'], 'sess_1',
-            ['askId' => 'ask_clamp', 'tool' => 'Bash', 'arguments' => []]);
+        $this->presentApproval(['askId' => 'ask_clamp', 'tool' => 'Bash', 'arguments' => []]);
         $this->settled(1000, fn(): bool => $this->approvalArmed('ask_clamp'));
         self::assertSame((float) AskExpiry::ASK_EXPIRY_SECONDS, $this->armedApprovalInterval('ask_clamp'),
             'the card window must never outlive the core expiry that governs the answer');
@@ -280,8 +279,7 @@ final class DiscordAccountTest extends TestCase
                 $lines[] = $line;
             },
         ));
-        $this->face->promptApproval(['channelId' => 'c1', 'messageId' => 'm1'], 'sess_1',
-            ['askId' => 'ask_default', 'tool' => 'Bash', 'arguments' => []]);
+        $this->presentApproval(['askId' => 'ask_default', 'tool' => 'Bash', 'arguments' => []]);
         $this->settled(1000, fn(): bool => $this->approvalArmed('ask_default'));
         self::assertSame((float) AskExpiry::ASK_EXPIRY_SECONDS, $this->armedApprovalInterval('ask_default'));
         self::assertSame([], \array_filter($lines,
@@ -297,8 +295,7 @@ final class DiscordAccountTest extends TestCase
                 $lines[] = $line;
             },
         ));
-        $this->face->promptApproval(['channelId' => 'c1', 'messageId' => 'm1'], 'sess_1',
-            ['askId' => 'ask_floor', 'tool' => 'Bash', 'arguments' => []]);
+        $this->presentApproval(['askId' => 'ask_floor', 'tool' => 'Bash', 'arguments' => []]);
         $this->settled(1000, fn(): bool => $this->approvalArmed('ask_floor'));
         self::assertSame(60.0, $this->armedApprovalInterval('ask_floor'));
         self::assertSame([], \array_filter($lines,
@@ -365,7 +362,7 @@ final class DiscordAccountTest extends TestCase
         $seen->setValue($this->face, ['th1' => \time() - 99999, 'c9' => \time() - 99999]);
         self::assertSame(['th1', 'c9'], $this->face->idleThreads(\time()));
         $this->face->archiveThread('th1');
-        $this->settled(1000, fn(): bool => $this->api->callsTo('/channels/th1') >= 1);
+        $this->settled(1000, fn(): bool => $this->api->callsTo('/channels/th1') >= 2);
         $patch = $this->api->lastCallFor('/channels/th1');
         self::assertNotNull($patch);
         self::assertSame('PATCH', $patch['method']);
@@ -912,6 +909,13 @@ final class DiscordAccountTest extends TestCase
         $own = new \ReflectionProperty(DiscordAccount::class, 'ownUserId');
         $own->setAccessible(true);
         $own->setValue($this->face, 'bot-9');
+    }
+
+    /** @param array<string,mixed> $ask */
+    private function presentApproval(array $ask): void
+    {
+        $prompt = ApprovalPrompt::of($ask, $this->faceSafety->outbound(...), static fn (string $key, array $params = []): string => Lang::t('channels.discord.' . $key, $params));
+        $this->face->promptApproval(['channelId' => 'c1', 'messageId' => 'm1'], 'sess_1', $ask, '', $prompt);
     }
 
     private function apiPort(): int

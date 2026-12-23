@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace CandyCode\Bundles\MsTeams\MsTeams;
 
 use CandyCode\Bundles\MsTeams\Lang;
+use SugarCraft\Plugins\Bridge\ApprovalPrompt;
 
 /**
  * Approval cards — the Teams dialect of docs/SPEC.md §8.4. An adaptive card carries the
@@ -37,31 +38,42 @@ final class Cards
 
     public const CARD_SCHEMA = 'http://adaptivecards.io/schemas/adaptive-card.json';
 
+    /** The largest approval message, in bytes. Teams takes about 80 KB, and a card far less long is already a page. */
+    private const APPROVAL_BYTES = 25000;
+
     /**
-     * The approval card for one ask. $ask is the permission.requested
-     * payload; $summary is the pre-truncated single-line command digest the
-     * caller built; $roster lists the configured approvers (courtesy text);
-     * $nonce is the per-ask secret from the router's presentApproval — the
-     * card face of the C-1 answer gate requires it back on submit.
+     * The approval card for one ask. Nothing that comes from the ask or the
+     * roster is in a TextBlock: Teams reads markdown in one, and a text run
+     * is shown as it is. $roster lists the configured approvers (courtesy
+     * text); $nonce is the per-ask secret from the router's presentApproval —
+     * the card face of the C-1 answer gate requires it back on submit.
      *
-     * @param array<string, mixed> $ask
-     * @param list<string>         $roster
+     * @param list<string> $roster
      *
      * @return array<string, mixed> the adaptive-card content object
      */
-    public static function approvalCard(array $ask, string $summary, array $roster, string $nonce = ''): array
+    public static function approvalCard(string $askId, ApprovalPrompt $prompt, array $roster, string $nonce = ''): array
     {
-        $askId = (string) ($ask['askId'] ?? $ask['id'] ?? '');
-        $body = [
-            ['type' => 'TextBlock', 'weight' => 'Bolder', 'size' => 'Medium', 'text' => Lang::t('channels.msteams.card.title')],
-            ['type' => 'TextBlock', 'wrap' => true, 'text' => $summary],
+        $body = [['type' => 'TextBlock', 'weight' => 'Bolder', 'size' => 'Medium', 'text' => Lang::t('channels.msteams.card.title')]];
+        $lines = [
+            [$prompt->headline, []],
+            [$prompt->reason, []],
+            ...\array_map(static fn (string $line): array => [$line, ['fontType' => 'Monospace']], \explode("\n", $prompt->call)),
+            [$prompt->scope, []],
+            [$prompt->note, ['weight' => 'Bolder']],
+            [$roster === [] ? '' : Lang::t('channels.msteams.card.approvers', ['roster' => implode(', ', $roster)]), ['isSubtle' => true]],
         ];
-        if ($roster !== []) {
-            $body[] = ['type' => 'TextBlock', 'isSubtle' => true, 'wrap' => true, 'text' => Lang::t('channels.msteams.card.approvers', ['roster' => implode(', ', $roster)])];
+        foreach ($lines as [$line, $style]) {
+            if ($line !== '') {
+                $body[] = self::literal($line, $style);
+            }
         }
 
         $actions = [];
         foreach (['once' => 'channels.msteams.card.allow_once', 'always' => 'channels.msteams.card.allow_always', 'deny' => 'channels.msteams.card.deny'] as $word => $titleKey) {
+            if (!$prompt->allows(self::VERDICTS[$word])) {
+                continue;
+            }
             $data = [self::DATA_KEY => $askId, 'verdict' => $word];
             if ($nonce !== '') {
                 $data['nonce'] = $nonce;
@@ -80,6 +92,24 @@ final class Cards
             'body' => $body,
             'actions' => $actions,
         ];
+    }
+
+    /** Whether the card shows all of $prompt and Teams takes it. The rest of the card is small next to the limit. */
+    public static function approvalFits(ApprovalPrompt $prompt): bool
+    {
+        return \strlen((string) \json_encode(self::approvalCard('', $prompt, []))) <= self::APPROVAL_BYTES;
+    }
+
+    /**
+     * One line in a text run, which reads no markdown out of it.
+     *
+     * @param array<string, string|bool> $style
+     *
+     * @return array<string, mixed>
+     */
+    private static function literal(string $line, array $style): array
+    {
+        return ['type' => 'RichTextBlock', 'inlines' => [['type' => 'TextRun', 'text' => $line] + $style]];
     }
 
     /** Wrap a card into the message-activity attachment envelope (docs/SPEC.md §8.4). */
@@ -150,8 +180,7 @@ final class Cards
     /**
      * The retired one-line card replacing a resolved ask; no actions remain,
      * so the answered card cannot collect a second click. The line names the
-     * person who answered, and a text run, unlike a text block, reads no
-     * markdown out of a name.
+     * person who answered, so it is literal.
      */
     public static function retiredCard(string $line): array
     {
@@ -159,7 +188,7 @@ final class Cards
             '$schema' => self::CARD_SCHEMA,
             'type' => 'AdaptiveCard',
             'version' => '1.4',
-            'body' => [['type' => 'RichTextBlock', 'inlines' => [['type' => 'TextRun', 'isSubtle' => true, 'text' => $line]]]],
+            'body' => [self::literal($line, ['isSubtle' => true])],
         ];
     }
 }

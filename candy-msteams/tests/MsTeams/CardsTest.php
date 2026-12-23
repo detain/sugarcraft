@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace CandyCode\Bundles\MsTeams\Tests\MsTeams;
 
+use CandyCode\Bundles\MsTeams\Lang;
 use CandyCode\Bundles\MsTeams\MsTeams\Cards;
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Plugins\Bridge\ApprovalPrompt;
 
 /**
  * docs/SPEC.md §8.4 card-shape pins: the approval envelope Teams expects, the answer
@@ -18,17 +20,26 @@ final class CardsTest extends TestCase
 {
     public function testTheApprovalCardCarriesTheAskAndThreeSubmitActions(): void
     {
-        $card = Cards::approvalCard(
-            ['id' => 'ask_9', 'tool' => 'Bash', 'arguments' => ['command' => 'ls -la ' . str_repeat('x', 400)]],
-            'Bash: ls -la …',
-            ['boss', 'backup'],
+        $prompt = ApprovalPrompt::of(
+            ['tool' => 'Bash', 'reason' => 'no rule', 'arguments' => ['command' => 'ls -la'], 'options' => ['once', 'always', 'reject'], 'alwaysScope' => ['pattern' => 'ls *']],
+            static fn (string $text): string => $text,
+            static fn (string $key, array $params = []): string => Lang::t('channels.msteams.' . $key, $params),
         );
+        $card = Cards::approvalCard('ask_9', $prompt, ['**boss**', 'backup']);
 
         self::assertSame('AdaptiveCard', $card['type']);
         self::assertSame('1.4', $card['version']);
         self::assertSame(Cards::CARD_SCHEMA, $card['$schema']);
-        self::assertSame('Bash: ls -la …', $card['body'][1]['text'], 'the caller-prepared summary rides verbatim');
-        self::assertStringContainsString('Approvers: boss, backup', $card['body'][2]['text']);
+        self::assertSame(['TextBlock', 'candy-code approval'], [$card['body'][0]['type'], $card['body'][0]['text']]);
+        $lines = [];
+        foreach (\array_slice($card['body'], 1) as $block) {
+            self::assertSame('RichTextBlock', $block['type'], 'a text block would read markdown');
+            self::assertCount(1, $block['inlines']);
+            self::assertSame('TextRun', $block['inlines'][0]['type']);
+            $lines[] = $block['inlines'][0]['text'];
+        }
+        self::assertSame(['candy-code is asking to run Bash.', 'Reason: no rule', 'command: "ls -la"', '"always" covers: ls *', 'Approvers: **boss**, backup'], $lines);
+        self::assertSame('Monospace', $card['body'][3]['inlines'][0]['fontType']);
 
         self::assertCount(3, $card['actions']);
         $words = [];
@@ -55,7 +66,7 @@ final class CardsTest extends TestCase
 
         self::assertSame('AdaptiveCard', $card['type']);
         self::assertArrayNotHasKey('actions', $card, 'a retired card must not collect a second answer');
-        self::assertSame([['type' => 'RichTextBlock', 'inlines' => [['type' => 'TextRun', 'isSubtle' => true, 'text' => '✅ Approved once by boss']]]], $card['body'], 'a text run reads no markdown out of a name');
+        self::assertSame([['type' => 'RichTextBlock', 'inlines' => [['type' => 'TextRun', 'text' => '✅ Approved once by boss', 'isSubtle' => true]]]], $card['body'], 'a text run reads no markdown out of a name');
     }
 
     public function testTheTextFallbackParsesBothFormsAndMapsTheVerdict(): void

@@ -304,6 +304,12 @@ With a roster, only the people on it can answer a tool approval. An answer by
 anyone else, from the card or with `/approve`, is ignored: the request stays
 open for an approver, and the person is told once that it is not theirs.
 
+An approval shows the whole call or does not offer to allow it. If the call is
+too long for one message, or a secret was taken out of it, the prompt says so
+and offers only Deny: allow it in the session itself. *Always* appears only with
+what it covers. `/approve` follows the same rule, and an ask this chat has not
+seen yet is shown first; send the line again to answer it.
+
 ## Commands
 
 Typed as messages (a leading `@bot` mention is stripped first).

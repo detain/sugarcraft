@@ -253,9 +253,15 @@ nonce minted at presentation and must arrive in the conversation the ask was
 presented in. A forged, stale or cross-conversation answer is refused and
 logged; the permission request is not touched.
 
+An approval shows the whole call or does not offer to allow it. If the call is
+too long for one message, or a secret was taken out of it, the prompt says so
+and offers only Deny: allow it in the session itself. *Always* appears only with
+what it covers. `/approve` follows the same rule, and an ask this chat has not
+seen yet is shown first; send the line again to answer it.
+
 Approval prompts render as buttons (Approve once, Always allow, Deny) when
-`approvals.enabled` is true (the default). The buttons are a courtesy filter;
-the roster and nonce checks run server-side in the bundle. With approvals
+`approvals.enabled` is true (the default). Anyone can press
+them; the roster and nonce checks run server-side in the bundle. With approvals
 disabled, or where buttons cannot render, the ask falls back to a same-chat
 line: `/approve <askId> once|always|deny`. `approvals.ttlMinutes` (default 30,
 floor one minute, clamped to the pending-ask ceiling) bounds how long a presented

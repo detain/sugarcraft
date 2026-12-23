@@ -38,14 +38,15 @@ final class UserFacingLiteralGuardTest extends TestCase
 
     /**
      * Methods whose rejection text never reaches a Teams chat. `deliver` rejections
-     * are logged by the router's `deliver_failed` line; `notifyConversation` rejections
+     * are logged by the router's `deliver_failed` line and `promptApproval` rejections by
+     * its `approval_prompt_failed` line; `notifyConversation` rejections
      * return to the host's own caller. Their English stays readable in the log and
      * the host, so the RuntimeException literal is exempt only inside these methods.
      *
      * @var array<string, list<string>>
      */
     private const HOST_DIAGNOSTIC = [
-        'MsTeams/MsTeamsAccount.php' => ['deliver', 'notifyConversation'],
+        'MsTeams/MsTeamsAccount.php' => ['deliver', 'promptApproval', 'notifyConversation'],
     ];
 
     public function testUserFacingFilesCarryNoBareEnglish(): void

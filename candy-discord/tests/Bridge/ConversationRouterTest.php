@@ -20,6 +20,7 @@ use React\EventLoop\LoopInterface;
 use React\EventLoop\StreamSelectLoop;
 use React\Promise\Deferred;
 use React\Promise\PromiseInterface;
+use SugarCraft\Plugins\Bridge\ApprovalPrompt;
 
 use function React\Promise\resolve;
 
@@ -75,10 +76,17 @@ final class RecordingRouterFace implements PlatformFace
         return resolve(null);
     }
 
-    public function promptApproval(array $ref, string $sessionId, array $ask, string $nonce = ''): void
+    public function approvalFits(ApprovalPrompt $prompt): bool
+    {
+        return true;
+    }
+
+    public function promptApproval(array $ref, string $sessionId, array $ask, string $nonce, ApprovalPrompt $prompt): PromiseInterface
     {
         $this->prompted[] = $ask;
         $this->promptNonces[(string) ($ask['askId'] ?? '')] = $nonce;
+
+        return resolve(null);
     }
 
     public function retireApproval(string $askId, string $line): void
@@ -211,7 +219,7 @@ final class ConversationRouterTest extends TestCase
         $this->pushSettled($this->envelope('permission.requested', 80, ['askId' => 'ask_9', 'tool' => 'Bash', 'arguments' => []]));
 
         self::assertSame([], $this->face->prompted, 'buttons must not render when approvals are disabled');
-        self::assertContains('/approve ask_9 <once|always|deny>', $this->face->delivered);
+        self::assertSame(['candy\\-code is asking to run Bash\\.' . "\n\\`{}\\`\n" . '/approve ask\\_9 \\<once\\|deny\\>'], \array_slice($this->face->delivered, -1));
     }
 
     public function testABareApproveIsRefusedWithUsageAndAnExplicitVerdictAnswers(): void

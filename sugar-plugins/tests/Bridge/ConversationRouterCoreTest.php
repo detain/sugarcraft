@@ -37,6 +37,9 @@ final class ConversationRouterCoreTest extends TestCase
 
     private const REF = ['conversationId' => 'c1'];
 
+    /** A call the chat is shown whole. */
+    private const CALL = ['tool' => 'Bash', 'arguments' => ['command' => 'ls']];
+
     /** @param array<string,mixed> $policy */
     private function build(int $limit = 1000, array $policy = []): void
     {
@@ -372,7 +375,7 @@ final class ConversationRouterCoreTest extends TestCase
     {
         $this->build();
         $this->bindWithPrompt();
-        $this->emitDurable('permission.requested', 2, ['askId' => 'a1', 'tool' => 'bash']);
+        $this->emitDurable('permission.requested', 2, ['askId' => 'a1', ...self::CALL]);
         $nonce = $this->face->approvals[0]['nonce'];
         $this->assertNotSame('', $nonce);
 
@@ -385,7 +388,7 @@ final class ConversationRouterCoreTest extends TestCase
     {
         $this->build();
         $this->bindWithPrompt();
-        $this->emitDurable('permission.requested', 2, ['askId' => 'a1']);
+        $this->emitDurable('permission.requested', 2, ['askId' => 'a1', ...self::CALL]);
 
         $this->router->answerApproval('s1', 'a1', 'once', ['userId' => 'u1'], 'forged', self::KEY, 'button');
 
@@ -398,7 +401,7 @@ final class ConversationRouterCoreTest extends TestCase
     {
         $this->build();
         $this->bindWithPrompt();
-        $this->emitDurable('permission.requested', 2, ['askId' => 'a1']);
+        $this->emitDurable('permission.requested', 2, ['askId' => 'a1', ...self::CALL]);
         $nonce = $this->face->approvals[0]['nonce'];
 
         $this->router->answerApproval('s1', 'a1', 'once', ['userId' => 'u1'], $nonce, 'fake:acc:group-2', 'button');
@@ -414,7 +417,7 @@ final class ConversationRouterCoreTest extends TestCase
     {
         $this->build(1000, ['approvals' => ['approvers' => ['u1']]]);
         $this->bindWithPrompt();
-        $this->emitDurable('permission.requested', 2, ['askId' => 'a1']);
+        $this->emitDurable('permission.requested', 2, ['askId' => 'a1', ...self::CALL]);
         $nonce = $this->face->approvals[0]['nonce'];
 
         foreach (['once', 'always', 'reject'] as $verdict) {
@@ -435,7 +438,7 @@ final class ConversationRouterCoreTest extends TestCase
         $this->build(1000, ['approvals' => ['approvers' => ['u1']]]);
         $this->bindWithPrompt();
         foreach (['a1', 'a2'] as $seq => $askId) {
-            $this->emitDurable('permission.requested', $seq + 2, ['askId' => $askId]);
+            $this->emitDurable('permission.requested', $seq + 2, ['askId' => $askId, ...self::CALL]);
             foreach (['u2', 'u3', 'u2'] as $user) {
                 $this->router->answerByAskId($askId, 'once', ['userId' => $user], '', self::KEY, 'button', self::REF);
             }
@@ -451,7 +454,7 @@ final class ConversationRouterCoreTest extends TestCase
         $other = new FakeFace('fake', 1000);
         $this->router->addChannel($other, 'acc2');
         $this->bindWithPrompt();
-        $this->emitDurable('permission.requested', 2, ['askId' => 'a1']);
+        $this->emitDurable('permission.requested', 2, ['askId' => 'a1', ...self::CALL]);
 
         $this->router->runCommand('fake', 'fake:acc2:group-2', ['conversationId' => 'c2', '__actor' => ['userId' => 'u2']], ['name' => 'approve', 'args' => ['a1', 'deny']]);
 
@@ -476,7 +479,7 @@ final class ConversationRouterCoreTest extends TestCase
         foreach ([[], ['u1'], ['', 'text-fallback']] as $approvers) {
             $this->build(1000, ['approvals' => ['approvers' => $approvers]]);
             $this->bindWithPrompt();
-            $this->emitDurable('permission.requested', 2, ['askId' => 'a1']);
+            $this->emitDurable('permission.requested', 2, ['askId' => 'a1', ...self::CALL]);
             $nonce = $this->face->approvals[0]['nonce'];
 
             foreach (['once', 'always', 'reject'] as $verdict) {
@@ -503,7 +506,7 @@ final class ConversationRouterCoreTest extends TestCase
         foreach ([[['userId' => 'u1', 'name' => 'Bob'], 'refused by Bob'], [['userId' => 'u1'], 'refused by u1'], [['userId' => 'u1', 'name' => ''], 'refused by an approver in the channel']] as [$actor, $note]) {
             $this->build(1000, ['approvals' => ['approvers' => ['u1']]]);
             $this->bindWithPrompt();
-            $this->emitDurable('permission.requested', 2, ['askId' => 'a1']);
+            $this->emitDurable('permission.requested', 2, ['askId' => 'a1', ...self::CALL]);
 
             $this->router->answerApproval('s1', 'a1', 'reject', $actor, $this->face->approvals[0]['nonce'], self::KEY, 'button');
 
@@ -515,7 +518,7 @@ final class ConversationRouterCoreTest extends TestCase
     {
         $this->build();
         $this->bindWithPrompt();
-        $this->emitDurable('permission.requested', 2, ['askId' => 'a1']);
+        $this->emitDurable('permission.requested', 2, ['askId' => 'a1', ...self::CALL]);
         $nonce = $this->face->approvals[0]['nonce'];
 
         $this->router->answerApproval('s1', 'a1', 'always', ['userId' => 'u1'], $nonce, self::KEY, 'button');
@@ -547,7 +550,7 @@ final class ConversationRouterCoreTest extends TestCase
     {
         $this->build();
         $this->bindWithPrompt();
-        $this->emitDurable('permission.requested', 2, ['askId' => 'a1', 'tool' => 'AskUser', 'source' => 'hook:confirm']);
+        $this->emitDurable('permission.requested', 2, ['askId' => 'a1', 'tool' => 'AskUser', 'source' => 'hook:confirm', 'arguments' => ['question' => 'Which store?']]);
 
         $this->router->answerApproval('s1', 'a1', 'once', ['userId' => 'u1'], $this->face->approvals[0]['nonce'], self::KEY, 'button');
 
@@ -557,17 +560,20 @@ final class ConversationRouterCoreTest extends TestCase
     /** `/approve` after a restart: what the ask is comes from the host, and an ask it does not list is not approved. */
     public function testATextApprovalOfAnAskNeverPresentedHereLooksUpWhatItIs(): void
     {
-        foreach ([[['tool' => 'Bash', 'source' => 'gate'], 1, null], [['tool' => 'AskUser', 'source' => 'tool:AskUser'], 0, '[approval.is_question]'], [null, 0, '[approval.refused]']] as [$ask, $answers, $said]) {
+        $asks = [
+            'one of another conversation' => [[...self::CALL, 'sessionId' => 's2'], '[approval.refused]'],
+            'a question' => [['tool' => 'AskUser', 'source' => 'tool:AskUser'], '[approval.is_question]'],
+            'none' => [null, '[approval.refused]'],
+        ];
+        foreach ($asks as $name => [$ask, $said]) {
             $this->build();
             $this->bindWithPrompt();
             $this->serve->callReplies['permission.pending'] = ['items' => $ask === null ? [] : [['askId' => 'a9', 'sessionId' => 's1', ...$ask]]];
 
             $this->router->runCommand('fake', self::KEY, [...self::REF, '__actor' => ['userId' => 'u1']], ['name' => 'approve', 'args' => ['a9', 'once']]);
 
-            $this->assertCount($answers, $this->serve->permissionAnswers);
-            if ($said !== null) {
-                $this->assertContains($said, $this->face->delivered);
-            }
+            $this->assertSame([], $this->serve->permissionAnswers, $name);
+            $this->assertSame([$said], $this->face->delivered, $name);
         }
     }
 
@@ -575,7 +581,7 @@ final class ConversationRouterCoreTest extends TestCase
     {
         $this->build();
         $this->bindWithPrompt();
-        $this->emitDurable('permission.requested', 2, ['askId' => 'a1']);
+        $this->emitDurable('permission.requested', 2, ['askId' => 'a1', ...self::CALL]);
         $this->emitDurable('permission.resolved', 3, ['askId' => 'a1', 'reply' => 'once']);
 
         $this->assertCount(1, $this->face->retired);
@@ -587,11 +593,15 @@ final class ConversationRouterCoreTest extends TestCase
     {
         $this->build();
         $this->bindWithPrompt();
-        $this->serve->callReplies['permission.pending'] = ['pending' => [['askId' => 'a9', 'sessionId' => 's1']]];
+        $this->serve->callReplies['permission.pending'] = ['pending' => [['askId' => 'a9', 'sessionId' => 's1', ...self::CALL]]];
 
         $this->router->answerByAskId('a9', 'once', ['userId' => 'u1'], '', self::KEY, 'text');
 
         $this->assertContains('permission.pending', \array_column($this->serve->calls, 'method'));
+        $this->assertSame([], $this->serve->permissionAnswers, 'nobody here has seen what it would run');
+        $this->assertStringContainsString('command: "ls"', \implode('', $this->face->delivered));
+
+        $this->router->answerByAskId('a9', 'once', ['userId' => 'u1'], '', self::KEY, 'text');
         $this->assertSame([['sessionId' => 's1', 'askId' => 'a9', 'reply' => 'once', 'note' => 'u1']], $this->serve->permissionAnswers);
     }
 
@@ -599,7 +609,7 @@ final class ConversationRouterCoreTest extends TestCase
     {
         $this->build();
         $this->bindWithPrompt();
-        $this->emitDurable('permission.requested', 2, ['askId' => 'a1']);
+        $this->emitDurable('permission.requested', 2, ['askId' => 'a1', ...self::CALL]);
         $this->serve->callReplies['permission.pending'] = ['pending' => []];
 
         $this->router->answerByAskId('a1', 'once', ['userId' => 'u1'], '', self::KEY, 'text');

@@ -118,9 +118,26 @@ skip is disclosed to the asker, names-only.
 
 ## §7.9 — Approval presentation
 
-Render-once: the bridge's presented-asks gate is upstream of the face. When an
-approver roster is configured it is stamped onto each button as
-`allowed_users` — a courtesy filter; the router-side check is the door. With
+What an approver is shown is what runs, or the chat offers no way to allow it.
+The prompt (`SugarCraft\Plugins\Bridge\ApprovalPrompt`) gives every argument of the
+call a line of its own, what runs first and the agent's own description last,
+with each value as JSON. If the call does not fit one message, or a secret was
+taken out of it, or it is not valid text, the prompt says so and offers only
+Deny; the session itself (terminal, web) can still allow it. "Always" is on
+offer only when the host offers it and says what it covers, which is shown.
+`/approve <askId> once|always` follows the same rule as the buttons: an ask the
+chat has not been shown yet is shown first and allowed by a second answer. If
+Discord refuses the card, the same prompt goes out as text with the `/approve` line.
+
+The card is a components-v2 message: a container (17) with text displays (10),
+which hold together at most 4000 characters, and an action row (1) of buttons
+(2) in the styles success (3), primary (1) and danger (4). Such a message has no
+`content` and no `embeds`, and a button has no field for who may press it: the
+router-side check is the door. A text display is markdown, so everything from
+the ask is escaped, and the call is in a code block it cannot close. See
+https://docs.discord.com/developers/components/reference.
+
+Render-once: the bridge's presented-asks gate is upstream of the face. With
 an empty roster and no `approvals.open: true` opt-in, approvals fail closed:
 every answer — bound click or text, once or deny — is refused with a notice to
 the asker, and the posture is announced once at boot (owner ruling D-1(b)).

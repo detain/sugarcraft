@@ -83,6 +83,9 @@ abstract class ConversationRouterCore
     /** @var array<string,bool> askId → whether it is a question the agent put to the user, which an approval does not answer */
     private array $askIsQuestion = [];
 
+    /** @var array<string, ApprovalPrompt> askId → what the chat was shown of it, and so may allow */
+    private array $askShown = [];
+
     /** @var array<string, string> askId → per-ask answer nonce minted at presentation (C-1) */
     protected array $askNonce = [];
 
@@ -480,7 +483,7 @@ abstract class ConversationRouterCore
             case 'permission.resolved':
                 $askId = (string) ($data['askId'] ?? '');
                 if ($askId !== '') {
-                    unset($this->presentedAsks[$askId], $this->askSession[$askId], $this->askIsQuestion[$askId], $this->askNonce[$askId], $this->askConversation[$askId], $this->askRef[$askId]);
+                    unset($this->presentedAsks[$askId], $this->askSession[$askId], $this->askIsQuestion[$askId], $this->askShown[$askId], $this->askNonce[$askId], $this->askConversation[$askId], $this->askRef[$askId]);
                     $this->toldNotYours = \array_filter($this->toldNotYours, static fn (string $told): bool => $told !== $askId);
                     $verdict = (string) ($data['reply'] ?? 'resolved');
                     foreach ($this->channelFaces() as $candidate) {
@@ -647,12 +650,41 @@ abstract class ConversationRouterCore
         $this->askNonce[$askId] = $nonce;
         $this->askConversation[$askId] = $conversationKey;
         $this->askRef[$askId] = (array) $conversation['ref'];
-        if ((bool) ($approvals['enabled'] ?? true)) {
-            $channel->promptApproval($conversation['ref'], $sessionId, $ask, $nonce);
+        if (!(bool) ($approvals['enabled'] ?? true)) {
+            $this->sayApproval($channel, $askId, $ask);
 
             return;
         }
-        $this->deliver($channel, $conversation['ref'], $this->t('approve.hint', ['askId' => (string) $askId]));
+        $prompt = $this->approvalPrompt($ask)->fitting($channel->approvalFits(...));
+        $this->askShown[$askId] = $prompt;
+        $channel->promptApproval($conversation['ref'], $sessionId, $ask, $nonce, $prompt)->then(null, function (\Throwable $e) use ($channel, $askId, $ask): void {
+            $this->log->warn('approval_prompt_failed', ['error' => $e->getMessage()]);
+            if (isset($this->askShown[$askId])) {
+                $this->sayApproval($channel, $askId, $ask);
+            }
+        });
+    }
+
+    /** @param array<string,mixed> $ask */
+    private function approvalPrompt(array $ask): ApprovalPrompt
+    {
+        return ApprovalPrompt::of($ask, $this->safety->outbound(...), $this->t(...));
+    }
+
+    /**
+     * Show the ask as one literal message, where it belongs, with the line that answers it. The
+     * text a chat takes is not what a card takes, so what may be allowed is found out again.
+     *
+     * @param array<string,mixed> $ask
+     */
+    private function sayApproval(PlatformFace $channel, string $askId, array $ask): void
+    {
+        $ref = $this->askRef[$askId];
+        $literal = fn (ApprovalPrompt $prompt): array => $this->asLiteral($ref, $prompt->text() . "\n" . $this->t('approve.hint', ['askId' => $askId, 'words' => \implode('|', $prompt->words())]));
+        $chunks = fn (ApprovalPrompt $prompt): array => $this->chunker->chunk($literal($prompt)[1], $channel->textChunkLimit(), $channel->maxLinesPerMessage());
+        $prompt = $this->approvalPrompt($ask)->fitting(static fn (ApprovalPrompt $prompt): bool => \count($chunks($prompt)) <= 1);
+        $this->askShown[$askId] = $prompt;
+        $this->deliverChunks($channel, $literal($prompt)[0], $chunks($prompt));
     }
 
     /**
@@ -672,6 +704,10 @@ abstract class ConversationRouterCore
      * as the approver's name in the user's mouth, or as a yes nobody said. It
      * is refused with a line that says so, and the question stays open.
      * Denying one declines it.
+     *
+     * Nobody allows what the chat was not shown: an ask it was not shown yet is
+     * shown now and waits for the next answer, and what did not fit, or was not
+     * on offer, is refused with a line that says so.
      *
      * @param array<string,mixed> $actor
      * @param string              $nonce           custom_id / card-data nonce ('' = text face)
@@ -698,24 +734,40 @@ abstract class ConversationRouterCore
 
             return;
         }
-        if ($verdict !== 'reject' && !isset($this->askIsQuestion[$askId])) {
-            // Never presented here (`/approve` after a restart): what it is
-            // comes first, and an ask the host does not know is not approved.
-            $this->pendingAsk($askId)->then(function (?array $ask) use ($sessionId, $askId, $verdict, $actor, $nonce, $conversationKey, $face, $answerRef): void {
-                if ($ask === null) {
+        if ($verdict !== 'reject' && !isset($this->askShown[$askId])) {
+            // Never presented here (`/approve` after a restart, or an ask a
+            // filter keeps out of this chat).
+            $this->pendingAsk($askId)->then(function (?array $ask) use ($sessionId, $askId, $userId, $conversationKey): void {
+                if ($ask === null || (string) ($ask['sessionId'] ?? $sessionId) !== $sessionId) {
+                    // An ask of another conversation is none of this one's, nor is what it would run.
                     $this->log->warn('answer_for_unknown_ask', ['ask' => $askId]);
                     $this->sayWhereAsked($askId, 'approval.refused');
+                    unset($this->askConversation[$askId], $this->askRef[$askId]);
 
                     return;
                 }
-                $this->answerApproval($sessionId, $askId, $verdict, $actor, $nonce, $conversationKey, $face, $answerRef);
+                if ($this->askIsQuestion[$askId]) {
+                    $this->refuseQuestion($askId, $userId);
+
+                    return;
+                }
+                $channel = $this->channelFor((string) $conversationKey);
+                if ($channel !== null) {
+                    $this->log->info('approval_shown_before_answer', ['ask' => $askId]);
+                    $this->sayApproval($channel, $askId, $ask);
+                }
             });
 
             return;
         }
         if ($verdict !== 'reject' && $this->askIsQuestion[$askId]) {
-            $this->log->warn('approval_of_a_question', ['ask' => $askId, 'actor' => $userId]);
-            $this->sayWhereAsked($askId, 'approval.is_question');
+            $this->refuseQuestion($askId, $userId);
+
+            return;
+        }
+        if ($verdict !== 'reject' && !$this->askShown[$askId]->allows($verdict)) {
+            $this->log->warn('approval_not_on_offer', ['ask' => $askId, 'actor' => $userId, 'verdict' => $verdict]);
+            $this->sayWhereAsked($askId, $this->askShown[$askId]->allows('once') ? 'approval.no_always' : 'approval.not_shown_whole');
 
             return;
         }
@@ -774,6 +826,12 @@ abstract class ConversationRouterCore
             $this->askSession[$askId] = $sid;
             $this->answerApproval($sid, $askId, $verdict, $actor, $nonce, $conversationKey, $face, $answerRef);
         });
+    }
+
+    private function refuseQuestion(string $askId, string $userId): void
+    {
+        $this->log->warn('approval_of_a_question', ['ask' => $askId, 'actor' => $userId]);
+        $this->sayWhereAsked($askId, 'approval.is_question');
     }
 
     /**

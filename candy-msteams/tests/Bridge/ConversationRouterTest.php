@@ -22,6 +22,7 @@ use React\EventLoop\LoopInterface;
 use React\EventLoop\StreamSelectLoop;
 use React\Promise\Deferred;
 use React\Promise\PromiseInterface;
+use SugarCraft\Plugins\Bridge\ApprovalPrompt;
 
 use function React\Promise\resolve;
 
@@ -64,10 +65,17 @@ final class RecordingRouterFace implements PlatformFace
         return resolve(null);
     }
 
-    public function promptApproval(array $ref, string $sessionId, array $ask, string $nonce = ''): void
+    public function approvalFits(ApprovalPrompt $prompt): bool
+    {
+        return true;
+    }
+
+    public function promptApproval(array $ref, string $sessionId, array $ask, string $nonce, ApprovalPrompt $prompt): PromiseInterface
     {
         $this->prompted[] = $ask;
         $this->promptNonces[(string) ($ask['askId'] ?? '')] = $nonce;
+
+        return resolve(null);
     }
 
     public function retireApproval(string $askId, string $line): void
@@ -281,7 +289,7 @@ final class ConversationRouterTest extends TestCase
         $this->pushSettled($this->envelope('permission.requested', 80, ['askId' => 'ask_9', 'tool' => 'Bash', 'arguments' => []]));
 
         self::assertSame([], $this->face->prompted, 'cards must not render when approvals are disabled');
-        self::assertContains('/approve ask_9 once|always|deny', $this->face->delivered);
+        self::assertSame(['candy-code is asking to run Bash.' . "\n`{}`\n" . '/approve ask_9 once|deny'], \array_slice($this->face->delivered, -1));
     }
 
     public function testTheTargetDoorKeepsChannelAsksQuietWhenDmOnly(): void
@@ -381,7 +389,7 @@ final class ConversationRouterTest extends TestCase
     {
         $this->boot();
         $this->inboundDm('bind me', false, 'm-1');
-        $this->serve->pendingItems = [['askId' => 'ask_9', 'sessionId' => 'sess_fixture_1', 'tool' => 'Bash', 'source' => 'gate']];
+        $this->pushSettled($this->envelope('permission.requested', 80, ['askId' => 'ask_9', 'tool' => 'Bash', 'arguments' => []]));
 
         $this->router->answerApproval('sess_fixture_1', 'ask_9', 'once', ['userId' => 'rando', 'name' => 'R'], '', self::DM_KEY, 'text');
         self::runFor($this->loop, 300);
@@ -748,13 +756,13 @@ final class ConversationRouterTest extends TestCase
         $db = new \PDO('sqlite:' . $this->map->path);
         $db->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
         $db->exec('PRAGMA busy_timeout = 5000');
-        $db->exec('UPDATE seen_inbound SET seen_at = seen_at - ' . (SessionMap::CLAIM_GRACE_SECONDS + 60) . " WHERE inbound_id = 'm-claim-1'");
+        $db->exec('UPDATE seen_inbound SET seen_at = seen_at - ' . (SessionMap::CLAIM_GRACE_SECONDS + 60) . " WHERE inbound_id = 'default:m-claim-1'");
         $this->inboundDm('crash probe', false, 'm-claim-1');
         self::assertSame(1, $this->serve->sendSeen, 'a confirmed claim stays closed past the grace window');
 
         // Simulate the kill-between-claim-and-enqueue: unconfirm (the crash
         // arm) + already backdated.
-        $db->exec('UPDATE seen_inbound SET confirmed_at = NULL WHERE inbound_id = ' . "'m-claim-1'");
+        $db->exec('UPDATE seen_inbound SET confirmed_at = NULL WHERE inbound_id = ' . "'default:m-claim-1'");
         $db = null;
 
         $this->inboundDm('crash probe', false, 'm-claim-1');
@@ -860,8 +868,14 @@ final class ConversationRouterTest extends TestCase
                 return $deferred->promise();
             }
 
-            public function promptApproval(array $ref, string $sessionId, array $ask, string $nonce = ''): void
+            public function approvalFits(ApprovalPrompt $prompt): bool
             {
+                return true;
+            }
+
+            public function promptApproval(array $ref, string $sessionId, array $ask, string $nonce, ApprovalPrompt $prompt): PromiseInterface
+            {
+                return resolve(null);
             }
 
             public function retireApproval(string $askId, string $line): void
